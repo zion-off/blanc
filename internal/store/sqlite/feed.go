@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -28,6 +29,11 @@ type feed struct {
 }
 
 func (f *feed) Subscribe(ctx context.Context) (app.Subscription, error) {
+	path := filepath.Clean(f.path)
+	identity, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("stat database file: %w", err)
+	}
 	watcher, err := fsnotify.NewWatcher()
 	if err != nil {
 		return nil, fmt.Errorf("create file watcher: %w", err)
@@ -43,36 +49,40 @@ func (f *feed) Subscribe(ctx context.Context) (app.Subscription, error) {
 	}
 	runCtx, cancel := context.WithCancel(context.Background())
 	sub := &subscription{
-		db:      f.db,
-		base:    filepath.Base(f.path),
-		watcher: watcher,
-		cursor:  cursor,
-		out:     make(chan domain.Change, changesBuffer),
-		cancel:  cancel,
-		log:     f.log.With("component", "sqlite-feed"),
+		db:       f.db,
+		base:     filepath.Base(path),
+		path:     path,
+		identity: identity,
+		watcher:  watcher,
+		cursor:   cursor,
+		out:      make(chan domain.Change, changesBuffer),
+		cancel:   cancel,
+		log:      f.log.With("component", "sqlite-feed"),
 	}
 	sub.wg.Add(1)
 	go sub.run(runCtx)
 	go func() {
 		select {
 		case <-ctx.Done():
-			sub.Close()
 		case <-runCtx.Done():
 		}
+		sub.Close()
 	}()
 	sub.log.Debug("subscribed", "cursor", cursor)
 	return sub, nil
 }
 
 type subscription struct {
-	db      *sql.DB
-	base    string
-	watcher *fsnotify.Watcher
-	cursor  int64
-	out     chan domain.Change
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
-	log     *slog.Logger
+	db       *sql.DB
+	base     string
+	path     string
+	identity os.FileInfo
+	watcher  *fsnotify.Watcher
+	cursor   int64
+	out      chan domain.Change
+	cancel   context.CancelFunc
+	wg       sync.WaitGroup
+	log      *slog.Logger
 
 	mu        sync.RWMutex
 	scope     domain.ChangeScope
@@ -102,6 +112,7 @@ func (s *subscription) Close() error {
 func (s *subscription) run(ctx context.Context) {
 	defer s.wg.Done()
 	defer close(s.out)
+	defer s.cancel()
 	var settle <-chan time.Time
 	for {
 		select {
@@ -109,6 +120,9 @@ func (s *subscription) run(ctx context.Context) {
 			return
 		case event, ok := <-s.watcher.Events:
 			if !ok {
+				return
+			}
+			if s.databaseGone(event) {
 				return
 			}
 			if settle == nil && s.relevant(event) {
@@ -132,6 +146,26 @@ func (s *subscription) run(ctx context.Context) {
 func (s *subscription) relevant(event fsnotify.Event) bool {
 	name := filepath.Base(event.Name)
 	return name == s.base || name == s.base+"-wal"
+}
+
+func (s *subscription) databaseGone(event fsnotify.Event) bool {
+	if !event.Has(fsnotify.Create) && !event.Has(fsnotify.Remove) && !event.Has(fsnotify.Rename) {
+		return false
+	}
+	name := filepath.Clean(event.Name)
+	if name != s.path && name != filepath.Dir(s.path) {
+		return false
+	}
+	info, err := os.Stat(s.path)
+	if err == nil && os.SameFile(s.identity, info) {
+		return false
+	}
+	attrs := []any{"event", event.Op.String(), "event_path", event.Name}
+	if err != nil {
+		attrs = append(attrs, "error", err)
+	}
+	s.log.Error("database file removed or replaced; change feed closed", attrs...)
+	return true
 }
 
 func (s *subscription) deliver(ctx context.Context) {
