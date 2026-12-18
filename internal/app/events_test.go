@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -139,5 +140,36 @@ func TestEvents_MoveToListCarriesPreviousList(t *testing.T) {
 	svc.Items.MoveToList(ctx, item.ID, to.ID, domain.PlaceBottom())
 	if len(sink.events) != 1 || sink.events[0].Name != domain.EventItemMoved || sink.events[0].PreviousListID != from.ID || sink.events[0].Item.ListID != to.ID {
 		t.Errorf("events = %+v", sink.events)
+	}
+}
+
+func TestEvents_ArchivingPublishesOnlyOnChange(t *testing.T) {
+	ctx := context.Background()
+	svc, sink := newObservedServices(t)
+	list, _ := svc.Lists.Create(ctx, "Work", "")
+	sink.reset()
+
+	svc.Lists.SetArchived(ctx, list.ID, true)
+	svc.Lists.SetArchived(ctx, list.ID, true)
+	svc.Lists.SetArchived(ctx, list.ID, false)
+	svc.Lists.SetArchived(ctx, list.ID, false)
+
+	want := []string{domain.EventListArchived, domain.EventListUnarchived}
+	got := sink.names()
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+	if !sink.events[0].List.Archived || sink.events[1].List.Archived {
+		t.Errorf("events carry the wrong archive state: %+v, %+v", sink.events[0].List, sink.events[1].List)
+	}
+}
+
+func TestLists_SetArchivedFailsForMissingList(t *testing.T) {
+	svc, sink := newObservedServices(t)
+	if _, err := svc.Lists.SetArchived(context.Background(), 404, true); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("got %v, want ErrNotFound", err)
+	}
+	if names := sink.names(); len(names) != 0 {
+		t.Errorf("failed archive published %v", names)
 	}
 }

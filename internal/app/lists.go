@@ -90,6 +90,27 @@ func (s *Lists) Update(ctx context.Context, id int64, patch domain.ListPatch) (d
 	return list, nil
 }
 
+func (s *Lists) SetArchived(ctx context.Context, id int64, archived bool) (domain.List, error) {
+	list, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return domain.List{}, failed(ctx, s.log, "archive list", err, "list_id", id)
+	}
+	if list.Archived == archived {
+		return list, nil
+	}
+	list.SetArchived(archived, s.clock.Now())
+	if err := s.repo.Update(ctx, list); err != nil {
+		return domain.List{}, failed(ctx, s.log, "archive list", err, "list_id", id, "archived", archived)
+	}
+	event := domain.EventListUnarchived
+	if archived {
+		event = domain.EventListArchived
+	}
+	s.log.InfoContext(ctx, "list archive state changed", "list_id", list.ID, "name", list.Name, "archived", archived)
+	s.publish(ctx, domain.Event{Name: event, List: &list})
+	return list, nil
+}
+
 func (s *Lists) Delete(ctx context.Context, id int64) error {
 	list, err := s.repo.Get(ctx, id)
 	if err != nil {
