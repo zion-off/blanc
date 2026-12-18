@@ -130,7 +130,11 @@ func (f *fakeBackend) respond(msg wire.Message) {
 	switch {
 	case msg.Method == wire.MethodInitialize:
 		replyFake(msg, f.initialize(msg))
+		if f.mode == "deaf" {
+			time.Sleep(time.Hour)
+		}
 	case f.mode == "hang":
+	case f.mode == "mute-shutdown" && msg.Method == wire.MethodShutdown:
 	case msg.Method == wire.MethodShutdown:
 		replyFake(msg, nil)
 		os.Exit(0)

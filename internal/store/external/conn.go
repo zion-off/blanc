@@ -263,18 +263,44 @@ func (c *conn) shutdown(grace time.Duration) {
 		<-c.done
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), grace)
-	if err := c.call(ctx, wire.MethodShutdown, nil, nil); err != nil {
-		c.log.Debug("backend did not acknowledge shutdown", "error", err)
-	}
-	cancel()
-	c.tr.CloseInput()
+	id := c.nextID.Add(1)
+	reply := make(chan wire.Message, 1)
+	c.register(id, reply)
+	defer c.forget(id)
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	go func() {
+		c.requestShutdown(id)
+		c.tr.CloseInput()
+	}()
 	select {
 	case <-c.done:
-	case <-time.After(grace):
+	case <-timer.C:
 		c.log.Warn("backend did not exit after shutdown; killing it", "grace", grace)
 		c.tr.Kill()
 		<-c.done
+	}
+	c.checkShutdownReply(reply)
+}
+
+func (c *conn) requestShutdown(id int64) {
+	req, err := wire.NewRequest(id, wire.MethodShutdown, nil)
+	if err == nil {
+		err = c.write(req)
+	}
+	if err != nil {
+		c.log.Debug("could not send shutdown", "error", err)
+	}
+}
+
+func (c *conn) checkShutdownReply(reply <-chan wire.Message) {
+	select {
+	case msg := <-reply:
+		if msg.Error != nil {
+			c.log.Warn("backend rejected shutdown", "error", msg.Error.ToError())
+		}
+	default:
+		c.log.Debug("backend exited without acknowledging shutdown")
 	}
 }
 
