@@ -37,9 +37,9 @@ func TestComputeGrid_ColumnsFollowWidthAndNeverSqueeze(t *testing.T) {
 	}
 }
 
-func TestComputeGrid_EqualHeightRowsFillTheAreaWhenTheyFit(t *testing.T) {
+func TestComputeGrid_EqualHeightRowsShareTheAreaAroundTheGap(t *testing.T) {
 	g := computeGrid(120, 36, 4)
-	if g.rows != 2 || g.cardH != 18 || g.contentH != 36 || g.scrollbar {
+	if g.rows != 2 || g.cardH != 17 || g.contentH != 2*17+gridGapY || g.scrollbar {
 		t.Fatalf("got rows=%d cardH=%d contentH=%d scrollbar=%v", g.rows, g.cardH, g.contentH, g.scrollbar)
 	}
 	for i, c := range g.cells {

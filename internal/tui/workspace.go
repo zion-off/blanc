@@ -304,7 +304,7 @@ func (w *workspace) arrange(area rect, reveal bool) {
 	}
 	for i, c := range cards {
 		cell := w.grid.cell(i)
-		c.setBody(cell.h - 4)
+		c.setBody(cell.h - cardChrome)
 		if w.maxed == 0 && (reveal || w.revealFocus) && c.list.ID == w.focus {
 			w.scrollY = scrollToShow(w.scrollY, cell, area.h)
 		}

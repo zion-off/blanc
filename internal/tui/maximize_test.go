@@ -77,9 +77,13 @@ func TestMaximize_HeaderSpansTheInspectorColumn(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 	h.keys("z")
 	lines := splitLines(h.screen())
-	for i := 1; i < 6; i++ {
-		if !strings.HasSuffix(strings.TrimRight(lines[i], " "), "│") && !strings.HasSuffix(strings.TrimRight(lines[i], " "), "┐") {
-			t.Fatalf("row %d does not end on the card border: %q", i, lines[i])
+	want := strings.Index(lines[1], "│")
+	if want < 0 {
+		t.Fatalf("header row has no inspector separator: %q", lines[1])
+	}
+	for i := 2; i < 6; i++ {
+		if got := strings.Index(lines[i], "│"); got != want {
+			t.Fatalf("row %d separator at byte %d, header at %d: %q", i, got, want, lines[i])
 		}
 	}
 }

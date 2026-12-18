@@ -87,7 +87,7 @@ down = ["n", "ctrl+n"]
 | --- | --- |
 | `bg` | Window background |
 | `card` | Card background |
-| `line` | Hairlines and card borders |
+| `line` | Hairlines and dividers |
 | `text` | Primary text |
 | `dim` | Secondary text |
 | `faint` | Disabled text |

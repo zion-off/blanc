@@ -121,8 +121,14 @@ func (s *screen) areaLines(area rect) []string {
 	}
 	g := s.ws.grid
 	content := make([]string, 0, g.contentH)
+	last := g.cell(g.cols - 1)
+	gapRow := s.blank(last.x + last.w)
 	for y := range g.contentH {
-		row, yy := y/g.cardH, y%g.cardH
+		row, yy := y/(g.cardH+gridGapY), y%(g.cardH+gridGapY)
+		if yy >= g.cardH {
+			content = append(content, gapRow)
+			continue
+		}
 		var b strings.Builder
 		for col := range g.cols {
 			i := row*g.cols + col

@@ -2,8 +2,11 @@ package tui
 
 const (
 	minCardWidth  = 46
-	minCardHeight = 9
+	minCardHeight = 7
+	cardChrome    = 2
+	cardGutter    = 1
 	gridGapX      = 1
+	gridGapY      = 1
 	inspectorWide = 36
 	inspectorMin  = 76
 )
@@ -31,8 +34,8 @@ func computeGrid(areaW, areaH, n int) gridSpec {
 func layoutGrid(w, h, n int) gridSpec {
 	cols := max(1, min(n, (w+gridGapX)/(minCardWidth+gridGapX)))
 	rows := (n + cols - 1) / cols
-	cardH := max(minCardHeight, h/rows)
-	g := gridSpec{cols: cols, rows: rows, cardH: cardH, contentH: rows * cardH, cells: make([]rect, 0, n)}
+	cardH := max(minCardHeight, (h-gridGapY*(rows-1))/rows)
+	g := gridSpec{cols: cols, rows: rows, cardH: cardH, contentH: rows*cardH + gridGapY*(rows-1), cells: make([]rect, 0, n)}
 	usable := w - gridGapX*(cols-1)
 	for i := range n {
 		col, row := i%cols, i/cols
@@ -41,7 +44,7 @@ func layoutGrid(w, h, n int) gridSpec {
 		if col < usable%cols {
 			cw++
 		}
-		g.cells = append(g.cells, rect{x, row * cardH, cw, cardH})
+		g.cells = append(g.cells, rect{x, row * (cardH + gridGapY), cw, cardH})
 	}
 	return g
 }

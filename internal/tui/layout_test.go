@@ -156,7 +156,7 @@ func headerOf(t *testing.T, h *harness, width int) string {
 		t: h.m.th, c: c, rect: rect{0, 0, width, 12}, number: 1, focused: true, statuses: h.m.ws.statuses,
 		keys: h.m.keys, now: testTime, emit: h.m.hits.emitter(rect{}, rect{}),
 	}
-	return ansi.Strip(view.lines()[1])
+	return ansi.Strip(view.lines()[0])
 }
 
 func TestHeader_AssigneeAndDoneCountPriorities(t *testing.T) {

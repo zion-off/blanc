@@ -109,7 +109,7 @@ func TestMouse_WheelScrollsTheCardUnderThePointerThenTheGrid(t *testing.T) {
 	be.seedList("Long", titles...)
 	be.seedList("Other", "x")
 	be.seedList("Third", "y")
-	h := newHarnessWith(t, be, harnessOpts{width: 80, height: 24})
+	h := newHarnessWith(t, be, harnessOpts{width: 80, height: 20})
 	r := h.regionOf(hitRow, forItem(1))
 	h.wheel(r.x+4, r.y, true)
 	if h.m.ws.cards[1].vp.offset == 0 {

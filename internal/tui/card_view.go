@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -32,33 +34,38 @@ type lateHit struct {
 
 func (v *cardView) panelWidth() int {
 	if v.hasInspector() {
-		return v.rect.w - 2 - inspectorWide
+		return v.rect.w - inspectorWide
 	}
-	return v.rect.w - 2
+	return v.rect.w
 }
 
 func (v *cardView) hasInspector() bool { return v.maxed && v.rect.w >= inspectorMin }
 
-func (v *cardView) bodyRows() int { return max(0, v.rect.h-4) }
+func (v *cardView) bodyRows() int { return max(0, v.rect.h-cardChrome) }
 
-func (v *cardView) borderColor() color.Color {
+func (v *cardView) itemDropTarget() bool {
+	return v.drag.draggingItem() && v.drag.overList == v.c.list.ID && v.drag.list != v.c.list.ID
+}
+
+func (v *cardView) headerBackground() color.Color {
+	if v.itemDropTarget() {
+		return v.t.fillOnCard
+	}
+	return v.t.card
+}
+
+func (v *cardView) nameColor() color.Color {
 	switch {
 	case v.drag.draggingCard() && v.drag.list == v.c.list.ID:
 		return v.t.faint
-	case v.drag.draggingItem() && v.drag.overList == v.c.list.ID && v.drag.list != v.c.list.ID:
-		return v.t.accentText
 	case v.focused:
-		return v.t.accent
+		return v.t.accentText
 	}
-	return v.t.lineOnBg
+	return v.t.text
 }
 
 func (v *cardView) lines() []string {
-	w, h := v.rect.w, v.rect.h
-	t := v.t
-	out := make([]string, 0, h)
-	border := v.borderColor()
-	out = append(out, t.paint(border, t.bg, 0, t.corners.top(w)))
+	out := make([]string, 0, v.rect.h)
 	out = append(out, v.frame(v.headerLine()+v.headerSide()))
 	rows := v.bodyRows()
 	body := v.rowLines(rows)
@@ -71,28 +78,19 @@ func (v *cardView) lines() []string {
 		out = append(out, v.bodyLine(body[i], side, i))
 	}
 	out = append(out, v.bodyLine(footer, side, rows))
-	out = append(out, t.paint(border, t.bg, 0, t.corners.bottom(w)))
 	v.emitHits()
 	return out
 }
 
-func (v *cardView) borders() (left, right string) {
-	t := v.t
-	lc, rc := v.borderColor(), v.borderColor()
-	lg, rg := t.corners.v, t.corners.v
-	if v.drag.draggingCard() && v.drag.dropCard == v.c.list.ID {
-		if v.drag.dropAfter {
-			rc, rg = t.accent, "┃"
-		} else {
-			lc, lg = t.accent, "┃"
-		}
-	}
-	return t.paint(lc, t.bg, 0, lg), t.paint(rc, t.bg, 0, rg)
-}
-
 func (v *cardView) frame(content string) string {
-	left, right := v.borders()
-	return left + content + right
+	if !v.drag.draggingCard() || v.drag.dropCard != v.c.list.ID {
+		return content
+	}
+	marker := v.t.paint(v.t.accent, v.t.bg, 0, "┃")
+	if v.drag.dropAfter {
+		return ansi.Truncate(content, v.rect.w-1, "") + marker
+	}
+	return marker + ansi.TruncateLeft(content, 1, "")
 }
 
 func (v *cardView) bodyLine(left ln, side []string, row int) string {
@@ -115,13 +113,15 @@ func (v *cardView) headerSide() string {
 }
 
 func (v *cardView) inner(build func(l *ln, cw int)) ln {
-	t := v.t
+	return v.innerOn(v.t.card, build)
+}
+
+func (v *cardView) innerOn(bg color.Color, build func(l *ln, cw int)) ln {
 	pw := v.panelWidth()
 	var l ln
-	l.pad(t, t.card, 2)
-	build(&l, pw-4)
-	l.fillTo(t, t.card, pw-2)
-	l.pad(t, t.card, 2)
+	l.pad(v.t, bg, cardGutter)
+	build(&l, pw)
+	l.fillTo(v.t, bg, pw)
 	return l
 }
 
@@ -133,7 +133,8 @@ func (v *cardView) headerHovered() bool {
 func (v *cardView) headerLine() string {
 	t := v.t
 	list := v.c.list
-	l := v.inner(func(l *ln, cw int) {
+	bg := v.headerBackground()
+	l := v.innerOn(bg, func(l *ln, cw int) {
 		done, total := v.c.doneCount()
 		count := fmt.Sprintf("%d/%d done", done, total)
 		if v.rect.w < 34 {
@@ -145,33 +146,33 @@ func (v *cardView) headerLine() string {
 			right = max(right, 6)
 		}
 		num := itoa(v.number) + " "
-		availLeft := cw - textWidth(num) - right - 1
+		availLeft := cw - cardGutter - textWidth(num) - right - 1
 		name, who := list.Name, ""
 		if list.Assignee != "" && v.rect.w >= 34 {
 			who = "@" + list.Assignee
 		}
 		name, who = fitHeader(name, who, availLeft)
-		l.put(t, t.dim, t.card, 0, num)
-		l.put(t, t.text, t.card, attrBold, name)
+		l.put(t, t.dim, bg, 0, num)
+		l.put(t, v.nameColor(), bg, attrBold, name)
 		if who != "" {
-			l.put(t, t.dim, t.card, 0, " "+who)
+			l.put(t, t.dim, bg, 0, " "+who)
 		}
-		l.pad(t, t.card, cw-l.w-right)
+		l.pad(t, bg, cw-l.w-right)
 		if hovered {
-			v.headerButtons(l, right)
+			v.headerButtons(l, right, bg)
 			return
 		}
-		l.put(t, t.dim, t.card, 0, alignRight(count, right))
+		l.put(t, t.dim, bg, 0, alignRight(count, right))
 	})
 	return l.String()
 }
 
-func (v *cardView) headerButtons(l *ln, width int) {
+func (v *cardView) headerButtons(l *ln, width int, surface color.Color) {
 	t := v.t
-	l.pad(t, t.card, width-6)
+	l.pad(t, surface, width-6)
 	button := func(glyph string, kind hitKind) {
 		hovered := v.hover.kind == kind && v.hover.list == v.c.list.ID
-		fg, bg, a := t.dim, t.card, attr(0)
+		fg, bg, a := t.dim, surface, attr(0)
 		if hovered {
 			fg, bg = t.text, t.fillOnCard
 			if t.noColor() {
@@ -251,7 +252,7 @@ func (v *cardView) rowLines(n int) []ln {
 					return
 				}
 				if i == 1 {
-					l.put(t, t.dim, t.card, 0, fit(hint, cw))
+					l.put(t, t.dim, t.card, 0, fit(hint, cw-cardGutter))
 				}
 			}))
 		}
@@ -280,7 +281,7 @@ func (v *cardView) itemLine(idx, pw int) ln {
 	if dropRow {
 		bg = t.fillOnCard
 	}
-	bw := pw - 4
+	bw := pw - cardGutter
 	assignee := ""
 	if it.Assignee != "" {
 		assignee = "@" + it.Assignee
@@ -342,14 +343,8 @@ func (v *cardView) itemLine(idx, pw int) ln {
 		}
 		region.put(t, stFg, bg, sa, alignRight(st.Name, g.statusW))
 	}
-	region.fillTo(t, bg, bw+2)
-
-	var line ln
-	line.pad(t, t.card, 1)
-	line.sb.WriteString(region.String())
-	line.w += region.w
-	line.pad(t, t.card, 1)
-	return line
+	region.fillTo(t, bg, pw)
+	return region
 }
 
 func (v *cardView) footerLine() ln {
@@ -403,12 +398,12 @@ func (v *cardView) filterField(l *ln, cw int) {
 func (v *cardView) emitHits() {
 	w, id := v.rect.w, v.c.list.ID
 	pw := v.panelWidth()
-	cw := pw - 4
+	cw := pw - cardGutter
 	v.emit(rect{0, 0, w, v.rect.h}, hitTarget{kind: hitCardBody, list: id})
-	v.emit(rect{1, 1, w - 2, 1}, hitTarget{kind: hitCardHeader, list: id})
+	v.emit(rect{0, 0, w, 1}, hitTarget{kind: hitCardHeader, list: id})
 	if v.headerHovered() {
-		v.emit(rect{3 + cw - 6, 1, 3, 1}, hitTarget{kind: hitCardMaximize, list: id})
-		v.emit(rect{3 + cw - 3, 1, 3, 1}, hitTarget{kind: hitCardHide, list: id})
+		v.emit(rect{pw - 6, 0, 3, 1}, hitTarget{kind: hitCardMaximize, list: id})
+		v.emit(rect{pw - 3, 0, 3, 1}, hitTarget{kind: hitCardHide, list: id})
 	}
 	g := func(it domain.Item) rowGeom {
 		assignee := 0
@@ -423,21 +418,21 @@ func (v *cardView) emitHits() {
 			break
 		}
 		it := v.c.rows[idx]
-		y := 2 + i
-		v.emit(rect{1, y, pw, 1}, hitTarget{kind: hitRow, list: id, item: it.ID, index: idx})
+		y := 1 + i
+		v.emit(rect{0, y, pw, 1}, hitTarget{kind: hitRow, list: id, item: it.ID, index: idx})
 		geom := g(it)
-		x0 := 3
+		x0 := cardGutter
 		v.emit(rect{x0 + geom.pencilX, y, rowPencilWidth, 1}, hitTarget{kind: hitRowEdit, list: id, item: it.ID, index: idx})
 		if geom.statusW > 0 {
 			v.emit(rect{x0 + geom.statusX, y, geom.statusW, 1}, hitTarget{kind: hitRowStatus, list: id, item: it.ID, index: idx})
 		}
 	}
-	fy := 2 + v.bodyRows()
+	fy := 1 + v.bodyRows()
 	if !v.c.filtering {
-		v.emit(rect{3, fy, textWidth("＋ Add item"), 1}, hitTarget{kind: hitAdd, list: id})
+		v.emit(rect{cardGutter, fy, textWidth("＋ Add item"), 1}, hitTarget{kind: hitAdd, list: id})
 	}
 	if v.c.query != "" && !v.c.filtering {
-		v.emit(rect{3 + cw - 2, fy, 3, 1}, hitTarget{kind: hitFilterClear, list: id})
+		v.emit(rect{pw - 3, fy, 3, 1}, hitTarget{kind: hitFilterClear, list: id})
 	}
 	for _, h := range v.late {
 		v.emit(h.area, h.target)
