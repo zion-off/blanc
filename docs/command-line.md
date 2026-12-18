@@ -31,9 +31,11 @@ Options may be given before or after the operands. Use `--` to end option parsin
 
 | Command | Description |
 | --- | --- |
-| `list ls` | Show all lists with the number of open, active and closed items. |
+| `list ls` | Show the lists with the number of open, active and closed items. Archived lists are left out; `--archived` shows only them. |
 | `list add NAME` | Create a list. `-a, --assignee USER` assigns it. |
 | `list edit LIST` | Rename (`--name`) or reassign (`-a`) a list. An empty assignee clears it. |
+| `list archive LIST` | Hide a list from `list ls` and from the interactive view without deleting it. Its items stay and it can still be addressed by name or id. |
+| `list unarchive LIST` | Bring an archived list back. |
 | `list rm LIST` | Delete a list and all its items. `-y, --yes` skips the confirmation, which is required when standard input is not a terminal. |
 
 ## Items

@@ -60,8 +60,12 @@ to end option parsing.
 .SS Lists
 .TP
 .B list ls
-Show all lists with the number of open, active and closed items.
+Show the lists with the number of open, active and closed items.
+Archived lists are left out.
 .RS
+.TP
+.B \-\-archived
+Show the archived lists instead of the active ones.
 .TP
 .B \-\-json
 Print JSON.
@@ -91,6 +95,25 @@ New assignee; an empty value clears it.
 .TP
 .B \-\-json
 Print the updated list as JSON.
+.RE
+.TP
+.BI "list archive " LIST
+Hide a list from
+.B list ls
+and from the interactive view without deleting it.
+The items stay, and the list can still be addressed by name or id.
+.RS
+.TP
+.B \-\-json
+Print the list as JSON.
+.RE
+.TP
+.BI "list unarchive " LIST
+Bring an archived list back.
+.RS
+.TP
+.B \-\-json
+Print the list as JSON.
 .RE
 .TP
 .BI "list rm " LIST

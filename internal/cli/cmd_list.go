@@ -10,22 +10,32 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-type listLs struct{ jsonFlag }
-
-func (c *listLs) Spec() Spec {
-	return Spec{Name: "list ls", Summary: "show all lists with their item counts", MaxArgs: 0}
+type listLs struct {
+	jsonFlag
+	archived bool
 }
 
-func (c *listLs) Bind(fs *pflag.FlagSet) { c.bindJSON(fs) }
+func (c *listLs) Spec() Spec {
+	return Spec{Name: "list ls", Summary: "show the lists with their item counts", MaxArgs: 0}
+}
+
+func (c *listLs) Bind(fs *pflag.FlagSet) {
+	fs.BoolVar(&c.archived, "archived", false, "show the archived lists instead of the active ones")
+	c.bindJSON(fs)
+}
 
 func (c *listLs) Run(ctx context.Context, call *Call) error {
 	svc, err := call.Services(ctx)
 	if err != nil {
 		return err
 	}
-	summaries, err := svc.Lists.Summaries(ctx)
+	all, err := svc.Lists.Summaries(ctx)
 	if err != nil {
 		return err
+	}
+	summaries, archived := domain.PartitionArchived(all)
+	if c.archived {
+		summaries = archived
 	}
 	if c.JSON {
 		views := make([]listSummaryView, 0, len(summaries))
@@ -35,7 +45,7 @@ func (c *listLs) Run(ctx context.Context, call *Call) error {
 		return call.WriteJSON(views)
 	}
 	if len(summaries) == 0 {
-		call.Notice("no lists yet; create one with 'blanc list add NAME'")
+		call.Notice(c.emptyNotice())
 		return nil
 	}
 	table := render.Table{Headers: []string{"id", "name", "assignee", "open", "active", "closed"}}
@@ -45,6 +55,13 @@ func (c *listLs) Run(ctx context.Context, call *Call) error {
 		})
 	}
 	return call.WriteTable(table)
+}
+
+func (c *listLs) emptyNotice() string {
+	if c.archived {
+		return "no archived lists; archive one with 'blanc list archive LIST'"
+	}
+	return "no lists yet; create one with 'blanc list add NAME'"
 }
 
 type listAdd struct {
@@ -148,4 +165,48 @@ func (c *listRm) Run(ctx context.Context, call *Call) error {
 	}
 	call.Confirm("deleted list %d %q", list.ID, list.Name)
 	return nil
+}
+
+type listArchive struct{ jsonFlag }
+
+func (c *listArchive) Spec() Spec {
+	return Spec{Name: "list archive", Args: "LIST", Summary: "hide a list from the list of lists without deleting it", MinArgs: 1, MaxArgs: 1}
+}
+
+func (c *listArchive) Bind(fs *pflag.FlagSet) { c.bindJSON(fs) }
+
+func (c *listArchive) Run(ctx context.Context, call *Call) error {
+	return setArchived(ctx, call, c.JSON, true)
+}
+
+type listUnarchive struct{ jsonFlag }
+
+func (c *listUnarchive) Spec() Spec {
+	return Spec{Name: "list unarchive", Args: "LIST", Summary: "bring an archived list back", MinArgs: 1, MaxArgs: 1}
+}
+
+func (c *listUnarchive) Bind(fs *pflag.FlagSet) { c.bindJSON(fs) }
+
+func (c *listUnarchive) Run(ctx context.Context, call *Call) error {
+	return setArchived(ctx, call, c.JSON, false)
+}
+
+func setArchived(ctx context.Context, call *Call, asJSON, archived bool) error {
+	svc, err := call.Services(ctx)
+	if err != nil {
+		return err
+	}
+	list, err := resolveList(ctx, svc, call.Args[0])
+	if err != nil {
+		return err
+	}
+	updated, err := svc.Lists.SetArchived(ctx, list.ID, archived)
+	if err != nil {
+		return err
+	}
+	verb := "archived"
+	if !archived {
+		verb = "unarchived"
+	}
+	return call.Result(asJSON, newListView(updated), nil, fmt.Sprintf("%s list %d %q", verb, updated.ID, updated.Name))
 }

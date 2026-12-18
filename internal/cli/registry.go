@@ -67,6 +67,8 @@ func DefaultRegistry() *Registry {
 		func() Command { return &listLs{} },
 		func() Command { return &listAdd{} },
 		func() Command { return &listEdit{} },
+		func() Command { return &listArchive{} },
+		func() Command { return &listUnarchive{} },
 		func() Command { return &listRm{} },
 		func() Command { return &itemLs{} },
 		func() Command { return &itemAdd{} },

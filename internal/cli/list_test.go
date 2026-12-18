@@ -153,3 +153,52 @@ func TestListRmConfirmation(t *testing.T) {
 		}
 	})
 }
+
+func TestListArchiveHidesTheListUntilItIsRestored(t *testing.T) {
+	h := newHarness(t)
+	h.must("list", "add", "Work")
+	h.must("list", "add", "Home")
+	h.must("item", "add", "Work", "write the report")
+
+	h.must("list", "archive", "Work")
+	if out := h.must("list", "ls"); out != "2\tHome\t\t0\t0\t0\n" {
+		t.Errorf("ls after archive = %q", out)
+	}
+	if out := h.must("list", "ls", "--archived"); out != "1\tWork\t\t1\t0\t0\n" {
+		t.Errorf("ls --archived = %q", out)
+	}
+	if out := h.must("item", "ls", "Work"); !strings.Contains(out, "write the report") {
+		t.Errorf("archived list is not addressable: %q", out)
+	}
+
+	var archived []map[string]any
+	if err := json.Unmarshal([]byte(h.must("list", "ls", "--archived", "--json")), &archived); err != nil {
+		t.Fatal(err)
+	}
+	if len(archived) != 1 || archived[0]["archived"] != true {
+		t.Errorf("archived json = %v", archived)
+	}
+
+	h.must("list", "unarchive", "1")
+	if out := h.must("list", "ls", "--archived"); out != "" {
+		t.Errorf("ls --archived after unarchive = %q", out)
+	}
+	if out := h.must("list", "ls"); !strings.Contains(out, "Work") {
+		t.Errorf("ls after unarchive = %q", out)
+	}
+}
+
+func TestListLsEmptyArchivedTerminalSaysSoOnStderr(t *testing.T) {
+	h := newHarness(t).terminal()
+	h.must("list", "add", "Work")
+	h.resetIO()
+	h.must("list", "ls", "--archived")
+	if h.Out.String() != "" || !strings.Contains(h.Err.String(), "no archived lists") {
+		t.Errorf("stdout = %q, stderr = %q", h.Out, h.Err)
+	}
+}
+
+func TestListArchiveUnknownListFails(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitFailure, "list", "archive", "nope")
+}
