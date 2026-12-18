@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/zion-off/blanc/internal/store"
@@ -51,7 +52,7 @@ func (base layer) overlay(top layer) layer {
 	return merged
 }
 
-func (l layer) restrictedForProject(path string) (layer, []string) {
+func (l layer) restrictedForProject(path string, builtinStores []string) (layer, []string) {
 	var warnings []string
 	if l.backend != "" && !store.IsBareName(l.backend) {
 		warnings = append(warnings, fmt.Sprintf("%s: ignored backend %q; backend names must resolve on PATH and only the user config may set commands", path, l.backend))
@@ -65,10 +66,10 @@ func (l layer) restrictedForProject(path string) (layer, []string) {
 		warnings = append(warnings, fmt.Sprintf("%s: ignored log_file; it is only read from the user config", path))
 		l.logFile = ""
 	}
-	for backend, options := range l.store {
-		if _, ok := options["command"]; ok {
-			warnings = append(warnings, fmt.Sprintf("%s: ignored store.%s.command; backend programs are only read from the user config", path, backend))
-			delete(options, "command")
+	for _, backend := range slices.Sorted(maps.Keys(l.store)) {
+		if !slices.Contains(builtinStores, backend) {
+			warnings = append(warnings, fmt.Sprintf("%s: ignored store.%s; external backends run programs and may hold credentials, so they are only configured from the user config", path, backend))
+			delete(l.store, backend)
 		}
 	}
 	return l, warnings

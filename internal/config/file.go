@@ -144,7 +144,7 @@ func loadProject(src Sources, userPath string) (layer, []string, string, error) 
 	if err != nil {
 		return layer{}, nil, "", err
 	}
-	l, warnings := l.restrictedForProject(path)
+	l, warnings := l.restrictedForProject(path, src.BuiltinStores)
 	return l, warnings, path, nil
 }
 

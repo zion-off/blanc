@@ -20,7 +20,7 @@ The messages are JSON-RPC 2.0. This document is the whole contract; the Go refer
 
 The program is started with no arguments, the host's environment and working directory, and its standard input and output connected to blanc. Every other store option (`[store.NAME]` keys, `BLANC_STORE_<KEY>`, `--store-opt key=value`) is delivered in the `initialize` request, never in arguments or environment variables, so secrets do not show in the process list. The options `command`, `max_restarts` and `request_timeout` are consumed by blanc itself (see [Restarts and timeouts](#restarts-cancellation-and-timeouts)) and are not forwarded.
 
-A project-level `.blanc/config.toml` cannot set `command`; only the user config file, environment and flags can.
+A project-level `.blanc/config.toml` cannot set any option of a backend that is not built in, `command` included; only the user config file, environment and flags can.
 
 ## Framing
 
