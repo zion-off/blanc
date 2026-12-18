@@ -81,6 +81,8 @@ The `[keys]` table rebinds actions of the interactive view. Each key is an actio
 move-down = ["j", "down", "ctrl+n"]
 ```
 
+An entry for an action that is not in `blanc keys` is ignored with a warning on standard error that names the file and the key.
+
 ## Colors
 
 `[colors.dark]` and `[colors.light]` override the colors of the two palettes. Each key is a token and each value is a color such as `#2f6fdd`, `#fff` or `#ffffff80` (with transparency). Terminals have no transparency, so translucent colors are blended with the background. An unknown token or a bad color is an error that names the file and the key.

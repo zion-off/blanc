@@ -26,7 +26,7 @@ func run() int {
 	defer stop()
 
 	opener := cli.ConfigOpener{
-		Sources: config.System,
+		Sources: configSources,
 		Opener: bootstrap.Opener{
 			Registry: bootstrap.DefaultRegistry(xdg.System()),
 			Clock:    app.SystemClock{},
@@ -43,6 +43,12 @@ func run() int {
 		Version:  version,
 	}
 	return cli.Run(ctx, deps, os.Args[1:])
+}
+
+func configSources(overrides config.Overrides) config.Sources {
+	src := config.System(overrides)
+	src.KeyActions = tuiKeys{}.Actions()
+	return src
 }
 
 func systemEnv() cli.Env {

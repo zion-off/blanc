@@ -74,3 +74,17 @@ func (l layer) restrictedForProject(path string, builtinStores []string) (layer,
 	}
 	return l, warnings
 }
+
+func (l layer) withoutUnknownKeys(path string, actions []string) (layer, []string) {
+	if len(actions) == 0 {
+		return l, nil
+	}
+	var warnings []string
+	for _, action := range slices.Sorted(maps.Keys(l.keys)) {
+		if !slices.Contains(actions, action) {
+			warnings = append(warnings, fmt.Sprintf("%s: ignored keys.%s; it is not an action of the interactive view, run 'blanc keys' to see the valid actions", path, action))
+			delete(l.keys, action)
+		}
+	}
+	return l, warnings
+}

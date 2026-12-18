@@ -57,6 +57,7 @@ type Sources struct {
 	Cwd           string
 	ReadFile      func(string) ([]byte, error)
 	BuiltinStores []string
+	KeyActions    []string
 }
 
 func System(overrides Overrides) Sources {
@@ -70,10 +71,12 @@ func Load(src Sources) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	project, warnings, projectPath, err := loadProject(src, userPath)
+	user, warnings := user.withoutUnknownKeys(userPath, src.KeyActions)
+	project, projectWarnings, projectPath, err := loadProject(src, userPath)
 	if err != nil {
 		return Config{}, err
 	}
+	warnings = append(warnings, projectWarnings...)
 	merged := user.overlay(project)
 	env := parseEnv(src.Environ)
 

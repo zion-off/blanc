@@ -215,6 +215,25 @@ func TestKeyOverrideShowsUpInKeys(t *testing.T) {
 	}
 }
 
+func TestUnknownKeyActionIsReportedByKeysAndConfigShow(t *testing.T) {
+	s := newSandbox(t)
+	cfgDir := filepath.Join(s.home, "config", "blanc")
+	if err := os.MkdirAll(cfgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfgFile := filepath.Join(cfgDir, "config.toml")
+	if err := os.WriteFile(cfgFile, []byte("[keys]\ndown = [\"n\"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := "blanc: warning: " + cfgFile + ": ignored keys.down; it is not an action of the interactive view, run 'blanc keys' to see the valid actions\n"
+	for _, args := range [][]string{{"keys"}, {"config", "show"}} {
+		_, stderr, code := s.run("", args...)
+		if code != 0 || stderr != want {
+			t.Errorf("blanc %s: exit %d, stderr %q, want %q", strings.Join(args, " "), code, stderr, want)
+		}
+	}
+}
+
 func TestWatchSeesChangesFromAnotherProcessAndExits130OnSIGINT(t *testing.T) {
 	s := newSandbox(t)
 	s.must("", "list", "add", "Work")
