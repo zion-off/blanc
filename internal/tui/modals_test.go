@@ -225,8 +225,8 @@ func TestInputModal_HasNoPromptAndFillsTheField(t *testing.T) {
 	if strings.Contains(view, "›") {
 		t.Errorf("input field must not show a prompt glyph:\n%s", view)
 	}
-	if !strings.Contains(m.field(), "48;") && !th.noColor() {
-		t.Errorf("input field must carry a background color: %q", m.field())
+	if field := strings.Join(m.field(), "\n"); !strings.Contains(field, "48;") && !th.noColor() {
+		t.Errorf("input field must carry a background color: %q", field)
 	}
 }
 
@@ -256,4 +256,18 @@ func TestModal_TallerThanTheCardIsCenteredOnTheTerminal(t *testing.T) {
 	if got, want := box.x, (150-box.w)/2; got != want {
 		t.Errorf("help x = %d, want terminal-centered %d", got, want)
 	}
+}
+
+func TestInputModal_ClickingOKSubmits(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 150, height: 30})
+	h.keys("a")
+	for _, r := range "Call dentist" {
+		h.keys(string(r))
+	}
+	box := h.m.modalRect()
+	h.click(box.x+boxInsetX+2, box.y+boxInsetY+inputButtonRow)
+	if h.m.ov.modals.open() {
+		t.Fatalf("clicking OK must close the dialog:\n%s", h.screen())
+	}
+	h.requireText("Call dentist")
 }

@@ -11,8 +11,9 @@ import (
 
 const (
 	inputContentWidth = 40
-	inputButtonRow    = 5
-	inputFieldPad     = 1
+	inputButtonRow    = 7
+	inputFieldPad     = 2
+	inputFieldPadRows = 1
 )
 
 type inputModal struct {
@@ -93,14 +94,23 @@ func (m *inputModal) view() string {
 	if m.errText != "" {
 		note, noteFg = m.errText, t.blocked
 	}
-	body := []string{m.field(), t.onCard(noteFg, 0, fit(note, inputContentWidth)), "", m.bar.render()}
+	body := append(m.field(), t.onCard(noteFg, 0, fit(note, inputContentWidth)), "", m.bar.render())
 	return modalBox(t, m.title, body, inputContentWidth)
 }
 
-func (m *inputModal) field() string {
+func (m *inputModal) field() []string {
 	fill := m.th.fillOnCard
 	edge := m.th.paint(nil, fill, 0, spaces(inputFieldPad))
-	return edge + m.input.View() + edge
+	pad := m.th.paint(nil, fill, 0, spaces(inputContentWidth))
+	rows := make([]string, 0, 1+2*inputFieldPadRows)
+	for range inputFieldPadRows {
+		rows = append(rows, pad)
+	}
+	rows = append(rows, edge+m.input.View()+edge)
+	for range inputFieldPadRows {
+		rows = append(rows, pad)
+	}
+	return rows
 }
 
 func styleInput(input *textinput.Model, th *theme) { styleInputOn(input, th, th.card) }
