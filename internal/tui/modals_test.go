@@ -225,8 +225,15 @@ func TestInputModal_HasNoPromptAndFillsTheField(t *testing.T) {
 	if strings.Contains(view, "›") {
 		t.Errorf("input field must not show a prompt glyph:\n%s", view)
 	}
-	if field := strings.Join(m.field(), "\n"); !strings.Contains(field, "48;") && !th.noColor() {
+	rows := m.field()
+	if len(rows) != 1+2*inputFieldPadRows {
+		t.Fatalf("field rows = %d", len(rows))
+	}
+	if field := strings.Join(rows, "\n"); !strings.Contains(field, "48;") && !th.noColor() {
 		t.Errorf("input field must carry a background color: %q", field)
+	}
+	if !strings.Contains(ansi.Strip(rows[0]), lowerHalfBlock) || !strings.Contains(ansi.Strip(rows[len(rows)-1]), upperHalfBlock) {
+		t.Errorf("the field must extend half a row above and below the text: %q", rows)
 	}
 }
 

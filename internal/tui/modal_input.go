@@ -11,8 +11,10 @@ import (
 
 const (
 	inputContentWidth = 40
+	lowerHalfBlock    = "▄"
+	upperHalfBlock    = "▀"
 	inputFieldPad     = 2
-	inputFieldPadRows = 0
+	inputFieldPadRows = 1
 	inputButtonRow    = 5 + 2*inputFieldPadRows
 )
 
@@ -101,16 +103,23 @@ func (m *inputModal) view() string {
 func (m *inputModal) field() []string {
 	fill := m.th.fillOnCard
 	edge := m.th.paint(nil, fill, 0, spaces(inputFieldPad))
-	pad := m.th.paint(nil, fill, 0, spaces(inputContentWidth))
 	rows := make([]string, 0, 1+2*inputFieldPadRows)
 	for range inputFieldPadRows {
-		rows = append(rows, pad)
+		rows = append(rows, m.halfPadRow(fill, lowerHalfBlock))
 	}
 	rows = append(rows, edge+m.input.View()+edge)
 	for range inputFieldPadRows {
-		rows = append(rows, pad)
+		rows = append(rows, m.halfPadRow(fill, upperHalfBlock))
 	}
 	return rows
+}
+
+func (m *inputModal) halfPadRow(fill color.Color, block string) string {
+	t := m.th
+	if t.noColor() {
+		return t.cardPad(inputContentWidth)
+	}
+	return t.paint(fill, t.card, 0, strings.Repeat(block, inputContentWidth))
 }
 
 func styleInput(input *textinput.Model, th *theme) { styleInputOn(input, th, th.card) }
