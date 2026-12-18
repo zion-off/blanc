@@ -13,7 +13,7 @@ The `internal/domain` package has no dependencies and does no I/O. Every rule ab
 
 | Type | Fields |
 | --- | --- |
-| `List` | `ID`, `Name`, `Assignee`, `CreatedAt`, `UpdatedAt` |
+| `List` | `ID`, `Name`, `Assignee`, `Archived`, `CreatedAt`, `UpdatedAt` |
 | `Item` | `ID`, `ListID`, `Title`, `Notes`, `Status`, `Assignee`, `Rank`, `CreatedAt`, `UpdatedAt` |
 | `Status` | `Key`, `Name`, `Category`, `Builtin`, `Position` |
 
@@ -36,6 +36,7 @@ Services publish a `domain.Event` after each successful change. The event has a 
 | Name | Constant |
 | --- | --- |
 | `list.created`, `list.updated`, `list.deleted` | `EventListCreated`, `EventListUpdated`, `EventListDeleted` |
+| `list.archived`, `list.unarchived` | `EventListArchived`, `EventListUnarchived` |
 | `item.created`, `item.updated`, `item.deleted` | `EventItemCreated`, `EventItemUpdated`, `EventItemDeleted` |
 | `item.status_changed` | `EventItemStatusChanged` |
 | `item.moved` | `EventItemMoved` |

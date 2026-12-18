@@ -34,6 +34,29 @@ func TestListApply_IsAtomic(t *testing.T) {
 	}
 }
 
+func TestListSetArchived(t *testing.T) {
+	l, _ := domain.NewList("Work", "", now)
+	later := now.Add(time.Hour)
+	l.SetArchived(true, later)
+	if !l.Archived || !l.UpdatedAt.Equal(later) {
+		t.Errorf("SetArchived(true) = %+v", l)
+	}
+	l.SetArchived(false, later.Add(time.Hour))
+	if l.Archived {
+		t.Errorf("SetArchived(false) left the list archived: %+v", l)
+	}
+}
+
+func TestPartitionArchived(t *testing.T) {
+	a := domain.ListSummary{List: domain.List{ID: 1}}
+	b := domain.ListSummary{List: domain.List{ID: 2, Archived: true}}
+	c := domain.ListSummary{List: domain.List{ID: 3}}
+	active, archived := domain.PartitionArchived([]domain.ListSummary{a, b, c})
+	if len(active) != 2 || active[0].ID != 1 || active[1].ID != 3 || len(archived) != 1 || archived[0].ID != 2 {
+		t.Errorf("PartitionArchived = %+v, %+v", active, archived)
+	}
+}
+
 func TestNewItem(t *testing.T) {
 	it, err := domain.NewItem(3, domain.ItemDraft{Title: " Write tests ", Notes: " some\nnotes "}, "a0", now)
 	if err != nil {

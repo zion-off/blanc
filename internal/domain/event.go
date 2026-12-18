@@ -6,6 +6,8 @@ const (
 	EventListCreated       = "list.created"
 	EventListUpdated       = "list.updated"
 	EventListDeleted       = "list.deleted"
+	EventListArchived      = "list.archived"
+	EventListUnarchived    = "list.unarchived"
 	EventItemCreated       = "item.created"
 	EventItemUpdated       = "item.updated"
 	EventItemStatusChanged = "item.status_changed"
@@ -17,7 +19,7 @@ const (
 
 func EventNames() []string {
 	return []string{
-		EventListCreated, EventListUpdated, EventListDeleted,
+		EventListCreated, EventListUpdated, EventListDeleted, EventListArchived, EventListUnarchived,
 		EventItemCreated, EventItemUpdated, EventItemStatusChanged, EventItemMoved, EventItemDeleted,
 		EventStatusCreated, EventStatusDeleted,
 	}

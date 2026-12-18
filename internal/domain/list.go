@@ -6,6 +6,7 @@ type List struct {
 	ID        int64
 	Name      string
 	Assignee  string
+	Archived  bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -23,6 +24,17 @@ type ListSummary struct {
 }
 
 func (s ListSummary) Total() int { return s.Open + s.Active + s.Closed }
+
+func PartitionArchived(summaries []ListSummary) (active, archived []ListSummary) {
+	for _, s := range summaries {
+		if s.Archived {
+			archived = append(archived, s)
+			continue
+		}
+		active = append(active, s)
+	}
+	return active, archived
+}
 
 func NewList(name, assignee string, now time.Time) (List, error) {
 	l := List{CreatedAt: now, UpdatedAt: now}
@@ -54,4 +66,9 @@ func (l *List) Apply(p ListPatch, now time.Time) error {
 	next.UpdatedAt = now
 	*l = next
 	return nil
+}
+
+func (l *List) SetArchived(archived bool, now time.Time) {
+	l.Archived = archived
+	l.UpdatedAt = now
 }
