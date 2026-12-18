@@ -34,3 +34,12 @@ func (tuiKeys) Bindings(overrides map[string][]string) []cli.KeyBinding {
 	}
 	return bindings
 }
+
+func (tuiKeys) Actions() []string {
+	infos := tui.Bindings(nil)
+	actions := make([]string, len(infos))
+	for i, info := range infos {
+		actions[i] = info.Action
+	}
+	return actions
+}

@@ -35,6 +35,7 @@ func (c *keys) Run(_ context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
+	writeWarnings(call.Env.Stderr, cfg.Warnings)
 	bindings := call.KeyCatalog().Bindings(cfg.Keys)
 	views := make([]keyView, 0, len(bindings))
 	for _, b := range bindings {

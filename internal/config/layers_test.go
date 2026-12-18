@@ -258,6 +258,57 @@ func TestKeys(t *testing.T) {
 	}
 }
 
+var keyActions = []string{"quit", "move-down", "toggle-done"}
+
+func TestKeys_UnknownActionIsIgnoredWithAWarning(t *testing.T) {
+	files := map[string]string{
+		userFile:                   "[keys]\ndown = [\"n\"]\nquit = \"Q\"\n",
+		"/repo/.blanc/config.toml": "[keys]\nbogus = \"b\"\ntoggle-done = \"t\"\n",
+	}
+	src := layered("/repo", files)
+	src.KeyActions = keyActions
+	cfg, err := config.Load(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cfg.Keys["down"]; ok {
+		t.Errorf("keys = %v; the unknown action down must be dropped", cfg.Keys)
+	}
+	if _, ok := cfg.Keys["bogus"]; ok {
+		t.Errorf("keys = %v; the unknown action bogus must be dropped", cfg.Keys)
+	}
+	if !slices.Equal(cfg.Keys["quit"], []string{"Q"}) || !slices.Equal(cfg.Keys["toggle-done"], []string{"t"}) {
+		t.Errorf("keys = %v; the known actions must be kept", cfg.Keys)
+	}
+	want := []string{
+		userFile + ": ignored keys.down; it is not an action of the interactive view, run 'blanc keys' to see the valid actions",
+		"/repo/.blanc/config.toml: ignored keys.bogus; it is not an action of the interactive view, run 'blanc keys' to see the valid actions",
+	}
+	if !slices.Equal(cfg.Warnings, want) {
+		t.Errorf("warnings = %q\nwant %q", cfg.Warnings, want)
+	}
+
+	unchecked, err := config.Load(layered("/repo", files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := unchecked.Keys["down"]; !ok || len(unchecked.Warnings) != 0 {
+		t.Errorf("without key actions: keys = %v, warnings = %q; nothing must be checked", unchecked.Keys, unchecked.Warnings)
+	}
+}
+
+func TestKeys_KnownActionsLoadWithoutWarnings(t *testing.T) {
+	src := layered("/anywhere", map[string]string{userFile: "[keys]\nmove-down = [\"j\", \"n\"]\n"})
+	src.KeyActions = keyActions
+	cfg, err := config.Load(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(cfg.Keys["move-down"], []string{"j", "n"}) || len(cfg.Warnings) != 0 {
+		t.Errorf("keys = %v, warnings = %q", cfg.Keys, cfg.Warnings)
+	}
+}
+
 func TestTheme(t *testing.T) {
 	cfg, err := config.Load(layered("/", nil))
 	if err != nil || cfg.Theme != "auto" {

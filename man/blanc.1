@@ -328,6 +328,7 @@ Print JSON.
 List every action of the interactive view with its effective keys and description, taking the
 .B [keys]
 table of the config file into account.
+Warnings about ignored settings go to standard error.
 .RS
 .TP
 .B \-\-json
@@ -692,6 +693,7 @@ Each key is an action name from
 .B blanc keys
 and the value is a key or a list of keys, for example
 .BR "move\-down = [\(dqj\(dq, \(dqdown\(dq, \(dqctrl+n\(dq]" .
+An entry for an unknown action is ignored with a warning that names the file and the key.
 .SH EXAMPLES
 Create a list and add items:
 .PP

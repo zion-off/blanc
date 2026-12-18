@@ -145,7 +145,8 @@ func loadProject(src Sources, userPath string) (layer, []string, string, error) 
 		return layer{}, nil, "", err
 	}
 	l, warnings := l.restrictedForProject(path, src.BuiltinStores)
-	return l, warnings, path, nil
+	l, keyWarnings := l.withoutUnknownKeys(path, src.KeyActions)
+	return l, append(warnings, keyWarnings...), path, nil
 }
 
 func findProjectFile(src Sources, userPath string) string {

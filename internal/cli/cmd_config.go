@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/spf13/pflag"
 )
@@ -25,9 +24,7 @@ func (c *configShow) Run(_ context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
-	for _, warning := range cfg.Warnings {
-		fmt.Fprintf(call.Env.Stderr, "blanc: warning: %s\n", warning)
-	}
+	writeWarnings(call.Env.Stderr, cfg.Warnings)
 	view := newConfigView(cfg)
 	if c.JSON {
 		return call.WriteJSON(view)

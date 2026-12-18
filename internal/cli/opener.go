@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 
 	"github.com/zion-off/blanc/internal/bootstrap"
@@ -28,9 +27,7 @@ func (o ConfigOpener) Open(ctx context.Context, req OpenRequest) (Runtime, io.Cl
 	if err != nil {
 		return Runtime{}, nil, err
 	}
-	for _, warning := range cfg.Warnings {
-		fmt.Fprintf(o.Stderr, "blanc: warning: %s\n", warning)
-	}
+	writeWarnings(o.Stderr, cfg.Warnings)
 	var mirror io.Writer
 	if req.MirrorLogs {
 		mirror = o.Stderr
