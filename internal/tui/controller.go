@@ -225,7 +225,7 @@ func (c *controller) showAll() tea.Cmd {
 func (c *controller) loadNewlyShown(ids ...int64) tea.Cmd {
 	var need []int64
 	for _, id := range ids {
-		if cd, ok := c.ws.cards[id]; ok && !cd.loaded {
+		if _, ok := c.ws.cards[id]; ok {
 			need = append(need, id)
 		}
 	}
