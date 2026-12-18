@@ -50,7 +50,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | `item reopen ID...` | Set finished items (any status in the closed category) back to todo. |
 | `item set-status ID STATUS` | Set the status of an item. |
 | `item mv ID` | Move an item inside its list, or to another list. |
-| `item rm ID...` | Delete items. All ids are checked before anything is deleted. |
+| `item rm ID...` | Delete items. All ids are checked before anything is deleted. A repeated id counts once. |
 
 ### `item ls`
 
@@ -62,7 +62,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 
 ### `item add`
 
-With `-` as the title, or with no title when standard input is not a terminal, one item is added for each non-empty line read from standard input, in order.
+With `-` as the title, or with no title when standard input is not a terminal, one item is added for each non-empty line read from standard input, in order. If a line cannot be added, the items before it stay added and are reported before the error.
 
 | Option | Description |
 | --- | --- |

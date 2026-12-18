@@ -44,6 +44,18 @@ func parseIDs(kind string, args []string) ([]int64, error) {
 	return ids, nil
 }
 
+func distinct(ids []int64) []int64 {
+	seen := make(map[int64]bool, len(ids))
+	unique := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			unique = append(unique, id)
+		}
+	}
+	return unique
+}
+
 func formatID(id int64) string { return strconv.FormatInt(id, 10) }
 
 func formatIDs(ids []int64) []string {

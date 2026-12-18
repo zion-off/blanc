@@ -320,3 +320,27 @@ func TestItemRmPromptOnTerminal(t *testing.T) {
 		t.Errorf("prompt = %q", h.Err)
 	}
 }
+
+func TestItemRmIgnoresRepeatedIDs(t *testing.T) {
+	h := seeded(t)
+	h.withStdin("a\nb\n").must("item", "add", "Work", "-")
+	h.withStdin("").must("item", "rm", "1", "1", "-y")
+	if got := titles(t, h, "Work"); !sameOrder(got, "b") {
+		t.Errorf("items after rm = %v", got)
+	}
+}
+
+func TestItemAddFromStdinPrintsCreatedIDsWhenALaterLineFails(t *testing.T) {
+	h := seeded(t).withStdin("ok1\n" + strings.Repeat("x", 100_000) + "\n")
+	h.expectExit(cli.ExitUsage, "item", "add", "Work", "-")
+	if h.Out.String() != "1\n" {
+		t.Errorf("stdout = %q, want the id of the item that was added", h.Out)
+	}
+	if !strings.Contains(h.Err.String(), "title 2 of 2 (1 added)") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+	h.withStdin("")
+	if got := titles(t, h, "Work"); !sameOrder(got, "ok1") {
+		t.Errorf("items = %v", got)
+	}
+}
