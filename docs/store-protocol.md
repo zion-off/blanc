@@ -1,3 +1,10 @@
+---
+title: Store protocol
+summary: The JSON-RPC contract between blanc and an external store.
+section: stores
+order: 1
+---
+
 # blanc store protocol (version 1)
 
 blanc keeps its lists, items and statuses in a *store*. SQLite is built in. Any other store can be a separate program, written in any language, that speaks this protocol over standard input and output. blanc starts the program, sends it requests and reads its replies. Nothing has to be recompiled.

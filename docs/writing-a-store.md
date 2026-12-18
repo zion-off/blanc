@@ -1,0 +1,83 @@
+---
+title: Writing a store
+summary: Add a backend in Go or as an external program.
+section: stores
+order: 0
+---
+
+# Writing a store
+
+There are two ways to add a data store.
+
+| | In-tree adapter | External program |
+| --- | --- | --- |
+| Language | Go | Anything |
+| Rebuild blanc | Yes | No |
+| Interface | The ports in `internal/app/ports.go` | The [store protocol](/store-protocol) over standard input and output |
+| Test with | `storetest.Run` | `blanc-store-check` |
+
+Prefer an external program unless the store has to be part of the `blanc` binary. SQLite is built in. It is also available as the external program `blanc-store-sqlite`, which is the best example to read.
+
+## An external program
+
+1. Read the [store protocol](/store-protocol). It is the whole contract.
+2. Implement every method in the table, in any language. The Python sketch in the protocol shows the shape of the main loop.
+3. Put the program on `PATH` as `blanc-store-NAME`, or point `store.NAME.command` at it.
+4. Test it:
+
+```
+blanc-store-check ./blanc-store-yours
+blanc-store-check --option dsn=postgres://localhost/test ./blanc-store-yours
+```
+
+The checker starts your program the way blanc does, once per connection, and runs every case of the contract suite through it. A passing run means that blanc's services work with your store. It is the same suite that tests the built-in adapters.
+
+If your store keeps data on disk, follow the `scratch_dir` convention described in the protocol, so that every test case starts empty.
+
+If you write the store in Go, the `internal/store/external/server` package implements the server side of the protocol. `cmd/blanc-store-sqlite` is a short program on top of it.
+
+## An in-tree adapter
+
+An adapter implements `app.Store`:
+
+- `ListRepository`, `ItemRepository`, `StatusRepository`: CRUD, plus `FindByName`, `Summaries` and `ByList` with a `domain.ItemFilter`.
+- `ChangeFeed`: `Subscribe` returns a `Subscription` with a `Changes()` channel, `Watch(scope)` and `Close()`.
+
+Register it with the registry in `internal/bootstrap`:
+
+```go
+registry.Register(mystore.Name, mystore.Factory(dirs))
+```
+
+A factory receives the store options as `store.Options` and a logger, and returns an `app.Store`.
+
+Run the contract suite from your package tests:
+
+```go
+func TestContract(t *testing.T) {
+    storetest.Run(t, func(t *testing.T) storetest.Connect {
+        path := filepath.Join(t.TempDir(), "test.db")
+        return func(t *testing.T) app.Store {
+            st, err := mystore.Open(context.Background(), path, slog.Default())
+            if err != nil {
+                t.Fatal(err)
+            }
+            t.Cleanup(func() { st.Close() })
+            return st
+        }
+    })
+}
+```
+
+The outer function creates an empty store for one case. The inner function opens a connection to it. The `feed` case calls it twice to check that two connections to one store see each other's changes.
+
+## What the suite checks
+
+| Case | Covers |
+| --- | --- |
+| `lists` | Unique names ignoring case, lookup, summaries, deletion that removes items |
+| `items` | Creation, ordering by `(rank, id)`, updates, filters by status, assignee and text |
+| `statuses` | Built-in statuses, custom statuses, `in_use` and `not_found` errors |
+| `feed` | Change delivery in commit order, scope filtering, two connections to one store |
+| `moves` | Moving an item to another list and reporting a change for both lists |
+| `search` | Case-insensitive text search across titles and notes |
