@@ -494,7 +494,7 @@ The default is
 .I .blanc/config.toml
 Project configuration.
 It is found by walking up from the current directory and is read after the user file, so it wins over it.
-A project file cannot define hooks or backend commands; they are ignored with a warning, because a file that arrives with a repository must not be able to run programs.
+A project file cannot define hooks or backend commands, and its backend must be a bare name without a path separator; such settings are ignored with a warning, because a file that arrives with a repository must not be able to run programs.
 .TP
 .I $XDG_DATA_HOME/blanc/blanc.db
 The sqlite database.
