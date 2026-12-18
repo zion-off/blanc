@@ -2,6 +2,7 @@ package tui
 
 import (
 	"github.com/charmbracelet/colorprofile"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -104,17 +105,17 @@ func TestHelpModal_Scrolls(t *testing.T) {
 
 func TestHelpSections_ListEffectiveKeys(t *testing.T) {
 	km := newKeymap(map[string][]string{nameToggleDone: {"t"}, nameHelp: {}}, discardLog())
-	var text strings.Builder
+	keys := map[string][]string{}
 	for _, s := range km.helpSections() {
 		for _, e := range s.entries {
-			text.WriteString(e.keys + " | " + e.desc + "\n")
+			keys[e.desc] = e.keys
 		}
 	}
-	if !strings.Contains(text.String(), "t | Toggle done") {
-		t.Errorf("help lacks the overridden key:\n%s", text.String())
+	if got := keys["Toggle done"]; !slices.Equal(got, []string{"t"}) {
+		t.Errorf("help lists %q for Toggle done, want the overridden key", got)
 	}
-	if !strings.Contains(text.String(), "(unbound) | Show this help") {
-		t.Errorf("unbound actions should be marked:\n%s", text.String())
+	if got, ok := keys["Show this help"]; !ok || len(got) != 0 {
+		t.Errorf("an unbound action keeps its entry with no keys, got %q (listed %t)", got, ok)
 	}
 }
 
@@ -283,8 +284,8 @@ func TestInputModal_ClickingOKSubmits(t *testing.T) {
 func TestHelpModal_ShowsEachKeyAsItsOwnChip(t *testing.T) {
 	th := newTheme(themeDark, nil, cornersSquare)
 	m := newHelpModal(th, []helpSection{{title: "General", entries: []helpEntry{
-		{keys: "l / right / tab", desc: "Focus the next card"},
-		{keys: helpUnbound, desc: "Show this help"},
+		{keys: []string{"l", "right", "tab"}, desc: "Focus the next card"},
+		{desc: "Show this help"},
 	}}}, 20, 120)
 	view := ansi.Strip(m.view())
 	for _, want := range []string{"General", " l ", " right ", " tab ", "Focus the next card", "(unbound)", "esc to close"} {
@@ -342,8 +343,8 @@ func TestHelpModal_KeepsItsBorderWithoutColor(t *testing.T) {
 func helpWithSearch(width int) *helpModal {
 	th := newTheme(themeDark, nil, cornersSquare)
 	return newHelpModal(th, []helpSection{
-		{title: "General", entries: []helpEntry{{keys: "q / ctrl+c", desc: "Quit"}, {keys: "?", desc: "Show this help"}}},
-		{title: "Items", entries: []helpEntry{{keys: "x / space", desc: "Toggle done"}, {keys: "dd", desc: "Delete the item"}}},
+		{title: "General", entries: []helpEntry{{keys: []string{"q", "ctrl+c"}, desc: "Quit"}, {keys: []string{"?"}, desc: "Show this help"}}},
+		{title: "Items", entries: []helpEntry{{keys: []string{"x", "space"}, desc: "Toggle done"}, {keys: []string{"dd"}, desc: "Delete the item"}}},
 	}, 20, width)
 }
 
@@ -443,5 +444,19 @@ func TestHelpModal_SearchFieldHasHalfRowPaddingAboveAndBelow(t *testing.T) {
 	}
 	if !strings.Contains(field, "  / Search shortcuts") {
 		t.Errorf("the field text must be inset: %q", field)
+	}
+}
+
+func TestHelpModal_SearchMatchesIndividualKeys(t *testing.T) {
+	km := newKeymap(nil, discardLog())
+	m := newHelpModal(newTheme(themeDark, nil, cornersSquare), km.helpSections(), 80, 160)
+	m.update(keyMsg("/"))
+	typeInto(m, "/")
+	view := ansi.Strip(m.view())
+	for _, spec := range actionSpecs {
+		want := slices.Contains(spec.keys, "/")
+		if got := strings.Contains(view, spec.desc); got != want {
+			t.Errorf("searching / shows %q = %t, want %t:\n%s", spec.desc, got, want, view)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -92,7 +93,7 @@ func matchingEntries(s helpSection, query string) []helpEntry {
 	}
 	var out []helpEntry
 	for _, e := range s.entries {
-		if strings.Contains(strings.ToLower(e.keys), query) || strings.Contains(strings.ToLower(e.desc), query) {
+		if e.keyMatches(query) || strings.Contains(strings.ToLower(e.desc), query) {
 			out = append(out, e)
 		}
 	}
@@ -104,30 +105,31 @@ func (m *helpModal) search() {
 	m.vp.offset = 0
 }
 
-func splitKeys(keys string) []string { return strings.Split(keys, " / ") }
+func (e helpEntry) keyMatches(query string) bool {
+	return slices.ContainsFunc(e.keys, func(k string) bool { return strings.Contains(strings.ToLower(k), query) })
+}
 
-func keyChipsWidth(keys string) int {
-	if keys == helpUnbound {
-		return textWidth(keys)
+func keyChipsWidth(keys []string) int {
+	if len(keys) == 0 {
+		return textWidth(helpUnbound)
 	}
-	parts := splitKeys(keys)
-	w := helpKeyGap * (len(parts) - 1)
-	for _, k := range parts {
+	w := helpKeyGap * (len(keys) - 1)
+	for _, k := range keys {
 		w += textWidth(k) + 2
 	}
 	return w
 }
 
-func paintKeyChips(l *ln, th *theme, surface color.Color, keys string) {
-	if keys == helpUnbound {
-		l.put(th, th.faint, surface, 0, keys)
+func paintKeyChips(l *ln, th *theme, surface color.Color, keys []string) {
+	if len(keys) == 0 {
+		l.put(th, th.faint, surface, 0, helpUnbound)
 		return
 	}
 	chip := th.card
 	if th.noColor() {
 		chip = surface
 	}
-	for i, k := range splitKeys(keys) {
+	for i, k := range keys {
 		if i > 0 {
 			l.pad(th, surface, helpKeyGap)
 		}

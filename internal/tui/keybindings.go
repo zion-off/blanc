@@ -238,7 +238,7 @@ type helpSection struct {
 }
 
 type helpEntry struct {
-	keys string
+	keys []string
 	desc string
 }
 
@@ -250,14 +250,10 @@ func (km *keymap) helpSections() []helpSection {
 			if a.spec.group != group {
 				continue
 			}
-			keys := strings.Join(km.displays(a), " / ")
-			if keys == "" {
-				keys = "(unbound)"
-			}
-			sec.entries = append(sec.entries, helpEntry{keys: keys, desc: a.spec.desc})
+			sec.entries = append(sec.entries, helpEntry{keys: km.displays(a), desc: a.spec.desc})
 		}
 		if group == groupCards {
-			sec.entries = append(sec.entries, helpEntry{keys: "1-9", desc: "Jump to card 1-9"})
+			sec.entries = append(sec.entries, helpEntry{keys: []string{"1-9"}, desc: "Jump to card 1-9"})
 		}
 		sections = append(sections, sec)
 	}
