@@ -176,14 +176,15 @@ func (v *cardView) headerLine() string {
 
 type headerLight struct {
 	kind  hitKind
+	glyph string
 	color func(*theme) color.Color
 }
 
 func (v *cardView) lights() []headerLight {
 	return []headerLight{
-		{hitCardArchive, func(t *theme) color.Color { return t.blocked }},
-		{hitCardHide, func(t *theme) color.Color { return t.prog }},
-		{hitCardMaximize, func(t *theme) color.Color { return t.closed }},
+		{hitCardArchive, archiveGlyph, func(t *theme) color.Color { return t.blocked }},
+		{hitCardHide, hideGlyph, func(t *theme) color.Color { return t.prog }},
+		{hitCardMaximize, maximizeGlyph(v.maxed), func(t *theme) color.Color { return t.closed }},
 	}
 }
 
@@ -195,25 +196,34 @@ func (v *cardView) paintLights(l *ln, surface color.Color) {
 			l.pad(t, surface, headerLightPitch-1)
 		}
 		hovered := v.hover.kind == light.kind && v.hover.list == v.c.list.ID
-		fg, a := t.faint, attr(0)
+		fg, a, glyph := t.faint, attr(0), headerLightDot
 		if lit {
 			fg = light.color(t)
 		}
 		if hovered {
 			fg = t.glow(light.color(t))
 			if t.noColor() {
-				a = attrReverse
+				a, glyph = attrReverse, light.glyph
 			}
 		}
-		l.put(t, fg, surface, a, headerLightDot)
+		l.put(t, fg, surface, a, glyph)
 	}
 }
 
 const (
 	headerLightDot   = "●"
+	archiveGlyph     = "↧"
+	hideGlyph        = "−"
 	headerLightPitch = 2
 	headerLightsGap  = 2
 )
+
+func maximizeGlyph(maxed bool) string {
+	if maxed {
+		return "⤡"
+	}
+	return "⤢"
+}
 
 func fitHeader(name, who string, avail int) (string, string) {
 	whoW := 0
