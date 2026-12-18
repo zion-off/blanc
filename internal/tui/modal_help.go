@@ -12,7 +12,7 @@ type helpModal struct {
 	th       *theme
 	surface  color.Color
 	sections []helpSection
-	keyW     int
+	colW     int
 	lines    []string
 	rows     int
 	vp       viewport
@@ -23,7 +23,9 @@ type helpModal struct {
 
 const (
 	helpKeyGap    = 1
+	helpChipPad   = 2
 	helpDescGap   = 3
+	helpMinDesc   = 16
 	helpMouse     = "Mouse: click, double-click to edit, drag to reorder or move, wheel to scroll."
 	helpUnbound   = "(unbound)"
 	helpMinWidth  = 30
@@ -41,18 +43,20 @@ func helpSurface(th *theme) color.Color {
 
 func newHelpModal(th *theme, sections []helpSection, maxRows, maxWidth int) *helpModal {
 	m := &helpModal{th: th, surface: helpSurface(th), sections: sections}
+	keyW := 0
 	for _, s := range sections {
 		for _, e := range s.entries {
-			m.keyW = max(m.keyW, keyChipsWidth(e.keys))
+			keyW = max(keyW, keyChipsWidth(e.keys))
 		}
 	}
 	natural := textWidth(helpMouse)
 	for _, s := range sections {
 		for _, e := range s.entries {
-			natural = max(natural, m.keyW+helpDescGap+textWidth(e.desc))
+			natural = max(natural, keyW+helpDescGap+textWidth(e.desc))
 		}
 	}
 	m.contentW = clamp(natural, min(natural, helpMinWidth), max(helpMinWidth, maxWidth-boxChromeW))
+	m.colW = min(keyW, max(textWidth(helpUnbound), m.contentW-helpDescGap-helpMinDesc))
 	m.lines = m.render("")
 	m.rows = clamp(len(m.lines), 1, max(1, maxRows-helpListInset))
 	return m
@@ -71,11 +75,7 @@ func (m *helpModal) render(query string) []string {
 		}
 		lines = append(lines, th.paint(th.accentText, surface, attrBold, s.title))
 		for _, e := range entries {
-			var l ln
-			paintKeyChips(&l, th, surface, e.keys)
-			l.pad(th, surface, m.keyW-l.w+helpDescGap)
-			l.put(th, th.text, surface, 0, truncate(e.desc, max(1, m.contentW-l.w)))
-			lines = append(lines, l.String())
+			lines = append(lines, m.entryLines(e)...)
 		}
 	}
 	if query != "" {
@@ -85,6 +85,40 @@ func (m *helpModal) render(query string) []string {
 		return lines
 	}
 	return append(lines, "", th.paint(th.dim, surface, 0, truncate(helpMouse, m.contentW)))
+}
+
+func (m *helpModal) entryLines(e helpEntry) []string {
+	th, surface := m.th, m.surface
+	rows := chipRows(e.keys, m.colW)
+	out := make([]string, 0, len(rows))
+	for i, keys := range rows {
+		var l ln
+		paintKeyChips(&l, th, surface, keys)
+		if i == 0 {
+			l.pad(th, surface, m.colW-l.w+helpDescGap)
+			l.put(th, th.text, surface, 0, truncate(e.desc, max(1, m.contentW-l.w)))
+		}
+		out = append(out, l.String())
+	}
+	return out
+}
+
+func chipRows(keys []string, width int) [][]string {
+	var rows [][]string
+	var row []string
+	w := 0
+	for _, k := range keys {
+		k = truncate(k, max(1, width-helpChipPad))
+		kw := textWidth(k) + helpChipPad
+		if len(row) > 0 && w+helpKeyGap+kw > width {
+			rows, row, w = append(rows, row), nil, 0
+		}
+		if len(row) > 0 {
+			w += helpKeyGap
+		}
+		row, w = append(row, k), w+kw
+	}
+	return append(rows, row)
 }
 
 func matchingEntries(s helpSection, query string) []helpEntry {
@@ -115,7 +149,7 @@ func keyChipsWidth(keys []string) int {
 	}
 	w := helpKeyGap * (len(keys) - 1)
 	for _, k := range keys {
-		w += textWidth(k) + 2
+		w += textWidth(k) + helpChipPad
 	}
 	return w
 }
