@@ -24,7 +24,6 @@ func isForeignKeyViolation(err error) bool {
 	if !errors.As(err, &se) {
 		return false
 	}
-	// ON DELETE RESTRICT surfaces as SQLITE_CONSTRAINT_TRIGGER, not _FOREIGNKEY.
 	code := se.Code()
 	return code == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY || code == sqlite3.SQLITE_CONSTRAINT_TRIGGER
 }
