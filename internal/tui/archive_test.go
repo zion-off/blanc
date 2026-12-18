@@ -15,9 +15,33 @@ func archivedNames(h *harness) []string {
 	return names
 }
 
+func (h *harness) clickArchivedModal(row int, button archivedButton) {
+	h.t.Helper()
+	box := h.m.modalRect()
+	x := boxInsetX
+	switch button {
+	case buttonRestore:
+		x += archivedWidth - 1 - textWidth(deleteLabel) - 1 - textWidth(restoreLabel) + 1
+	case buttonDelete:
+		x += archivedWidth - 2
+	}
+	h.click(box.x+x, box.y+boxInsetY+archivedFirstRow+row)
+}
+
+func (h *harness) showsArchivedRow(name string) bool {
+	for _, line := range splitLines(h.screen()) {
+		if strings.Contains(line, name) && strings.Contains(line, "Restore") {
+			return true
+		}
+	}
+	return false
+}
+
 func TestArchive_KeyHidesTheFocusedListAndCountsIt(t *testing.T) {
 	be := threeLists()
 	h := newHarness(t, be, nil)
+	h.requireText("Archived (0)")
+
 	h.keys("l", "Z")
 
 	if slices.Contains(listNames(h), "Home") || !slices.Equal(archivedNames(h), []string{"Home"}) {
@@ -26,6 +50,7 @@ func TestArchive_KeyHidesTheFocusedListAndCountsIt(t *testing.T) {
 	if h.m.ws.isShown(2) || h.m.ws.cards[2] != nil {
 		t.Errorf("an archived list must leave the view, shown = %v", h.m.ws.shown)
 	}
+	h.requireText("Archived (1)")
 	h.requireText("Archived “Home”")
 	if !strings.Contains(h.line(0), "Work") || strings.Contains(h.line(0), "Home") {
 		t.Errorf("bar = %q", h.line(0))
@@ -57,6 +82,111 @@ func TestArchive_HeaderButtonSitsLeftOfMaximize(t *testing.T) {
 	h.clickRegion(hitCardArchive, forList(1))
 	if !slices.Equal(archivedNames(h), []string{"Work"}) {
 		t.Fatalf("archived = %v", archivedNames(h))
+	}
+}
+
+func TestArchive_ChipOpensTheModalAndRestoreBringsTheListBack(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("Z")
+	h.clickRegion(hitArchived, nil)
+	h.requireText("Archived lists")
+	h.requireText("Work")
+
+	h.clickArchivedModal(0, buttonRestore)
+
+	if len(archivedNames(h)) != 0 || !slices.Contains(listNames(h), "Work") {
+		t.Fatalf("lists = %v, archived = %v", listNames(h), archivedNames(h))
+	}
+	if !h.m.ws.isShown(1) || h.m.ws.focus != 1 {
+		t.Errorf("a restored list must be shown and focused, shown = %v focus = %d", h.m.ws.shown, h.m.ws.focus)
+	}
+	h.requireText("No archived lists.")
+	h.requireText("Archived (0)")
+}
+
+func TestArchive_DeleteAsksForConfirmationFirst(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("Z", "V")
+
+	h.clickArchivedModal(0, buttonDelete)
+	h.requireText("Delete list")
+	if len(be.lists) != 3 {
+		t.Fatalf("the list was deleted before confirming: %+v", be.lists)
+	}
+	h.keys("enter")
+
+	if len(be.lists) != 2 || len(archivedNames(h)) != 0 {
+		t.Fatalf("lists = %+v, archived = %v", be.lists, archivedNames(h))
+	}
+	h.requireText("No archived lists.")
+}
+
+func TestArchive_ModalKeysRestoreAndDeleteTheSelectedRow(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("Z", "Z", "V")
+	if got := archivedNames(h); len(got) != 2 {
+		t.Fatalf("archived = %v", got)
+	}
+
+	h.keys("j", "enter")
+	if len(archivedNames(h)) != 1 {
+		t.Fatalf("enter must restore the selected list, archived = %v", archivedNames(h))
+	}
+	h.keys("d")
+	h.requireText("Delete list")
+	h.keys("esc")
+	if len(archivedNames(h)) != 1 {
+		t.Fatalf("a cancelled confirmation must keep the list, archived = %v", archivedNames(h))
+	}
+	h.keys("esc")
+	if h.m.ov.modals.open() {
+		t.Fatal("esc must close the archived lists modal")
+	}
+}
+
+func TestArchive_ModalScrollsLongLists(t *testing.T) {
+	be := newFakeBackend()
+	for i := range 20 {
+		be.seedList(fmt.Sprintf("Plan %02d", i+1), "item")
+	}
+	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 36})
+	for range 20 {
+		h.keys("Z")
+	}
+	h.keys("V")
+	h.requireText("Archived lists   20")
+	if h.showsArchivedRow("Plan 20") {
+		t.Fatal("the modal must show only a window of the archived lists")
+	}
+	for range 19 {
+		h.keys("j")
+	}
+	if !h.showsArchivedRow("Plan 20") {
+		t.Fatalf("moving to the last row must scroll it into view:\n%s", h.screen())
+	}
+	box := h.m.modalRect()
+	h.wheel(box.x+boxInsetX+5, box.y+boxInsetY+archivedFirstRow, false)
+	if !h.contains("Archived lists   20") {
+		t.Fatalf("the modal title vanished while scrolling:\n%s", h.screen())
+	}
+}
+
+func TestArchive_ModalFitsShortTerminals(t *testing.T) {
+	be := manyLists(10)
+	h := newHarnessWith(t, be, harnessOpts{width: 100, height: 16})
+	for range 10 {
+		h.keys("Z")
+	}
+	h.keys("V")
+	if lines := splitLines(h.m.frame); len(lines) != 16 {
+		t.Fatalf("frame has %d lines", len(lines))
+	}
+	box := h.m.modalRect()
+	if box.y < 0 || box.y+box.h > 16 {
+		t.Errorf("modal %+v leaves the 16-row terminal", box)
 	}
 }
 

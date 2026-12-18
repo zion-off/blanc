@@ -315,6 +315,7 @@ func TestBindings_CardViewActionsAreRegisteredWithTheirDefaultKeys(t *testing.T)
 		"rename-list":     {"r"},
 		"delete-list":     {"X"},
 		"archive-list":    {"Z"},
+		"show-archived":   {"V"},
 		"assign-list":     {"@"},
 		"status-picker":   {"s"},
 		"filter":          {"/"},

@@ -278,6 +278,9 @@ func (c *controller) performLists(a action) (tea.Cmd, bool) {
 		return c.promptDeleteList(a), true
 	case actArchiveList:
 		return c.archive(a), true
+	case actShowArchived:
+		c.openArchived()
+		return nil, true
 	}
 	return nil, false
 }
@@ -344,6 +347,22 @@ func (c *controller) archive(a action) tea.Cmd {
 	c.log.Info("archiving list", "list_id", cd.list.ID)
 	return c.ops.archiveList(cd.list.ID, cd.list.Name)
 }
+
+func (c *controller) openArchived() {
+	_, h := c.size()
+	c.ov.modals.push(newArchivedModal(c.th, archivedLists{c}, h-10))
+}
+
+type archivedLists struct{ c *controller }
+
+func (h archivedLists) archived() []domain.ListSummary { return h.c.ws.archived }
+
+func (h archivedLists) restore(list domain.ListSummary) tea.Cmd {
+	h.c.log.Info("restoring list", "list_id", list.ID)
+	return h.c.ops.unarchiveList(list.ID, list.Name)
+}
+
+func (h archivedLists) remove(list domain.ListSummary) { h.c.confirmDeleteList(list) }
 
 func (c *controller) windowTitle() string {
 	switch {

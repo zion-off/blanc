@@ -120,7 +120,7 @@ func TestMouse_WheelScrollsTheCardUnderThePointerThenTheGrid(t *testing.T) {
 
 func TestMouse_WheelOnTheBarScrollsChips(t *testing.T) {
 	h := newHarnessWith(t, manyLists(12), harnessOpts{width: 100, height: 30})
-	h.wheel(30, 0, true)
+	h.wheel(10, 0, true)
 	if h.m.ws.chipOff == 0 {
 		t.Fatal("wheel over the bar must scroll the chips")
 	}

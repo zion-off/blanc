@@ -35,6 +35,7 @@ const (
 	nameAssignList    = "assign-list"
 	nameDeleteList    = "delete-list"
 	nameArchiveList   = "archive-list"
+	nameShowArchived  = "show-archived"
 	nameFilter        = "filter"
 	nameClearFilter   = "clear-filter"
 )

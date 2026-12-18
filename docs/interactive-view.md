@@ -14,10 +14,10 @@ Run `blanc` in a terminal with no command to open the interactive view. The mous
 Each list is a card in a grid, and the items of a list are the rows of its card.
 
 - A card header shows the list number (for jumping with `1` to `9`), the list name, its assignee and how many items are done.
-- Hover a card header to reveal its buttons: archive, maximize and hide. An archived list leaves the bar and the grid but keeps its items.
 - A row shows the title, the assignee, and on the right the status, colored by its category. Finished items are dimmed and cancelled items are struck through.
 - Cards are never squeezed below about 46 columns. When the rows of cards do not fit, the card area scrolls.
 - The lists bar at the top has a chip for every list with its `done/total` count. Click a chip to show or hide that list. `＋ New list` at the end creates a list in place. `Show all` and `Hide all` are on the right.
+- The `Archived (N)` chip next to `＋ New list` opens the archived lists. Hover a card header to reveal its buttons: archive, maximize and hide. An archived list leaves the bar and the grid, keeps its items, and can be restored or deleted from the `Archived` dialog.
 
 ### Maximize
 
@@ -69,6 +69,7 @@ Keys follow Vim. Many accept a count (`3j`) and some are sequences (`dd`). Run `
 | `n` | New list |
 | `r`, `@`, `X` | Rename, assign or delete the focused list |
 | `Z` | Archive the focused list |
+| `V` | Show the archived lists |
 | `Ctrl+r` | Reload everything |
 | `?` | Show this help |
 | `q`, `Ctrl+c` | Quit |

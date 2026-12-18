@@ -96,6 +96,8 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		return do(actHideAll)
 	case hitChipScroll:
 		p.ws.chipOff = max(0, p.ws.chipOff+t.index*chipScrollStep)
+	case hitArchived:
+		return do(actShowArchived)
 	case hitCardArchive:
 		return do(actArchiveList)
 	case hitCardMaximize:
@@ -147,7 +149,7 @@ func (p *pointer) scrollTo(y int) {
 func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 	t := p.hits.at(x, y)
 	switch t.kind {
-	case hitChip, hitTab, hitChipScroll, hitNewList, hitShowAll, hitHideAll, hitBack:
+	case hitChip, hitTab, hitChipScroll, hitNewList, hitArchived, hitShowAll, hitHideAll, hitBack:
 		p.ws.chipOff = max(0, p.ws.chipOff+dir*chipScrollStep)
 		return nil
 	case hitRow, hitRowStatus, hitCardBody, hitAdd, hitCardHeader:

@@ -41,6 +41,7 @@ const (
 	actAssignList
 	actDeleteList
 	actArchiveList
+	actShowArchived
 	actFilter
 	actClearFilter
 	actMaximize

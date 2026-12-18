@@ -27,6 +27,7 @@ const (
 	hitNone hitKind = iota
 	hitChip
 	hitNewList
+	hitArchived
 	hitShowAll
 	hitHideAll
 	hitBack

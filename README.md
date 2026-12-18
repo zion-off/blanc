@@ -28,7 +28,7 @@ Exit status: 0 success, 1 failure, 2 usage error, 130 cancelled.
 
 ## Interactive view
 
-Each list is a card in a grid. The lists bar at the top has one chip per list with its done/total count; click a chip to show or hide that list, `＋ New list` adds one, and Show all / Hide all act on every list. `z` maximizes the focused card, which then fills the screen with an inspector pane for the selected item; `Esc` or `z` restores the grid.
+Each list is a card in a grid. The lists bar at the top has one chip per list with its done/total count; click a chip to show or hide that list, `＋ New list` adds one, the `Archived (N)` chip opens the archived lists, and Show all / Hide all act on every list. `z` maximizes the focused card, which then fills the screen with an inspector pane for the selected item; `Esc` or `z` restores the grid.
 
 ```
 blanc                          all lists, or view.default if configured

@@ -18,6 +18,7 @@ const (
 	barCompactBelow = 56
 	barCompactLead  = 1
 	barCompactNew   = "＋"
+	barArchivedIcon = "↧"
 )
 
 type barView struct {
@@ -82,9 +83,27 @@ func (b *barView) newLabel() string {
 	return barNewLabel
 }
 
+func (b *barView) archivedLabel() string {
+	n := len(b.ws.archived)
+	if b.width < barCompactBelow {
+		return fmt.Sprintf("%s%d", barArchivedIcon, n)
+	}
+	return fmt.Sprintf("Archived (%d)", n)
+}
+
+func (b *barView) archivedChipWidth() int { return textWidth(b.archivedLabel()) + 4 }
+
+func (b *barView) archivedSlot() int {
+	slot := b.archivedChipWidth() + 1
+	if b.field != nil && b.field.active && b.width-b.leadWidth()-b.rightWidth()-3-slot < newListFieldMin+2 {
+		return 0
+	}
+	return slot
+}
+
 func (b *barView) addWidth() int {
 	if b.field != nil && b.field.active {
-		room := b.width - b.leadWidth() - b.rightWidth() - 3
+		room := b.width - b.leadWidth() - b.rightWidth() - b.archivedSlot() - 3
 		return clamp(newListFieldWidth+4, newListFieldMin+2, room)
 	}
 	return textWidth(b.newLabel()) + 4
@@ -97,7 +116,7 @@ func (b *barView) trackBounds() (x, w int) {
 		x = 1 + textWidth(barBackLabel) + 2
 		return x, max(0, b.width-x-1)
 	}
-	return x, max(0, b.width-x-b.addWidth()-1-right-2)
+	return x, max(0, b.width-x-b.addWidth()-1-b.archivedSlot()-right-2)
 }
 
 func (b *barView) plan() (chips []chipPlan, total int) {
@@ -239,6 +258,10 @@ func (b *barView) line() string {
 	}
 	l.pad(t, t.bg, 1)
 	b.paintAdd(&l)
+	if b.archivedSlot() > 0 {
+		l.pad(t, t.bg, 1)
+		b.paintArchived(&l)
+	}
 	l.pad(t, t.bg, max(1, b.width-l.w-b.rightWidth()))
 	b.paintRight(&l)
 	l.fillTo(t, t.bg, b.width)
@@ -336,6 +359,30 @@ func (b *barView) paintAdd(l *ln) {
 	l.put(t, t.accentText, fillOrBg(t, fill), a, " "+b.newLabel()+" ")
 	l.putChipEnd(t, fill)
 	b.emit(rect{x, 0, l.w - x, 1}, hitTarget{kind: hitNewList})
+}
+
+func (b *barView) paintArchived(l *ln) {
+	t := b.t
+	x := l.w
+	var fill color.Color
+	fg := t.dim
+	var a attr
+	if len(b.ws.archived) == 0 {
+		fg = t.faint
+		if t.noColor() {
+			a = attrFaint
+		}
+	}
+	if b.hover.kind == hitArchived {
+		fill, fg = t.hoverOnBg, t.text
+		if t.noColor() {
+			a |= attrUnderline
+		}
+	}
+	l.putChipStart(t, fill)
+	l.put(t, fg, fillOrBg(t, fill), a, " "+b.archivedLabel()+" ")
+	l.putChipEnd(t, fill)
+	b.emit(rect{x, 0, l.w - x, 1}, hitTarget{kind: hitArchived})
 }
 
 func (b *barView) paintRight(l *ln) {
