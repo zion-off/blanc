@@ -14,6 +14,9 @@ const commandPrefix = "blanc-store-"
 func Resolver(lookPath func(string) (string, error)) store.Resolver {
 	return func(backend string, opts store.Options) (store.Factory, error) {
 		explicit := opts[OptionCommand]
+		if explicit == "" && !store.IsBareName(backend) {
+			return nil, domain.Invalid("backend %q is not a bare name; backends are looked up on PATH as %s<name>, so use a name without a path separator or set store.<name>.command in the user config", backend, commandPrefix)
+		}
 		name := explicit
 		if name == "" {
 			name = commandPrefix + backend

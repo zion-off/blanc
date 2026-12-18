@@ -52,6 +52,7 @@ func (r *Registry) Names() []string {
 func (r *Registry) Open(ctx context.Context, backend string, opts Options, log *slog.Logger) (app.Store, error) {
 	factory, err := r.factoryFor(backend, opts)
 	if err != nil {
+		log.ErrorContext(ctx, "store backend not resolved", "backend", backend, "error", err)
 		return nil, err
 	}
 	st, err := factory(ctx, opts, log.With("backend", backend))
