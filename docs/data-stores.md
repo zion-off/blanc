@@ -1,0 +1,74 @@
+---
+title: Data stores
+summary: SQLite by default, other stores as separate programs, remote use.
+section: customizing
+order: 2
+---
+
+# Data stores
+
+A store keeps lists, items and statuses. blanc includes SQLite and uses it by default. Any other store is a separate program that speaks a documented protocol, so you can add one without rebuilding blanc.
+
+## SQLite
+
+The database is one file, `~/.local/share/blanc/blanc.db`. Several blanc processes can use it at the same time. Change the location with `path`:
+
+```toml
+[store.sqlite]
+path = "~/notes/blanc.db"
+```
+
+For one command, use `blanc --store-opt path=/tmp/test.db list ls`.
+
+## Other stores
+
+Select another backend by name:
+
+```
+blanc --backend postgres list ls
+```
+
+blanc looks for a program called `blanc-store-postgres` on `PATH`. To use a program elsewhere, name it in the user config file:
+
+```toml
+backend = "postgres"
+
+[store.postgres]
+command = "/opt/blanc/postgres-store --verbose"
+dsn = "postgres://localhost/todo"
+```
+
+Store options such as `dsn` are sent to the program when it starts, over its standard input. They are never put on the command line or in the environment, so secrets do not show up in the process list. A project file cannot set `command`.
+
+To write your own, read [Writing a store](/writing-a-store) and the [Store protocol](/store-protocol). The program `blanc-store-sqlite` is a complete working example, and `blanc-store-check` tests any store.
+
+## When a store program crashes
+
+blanc starts the program again, with growing waits between attempts (100 ms up to 3 s). Meanwhile:
+
+- A change that was in flight fails with a clear error and is not repeated, because blanc cannot know whether the store applied it.
+- Reads are repeated once.
+- The interactive view reloads everything once the store is back.
+
+After `max_restarts` failed attempts in a row (5 by default), every command fails with `backend exited`. A request that takes longer than `request_timeout` (30 seconds by default) is cancelled and fails with an error that names the request.
+
+## Live updates
+
+The interactive view updates when another process changes the data. The store reports changes, and blanc asks only for changes to the lists on screen. A store that cannot report changes still works, and the view then updates when you act.
+
+## Using a store on another machine
+
+A store program can run anywhere, as long as blanc can talk to it over standard input and output. For a remote machine, put `ssh` in front of it with a small wrapper script on the local machine:
+
+```
+#!/bin/sh
+exec ssh -T -o BatchMode=yes myserver blanc-store-sqlite
+```
+
+Save it as `blanc-store-myserver` somewhere on `PATH`, make it executable, then:
+
+```
+blanc --backend myserver list ls
+```
+
+The remote machine needs the store program installed, and the SSH login must work without a password prompt. blanc reconnects if the connection drops, and the change feed is filtered on the remote side, so only changes to visible lists cross the network. This setup relies on the same protocol as any other store. It has not been tested here against a slow or unreliable network.

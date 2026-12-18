@@ -1,0 +1,71 @@
+---
+title: Hooks
+summary: Run a shell command when something changes.
+section: customizing
+order: 1
+---
+
+# Hooks
+
+A hook runs a shell command after a matching event. A typical use is a desktop notification when an item is marked done.
+
+```toml
+[[hook]]
+event = "item.status_changed"
+status = "done"
+run = "notify-send 'Done' \"$BLANC_ITEM_TITLE\""
+timeout = "5s"
+```
+
+Hooks are defined in the user config file, `~/.config/blanc/config.toml`. A project file cannot define them, because a repository must not be able to run programs on your machine.
+
+## Fields
+
+| Key | Meaning |
+| --- | --- |
+| `event` | The event name. Wildcards work: `item.*` matches every item event. |
+| `status` | Optional. Limits the hook to items or statuses with this status. |
+| `run` | The shell command. |
+| `timeout` | A duration such as `5s`. The default is `10s`. |
+
+## Events
+
+| Event | When |
+| --- | --- |
+| `list.created`, `list.updated`, `list.deleted` | A list changes. |
+| `item.created`, `item.updated`, `item.deleted` | An item changes. `item.updated` is the generic event, and it also covers assignment. |
+| `item.status_changed` | An item gets a different status. |
+| `item.moved` | An item moves inside its list or to another list. |
+| `status.created`, `status.deleted` | A custom status is added or removed. |
+
+## What the command receives
+
+The command runs through `sh -c` (`cmd /C` on Windows). The event is written to its standard input as JSON, and these environment variables are set:
+
+| Variable | Value |
+| --- | --- |
+| `BLANC_EVENT` | The event name. |
+| `BLANC_LIST_ID` | The list id, when there is one. |
+| `BLANC_ITEM_ID` | The item id, when there is one. |
+| `BLANC_ITEM_TITLE` | The item title. |
+| `BLANC_ITEM_STATUS` | The item status. |
+| `BLANC_ITEM_PREVIOUS_STATUS` | The previous status, for `item.status_changed`. |
+| `BLANC_STATUS_KEY` | The status key, for status events. |
+| `BLANC_IN_HOOK` | Set to `1` inside a hook. |
+
+The JSON on standard input has the keys `event`, `time`, and one of `list`, `item` or `status`. It also has `previous_status` and `previous_list_id` when they apply.
+
+```
+{"event":"item.status_changed","time":"2026-03-04T05:06:07Z",
+ "item":{"id":12,"list_id":1,"title":"Write the report","status":"done", ...},
+ "previous_status":"in-progress"}
+```
+
+## Behavior to know about
+
+- A hook runs in the process that made the change. A change made with `blanc item done 12` runs its hooks in that command. A change made in the interactive view runs them there. A hook does not run because *another* process changed the data.
+- Hooks are delivered at most once and in no guaranteed order.
+- A hook that fails or times out is logged, and nothing else happens. It never blocks or fails the command that caused it. A timed-out hook is killed with its whole process group.
+- Hooks do not run inside other hooks. `BLANC_IN_HOOK` is set, and a blanc command started by a hook does not trigger hooks again.
+
+Use `blanc config show` to see how many hooks are loaded and which events they listen to. Hook commands are not printed.
