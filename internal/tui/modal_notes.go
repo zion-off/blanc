@@ -13,7 +13,8 @@ import (
 const (
 	notesContentWidth = 62
 	notesRows         = 10
-	notesButtonRow    = 4 + notesRows
+	notesChromeRows   = boxChromeH + 3
+	notesMinRows      = minScreenHeight - notesChromeRows
 )
 
 type notesModal struct {
@@ -24,6 +25,8 @@ type notesModal struct {
 	bar        *buttonBar
 	save       func(string) tea.Cmd
 	askDiscard func(self modal)
+	width      int
+	rows       int
 }
 
 func newNotesModal(th *theme, title, initial string, save func(string) tea.Cmd, askDiscard func(self modal)) *notesModal {
@@ -31,19 +34,31 @@ func newNotesModal(th *theme, title, initial string, save func(string) tea.Cmd, 
 	area.Prompt = ""
 	area.ShowLineNumbers = false
 	area.CharLimit = domain.MaxNotesLen
-	area.SetWidth(notesContentWidth)
-	area.SetHeight(notesRows)
 	area.SetVirtualCursor(true)
 	styleArea(&area, th)
-	area.SetValue(initial)
-	area.MoveToEnd()
-	area.Focus()
-	area, _ = area.Update(nil)
-	return &notesModal{
+	m := &notesModal{
 		th: th, title: title, area: area, initial: initial,
 		bar: newButtonBar(th, "Save", "Cancel"), save: save, askDiscard: askDiscard,
 	}
+	m.setSize(notesContentWidth, notesRows)
+	m.area.SetValue(initial)
+	m.area.MoveToEnd()
+	m.area.Focus()
+	m.area, _ = m.area.Update(nil)
+	return m
 }
+
+func (m *notesModal) resize(termW, termH int) {
+	m.setSize(dialogWidth(termW, notesContentWidth), clamp(termH-notesChromeRows, notesMinRows, notesRows))
+}
+
+func (m *notesModal) setSize(width, rows int) {
+	m.width, m.rows = width, rows
+	m.area.SetWidth(width)
+	m.area.SetHeight(rows)
+}
+
+func (m *notesModal) buttonRow() int { return 4 + m.rows }
 
 func styleArea(area *textarea.Model, th *theme) {
 	styles := area.Styles()
@@ -106,7 +121,7 @@ func (m *notesModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 		return nil, false
 	}
 	m.bar.hover = noHover
-	if msg.y != notesButtonRow {
+	if msg.y != m.buttonRow() {
 		return nil, false
 	}
 	idx := m.bar.at(msg.x)
@@ -123,11 +138,11 @@ func (m *notesModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 }
 
 func (m *notesModal) view() string {
-	hint := m.th.onCard(m.th.dim, 0, fit("ctrl+s save · esc cancel · enter adds a line", notesContentWidth))
+	hint := m.th.onCard(m.th.dim, 0, fit("ctrl+s save · esc cancel · enter adds a line", m.width))
 	body := strings.Split(m.area.View(), "\n")
-	for len(body) < notesRows {
+	for len(body) < m.rows {
 		body = append(body, "")
 	}
-	body = append(body[:notesRows], hint, "", m.bar.render())
-	return modalBox(m.th, m.title, body, notesContentWidth)
+	body = append(body[:m.rows], hint, "", m.bar.render())
+	return modalBox(m.th, m.title, body, m.width)
 }

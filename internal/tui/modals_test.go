@@ -460,3 +460,92 @@ func TestHelpModal_SearchMatchesIndividualKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestInputModal_FitsTheSmallestTerminals(t *testing.T) {
+	for _, w := range []int{40, 41, 42, 43} {
+		t.Run(itoa(w), func(t *testing.T) {
+			be := newFakeBackend()
+			be.seedList("Work", "alpha")
+			h := newHarnessWith(t, be, harnessOpts{width: w, height: minScreenHeight})
+			h.keys("e")
+			if got := textWidthMax(h.m.ov.modals.top().view()); got > w {
+				t.Fatalf("dialog is %d columns wide in a %d column terminal", got, w)
+			}
+			box := h.m.modalRect()
+			lines := splitLines(h.screen())
+			if got := ansi.Cut(lines[box.y], box.x+box.w-1, box.x+box.w); got != "┐" {
+				t.Fatalf("top right corner = %q:\n%s", got, h.screen())
+			}
+			h.click(box.x+boxInsetX+2, box.y+boxInsetY+inputButtonRow)
+			if h.m.ov.modals.open() {
+				t.Fatalf("clicking OK must close the dialog:\n%s", h.screen())
+			}
+		})
+	}
+}
+
+func TestInputModal_LongValueFitsAfterShrinking(t *testing.T) {
+	title := strings.Repeat("abcdefghij", 6) + "END"
+	be := newFakeBackend()
+	be.seedList("Work", title)
+	h := newHarnessWith(t, be, harnessOpts{width: 100, height: 20})
+	h.keys("e")
+	h.send(tea.WindowSizeMsg{Width: 40, Height: 10})
+	if got := textWidthMax(h.m.ov.modals.top().view()); got > 40 {
+		t.Fatalf("dialog is %d columns wide after shrinking to 40", got)
+	}
+	if !strings.Contains(modalText(h), "END") {
+		t.Fatalf("the field does not show the end of the value:\n%s", h.screen())
+	}
+}
+
+func TestNotes_EditorShowsEveryCharacterOnANarrowTerminal(t *testing.T) {
+	note := strings.Repeat("0123456789", 6) + "ND"
+	be := newFakeBackend()
+	be.seedList("Work", "alpha")
+	be.items[0].Notes = note
+	h := newHarnessWith(t, be, harnessOpts{width: 56, height: 20})
+	h.keys("N")
+	text := strings.NewReplacer("│", "", " ", "", "\n", "").Replace(modalText(h))
+	if !strings.Contains(text, note) {
+		t.Fatalf("the editor hides part of the note:\n%s", h.screen())
+	}
+}
+
+func TestNotes_EditorButtonsStayOnShortTerminals(t *testing.T) {
+	for _, size := range [][2]int{{60, 14}, {60, 12}, {minScreenWidth, minScreenHeight}} {
+		t.Run(itoa(size[0])+"x"+itoa(size[1]), func(t *testing.T) {
+			be := newFakeBackend()
+			be.seedList("Work", "alpha")
+			h := newHarnessWith(t, be, harnessOpts{width: size[0], height: size[1]})
+			h.keys("N")
+			h.typeText("hello")
+			if got := lineCount(h.m.ov.modals.top().view()); got > size[1] {
+				t.Fatalf("editor is %d rows high in a %d row terminal", got, size[1])
+			}
+			row, col := -1, -1
+			for y, line := range splitLines(h.screen()) {
+				if c := strings.Index(line, " Save "); c >= 0 {
+					row, col = y, textWidth(line[:c])
+				}
+			}
+			if row < 0 {
+				t.Fatalf("no Save button on screen:\n%s", h.screen())
+			}
+			h.click(col+2, row)
+			if got := be.items[0].Notes; got != "hello" {
+				t.Fatalf("notes = %q after clicking Save", got)
+			}
+		})
+	}
+}
+
+func modalText(h *harness) string {
+	box := h.m.modalRect()
+	lines := splitLines(h.screen())
+	var out []string
+	for y := box.y; y < box.y+box.h && y < len(lines); y++ {
+		out = append(out, ansi.Cut(lines[y], box.x, box.x+box.w))
+	}
+	return strings.Join(out, "\n")
+}

@@ -94,6 +94,7 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
+		m.ov.modals.setSize(msg.Width, msg.Height)
 	case tea.BackgroundColorMsg:
 		if m.th.setBackground(msg.IsDark()) {
 			m.log.Debug("theme follows terminal background", "dark", msg.IsDark())
