@@ -11,9 +11,9 @@ import (
 
 const (
 	inputContentWidth = 40
-	inputButtonRow    = 7
 	inputFieldPad     = 2
-	inputFieldPadRows = 1
+	inputFieldPadRows = 0
+	inputButtonRow    = 5 + 2*inputFieldPadRows
 )
 
 type inputModal struct {
