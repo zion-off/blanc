@@ -239,7 +239,7 @@ func TestCards_MoreIndicatorCountsHiddenRows(t *testing.T) {
 	}
 	be.seedList("Long", titles...)
 	h := newHarnessWith(t, be, harnessOpts{width: 80, height: 24})
-	h.requireText("▾ 9 more")
+	h.requireText("▾ 13 more")
 }
 
 func TestCards_AddItemKeyCreatesItem(t *testing.T) {

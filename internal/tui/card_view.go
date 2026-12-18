@@ -32,12 +32,14 @@ type lateHit struct {
 	target hitTarget
 }
 
-func (v *cardView) panelWidth() int {
-	if v.hasInspector() {
-		return v.rect.w - inspectorWide
+func panelWidthFor(cardW int, maxed bool) int {
+	if maxed && cardW >= inspectorMin {
+		return cardW - inspectorWide
 	}
-	return v.rect.w
+	return cardW
 }
+
+func (v *cardView) panelWidth() int { return panelWidthFor(v.rect.w, v.maxed) }
 
 func (v *cardView) hasInspector() bool { return v.maxed && v.rect.w >= inspectorMin }
 
@@ -66,6 +68,7 @@ func (v *cardView) nameColor() color.Color {
 
 func (v *cardView) lines() []string {
 	out := make([]string, 0, v.rect.h)
+	out = append(out, v.padRows()...)
 	out = append(out, v.frame(v.headerLine()+v.headerSide()))
 	rows := v.bodyRows()
 	body := v.rowLines(rows)
@@ -78,6 +81,7 @@ func (v *cardView) lines() []string {
 		out = append(out, v.bodyLine(body[i], side, i))
 	}
 	out = append(out, v.bodyLine(footer, side, rows))
+	out = append(out, v.padRows()...)
 	v.emitHits()
 	return out
 }
@@ -91,6 +95,23 @@ func (v *cardView) frame(content string) string {
 		return ansi.Truncate(content, v.rect.w-1, "") + marker
 	}
 	return marker + ansi.TruncateLeft(content, 1, "")
+}
+
+func (v *cardView) padRows() []string {
+	t := v.t
+	var blank ln
+	blank.pad(t, t.card, v.panelWidth())
+	line := blank.String()
+	if v.hasInspector() {
+		var side ln
+		side.pad(t, t.card, inspectorWide-1)
+		line += t.paint(t.line, t.card, 0, "│") + side.String()
+	}
+	rows := make([]string, cardPadY)
+	for i := range rows {
+		rows[i] = v.frame(line)
+	}
+	return rows
 }
 
 func (v *cardView) bodyLine(left ln, side []string, row int) string {
@@ -119,8 +140,8 @@ func (v *cardView) inner(build func(l *ln, cw int)) ln {
 func (v *cardView) innerOn(bg color.Color, build func(l *ln, cw int)) ln {
 	pw := v.panelWidth()
 	var l ln
-	l.pad(v.t, bg, cardGutter)
-	build(&l, pw)
+	l.pad(v.t, bg, cardPadX)
+	build(&l, pw-cardPadX)
 	l.fillTo(v.t, bg, pw)
 	return l
 }
@@ -146,7 +167,7 @@ func (v *cardView) headerLine() string {
 			right = max(right, 6)
 		}
 		num := itoa(v.number) + " "
-		availLeft := cw - cardGutter - textWidth(num) - right - 1
+		availLeft := cw - cardPadX - textWidth(num) - right - 1
 		name, who := list.Name, ""
 		if list.Assignee != "" && v.rect.w >= 34 {
 			who = "@" + list.Assignee
@@ -252,7 +273,7 @@ func (v *cardView) rowLines(n int) []ln {
 					return
 				}
 				if i == 1 {
-					l.put(t, t.dim, t.card, 0, fit(hint, cw-cardGutter))
+					l.put(t, t.dim, t.card, 0, fit(hint, cw-cardPadX))
 				}
 			}))
 		}
@@ -281,7 +302,7 @@ func (v *cardView) itemLine(idx, pw int) ln {
 	if dropRow {
 		bg = t.fillOnCard
 	}
-	bw := pw - cardGutter
+	bw := pw - 2*cardPadX
 	assignee := ""
 	if it.Assignee != "" {
 		assignee = "@" + it.Assignee
@@ -343,8 +364,14 @@ func (v *cardView) itemLine(idx, pw int) ln {
 		}
 		region.put(t, stFg, bg, sa, alignRight(st.Name, g.statusW))
 	}
-	region.fillTo(t, bg, pw)
-	return region
+	region.fillTo(t, bg, bw+2)
+
+	var line ln
+	line.pad(t, t.card, cardPadX-1)
+	line.sb.WriteString(region.String())
+	line.w += region.w
+	line.pad(t, t.card, cardPadX-1)
+	return line
 }
 
 func (v *cardView) footerLine() ln {
@@ -398,12 +425,14 @@ func (v *cardView) filterField(l *ln, cw int) {
 func (v *cardView) emitHits() {
 	w, id := v.rect.w, v.c.list.ID
 	pw := v.panelWidth()
-	cw := pw - cardGutter
+	cw := pw - 2*cardPadX
+	end := pw - cardPadX
+	top := cardPadY
 	v.emit(rect{0, 0, w, v.rect.h}, hitTarget{kind: hitCardBody, list: id})
-	v.emit(rect{0, 0, w, 1}, hitTarget{kind: hitCardHeader, list: id})
+	v.emit(rect{0, top, w, 1}, hitTarget{kind: hitCardHeader, list: id})
 	if v.headerHovered() {
-		v.emit(rect{pw - 6, 0, 3, 1}, hitTarget{kind: hitCardMaximize, list: id})
-		v.emit(rect{pw - 3, 0, 3, 1}, hitTarget{kind: hitCardHide, list: id})
+		v.emit(rect{end - 6, top, 3, 1}, hitTarget{kind: hitCardMaximize, list: id})
+		v.emit(rect{end - 3, top, 3, 1}, hitTarget{kind: hitCardHide, list: id})
 	}
 	g := func(it domain.Item) rowGeom {
 		assignee := 0
@@ -418,21 +447,21 @@ func (v *cardView) emitHits() {
 			break
 		}
 		it := v.c.rows[idx]
-		y := 1 + i
+		y := top + 1 + i
 		v.emit(rect{0, y, pw, 1}, hitTarget{kind: hitRow, list: id, item: it.ID, index: idx})
 		geom := g(it)
-		x0 := cardGutter
+		x0 := cardPadX
 		v.emit(rect{x0 + geom.pencilX, y, rowPencilWidth, 1}, hitTarget{kind: hitRowEdit, list: id, item: it.ID, index: idx})
 		if geom.statusW > 0 {
 			v.emit(rect{x0 + geom.statusX, y, geom.statusW, 1}, hitTarget{kind: hitRowStatus, list: id, item: it.ID, index: idx})
 		}
 	}
-	fy := 1 + v.bodyRows()
+	fy := top + 1 + v.bodyRows()
 	if !v.c.filtering {
-		v.emit(rect{cardGutter, fy, textWidth("＋ Add item"), 1}, hitTarget{kind: hitAdd, list: id})
+		v.emit(rect{cardPadX, fy, textWidth("＋ Add item"), 1}, hitTarget{kind: hitAdd, list: id})
 	}
 	if v.c.query != "" && !v.c.filtering {
-		v.emit(rect{pw - 3, fy, 3, 1}, hitTarget{kind: hitFilterClear, list: id})
+		v.emit(rect{end - 2, fy, 3, 1}, hitTarget{kind: hitFilterClear, list: id})
 	}
 	for _, h := range v.late {
 		v.emit(h.area, h.target)

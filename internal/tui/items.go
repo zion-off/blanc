@@ -315,14 +315,11 @@ func (c *controller) statusAnchor(cd *card, it domain.Item) (rect, bool) {
 	if !ok || idx < 0 || idx < cd.vp.offset || idx >= cd.vp.offset+cd.bodyRows {
 		return rect{}, false
 	}
-	pw := cell.w - 2
-	if c.ws.maxed != 0 && cell.w >= inspectorMin {
-		pw -= inspectorWide
-	}
+	pw := panelWidthFor(cell.w, c.ws.maxed != 0)
 	sw := c.ws.statuses.width
 	return rect{
-		x: c.ws.area.x + cell.x + pw - 1 - sw,
-		y: c.ws.area.y + cell.y - c.ws.scrollY + 2 + idx - cd.vp.offset,
+		x: c.ws.area.x + cell.x + pw - cardPadX - sw,
+		y: c.ws.area.y + cell.y - c.ws.scrollY + cardPadY + 1 + idx - cd.vp.offset,
 		w: sw, h: 1,
 	}, true
 }

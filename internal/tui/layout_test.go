@@ -156,7 +156,7 @@ func headerOf(t *testing.T, h *harness, width int) string {
 		t: h.m.th, c: c, rect: rect{0, 0, width, 12}, number: 1, focused: true, statuses: h.m.ws.statuses,
 		keys: h.m.keys, now: testTime, emit: h.m.hits.emitter(rect{}, rect{}),
 	}
-	return ansi.Strip(view.lines()[0])
+	return ansi.Strip(view.lines()[cardPadY])
 }
 
 func TestHeader_AssigneeAndDoneCountPriorities(t *testing.T) {
@@ -203,7 +203,7 @@ func TestHeader_LongNamesTruncateWithAnEllipsisBeforeTheCount(t *testing.T) {
 
 func TestRows_DoneDimmedAndCancelledStruckThroughAndStatusNeverDroppedOnWideCards(t *testing.T) {
 	be := demoBackend()
-	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 36})
+	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 50})
 	for _, want := range []string{"In progress", "Blocked", "Done", "Shipped"} {
 		h.requireText(want)
 	}

@@ -13,7 +13,7 @@ func TestComputeGrid_ColumnsFollowWidthAndNeverSqueeze(t *testing.T) {
 		{"120 wide fits two columns", 120, 35, 6, 2, false},
 		{"200 wide fits four columns", 200, 49, 6, 4, false},
 		{"narrow 60 stays one column", 60, 20, 3, 1, true},
-		{"92 wide is two columns", 93, 40, 4, 2, false},
+		{"98 wide is two columns", 98, 40, 4, 2, false},
 		{"fewer cards than columns", 200, 49, 2, 2, false},
 	}
 	for _, tc := range cases {
@@ -39,7 +39,7 @@ func TestComputeGrid_ColumnsFollowWidthAndNeverSqueeze(t *testing.T) {
 
 func TestComputeGrid_EqualHeightRowsShareTheAreaAroundTheGap(t *testing.T) {
 	g := computeGrid(120, 36, 4)
-	if g.rows != 2 || g.cardH != 17 || g.contentH != 2*17+gridGapY || g.scrollbar {
+	if g.rows != 2 || g.cardH != 16 || g.contentH != 2*gridMarginY+2*16+gridGapY || g.scrollbar {
 		t.Fatalf("got rows=%d cardH=%d contentH=%d scrollbar=%v", g.rows, g.cardH, g.contentH, g.scrollbar)
 	}
 	for i, c := range g.cells {
@@ -69,7 +69,7 @@ func TestComputeGrid_CellsDoNotOverlapAndHaveOneColumnGap(t *testing.T) {
 		}
 	}
 	last := g.cells[g.cols-1]
-	if last.x+last.w != 200 {
+	if last.x+last.w+gridMarginX != 200 {
 		t.Errorf("row does not fill the width: right edge %d", last.x+last.w)
 	}
 }
@@ -93,11 +93,11 @@ func TestScrollHelpers(t *testing.T) {
 		t.Errorf("clampScroll with content shorter than area = %d, want 0", got)
 	}
 	cell := rect{0, 30, 46, 10}
-	if got := scrollToShow(0, cell, 20); got != 20 {
-		t.Errorf("scrollToShow below = %d, want 20", got)
+	if got := scrollToShow(0, cell, 20); got != 30+10+gridMarginY-20 {
+		t.Errorf("scrollToShow below = %d", got)
 	}
-	if got := scrollToShow(35, cell, 20); got != 30 {
-		t.Errorf("scrollToShow above = %d, want 30", got)
+	if got := scrollToShow(35, cell, 20); got != 30-gridMarginY {
+		t.Errorf("scrollToShow above = %d", got)
 	}
 	if got := scrollToShow(25, cell, 20); got != 25 {
 		t.Errorf("scrollToShow visible = %d, want unchanged 25", got)

@@ -2,10 +2,13 @@ package tui
 
 const (
 	minCardWidth  = 46
-	minCardHeight = 7
-	cardChrome    = 2
-	cardGutter    = 1
-	gridGapX      = 1
+	minCardHeight = 9
+	cardPadX      = 2
+	cardPadY      = 1
+	cardChrome    = 2 + 2*cardPadY
+	gridMarginX   = 2
+	gridMarginY   = 1
+	gridGapX      = 2
 	gridGapY      = 1
 	inspectorWide = 36
 	inspectorMin  = 76
@@ -32,21 +35,27 @@ func computeGrid(areaW, areaH, n int) gridSpec {
 }
 
 func layoutGrid(w, h, n int) gridSpec {
-	cols := max(1, min(n, (w+gridGapX)/(minCardWidth+gridGapX)))
+	inner := max(1, w-2*gridMarginX)
+	cols := max(1, min(n, (inner+gridGapX)/(minCardWidth+gridGapX)))
 	rows := (n + cols - 1) / cols
-	cardH := max(minCardHeight, (h-gridGapY*(rows-1))/rows)
-	g := gridSpec{cols: cols, rows: rows, cardH: cardH, contentH: rows*cardH + gridGapY*(rows-1), cells: make([]rect, 0, n)}
-	usable := w - gridGapX*(cols-1)
+	cardH := max(minCardHeight, (h-2*gridMarginY-gridGapY*(rows-1))/rows)
+	g := gridSpec{cols: cols, rows: rows, cardH: cardH, contentH: 2*gridMarginY + rows*cardH + gridGapY*(rows-1), cells: make([]rect, 0, n)}
+	usable := inner - gridGapX*(cols-1)
 	for i := range n {
 		col, row := i%cols, i/cols
-		x := col*(usable/cols) + min(col, usable%cols) + col*gridGapX
+		x := gridMarginX + col*(usable/cols) + min(col, usable%cols) + col*gridGapX
 		cw := usable / cols
 		if col < usable%cols {
 			cw++
 		}
-		g.cells = append(g.cells, rect{x, row * (cardH + gridGapY), cw, cardH})
+		g.cells = append(g.cells, rect{x, gridMarginY + row*(cardH+gridGapY), cw, cardH})
 	}
 	return g
+}
+
+func singleCellGrid(w, h int) gridSpec {
+	cell := rect{gridMarginX, gridMarginY, max(1, w-2*gridMarginX), max(1, h-2*gridMarginY)}
+	return gridSpec{cols: 1, rows: 1, cardH: cell.h, contentH: h, cells: []rect{cell}}
 }
 
 func (g gridSpec) cell(i int) rect {
@@ -61,11 +70,12 @@ func clampScroll(offset, contentH, areaH int) int {
 }
 
 func scrollToShow(offset int, cell rect, areaH int) int {
-	if cell.y < offset {
-		return cell.y
+	top, bottom := cell.y-gridMarginY, cell.y+cell.h+gridMarginY
+	if top < offset {
+		return top
 	}
-	if cell.y+cell.h > offset+areaH {
-		return cell.y + cell.h - areaH
+	if bottom > offset+areaH {
+		return bottom - areaH
 	}
 	return offset
 }

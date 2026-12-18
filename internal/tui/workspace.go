@@ -298,7 +298,7 @@ func (w *workspace) arrange(area rect, reveal bool) {
 	w.area = area
 	cards := w.visibleCards()
 	if w.maxed != 0 {
-		w.grid = gridSpec{cols: 1, rows: 1, cardH: area.h, contentH: area.h, cells: []rect{{0, 0, area.w, area.h}}}
+		w.grid = singleCellGrid(area.w, area.h)
 	} else {
 		w.grid = computeGrid(area.w, area.h, len(cards))
 	}
