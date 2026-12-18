@@ -48,7 +48,7 @@ timeout = "5s"
 | `log_level` | `debug`, `info`, `warn` or `error`. The default is `info`. | `BLANC_LOG_LEVEL` |
 | `log_file` | Log file path. The default is `~/.local/state/blanc/blanc.log`. | `BLANC_LOG_FILE` |
 | `theme` | `auto`, `light` or `dark`. | `BLANC_THEME` |
-| `corners` | `square` or `rounded`. Rounded corners use the curved box-drawing characters. | `BLANC_CORNERS` |
+| `corners` | `square` or `rounded`, for chips, buttons, dialogs and the new list field. Rounded dialogs use the curved box-drawing characters. | `BLANC_CORNERS` |
 
 ## Project files
 
