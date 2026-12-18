@@ -28,7 +28,7 @@ corners = "square"
 path = "~/notes/blanc.db"
 
 [keys]
-down = ["j", "n"]
+move-down = ["j", "down", "ctrl+n"]
 
 [view.default]
 lists = "all"
@@ -76,7 +76,7 @@ The `[keys]` table rebinds actions of the interactive view. Each key is an actio
 
 ```toml
 [keys]
-down = ["n", "ctrl+n"]
+move-down = ["j", "down", "ctrl+n"]
 ```
 
 ## Colors

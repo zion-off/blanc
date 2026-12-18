@@ -31,8 +31,8 @@ Click the status of a row, or press `s`, to open a small popover beside it. It l
 
 | Action | Result |
 | --- | --- |
-| Click a card, row or chip | Select it |
-| Click the check box | Toggle the item done |
+| Click a card or row | Select it |
+| Click a chip | Show or hide that list |
 | Double-click a row | Edit its title |
 | Hover | Highlight |
 | Wheel | Scroll |
