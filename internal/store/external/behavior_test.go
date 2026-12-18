@@ -120,6 +120,84 @@ func TestCloseKillsHungChild(t *testing.T) {
 	st.Close()
 }
 
+func TestCloseKillsBackendThatStoppedReading(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	t.Setenv(fakePIDFileEnv, pidFile)
+	st, err := spawnFake(t, "deaf", external.Config{ShutdownGrace: 200 * time.Millisecond, RequestTimeout: 100 * time.Millisecond}, discard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, _ := strconv.Atoi(string(raw))
+
+	notes := strings.Repeat("\U0001F600", domain.MaxNotesLen)
+	readAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	var stuck chan error
+	for i := 1; i <= 64 && stuck == nil; i++ {
+		res := make(chan error, 1)
+		go func() {
+			res <- st.Items().Update(context.Background(), domain.Item{ID: int64(i), ListID: 1, Title: "t", Notes: notes, Status: "todo"}, readAt)
+		}()
+		select {
+		case <-res:
+		case <-time.After(time.Second):
+			stuck = res
+		}
+	}
+	if stuck == nil {
+		t.Fatal("standard input never filled up")
+	}
+
+	closed := make(chan struct{})
+	go func() {
+		st.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second):
+		if p, err := os.FindProcess(pid); err == nil {
+			p.Kill()
+		}
+		t.Fatal("Close did not return within 3s with a 200ms grace")
+	}
+	testsupport.AssertProcessGone(t, pid)
+	select {
+	case err := <-stuck:
+		if err == nil {
+			t.Error("update blocked on a full pipe succeeded")
+		}
+	case <-time.After(3 * time.Second):
+		t.Error("update blocked on a full pipe never returned after Close")
+	}
+}
+
+func TestCloseDoesNotWaitForAShutdownReply(t *testing.T) {
+	for _, tc := range []struct{ name, mode string }{
+		{"backend exits on end of input without replying", "mute-shutdown"},
+		{"backend replies and exits", "replying"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GORACE", "atexit_sleep_ms=0")
+			st, err := spawnFake(t, tc.mode, external.Config{}, discard())
+			if err != nil {
+				t.Fatal(err)
+			}
+			start := time.Now()
+			st.Close()
+			if took := time.Since(start); took > time.Second {
+				t.Errorf("Close took %s", took)
+			}
+			if _, err := st.Lists().All(context.Background()); !errors.Is(err, external.ErrClosed) {
+				t.Errorf("call after Close = %v, want ErrClosed", err)
+			}
+		})
+	}
+}
+
 func TestCallContextCancellationAbandonsRequest(t *testing.T) {
 	st, err := spawnFake(t, "hang", external.Config{ShutdownGrace: 100 * time.Millisecond}, discard())
 	if err != nil {
