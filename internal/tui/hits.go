@@ -38,6 +38,7 @@ const (
 	hitCardMaximize
 	hitCardHide
 	hitCardBody
+	hitCardTop
 	hitRow
 	hitRowStatus
 	hitAdd

@@ -436,6 +436,7 @@ func (v *cardView) emitHits() {
 	end := pw - cardPadX
 	top := cardPadY
 	v.emit(rect{0, 0, w, v.rect.h}, hitTarget{kind: hitCardBody, list: id})
+	v.emit(rect{0, 0, w, cardBodyTop}, hitTarget{kind: hitCardTop, list: id})
 	v.emit(rect{0, top, w, 1}, hitTarget{kind: hitCardHeader, list: id})
 	for i, light := range v.lights() {
 		v.emit(rect{cardPadX + i*headerLightPitch, top, headerLightPitch, 1}, hitTarget{kind: light.kind, list: id})

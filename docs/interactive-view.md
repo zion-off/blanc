@@ -38,6 +38,7 @@ Click the status of a row, or press `s`, to open a small popover beside it. It l
 | Wheel | Scroll |
 | Drag a row | Reorder it; the card scrolls at its edge |
 | Drag a row onto another card | Move the item to that list |
+| Drop a row above the first row of a card | Put the item at the top of that list |
 | Drag a card header | Reorder the cards |
 
 ## Keys
