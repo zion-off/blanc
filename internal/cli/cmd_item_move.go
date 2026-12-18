@@ -13,6 +13,7 @@ import (
 type itemMv struct {
 	placement placementFlags
 	list      string
+	toList    bool
 }
 
 func (c *itemMv) Spec() Spec {
@@ -32,56 +33,82 @@ func (c *itemMv) Bind(fs *pflag.FlagSet) {
 }
 
 func (c *itemMv) Run(ctx context.Context, call *Call) error {
-	id, err := parseID("item", call.Args[0])
+	id, at, err := c.request(call)
 	if err != nil {
 		return err
-	}
-	at, explicit, err := c.placement.resolve()
-	if err != nil {
-		return err
-	}
-	toList := call.Changed("list")
-	if !explicit && !toList {
-		return usagef("item mv: say where to move it; pass --top, --bottom, --before ID, --after ID or --list LIST")
 	}
 	svc, err := call.Services(ctx)
 	if err != nil {
 		return err
 	}
-	if toList {
-		return c.moveToList(ctx, call, svc, id, at)
-	}
-	if _, err := svc.Items.Move(ctx, id, at); err != nil {
-		return withHint(err, itemHint)
-	}
-	call.Confirm("moved item %d", id)
-	return nil
-}
-
-func (c *itemMv) moveToList(ctx context.Context, call *Call, svc *app.Services, id int64, at domain.Placement) error {
 	item, err := svc.Items.Get(ctx, id)
 	if err != nil {
 		return withHint(err, itemHint)
 	}
-	target, err := resolveList(ctx, svc, c.list)
+	target, err := c.target(ctx, svc, item)
 	if err != nil {
 		return err
 	}
-	if item.ListID == target.ID {
-		siblings, err := svc.Items.ByList(ctx, target.ID, domain.ItemFilter{})
-		if err != nil {
-			return err
-		}
-		if alreadyPlaced(siblings, id, at) {
-			call.Confirm("item %d is already %s in %s", id, describePlacement(at), target.Name)
-			return nil
-		}
+	placed, err := isPlaced(ctx, svc, item, target, at)
+	if err != nil {
+		return err
 	}
-	if _, err := svc.Items.MoveToList(ctx, id, target.ID, at); err != nil {
+	if placed {
+		call.Confirm("item %d is already %s in %s", id, describePlacement(at), target.Name)
+		return nil
+	}
+	if c.toList {
+		_, err = svc.Items.MoveToList(ctx, id, target.ID, at)
+	} else {
+		_, err = svc.Items.Move(ctx, id, at)
+	}
+	if err != nil {
 		return withHint(err, itemHint)
 	}
-	call.Confirm("moved item %d to %s", id, target.Name)
+	c.confirmMoved(call, id, target)
 	return nil
+}
+
+func (c *itemMv) request(call *Call) (int64, domain.Placement, error) {
+	id, err := parseID("item", call.Args[0])
+	if err != nil {
+		return 0, domain.Placement{}, err
+	}
+	at, explicit, err := c.placement.resolve()
+	if err != nil {
+		return 0, domain.Placement{}, err
+	}
+	c.toList = call.Changed("list")
+	if !explicit && !c.toList {
+		return 0, domain.Placement{}, usagef("item mv: say where to move it; pass --top, --bottom, --before ID, --after ID or --list LIST")
+	}
+	return id, at, nil
+}
+
+func (c *itemMv) target(ctx context.Context, svc *app.Services, item domain.Item) (domain.List, error) {
+	if c.toList {
+		return resolveList(ctx, svc, c.list)
+	}
+	return svc.Lists.Get(ctx, item.ListID)
+}
+
+func (c *itemMv) confirmMoved(call *Call, id int64, target domain.List) {
+	if c.toList {
+		call.Confirm("moved item %d to %s", id, target.Name)
+		return
+	}
+	call.Confirm("moved item %d", id)
+}
+
+func isPlaced(ctx context.Context, svc *app.Services, item domain.Item, target domain.List, at domain.Placement) (bool, error) {
+	if item.ListID != target.ID {
+		return false, nil
+	}
+	siblings, err := svc.Items.ByList(ctx, target.ID, domain.ItemFilter{})
+	if err != nil {
+		return false, err
+	}
+	return alreadyPlaced(siblings, item.ID, at), nil
 }
 
 func alreadyPlaced(ordered []domain.Item, id int64, at domain.Placement) bool {
@@ -141,6 +168,7 @@ func (c *itemRm) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
+	ids = distinct(ids)
 	items := make([]domain.Item, 0, len(ids))
 	for _, id := range ids {
 		item, err := svc.Items.Get(ctx, id)

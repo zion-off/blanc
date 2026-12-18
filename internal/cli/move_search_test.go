@@ -164,3 +164,34 @@ func TestInvalidThemeIsAUsageError(t *testing.T) {
 		t.Errorf("stderr = %q", h.Err)
 	}
 }
+
+func TestItemMvWithinItsListSaysWhenNothingChanges(t *testing.T) {
+	h := twoLists(t)
+	h.must("item", "add", "Work", "a")
+	h.must("item", "add", "Work", "b")
+	h.must("item", "add", "Work", "c")
+	before := h.must("item", "show", "1", "--json")
+
+	h.terminal()
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"1", "--top"}, "item 1 is already first in Work\n"},
+		{[]string{"3", "--bottom"}, "item 3 is already last in Work\n"},
+		{[]string{"2", "--after", "1"}, "item 2 is already after item 1 in Work\n"},
+		{[]string{"2", "--before", "3"}, "item 2 is already before item 3 in Work\n"},
+	}
+	for _, tc := range cases {
+		if out := h.must(append([]string{"item", "mv"}, tc.args...)...); out != tc.want {
+			t.Errorf("blanc item mv %v = %q, want %q", tc.args, out, tc.want)
+		}
+	}
+	h.tty = false
+	if after := h.must("item", "show", "1", "--json"); after != before {
+		t.Errorf("item already in place was written:\nbefore %s\nafter  %s", before, after)
+	}
+	if got := titles(t, h, "Work"); !sameOrder(got, "a", "b", "c") {
+		t.Errorf("order = %v", got)
+	}
+}

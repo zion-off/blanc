@@ -157,6 +157,7 @@ Add an item at the bottom of the list.
 With
 .B \-
 as the title, or with no title when standard input is not a terminal, one item is added for each non\-empty line read from standard input, keeping their order.
+If a line cannot be added, the items before it stay added and are reported before the error.
 .RS
 .TP
 .BR \-n ", " \-\-notes " \fITEXT\fR"
@@ -227,7 +228,7 @@ Move an item inside its list, or to another list with
 Without
 .B \-\-list
 exactly one of the placement options is required.
-With it the item goes to the bottom of the target list unless a placement is given, and an item that is already in the requested place is reported and left alone.
+With it the item goes to the bottom of the target list unless a placement is given. An item that is already in the requested place is reported and left alone.
 .RS
 .TP
 .BI \-\-list " LIST"
@@ -250,6 +251,7 @@ Move after item ID.
 .BI "item rm " ID ...
 Delete items.
 All ids are checked before anything is deleted.
+A repeated id counts once.
 .RS
 .TP
 .BR \-y ", " \-\-yes

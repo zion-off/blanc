@@ -58,11 +58,15 @@ func (c *itemAdd) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
-	created, err := c.addAll(ctx, svc, list.ID, titles, at)
-	if err != nil {
-		return err
+	created, addErr := c.addAll(ctx, svc, list.ID, titles, at)
+	if len(created) == 0 {
+		return addErr
 	}
-	return c.report(call, list, created, fromStdin)
+	reportErr := c.report(call, list, created, fromStdin)
+	if addErr != nil {
+		return addErr
+	}
+	return reportErr
 }
 
 func (c *itemAdd) titles(call *Call) ([]string, bool, error) {
