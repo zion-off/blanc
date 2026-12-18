@@ -21,6 +21,7 @@ type pointer struct {
 	drag   *dragState
 	hover  *hitTarget
 	clicks *clickTracker
+	lights *clickTracker
 }
 
 func (p *pointer) handle(kind mouseKind, x, y int) tea.Cmd {
@@ -42,6 +43,18 @@ func (p *pointer) handle(kind mouseKind, x, y int) tea.Cmd {
 		return p.wheel(x, y, 1)
 	}
 	return nil
+}
+
+func (p *pointer) lightAction(kind hitKind) actionKind {
+	switch {
+	case kind == hitCardArchive:
+		return actArchiveList
+	case kind == hitCardMaximize:
+		return actMaximize
+	case p.ws.maxed != 0:
+		return actBack
+	}
+	return actHideCard
 }
 
 func (p *pointer) popover(kind mouseKind, x, y int) tea.Cmd {
@@ -98,15 +111,12 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		p.ws.chipOff = max(0, p.ws.chipOff+t.index*chipScrollStep)
 	case hitArchived:
 		return do(actShowArchived)
-	case hitCardArchive:
-		return do(actArchiveList)
-	case hitCardMaximize:
-		return do(actMaximize)
-	case hitCardHide:
-		if p.ws.maxed != 0 {
-			return do(actBack)
+	case hitCardArchive, hitCardMaximize, hitCardHide:
+		p.clicks.reset()
+		if p.lights.register(x, y) >= 2 {
+			return nil
 		}
-		return do(actHideCard)
+		return do(p.lightAction(t.kind))
 	case hitCardHeader:
 		cmd := do(actFocusCard)
 		*p.drag = dragState{kind: dragCard, list: t.list}

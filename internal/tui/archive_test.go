@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func archivedNames(h *harness) []string {
@@ -65,8 +66,15 @@ func listNames(h *harness) []string {
 	return names
 }
 
+func (h *harness) hoverHeader(id int64) {
+	h.t.Helper()
+	r := h.regionOf(hitCardHeader, forList(id))
+	h.hoverAt(r.x+r.w/2, r.y)
+}
+
 func TestHeader_TrafficLightsAreFollowedByTheListName(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
+	h.hoverHeader(1)
 
 	archive := h.regionOf(hitCardArchive, forList(1))
 	hide := h.regionOf(hitCardHide, forList(1))
@@ -86,6 +94,50 @@ func TestHeader_TrafficLightsAreFollowedByTheListName(t *testing.T) {
 	h.clickRegion(hitCardArchive, forList(1))
 	if !slices.Equal(archivedNames(h), []string{"Work"}) {
 		t.Fatalf("archived = %v", archivedNames(h))
+	}
+}
+
+func TestHeader_LightThatSlidUnderAStillPointerTakesALaterClick(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.hoverHeader(1)
+	r := h.regionOf(hitCardArchive, forList(1))
+	h.hoverAt(r.x, r.y)
+	h.click(r.x, r.y)
+	h.clock = h.clock.Add(2 * time.Second)
+	h.click(r.x, r.y)
+	if !slices.Equal(archivedNames(h), []string{"Work", "Home"}) || !slices.Equal(h.m.ws.shown, []int64{3}) {
+		t.Fatalf("a click on the red light of Home under a still pointer: archived = %v, shown = %v, maxed = %d", archivedNames(h), h.m.ws.shown, h.m.ws.maxed)
+	}
+}
+
+func TestHeader_LightScrolledUnderAStillPointerTakesAClick(t *testing.T) {
+	be := newFakeBackend()
+	for _, n := range []string{"A", "B", "C", "D", "E", "F"} {
+		be.seedList(n, n+"1")
+	}
+	h := newHarnessWith(t, be, harnessOpts{width: 100, height: 16})
+	hdr := h.regionOf(hitCardHeader, forList(3))
+	x, y := hdr.x+cardPadX, hdr.y-wheelStep
+	h.hoverAt(x, y)
+	h.wheel(x, y, true)
+	h.click(x, y)
+	if !slices.Equal(archivedNames(h), []string{"C"}) {
+		t.Fatalf("a click on the red light of C after the grid scrolled it under the pointer: archived = %v, focus = %d", archivedNames(h), h.m.ws.focus)
+	}
+}
+
+func TestHeader_ClickOnALightDoesNotStartAHeaderDoubleClick(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 150, height: 36})
+	h.hoverHeader(2)
+	r := h.regionOf(hitCardHide, forList(2))
+	h.hoverAt(r.x, r.y)
+	h.click(r.x, r.y)
+	if got := h.m.hits.at(r.x, r.y); got.kind != hitCardHeader || got.list != 1 {
+		t.Fatalf("after hiding Home the pointer is over %+v, want the header of Work", got)
+	}
+	h.click(r.x, r.y)
+	if h.m.ws.maxed != 0 {
+		t.Fatalf("a click on the header of Work after a click on a light at the same place maximized it, maxed = %d", h.m.ws.maxed)
 	}
 }
 
@@ -202,4 +254,31 @@ func TestArchive_ViewsSkipArchivedListsWithAWarning(t *testing.T) {
 		t.Fatalf("shown = %v", h.m.ws.shown)
 	}
 	h.requireText(fmt.Sprintf("list %q is archived; skipped", "Work"))
+}
+
+func TestHeader_DoubleClickOnALightActsOnOneList(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		light hitKind
+		want  func(h *harness) bool
+	}{
+		{"red", hitCardArchive, func(h *harness) bool {
+			return slices.Equal(archivedNames(h), []string{"Work"}) && slices.Equal(h.m.ws.shown, []int64{2, 3})
+		}},
+		{"yellow", hitCardHide, func(h *harness) bool {
+			return len(h.m.ws.archived) == 0 && slices.Equal(h.m.ws.shown, []int64{2, 3})
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, threeLists(), nil)
+			h.hoverHeader(1)
+			r := h.regionOf(c.light, forList(1))
+			h.hoverAt(r.x, r.y)
+			h.click(r.x, r.y)
+			h.click(r.x, r.y)
+			if !c.want(h) || h.m.ws.maxed != 0 {
+				t.Fatalf("two clicks on the %s light of Work: archived = %v, shown = %v, maxed = %d", c.name, archivedNames(h), h.m.ws.shown, h.m.ws.maxed)
+			}
+		})
+	}
 }
