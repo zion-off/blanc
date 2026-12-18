@@ -47,6 +47,19 @@ func TestItemAddPrintsIDWhenPiped(t *testing.T) {
 	}
 }
 
+func TestItemAddResolvesSignedListRefByName(t *testing.T) {
+	h := newHarness(t)
+	h.must("list", "add", "Home")
+	h.must("list", "add", "+1")
+	h.must("item", "add", "+1", "milk")
+	if got := titles(t, h, "+1"); !sameOrder(got, "milk") {
+		t.Errorf("list +1 = %v, want [milk]", got)
+	}
+	if got := titles(t, h, "Home"); len(got) != 0 {
+		t.Errorf("list Home = %v, want it empty", got)
+	}
+}
+
 func TestItemAddConfirmationOnTerminal(t *testing.T) {
 	h := seeded(t).terminal()
 	if out := h.must("item", "add", "Work", "write report"); out != "added item 1 to Work\n" {

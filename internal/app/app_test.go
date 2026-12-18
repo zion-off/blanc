@@ -88,6 +88,39 @@ func TestLists_FindByIDOrName(t *testing.T) {
 	}
 }
 
+func TestLists_FindTreatsOnlyPlainDigitsAsIDs(t *testing.T) {
+	ctx := context.Background()
+	svc := newServices(t)
+	home, err := svc.Lists.Create(ctx, "Home", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := map[string]domain.List{}
+	for _, name := range []string{"+1", "-3", "1e0", "\uff11"} {
+		l, err := svc.Lists.Create(ctx, name, "")
+		if err != nil {
+			t.Fatalf("create %q: %v", name, err)
+		}
+		named[name] = l
+	}
+	for ref, want := range named {
+		got, err := svc.Lists.Find(ctx, ref)
+		if err != nil || got.ID != want.ID {
+			t.Errorf("Find(%q) = %+v, %v; want list %q", ref, got, err, want.Name)
+		}
+	}
+	for _, ref := range []string{" 1", "+01", "18446744073709551617"} {
+		if got, err := svc.Lists.Find(ctx, ref); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("Find(%q) = %+v, %v; want a name lookup that finds nothing", ref, got, err)
+		}
+	}
+	for _, ref := range []string{"1", "001"} {
+		if got, err := svc.Lists.Find(ctx, ref); err != nil || got.ID != home.ID {
+			t.Errorf("Find(%q) = %+v, %v; want list id %d", ref, got, err, home.ID)
+		}
+	}
+}
+
 func TestLists_Validation(t *testing.T) {
 	ctx := context.Background()
 	svc := newServices(t)

@@ -26,7 +26,7 @@ func singleLine(field, value string, max int, required bool) (string, error) {
 	return value, nil
 }
 
-func isDigits(s string) bool {
+func IsDigits(s string) bool {
 	if s == "" {
 		return false
 	}

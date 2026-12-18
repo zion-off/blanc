@@ -46,8 +46,10 @@ func (s *Lists) Get(ctx context.Context, id int64) (domain.List, error) {
 }
 
 func (s *Lists) Find(ctx context.Context, ref string) (domain.List, error) {
-	if id, err := strconv.ParseInt(ref, 10, 64); err == nil {
-		return s.Get(ctx, id)
+	if domain.IsDigits(ref) {
+		if id, err := strconv.ParseInt(ref, 10, 64); err == nil {
+			return s.Get(ctx, id)
+		}
 	}
 	list, err := s.repo.FindByName(ctx, ref)
 	if err != nil {
