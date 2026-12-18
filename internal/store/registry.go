@@ -1,0 +1,73 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"sort"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+type Options map[string]string
+
+func (o Options) Get(key, fallback string) string {
+	if v, ok := o[key]; ok && v != "" {
+		return v
+	}
+	return fallback
+}
+
+type Factory func(ctx context.Context, opts Options, log *slog.Logger) (app.Store, error)
+
+type Resolver func(backend string, opts Options) (Factory, error)
+
+type Registry struct {
+	factories map[string]Factory
+	resolver  Resolver
+}
+
+func NewRegistry() *Registry {
+	return &Registry{factories: map[string]Factory{}}
+}
+
+func (r *Registry) Register(name string, factory Factory) {
+	r.factories[name] = factory
+}
+
+func (r *Registry) Fallback(resolver Resolver) {
+	r.resolver = resolver
+}
+
+func (r *Registry) Names() []string {
+	names := make([]string, 0, len(r.factories))
+	for name := range r.factories {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func (r *Registry) Open(ctx context.Context, backend string, opts Options, log *slog.Logger) (app.Store, error) {
+	factory, err := r.factoryFor(backend, opts)
+	if err != nil {
+		return nil, err
+	}
+	st, err := factory(ctx, opts, log.With("backend", backend))
+	if err != nil {
+		return nil, fmt.Errorf("open %s backend: %w", backend, err)
+	}
+	log.InfoContext(ctx, "store opened", "backend", backend)
+	return st, nil
+}
+
+func (r *Registry) factoryFor(backend string, opts Options) (Factory, error) {
+	if factory, ok := r.factories[backend]; ok {
+		return factory, nil
+	}
+	if r.resolver == nil {
+		return nil, domain.Invalid("unknown backend %q; built in: %v", backend, r.Names())
+	}
+	return r.resolver(backend, opts)
+}

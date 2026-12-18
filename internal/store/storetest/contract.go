@@ -1,0 +1,386 @@
+package storetest
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+type Connect func(t *testing.T) app.Store
+
+type Backend func(t *testing.T) Connect
+
+var epoch = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+
+func Run(t *testing.T, newBackend Backend) {
+	t.Helper()
+	cases := []struct {
+		name string
+		run  func(*testing.T, Connect)
+	}{
+		{"lists", testLists},
+		{"items", testItems},
+		{"statuses", testStatuses},
+		{"feed", testFeed},
+		{"moves", testListMoves},
+		{"search", testTextSearch},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newBackend(t)) })
+	}
+}
+
+func newList(t *testing.T, st app.Store, name string) domain.List {
+	t.Helper()
+	l, err := domain.NewList(name, "", epoch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Lists().Create(context.Background(), &l); err != nil {
+		t.Fatalf("create list %q: %v", name, err)
+	}
+	return l
+}
+
+func newItem(t *testing.T, st app.Store, listID int64, title, status, rank string) domain.Item {
+	t.Helper()
+	it, err := domain.NewItem(listID, domain.ItemDraft{Title: title, Status: status}, rank, epoch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Items().Create(context.Background(), &it); err != nil {
+		t.Fatalf("create item %q: %v", title, err)
+	}
+	return it
+}
+
+func testLists(t *testing.T, connect Connect) {
+	ctx := context.Background()
+	st := connect(t)
+	t.Cleanup(func() { st.Close() })
+
+	work := newList(t, st, "Work")
+	if work.ID == 0 {
+		t.Fatal("Create did not assign an id")
+	}
+
+	got, err := st.Lists().Get(ctx, work.ID)
+	if err != nil || got.Name != "Work" || !got.CreatedAt.Equal(epoch) {
+		t.Fatalf("Get = %+v, %v", got, err)
+	}
+
+	byName, err := st.Lists().FindByName(ctx, "work")
+	if err != nil || byName.ID != work.ID {
+		t.Fatalf("FindByName is not case-insensitive: %+v, %v", byName, err)
+	}
+
+	dup, _ := domain.NewList("WORK", "", epoch)
+	if err := st.Lists().Create(ctx, &dup); !errors.Is(err, domain.ErrAlreadyExists) {
+		t.Errorf("duplicate name: got %v, want ErrAlreadyExists", err)
+	}
+
+	if _, err := st.Lists().Get(ctx, 9999); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Get missing: got %v, want ErrNotFound", err)
+	}
+
+	home := newList(t, st, "Home")
+	name := "Household"
+	assignee := "sam"
+	if err := home.Apply(domain.ListPatch{Name: &name, Assignee: &assignee}, epoch.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Lists().Update(ctx, home); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	clash := "work"
+	other := home
+	other.Name = clash
+	if err := st.Lists().Update(ctx, other); !errors.Is(err, domain.ErrAlreadyExists) {
+		t.Errorf("rename onto existing: got %v, want ErrAlreadyExists", err)
+	}
+
+	newItem(t, st, work.ID, "a", domain.StatusTodo, "a0")
+	newItem(t, st, work.ID, "b", domain.StatusInProgress, "a1")
+	newItem(t, st, work.ID, "c", domain.StatusDone, "a2")
+	summaries, err := st.Lists().Summaries(ctx)
+	if err != nil || len(summaries) != 2 {
+		t.Fatalf("Summaries = %+v, %v", summaries, err)
+	}
+	if s := summaries[0]; s.ID != work.ID || s.Open != 1 || s.Active != 1 || s.Closed != 1 || s.Total() != 3 {
+		t.Errorf("work summary = %+v", s)
+	}
+	if s := summaries[1]; s.Name != "Household" || s.Assignee != "sam" || s.Total() != 0 {
+		t.Errorf("home summary = %+v", s)
+	}
+
+	if err := st.Lists().Delete(ctx, work.ID); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if err := st.Lists().Delete(ctx, work.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("second Delete: got %v, want ErrNotFound", err)
+	}
+	items, err := st.Items().ByList(ctx, work.ID, domain.ItemFilter{})
+	if err != nil || len(items) != 0 {
+		t.Errorf("items survive list deletion: %+v, %v", items, err)
+	}
+}
+
+func testItems(t *testing.T, connect Connect) {
+	ctx := context.Background()
+	st := connect(t)
+	t.Cleanup(func() { st.Close() })
+	list := newList(t, st, "Work")
+
+	third := newItem(t, st, list.ID, "third", domain.StatusDone, "a2")
+	first := newItem(t, st, list.ID, "first", domain.StatusTodo, "a0")
+	second := newItem(t, st, list.ID, "second", domain.StatusInProgress, "a1")
+	upper := newItem(t, st, list.ID, "upper-case rank sorts before lower-case", domain.StatusTodo, "a1V")
+
+	items, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []int64{first.ID, second.ID, upper.ID, third.ID}
+	if len(items) != len(want) {
+		t.Fatalf("got %d items, want %d", len(items), len(want))
+	}
+	for i, id := range want {
+		if items[i].ID != id {
+			t.Errorf("position %d = %q, want id %d", i, items[i].Title, id)
+		}
+	}
+
+	filtered, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Statuses: []string{domain.StatusTodo, domain.StatusDone}})
+	if err != nil || len(filtered) != 3 {
+		t.Errorf("status filter = %d items, %v; want 3", len(filtered), err)
+	}
+
+	who := "Sam"
+	second.Apply(domain.ItemPatch{Assignee: &who}, epoch)
+	if err := st.Items().Update(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	assigned, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Assignee: "sam"})
+	if err != nil || len(assigned) != 1 || assigned[0].ID != second.ID {
+		t.Errorf("assignee filter = %+v, %v", assigned, err)
+	}
+
+	got, err := st.Items().Get(ctx, second.ID)
+	if err != nil || got.Assignee != "Sam" || got.Rank != "a1" {
+		t.Errorf("Get after update = %+v, %v", got, err)
+	}
+
+	bad := first
+	bad.Status = "no-such-status"
+	if err := st.Items().Update(ctx, bad); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("unknown status on update: got %v, want ErrInvalid", err)
+	}
+	orphan, _ := domain.NewItem(9999, domain.ItemDraft{Title: "x"}, "a0", epoch)
+	if err := st.Items().Create(ctx, &orphan); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("unknown list on create: got %v, want ErrInvalid", err)
+	}
+
+	if err := st.Items().Delete(ctx, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Items().Get(ctx, first.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Get deleted: got %v, want ErrNotFound", err)
+	}
+	if err := st.Items().Delete(ctx, first.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Delete deleted: got %v, want ErrNotFound", err)
+	}
+}
+
+func testStatuses(t *testing.T, connect Connect) {
+	ctx := context.Background()
+	st := connect(t)
+	t.Cleanup(func() { st.Close() })
+
+	all, err := st.Statuses().All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	builtins := domain.BuiltinStatuses()
+	if len(all) != len(builtins) {
+		t.Fatalf("fresh store has %d statuses, want %d built-ins", len(all), len(builtins))
+	}
+	for i, b := range builtins {
+		if all[i].Key != b.Key || !all[i].Builtin || all[i].Category != b.Category {
+			t.Errorf("status %d = %+v, want built-in %+v", i, all[i], b)
+		}
+	}
+
+	review, _ := domain.NewStatus("in-review", "In review", domain.CategoryActive)
+	if err := st.Statuses().Create(ctx, review); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := st.Statuses().Create(ctx, review); !errors.Is(err, domain.ErrAlreadyExists) {
+		t.Errorf("duplicate status: got %v, want ErrAlreadyExists", err)
+	}
+	got, err := st.Statuses().Get(ctx, "in-review")
+	if err != nil || got.Builtin || got.Position != len(builtins) || got.Category != domain.CategoryActive {
+		t.Errorf("Get custom = %+v, %v", got, err)
+	}
+
+	list := newList(t, st, "Work")
+	newItem(t, st, list.ID, "needs review", "in-review", "a0")
+	if err := st.Statuses().Delete(ctx, "in-review"); !errors.Is(err, domain.ErrInUse) {
+		t.Errorf("delete in-use status: got %v, want ErrInUse", err)
+	}
+
+	unused, _ := domain.NewStatus("someday", "Someday", domain.CategoryOpen)
+	if err := st.Statuses().Create(ctx, unused); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Statuses().Delete(ctx, "someday"); err != nil {
+		t.Errorf("delete unused status: %v", err)
+	}
+	if _, err := st.Statuses().Get(ctx, "someday"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("Get deleted status: got %v, want ErrNotFound", err)
+	}
+}
+
+func testFeed(t *testing.T, connect Connect) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	reader, writer := connect(t), connect(t)
+	t.Cleanup(func() { reader.Close(); writer.Close() })
+
+	visible := newList(t, writer, "visible")
+	hidden := newList(t, writer, "hidden")
+
+	sub, err := reader.Changes().Subscribe(ctx)
+	if err != nil {
+		t.Fatalf("Subscribe: %v", err)
+	}
+	sub.Watch(domain.ChangeScope{ListIDs: []int64{visible.ID}})
+
+	newItem(t, writer, hidden.ID, "not interesting", domain.StatusTodo, "a0")
+	wanted := newItem(t, writer, visible.ID, "interesting", domain.StatusTodo, "a0")
+
+	got := next(t, sub)
+	if got.Entity != domain.EntityItem || got.Op != domain.OpCreated || got.ListID != visible.ID {
+		t.Fatalf("first change = %+v, want item created in list %d (hidden list changes must be filtered)", got, visible.ID)
+	}
+
+	done := domain.StatusDone
+	wanted.Apply(domain.ItemPatch{Status: &done}, epoch)
+	if err := writer.Items().Update(ctx, wanted); err != nil {
+		t.Fatal(err)
+	}
+	if got := next(t, sub); got.Op != domain.OpUpdated || got.Ref == "" {
+		t.Errorf("update change = %+v", got)
+	}
+
+	newList(t, writer, "brand new")
+	if got := next(t, sub); got.Entity != domain.EntityList || got.Op != domain.OpCreated {
+		t.Errorf("list change = %+v, want list created regardless of scope", got)
+	}
+
+	sub.Watch(domain.ChangeScope{AllLists: true})
+	newItem(t, writer, hidden.ID, "now interesting", domain.StatusTodo, "a1")
+	if got := next(t, sub); got.ListID != hidden.ID {
+		t.Errorf("after widening scope got %+v, want change in list %d", got, hidden.ID)
+	}
+
+	if err := sub.Close(); err != nil {
+		t.Errorf("Close: %v", err)
+	}
+	select {
+	case _, open := <-sub.Changes():
+		if open {
+			t.Error("channel still delivers after Close")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("channel not closed after Close")
+	}
+}
+
+func next(t *testing.T, sub app.Subscription) domain.Change {
+	t.Helper()
+	select {
+	case c, ok := <-sub.Changes():
+		if !ok {
+			t.Fatal("subscription closed unexpectedly")
+		}
+		return c
+	case <-time.After(10 * time.Second):
+		t.Fatal("timed out waiting for a change")
+		return domain.Change{}
+	}
+}
+
+func testTextSearch(t *testing.T, connect Connect) {
+	ctx := context.Background()
+	st := connect(t)
+	t.Cleanup(func() { st.Close() })
+	list := newList(t, st, "Work")
+	other := newList(t, st, "Other")
+
+	report := newItem(t, st, list.ID, "Write the Quarterly report", domain.StatusTodo, "a0")
+	notes, _ := domain.NewItem(list.ID, domain.ItemDraft{Title: "Plan", Notes: "mention the REPORT deadline"}, "a1", epoch)
+	st.Items().Create(ctx, &notes)
+	newItem(t, st, list.ID, "Unrelated", domain.StatusTodo, "a2")
+	newItem(t, st, list.ID, "100% done_ish", domain.StatusTodo, "a3")
+	newItem(t, st, other.ID, "report in another list", domain.StatusTodo, "a0")
+
+	got, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Text: "report"})
+	if err != nil || len(got) != 2 || got[0].ID != report.ID || got[1].ID != notes.ID {
+		t.Errorf("text search = %+v, %v; want the title match then the notes match, in rank order, from this list only", got, err)
+	}
+	for text, want := range map[string]int{"100%": 1, "done_": 1, "%": 1, "_": 1, "nothing-matches": 0, "": 4} {
+		items, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Text: text})
+		if err != nil || len(items) != want {
+			t.Errorf("search %q = %d items, %v; want %d (wildcards must be literal)", text, len(items), err, want)
+		}
+	}
+	combined, _ := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Text: "report", Statuses: []string{domain.StatusDone}})
+	if len(combined) != 0 {
+		t.Errorf("text and status filters must both apply: %+v", combined)
+	}
+}
+
+func testListMoves(t *testing.T, connect Connect) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	reader, writer := connect(t), connect(t)
+	t.Cleanup(func() { reader.Close(); writer.Close() })
+
+	from := newList(t, writer, "from")
+	to := newList(t, writer, "to")
+	item := newItem(t, writer, from.ID, "traveller", domain.StatusTodo, "a0")
+
+	sub, err := reader.Changes().Subscribe(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	sub.Watch(domain.ChangeScope{ListIDs: []int64{from.ID}})
+
+	item.ListID, item.Rank = to.ID, "b0"
+	if err := writer.Items().Update(ctx, item); err != nil {
+		t.Fatalf("move to another list: %v", err)
+	}
+	got, err := writer.Items().Get(ctx, item.ID)
+	if err != nil || got.ListID != to.ID || got.Rank != "b0" {
+		t.Fatalf("after move = %+v, %v", got, err)
+	}
+	if left, _ := writer.Items().ByList(ctx, from.ID, domain.ItemFilter{}); len(left) != 0 {
+		t.Errorf("item still listed in the old list: %+v", left)
+	}
+	if arrived, _ := writer.Items().ByList(ctx, to.ID, domain.ItemFilter{}); len(arrived) != 1 {
+		t.Errorf("item missing from the new list: %+v", arrived)
+	}
+	if c := next(t, sub); c.Entity != domain.EntityItem || c.ListID != from.ID {
+		t.Errorf("a subscriber of the old list must hear about the move, got %+v", c)
+	}
+
+	item.ListID = 9999
+	if err := writer.Items().Update(ctx, item); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("move to a missing list: got %v, want ErrInvalid", err)
+	}
+}

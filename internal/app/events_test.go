@@ -1,0 +1,143 @@
+package app_test
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/store/sqlite"
+)
+
+type captured struct {
+	mu     sync.Mutex
+	events []domain.Event
+}
+
+func (c *captured) Publish(_ context.Context, e domain.Event) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.events = append(c.events, e)
+}
+
+func (c *captured) names() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	names := make([]string, len(c.events))
+	for i, e := range c.events {
+		names[i] = e.Name
+	}
+	return names
+}
+
+func (c *captured) reset() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.events = nil
+}
+
+func newObservedServices(t *testing.T) (*app.Services, *captured) {
+	t.Helper()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	st, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "blanc.db"), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	sink := &captured{}
+	clock := &fixedClock{now: time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)}
+	return app.NewServices(st, clock, log, app.WithEventSink(sink)), sink
+}
+
+func TestEvents_EmittedForEveryMutation(t *testing.T) {
+	ctx := context.Background()
+	svc, sink := newObservedServices(t)
+
+	list, _ := svc.Lists.Create(ctx, "Work", "")
+	item, _ := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	second, _ := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "b"}, domain.PlaceBottom())
+	assignee := "sam"
+	svc.Items.Update(ctx, item.ID, domain.ItemPatch{Assignee: &assignee})
+	svc.Items.Toggle(ctx, item.ID)
+	svc.Items.Move(ctx, second.ID, domain.PlaceTop())
+	svc.Items.Delete(ctx, second.ID)
+	svc.Statuses.Add(ctx, "later", "", domain.CategoryOpen)
+	svc.Statuses.Remove(ctx, "later")
+	name := "Renamed"
+	svc.Lists.Update(ctx, list.ID, domain.ListPatch{Name: &name})
+	svc.Lists.Delete(ctx, list.ID)
+
+	want := []string{
+		"list.created", "item.created", "item.created",
+		"item.updated",
+		"item.updated", "item.status_changed",
+		"item.moved", "item.deleted",
+		"status.created", "status.deleted",
+		"list.updated", "list.deleted",
+	}
+	got := sink.names()
+	if len(got) != len(want) {
+		t.Fatalf("events = %v\nwant     %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("event %d = %q, want %q (all: %v)", i, got[i], want[i], got)
+		}
+	}
+}
+
+func TestEvents_CarryTheAffectedEntity(t *testing.T) {
+	ctx := context.Background()
+	svc, sink := newObservedServices(t)
+	list, _ := svc.Lists.Create(ctx, "Work", "")
+	item, _ := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "ship"}, domain.PlaceBottom())
+	sink.reset()
+
+	svc.Items.Toggle(ctx, item.ID)
+	var changed domain.Event
+	for _, e := range sink.events {
+		if e.Name == domain.EventItemStatusChanged {
+			changed = e
+		}
+	}
+	if changed.Item == nil || changed.Item.Title != "ship" || changed.Item.Status != domain.StatusDone || changed.PreviousStatus != domain.StatusTodo {
+		t.Errorf("status_changed event = %+v", changed)
+	}
+
+	sink.reset()
+	svc.Items.Delete(ctx, item.ID)
+	if len(sink.events) != 1 || sink.events[0].Item == nil || sink.events[0].Item.Title != "ship" {
+		t.Errorf("deleted event must carry the removed item: %+v", sink.events)
+	}
+}
+
+func TestEvents_NotEmittedOnFailure(t *testing.T) {
+	ctx := context.Background()
+	svc, sink := newObservedServices(t)
+	svc.Lists.Create(ctx, "", "")
+	svc.Items.Delete(ctx, 404)
+	svc.Lists.Delete(ctx, 404)
+	svc.Statuses.Remove(ctx, domain.StatusDone)
+	if names := sink.names(); len(names) != 0 {
+		t.Errorf("failed operations published %v", names)
+	}
+}
+
+func TestEvents_MoveToListCarriesPreviousList(t *testing.T) {
+	ctx := context.Background()
+	svc, sink := newObservedServices(t)
+	from, _ := svc.Lists.Create(ctx, "From", "")
+	to, _ := svc.Lists.Create(ctx, "To", "")
+	item, _ := svc.Items.Add(ctx, from.ID, domain.ItemDraft{Title: "t"}, domain.PlaceBottom())
+	sink.reset()
+
+	svc.Items.MoveToList(ctx, item.ID, to.ID, domain.PlaceBottom())
+	if len(sink.events) != 1 || sink.events[0].Name != domain.EventItemMoved || sink.events[0].PreviousListID != from.ID || sink.events[0].Item.ListID != to.ID {
+		t.Errorf("events = %+v", sink.events)
+	}
+}
