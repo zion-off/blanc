@@ -1,0 +1,199 @@
+package cli_test
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/zion-off/blanc/internal/cli"
+)
+
+func TestHelpGoesToStdoutAndExitsZero(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"help"}} {
+		h := newHarness(t)
+		out := h.must(args...)
+		for _, want := range []string{"Usage:", "Commands:", "Environment:", "Examples:", "item add LIST [TITLE|-]", "BLANC_STORE_<KEY>"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("blanc %v: help lacks %q", args, want)
+			}
+		}
+		if h.Err.String() != "" {
+			t.Errorf("blanc %v: stderr = %q, want empty", args, h.Err)
+		}
+	}
+}
+
+func TestVersion(t *testing.T) {
+	h := newHarness(t)
+	if out := h.must("--version"); out != "blanc 1.2.3\n" {
+		t.Errorf("--version = %q", out)
+	}
+}
+
+func TestHelpAndVersionDoNotOpenTheStore(t *testing.T) {
+	h := newHarness(t)
+	h.must("--help")
+	h.must("--version")
+	h.must("item", "add", "--help")
+	h.must("help", "list", "ls")
+	if _, err := os.Stat(h.dbPath); !os.IsNotExist(err) {
+		t.Errorf("database was created by help or version: %v", err)
+	}
+}
+
+func TestUnknownCommand(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitUsage, "frobnicate")
+	if got := h.Err.String(); got != "blanc: unknown command 'frobnicate'; try 'blanc --help'\n" {
+		t.Errorf("stderr = %q", got)
+	}
+	if h.Out.String() != "" {
+		t.Errorf("stdout = %q, want empty", h.Out)
+	}
+}
+
+func TestUnknownSubcommand(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitUsage, "item", "frobnicate")
+	if !strings.Contains(h.Err.String(), "unknown command 'item frobnicate'") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestNounAloneShowsGroupUsageOnStderr(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitUsage, "item")
+	if !strings.Contains(h.Err.String(), "item add") || h.Out.String() != "" {
+		t.Errorf("stdout = %q, stderr = %q", h.Out, h.Err)
+	}
+}
+
+func TestGroupHelpExitsZero(t *testing.T) {
+	h := newHarness(t)
+	out := h.must("item", "--help")
+	if !strings.Contains(out, "item mv") {
+		t.Errorf("group help = %q", out)
+	}
+}
+
+func TestCommandHelp(t *testing.T) {
+	h := newHarness(t)
+	out := h.must("item", "add", "-h")
+	for _, want := range []string{"blanc item add LIST [TITLE|-]", "--notes", "--before", "Options for every command:", "--store-opt"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("command help lacks %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestNoArgumentsWithoutTerminalPrintsUsageToStderr(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitUsage)
+	if h.Out.String() != "" || !strings.Contains(h.Err.String(), "Usage:") {
+		t.Errorf("stdout = %q, stderr = %q", h.Out, h.Err)
+	}
+	if h.tui.launched != 0 {
+		t.Error("TUI launched without a terminal")
+	}
+}
+
+func TestNoArgumentsOnTerminalOpensTUI(t *testing.T) {
+	h := newHarness(t).terminal()
+	h.must()
+	if h.tui.launched != 1 {
+		t.Errorf("TUI launched %d times, want 1", h.tui.launched)
+	}
+}
+
+func TestFlagsOnlyOnTerminalOpensTUI(t *testing.T) {
+	h := newHarness(t).terminal()
+	h.must("--backend", "sqlite")
+	if h.tui.launched != 1 {
+		t.Errorf("TUI launched %d times, want 1", h.tui.launched)
+	}
+}
+
+func TestUnknownFlagIsAUsageError(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitUsage, "list", "ls", "--bogus")
+	if !strings.Contains(h.Err.String(), "unknown flag: --bogus; try 'blanc list ls --help'") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestMissingArgumentIsAUsageError(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitUsage, "list", "add")
+	if !strings.Contains(h.Err.String(), "usage: list add NAME") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestExtraArgumentIsAUsageError(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitUsage, "list", "ls", "extra")
+	if !strings.Contains(h.Err.String(), "unexpected argument") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestOptionsAfterOperandsAndDoubleDash(t *testing.T) {
+	h := newHarness(t)
+	h.must("list", "add", "Work", "-a", "sam")
+	h.must("list", "add", "--", "-dashed")
+	out := h.must("list", "ls", "--json")
+	if !strings.Contains(out, `"name":"-dashed"`) || !strings.Contains(out, `"assignee":"sam"`) {
+		t.Errorf("lists = %s", out)
+	}
+}
+
+func TestGlobalFlagsWorkBeforeAndAfterTheCommand(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitUsage, "--backend", "nonexistent", "list", "ls")
+	if !strings.Contains(h.Err.String(), "unknown backend") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+	h.expectExit(cli.ExitUsage, "list", "ls", "--backend=nonexistent")
+	if !strings.Contains(h.Err.String(), "unknown backend") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestStoreOptionOverridesPath(t *testing.T) {
+	h := newHarness(t)
+	other := h.dbPath + ".other"
+	h.must("--store-opt", "path="+other, "list", "add", "Elsewhere")
+	if _, err := os.Stat(other); err != nil {
+		t.Errorf("store-opt path not used: %v", err)
+	}
+	if out := h.must("list", "ls", "--json"); strings.Contains(out, "Elsewhere") {
+		t.Errorf("default store sees the other store's list: %s", out)
+	}
+}
+
+func TestInvalidLogLevelIsAUsageError(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitUsage, "--log-level", "loud", "list", "ls")
+	if !strings.Contains(h.Err.String(), "log level") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestVerboseMirrorsLogsToStderr(t *testing.T) {
+	h := newHarness(t)
+	h.opener.Stderr = nil
+	var mirrored syncBuffer
+	h.opener.Stderr = &mirrored
+	h.must("-v", "list", "add", "Work")
+	if !strings.Contains(mirrored.String(), "list created") {
+		t.Errorf("verbose logs = %q", mirrored.String())
+	}
+}
+
+func TestSilentByDefaultOnSuccess(t *testing.T) {
+	h := newHarness(t)
+	h.must("list", "add", "Work")
+	if h.Err.String() != "" {
+		t.Errorf("stderr = %q, want empty", h.Err)
+	}
+}

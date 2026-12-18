@@ -1,0 +1,692 @@
+.TH BLANC 1 "December 2026" "blanc" "User Commands"
+.SH NAME
+blanc \- to\-do lists in the terminal, with an interactive view and a scriptable command line
+.SH SYNOPSIS
+.B blanc
+.RB [ \-l
+.IR NAMES ]
+.RB [ \-\-max
+.IR LIST ]
+.RB [ \-\-view
+.IR NAME ]
+.br
+.B blanc
+.RI [ OPTION ]...
+.I COMMAND
+.RI [ ARGUMENT ]...
+.br
+.B blanc help
+.RI [ COMMAND ]
+.br
+.B blanc \-\-version
+.SH DESCRIPTION
+.B blanc
+keeps any number of independent to\-do lists.
+Run without arguments on a terminal it opens an interactive view that works with the mouse and with Vim\-style keys.
+Run with a command it does one job and exits, which makes it easy to use from scripts.
+Both use the same code and the same data.
+.PP
+A
+.I LIST
+argument is a list id or a list name.
+Item ids are numbers that are unique across all lists.
+Every item has one of the built\-in statuses
+.BR todo ,
+.BR in\-progress ,
+.BR blocked ,
+.B done
+and
+.BR cancelled ,
+or a custom status added with
+.BR "blanc status add" .
+Every list and every item can have an assignee, a free\-form name.
+Items are kept in a manual order that
+.B item mv
+and the interactive view change.
+.PP
+On a terminal, tables are aligned in columns with upper\-case headers.
+When standard output is not a terminal, tables are tab\-separated without headers, in a stable column order.
+Commands that print data accept
+.B \-\-json
+for structured output with snake_case keys and RFC 3339 timestamps.
+Commands that change data print a one\-line confirmation on a terminal and nothing when piped, except
+.BR add ,
+which then prints the new id (or key) on its own line.
+.SH COMMANDS
+Options may be given before or after the operands.
+Use
+.B \-\-
+to end option parsing.
+.SS Lists
+.TP
+.B list ls
+Show all lists with the number of open, active and closed items.
+.RS
+.TP
+.B \-\-json
+Print JSON.
+.RE
+.TP
+.BI "list add " NAME
+Create a list.
+.RS
+.TP
+.BR \-a ", " \-\-assignee " \fIUSER\fR"
+Assign the list to USER.
+.TP
+.B \-\-json
+Print the created list as JSON.
+.RE
+.TP
+.BI "list edit " LIST
+Rename a list or change its assignee.
+Only the options that are given change anything.
+.RS
+.TP
+.BI \-\-name " NAME"
+New name.
+.TP
+.BR \-a ", " \-\-assignee " \fIUSER\fR"
+New assignee; an empty value clears it.
+.TP
+.B \-\-json
+Print the updated list as JSON.
+.RE
+.TP
+.BI "list rm " LIST
+Delete a list and all its items.
+.RS
+.TP
+.BR \-y ", " \-\-yes
+Do not ask for confirmation.
+Without a terminal on standard input this option is required.
+.RE
+.SS Items
+.TP
+.BI "item ls " LIST
+Show the items of a list in order.
+.RS
+.TP
+.BR \-s ", " \-\-status " \fIKEY\fR"
+Only items with this status.
+May be repeated or given as a comma\-separated list.
+.TP
+.BR \-a ", " \-\-assignee " \fIUSER\fR"
+Only items assigned to USER.
+.TP
+.BR \-S ", " \-\-search " \fITEXT\fR"
+Only items whose title or notes contain TEXT.
+The match ignores case, and
+.B %
+and
+.B _
+stand for themselves.
+It combines with the other filters.
+.TP
+.B \-\-json
+Print JSON.
+.RE
+.TP
+.B item add
+.I LIST
+.RI [ TITLE |\-]
+Add an item at the bottom of the list.
+With
+.B \-
+as the title, or with no title when standard input is not a terminal, one item is added for each non\-empty line read from standard input, keeping their order.
+.RS
+.TP
+.BR \-n ", " \-\-notes " \fITEXT\fR"
+Notes.
+.TP
+.BR \-s ", " \-\-status " \fIKEY\fR"
+Initial status; the default is todo.
+.TP
+.BR \-a ", " \-\-assignee " \fIUSER\fR"
+Assign the item to USER.
+.TP
+.B \-\-top
+Place at the top of the list.
+.TP
+.BI \-\-before " ID"
+Place before item ID.
+.TP
+.BI \-\-after " ID"
+Place after item ID.
+.TP
+.B \-\-json
+Print the created item (or an array of items) as JSON.
+.RE
+.TP
+.BI "item show " ID
+Show one item with its notes.
+.RS
+.TP
+.B \-\-json
+Print JSON.
+.RE
+.TP
+.BI "item edit " ID
+Change the title, notes, status or assignee of an item.
+Only the options that are given change anything.
+.RS
+.TP
+.BI \-\-title " TITLE"
+New title.
+.TP
+.BR \-n ", " \-\-notes " \fITEXT\fR"
+New notes; an empty value clears them.
+.TP
+.BR \-s ", " \-\-status " \fIKEY\fR"
+New status.
+.TP
+.BR \-a ", " \-\-assignee " \fIUSER\fR"
+New assignee; an empty value clears it.
+.TP
+.B \-\-json
+Print the updated item as JSON.
+.RE
+.TP
+.BI "item done " ID ...
+Set the status of items to done.
+Items that are already done are reported and left alone.
+.TP
+.BI "item reopen " ID ...
+Set finished items (any status in the closed category) back to todo.
+Items that are already open are reported and left alone.
+.TP
+.BI "item set\-status " "ID STATUS"
+Set the status of an item.
+.TP
+.BI "item mv " ID
+Move an item inside its list, or to another list with
+.BR \-\-list .
+Without
+.B \-\-list
+exactly one of the placement options is required.
+With it the item goes to the bottom of the target list unless a placement is given, and an item that is already in the requested place is reported and left alone.
+.RS
+.TP
+.BI \-\-list " LIST"
+Move the item to LIST.
+A placement anchor must belong to LIST.
+.TP
+.B \-\-top
+Move to the top.
+.TP
+.B \-\-bottom
+Move to the bottom.
+.TP
+.BI \-\-before " ID"
+Move before item ID.
+.TP
+.BI \-\-after " ID"
+Move after item ID.
+.RE
+.TP
+.BI "item rm " ID ...
+Delete items.
+All ids are checked before anything is deleted.
+.RS
+.TP
+.BR \-y ", " \-\-yes
+Do not ask for confirmation.
+.RE
+.SS Statuses
+.TP
+.B status ls
+Show the built\-in and custom statuses.
+.RS
+.TP
+.B \-\-json
+Print JSON.
+.RE
+.TP
+.BI "status add " KEY
+Add a custom status.
+The key is lower\-case letters, digits and dashes and starts with a letter.
+.RS
+.TP
+.BI \-\-name " NAME"
+Display name; the default is the key.
+.TP
+.BR \-c ", " \-\-category " \fICATEGORY\fR"
+One of open, active or closed; the default is open.
+Counts, reopening and the interactive view use the category to tell finished work from work in progress.
+.TP
+.B \-\-json
+Print the created status as JSON.
+.RE
+.TP
+.BI "status rm " KEY
+Remove a custom status that no item uses.
+Built\-in statuses cannot be removed.
+.SS Watching
+.TP
+.B watch
+.RI [ LIST ]
+Print changes as they happen, one per line, until interrupted.
+Columns are entity, operation, list id and reference.
+Without LIST every list is watched.
+Changes made by other processes, including the interactive view, are included.
+.RS
+.TP
+.B \-\-json
+Print one JSON object per line.
+.RE
+.SS Settings
+.TP
+.B config show
+Print the resolved configuration without opening the store: backend, store options, log level, log file, theme, corners, color overrides, views, the config files that were read, the number and events of the hooks, and key overrides.
+The values of store options whose name contains password, secret, token or key are masked.
+Hook commands are not printed.
+Warnings about ignored settings go to standard error.
+.RS
+.TP
+.B \-\-json
+Print JSON.
+.RE
+.TP
+.B keys
+List every action of the interactive view with its effective keys and description, taking the
+.B [keys]
+table of the config file into account.
+.RS
+.TP
+.B \-\-json
+Print JSON.
+.RE
+.SH OPTIONS
+.SS "Interactive view"
+These options are accepted only when no command is given; with a command they are a usage error.
+.TP
+.BR \-l ", " \-\-lists " \fINAMES\fR"
+Show only these lists, given as ids or names separated by commas.
+The option may be repeated.
+This makes an explicit view, which does not follow new lists.
+.TP
+.BI \-\-max " LIST"
+Start with the card of LIST maximized.
+It applies on top of the chosen view.
+.TP
+.BI \-\-view " NAME"
+Open the view
+.I NAME
+from a
+.B [view.NAME]
+table of the config file.
+An unknown name is a usage error that lists the known views.
+.B \-\-view
+cannot be combined with
+.BR \-\-lists .
+.PP
+Without these options blanc opens the view named
+.B default
+if the config file has one, and all lists otherwise.
+Lists are looked up when the view opens; a name that does not exist is skipped with a warning.
+.SS "Every command"
+These options are accepted by every command.
+.TP
+.BI \-\-backend " NAME"
+Data store backend.
+The default is sqlite.
+.TP
+.BI \-\-store\-opt " KEY=VALUE"
+Backend option.
+May be repeated.
+.TP
+.BI \-\-log\-level " LEVEL"
+One of debug, info, warn or error.
+.TP
+.BR \-v ", " \-\-verbose
+Mirror debug logs to standard error.
+.TP
+.BR \-q ", " \-\-quiet
+Do not print confirmations.
+.TP
+.BR \-h ", " \-\-help
+Print the usage of the command and exit.
+.TP
+.B \-\-version
+Print the version and exit.
+.PP
+Flags win over environment variables, which win over the config file.
+.SH INTERACTIVE VIEW
+Run on a terminal without a command,
+.B blanc
+opens the card view.
+Each list is a card in a grid, and the items of a list are the rows of its card.
+A lists bar shows every list as a chip; lists that the view does not show are dimmed.
+One card can be maximized to fill the window and restored again.
+Changing the status of an item opens a status popover beside it, where a new status can be added too.
+.PP
+The mouse works as in a graphical program: click a card, row or chip to select it, click the check box to toggle an item, double\-click to edit, hover to highlight, scroll with the wheel, drag an item to reorder it, and drag it to another card to move it to that list.
+.PP
+Keys follow Vim: for example
+.BR j " and " k
+to move,
+.B x
+to toggle done,
+.BR o " and " O
+to add an item,
+.B dd
+to delete,
+.B /
+to filter,
+.B ?
+for the full list, and
+.B q
+to leave.
+.B blanc keys
+prints every action with its keys, and the
+.B [keys]
+table of the config file rebinds them.
+.PP
+The view follows changes made by other processes without polling.
+A view that shows all lists listens to every list.
+A view with an explicit set of lists listens to those lists only, so the chips of hidden lists show no counts.
+.SS Views
+A view decides which lists a terminal shows.
+Two terminals can run
+.B blanc
+at the same time with different views and stay in sync, because the data is shared.
+Focus, selection, the maximized card and scroll position belong to one terminal and are not saved.
+.PP
+A view defined with
+.B lists = \(dqall\(dq
+follows the store: a list created elsewhere appears at once.
+A view with an explicit set of lists is fixed: a new list stays hidden and appears dimmed in the lists bar.
+Lists are named in the config file but tracked by id while running, so renaming one elsewhere does not break the view.
+.PP
+The terminal title is set to
+.RB "blanc \(em " VIEW ,
+where VIEW is the name of the view, or the lists that it shows.
+.SH EXIT STATUS
+.TP
+.B 0
+Success.
+.TP
+.B 1
+Failure: something was not found, already exists or is in use, or the store could not be used.
+.TP
+.B 2
+Usage error: unknown command or option, missing argument, invalid value, or a confirmation was required but standard input is not a terminal.
+.TP
+.B 130
+Cancelled with Ctrl+C, or a confirmation was declined.
+.SH ENVIRONMENT
+.TP
+.B BLANC_BACKEND
+Backend name.
+The default is sqlite.
+A name that is not built in is looked up as the program
+.BI blanc\-store\- name
+on
+.BR PATH .
+.TP
+.BI BLANC_STORE_ KEY
+Option passed to the backend, with the key in lower case.
+For sqlite,
+.B BLANC_STORE_PATH
+sets the database file.
+.TP
+.B BLANC_LOG_LEVEL
+debug, info, warn or error.
+The default is info.
+.TP
+.B BLANC_LOG_FILE
+Log file.
+.TP
+.B BLANC_THEME
+Theme of the interactive view: auto, light or dark.
+The default is auto.
+.TP
+.B BLANC_CORNERS
+Corners of cards, chips, buttons, popovers and dialogs: rounded or square.
+The default is rounded.
+.TP
+.B NO_COLOR
+Disable color.
+Color is also off when
+.B TERM
+is dumb or the output is not a terminal.
+.TP
+.B PATH
+Where
+.BI blanc\-store\- name
+backend programs are looked up.
+.TP
+.BR XDG_CONFIG_HOME ", " XDG_DATA_HOME ", " XDG_STATE_HOME
+Base directories for the files below.
+.SH FILES
+.TP
+.I $XDG_CONFIG_HOME/blanc/config.toml
+User configuration.
+The default is
+.IR ~/.config/blanc/config.toml .
+.TP
+.I .blanc/config.toml
+Project configuration.
+It is found by walking up from the current directory and is read after the user file, so it wins over it.
+A project file cannot define hooks or backend commands; they are ignored with a warning, because a file that arrives with a repository must not be able to run programs.
+.TP
+.I $XDG_DATA_HOME/blanc/blanc.db
+The sqlite database.
+The default is
+.IR ~/.local/share/blanc/blanc.db .
+.TP
+.I $XDG_STATE_HOME/blanc/blanc.log
+Log file.
+The default is
+.IR ~/.local/state/blanc/blanc.log .
+.SH CONFIGURATION
+The config file is TOML.
+.TP
+.B backend
+Backend name.
+.TP
+.B log_level
+debug, info, warn or error.
+.TP
+.B log_file
+Log file path.
+.TP
+.B theme
+auto, light or dark.
+.TP
+.B corners
+rounded or square.
+Rounded corners use the curved box\-drawing characters and square corners use the right\-angled ones.
+.TP
+.BI [store. name ]
+Options for the backend
+.IR name ,
+for example
+.B path
+for sqlite.
+Options whose name contains password, secret, token or key are masked by
+.BR "blanc config show" .
+.IP
+A backend that is not built in runs as an external program, which speaks the blanc store protocol on its standard input and output.
+Three options are read by blanc itself and are not passed on:
+.RS
+.TP
+.B command
+The program to run, with arguments.
+The default is
+.BI blanc\-store\- name
+found on
+.BR PATH .
+.TP
+.B request_timeout
+How long one request may take, as a Go duration such as 10s.
+The default is 30s; 0 disables the limit.
+.TP
+.B max_restarts
+How many times a crashed program is restarted automatically before blanc gives up.
+The default is 5; 0 disables restarts.
+.RE
+.IP
+All other options are passed to the backend.
+Use
+.BR blanc\-store\-check (1)
+to test a new backend.
+.TP
+.B [[hook]]
+A command to run when an event happens.
+Keys are
+.BR event ,
+which may use wildcards such as item.*,
+.BR status ,
+which limits the hook to items or statuses with that status,
+.BR run ,
+the shell command, and
+.BR timeout ,
+a duration such as 5s.
+Hooks are only read from the user file.
+.TP
+.BR [colors.dark] ", " [colors.light]
+Overrides the colors of the dark or the light palette.
+Each key is a token and the value is a color such as
+.BR #2f6fdd ,
+.B #fff
+or
+.BR #ffffff80 ,
+the last with transparency.
+An unknown token or a bad color is an error that names the file and the key.
+Project files may set colors.
+Terminals have no transparency, so translucent colors are blended with the background.
+The tokens are:
+.RS
+.TP
+.B bg
+window background
+.TP
+.B card
+card background
+.TP
+.B line
+hairlines and card borders
+.TP
+.B text
+primary text
+.TP
+.B dim
+secondary text
+.TP
+.B faint
+disabled text
+.TP
+.B accent
+selection fill, focus ring and the solid tab
+.TP
+.B accent_text
+links, quiet buttons and the controls that add things
+.TP
+.B hover
+fill of a hovered row or chip
+.TP
+.B fill
+fill of quiet controls
+.TP
+.B sel_inactive
+the selected row of a card that has no focus
+.TP
+.B open
+statuses in the open category, such as To do
+.TP
+.B prog
+statuses in the active category, such as In progress
+.TP
+.B review
+In review
+.TP
+.B blocked
+Blocked
+.TP
+.B closed
+statuses in the closed category, such as Done
+.RE
+.TP
+.BI [view. NAME ]
+A named view for
+.BR "blanc \-\-view" .
+The key
+.B lists
+is either
+.B \(dqall\(dq
+or a list of names such as
+.BR "[""Work"", ""Home""]" ,
+and the optional key
+.B maximized
+names the list whose card starts maximized.
+The view called
+.B default
+is opened by a bare
+.BR blanc .
+Views are read from the user file and from project files.
+.TP
+.B [keys]
+Rebinds interactive actions.
+Each key is an action name from
+.B blanc keys
+and the value is a key or a list of keys, for example
+.BR "down = [\(dqn\(dq, \(dqctrl+n\(dq]" .
+.SH EXAMPLES
+Create a list and add items:
+.PP
+.nf
+.RS
+blanc list add Work
+blanc item add Work "Write the report" \-\-status in\-progress
+printf 'one\\ntwo\\n' | blanc item add Work \-
+.RE
+.fi
+.PP
+Print the titles of the open items as JSON, for a script:
+.PP
+.nf
+.RS
+blanc item ls Work \-\-status todo \-\-json | jq '.[].title'
+blanc item ls Work \-\-search report
+.RE
+.fi
+.PP
+Put an item first, finish it and watch for changes:
+.PP
+.nf
+.RS
+blanc item mv 12 \-\-top
+blanc item mv 12 \-\-list Home
+blanc item done 12
+blanc watch Work
+.RE
+.fi
+.PP
+Use a database in another place for one command:
+.PP
+.nf
+.RS
+blanc \-\-store\-opt path=/tmp/test.db list ls
+.RE
+.fi
+.SH SEE ALSO
+.BR blanc\-store\-sqlite (1),
+.BR blanc\-store\-check (1),
+.BR jq (1)
+.PP
+.B blanc\-store\-sqlite
+is the sqlite backend as an external program, a working example for backend authors.
+.B blanc\-store\-check
+is a conformance checker for backend authors:
+.PP
+.RS
+.B blanc\-store\-check
+.RB [ \-v ]
+.RB [ \-\-run
+.IR REGEX ]
+.RB [ \-\-option
+.IR KEY=VALUE ]...
+.I COMMAND
+.RI [ ARG ]...
+.RE

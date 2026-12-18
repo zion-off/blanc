@@ -1,0 +1,62 @@
+package cli
+
+import (
+	"context"
+	"strconv"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+const (
+	listHint   = "run 'blanc list ls' to see all lists"
+	statusHint = "run 'blanc status ls' to see all statuses"
+	itemHint   = "run 'blanc item ls LIST' to see items"
+)
+
+func resolveList(ctx context.Context, svc *app.Services, ref string) (domain.List, error) {
+	list, err := svc.Lists.Find(ctx, ref)
+	return list, withHint(err, listHint)
+}
+
+func requireStatus(ctx context.Context, svc *app.Services, key string) error {
+	_, err := svc.Statuses.Get(ctx, key)
+	return withHint(err, statusHint)
+}
+
+func parseID(kind, arg string) (int64, error) {
+	id, err := strconv.ParseInt(arg, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, usagef("invalid %s id '%s'; ids are positive numbers", kind, arg)
+	}
+	return id, nil
+}
+
+func parseIDs(kind string, args []string) ([]int64, error) {
+	ids := make([]int64, 0, len(args))
+	for _, arg := range args {
+		id, err := parseID(kind, arg)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+func formatID(id int64) string { return strconv.FormatInt(id, 10) }
+
+func formatIDs(ids []int64) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = formatID(id)
+	}
+	return out
+}
+
+func plural(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return strconv.Itoa(n) + " " + noun + "s"
+}

@@ -1,0 +1,163 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/spf13/pflag"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+type itemMv struct {
+	placement placementFlags
+	list      string
+}
+
+func (c *itemMv) Spec() Spec {
+	return Spec{
+		Name:    "item mv",
+		Args:    "ID",
+		Summary: "move an item within its list, or to another list with --list",
+		Notes:   "With --list the item goes to the bottom of that list unless a placement is given.",
+		MinArgs: 1,
+		MaxArgs: 1,
+	}
+}
+
+func (c *itemMv) Bind(fs *pflag.FlagSet) {
+	fs.StringVar(&c.list, "list", "", "move to list `LIST`")
+	c.placement.bind(fs, true)
+}
+
+func (c *itemMv) Run(ctx context.Context, call *Call) error {
+	id, err := parseID("item", call.Args[0])
+	if err != nil {
+		return err
+	}
+	at, explicit, err := c.placement.resolve()
+	if err != nil {
+		return err
+	}
+	toList := call.Changed("list")
+	if !explicit && !toList {
+		return usagef("item mv: say where to move it; pass --top, --bottom, --before ID, --after ID or --list LIST")
+	}
+	svc, err := call.Services(ctx)
+	if err != nil {
+		return err
+	}
+	if toList {
+		return c.moveToList(ctx, call, svc, id, at)
+	}
+	if _, err := svc.Items.Move(ctx, id, at); err != nil {
+		return withHint(err, itemHint)
+	}
+	call.Confirm("moved item %d", id)
+	return nil
+}
+
+func (c *itemMv) moveToList(ctx context.Context, call *Call, svc *app.Services, id int64, at domain.Placement) error {
+	item, err := svc.Items.Get(ctx, id)
+	if err != nil {
+		return withHint(err, itemHint)
+	}
+	target, err := resolveList(ctx, svc, c.list)
+	if err != nil {
+		return err
+	}
+	if item.ListID == target.ID {
+		siblings, err := svc.Items.ByList(ctx, target.ID, domain.ItemFilter{})
+		if err != nil {
+			return err
+		}
+		if alreadyPlaced(siblings, id, at) {
+			call.Confirm("item %d is already %s in %s", id, describePlacement(at), target.Name)
+			return nil
+		}
+	}
+	if _, err := svc.Items.MoveToList(ctx, id, target.ID, at); err != nil {
+		return withHint(err, itemHint)
+	}
+	call.Confirm("moved item %d to %s", id, target.Name)
+	return nil
+}
+
+func alreadyPlaced(ordered []domain.Item, id int64, at domain.Placement) bool {
+	pos := positionOf(ordered, id)
+	if pos < 0 {
+		return false
+	}
+	switch at.Kind {
+	case domain.PlacedBottom:
+		return pos == len(ordered)-1
+	case domain.PlacedTop:
+		return pos == 0
+	case domain.PlacedBefore:
+		return pos == positionOf(ordered, at.AnchorID)-1 && at.AnchorID != id
+	case domain.PlacedAfter:
+		anchor := positionOf(ordered, at.AnchorID)
+		return anchor >= 0 && pos == anchor+1 && at.AnchorID != id
+	}
+	return false
+}
+
+func positionOf(items []domain.Item, id int64) int {
+	for i, it := range items {
+		if it.ID == id {
+			return i
+		}
+	}
+	return -1
+}
+
+func describePlacement(at domain.Placement) string {
+	switch at.Kind {
+	case domain.PlacedTop:
+		return "first"
+	case domain.PlacedBefore:
+		return fmt.Sprintf("before item %d", at.AnchorID)
+	case domain.PlacedAfter:
+		return fmt.Sprintf("after item %d", at.AnchorID)
+	}
+	return "last"
+}
+
+type itemRm struct{ yesFlag }
+
+func (c *itemRm) Spec() Spec {
+	return Spec{Name: "item rm", Args: "ID...", Summary: "delete items", MinArgs: 1, MaxArgs: -1}
+}
+
+func (c *itemRm) Bind(fs *pflag.FlagSet) { c.bindYes(fs) }
+
+func (c *itemRm) Run(ctx context.Context, call *Call) error {
+	ids, err := parseIDs("item", call.Args)
+	if err != nil {
+		return err
+	}
+	svc, err := call.Services(ctx)
+	if err != nil {
+		return err
+	}
+	items := make([]domain.Item, 0, len(ids))
+	for _, id := range ids {
+		item, err := svc.Items.Get(ctx, id)
+		if err != nil {
+			return withHint(err, itemHint)
+		}
+		items = append(items, item)
+	}
+	action := fmt.Sprintf("delete %s", plural(len(items), "item"))
+	if err := call.confirmDestructive(ctx, c.Yes, action, action+"?"); err != nil {
+		return err
+	}
+	for _, item := range items {
+		if err := svc.Items.Delete(ctx, item.ID); err != nil {
+			return err
+		}
+		call.Confirm("deleted item %d %q", item.ID, item.Title)
+	}
+	return nil
+}

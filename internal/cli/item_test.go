@@ -1,0 +1,322 @@
+package cli_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/zion-off/blanc/internal/cli"
+)
+
+func titles(t *testing.T, h *harness, args ...string) []string {
+	t.Helper()
+	var items []struct {
+		Title string `json:"title"`
+	}
+	if err := json.Unmarshal([]byte(h.must(append([]string{"item", "ls", "--json"}, args...)...)), &items); err != nil {
+		t.Fatal(err)
+	}
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = it.Title
+	}
+	return out
+}
+
+func sameOrder(got []string, want ...string) bool {
+	return strings.Join(got, "|") == strings.Join(want, "|")
+}
+
+func seeded(t *testing.T) *harness {
+	t.Helper()
+	h := newHarness(t)
+	h.must("list", "add", "Work")
+	return h
+}
+
+func TestItemAddPrintsIDWhenPiped(t *testing.T) {
+	h := seeded(t)
+	if out := h.must("item", "add", "Work", "write report"); out != "1\n" {
+		t.Errorf("add output = %q", out)
+	}
+	if out := h.must("item", "add", "1", "second", "-s", "in-progress", "-a", "sam", "-n", "details"); out != "2\n" {
+		t.Errorf("add by list id output = %q", out)
+	}
+	if out := h.must("item", "ls", "Work"); out != "1\ttodo\t\twrite report\n2\tin-progress\tsam\tsecond\n" {
+		t.Errorf("ls = %q", out)
+	}
+}
+
+func TestItemAddConfirmationOnTerminal(t *testing.T) {
+	h := seeded(t).terminal()
+	if out := h.must("item", "add", "Work", "write report"); out != "added item 1 to Work\n" {
+		t.Errorf("confirmation = %q", out)
+	}
+}
+
+func TestItemAddFromStdinKeepsOrder(t *testing.T) {
+	h := seeded(t).withStdin("one\n\n  two  \nthree\n")
+	if out := h.must("item", "add", "Work", "-"); out != "1\n2\n3\n" {
+		t.Errorf("ids = %q", out)
+	}
+	if got := titles(t, h, "Work"); !sameOrder(got, "one", "two", "three") {
+		t.Errorf("order = %v", got)
+	}
+}
+
+func TestItemAddFromStdinWithoutTitleArgument(t *testing.T) {
+	h := seeded(t).withStdin("alpha\nbeta\n")
+	h.must("item", "add", "Work")
+	if got := titles(t, h, "Work"); !sameOrder(got, "alpha", "beta") {
+		t.Errorf("order = %v", got)
+	}
+}
+
+func TestItemAddFromStdinAtTopKeepsInputOrder(t *testing.T) {
+	h := seeded(t)
+	h.must("item", "add", "Work", "existing")
+	h.withStdin("a\nb\n").must("item", "add", "Work", "-", "--top")
+	if got := titles(t, h, "Work"); !sameOrder(got, "a", "b", "existing") {
+		t.Errorf("order = %v", got)
+	}
+}
+
+func TestItemAddStdinJSONIsAnArray(t *testing.T) {
+	h := seeded(t).withStdin("a\nb\n")
+	var got []map[string]any
+	if err := json.Unmarshal([]byte(h.must("item", "add", "Work", "-", "--json")), &got); err != nil || len(got) != 2 {
+		t.Fatalf("json = %v, %v", got, err)
+	}
+}
+
+func TestItemAddNeedsATitleOnATerminal(t *testing.T) {
+	h := seeded(t).terminal()
+	h.expectExit(cli.ExitUsage, "item", "add", "Work")
+	if !strings.Contains(h.Err.String(), "missing title") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestItemAddEmptyStdinIsAUsageError(t *testing.T) {
+	h := seeded(t).withStdin("\n  \n")
+	h.expectExit(cli.ExitUsage, "item", "add", "Work", "-")
+}
+
+func TestItemAddPlacement(t *testing.T) {
+	h := seeded(t)
+	h.must("item", "add", "Work", "b")
+	h.must("item", "add", "Work", "a", "--top")
+	h.must("item", "add", "Work", "d")
+	h.must("item", "add", "Work", "c", "--after", "1")
+	h.must("item", "add", "Work", "x", "--before", "2")
+	if got := titles(t, h, "Work"); !sameOrder(got, "x", "a", "b", "c", "d") {
+		t.Errorf("order = %v", got)
+	}
+}
+
+func TestItemAddConflictingPlacementIsAUsageError(t *testing.T) {
+	h := seeded(t)
+	h.expectExit(cli.ExitUsage, "item", "add", "Work", "x", "--top", "--after", "1")
+	if !strings.Contains(h.Err.String(), "choose only one") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestItemAddUnknownStatusFails(t *testing.T) {
+	h := seeded(t)
+	h.expectExit(cli.ExitFailure, "item", "add", "Work", "x", "--status", "nope")
+	if !strings.Contains(h.Err.String(), "status \"nope\" not found") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestItemAddToMissingListSaysHowToFindLists(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitFailure, "item", "add", "Nowhere", "x")
+	if !strings.Contains(h.Err.String(), "run 'blanc list ls'") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestItemMv(t *testing.T) {
+	h := seeded(t)
+	h.withStdin("a\nb\nc\nd\n").must("item", "add", "Work", "-")
+	h.must("item", "mv", "4", "--top")
+	h.must("item", "mv", "1", "--bottom")
+	h.must("item", "mv", "3", "--before", "4")
+	h.must("item", "mv", "2", "--after", "1")
+	if got := titles(t, h, "Work"); !sameOrder(got, "c", "d", "a", "b") {
+		t.Errorf("order = %v", got)
+	}
+}
+
+func TestItemMvRequiresAPlacement(t *testing.T) {
+	h := seeded(t)
+	h.must("item", "add", "Work", "a")
+	h.expectExit(cli.ExitUsage, "item", "mv", "1")
+	h.expectExit(cli.ExitUsage, "item", "mv", "1", "--top", "--bottom")
+}
+
+func TestItemMvAnchorFromAnotherListIsRejected(t *testing.T) {
+	h := seeded(t)
+	h.must("list", "add", "Home")
+	h.must("item", "add", "Work", "a")
+	h.must("item", "add", "Home", "b")
+	h.expectExit(cli.ExitUsage, "item", "mv", "1", "--before", "2")
+}
+
+func TestItemDoneAndReopenAreIdempotent(t *testing.T) {
+	h := seeded(t).terminal()
+	h.must("item", "add", "Work", "a")
+	if out := h.must("item", "done", "1"); out != "item 1 marked done\n" {
+		t.Errorf("done = %q", out)
+	}
+	if out := h.must("item", "done", "1"); out != "item 1 is already done\n" {
+		t.Errorf("repeat done = %q", out)
+	}
+	if out := h.must("item", "reopen", "1"); out != "item 1 reopened\n" {
+		t.Errorf("reopen = %q", out)
+	}
+	if out := h.must("item", "reopen", "1"); out != "item 1 is already open\n" {
+		t.Errorf("repeat reopen = %q", out)
+	}
+}
+
+func TestItemDoneManyAndPipedIsSilent(t *testing.T) {
+	h := seeded(t)
+	h.withStdin("a\nb\n").must("item", "add", "Work", "-")
+	if out := h.must("item", "done", "1", "2"); out != "" {
+		t.Errorf("piped done = %q, want nothing", out)
+	}
+	if out := h.must("item", "ls", "Work", "--status", "done"); !strings.Contains(out, "a") || !strings.Contains(out, "b") {
+		t.Errorf("done items = %q", out)
+	}
+}
+
+func TestItemReopenWorksForCustomClosedStatus(t *testing.T) {
+	h := seeded(t)
+	h.must("status", "add", "shipped", "--category", "closed")
+	h.must("item", "add", "Work", "a", "-s", "shipped")
+	h.must("item", "reopen", "1")
+	if out := h.must("item", "ls", "Work"); !strings.Contains(out, "1\ttodo") {
+		t.Errorf("ls = %q", out)
+	}
+}
+
+func TestItemSetStatus(t *testing.T) {
+	h := seeded(t).terminal()
+	h.must("item", "add", "Work", "a")
+	if out := h.must("item", "set-status", "1", "blocked"); out != "item 1 is now blocked\n" {
+		t.Errorf("set-status = %q", out)
+	}
+	if out := h.must("item", "set-status", "1", "blocked"); out != "item 1 already has status blocked\n" {
+		t.Errorf("repeat set-status = %q", out)
+	}
+	h.expectExit(cli.ExitFailure, "item", "set-status", "1", "nope")
+}
+
+func TestItemEditOnlyChangesGivenFields(t *testing.T) {
+	h := seeded(t)
+	h.must("item", "add", "Work", "a", "-a", "sam", "-n", "keep me")
+	h.must("item", "edit", "1", "--title", "renamed")
+	h.must("item", "edit", "1", "-s", "in-progress")
+	out := h.must("item", "show", "1")
+	for _, want := range []string{"title\trenamed", "status\tin-progress", "assignee\tsam", "notes\tkeep me"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("show lacks %q:\n%s", want, out)
+		}
+	}
+	h.must("item", "edit", "1", "-a", "")
+	if out := h.must("item", "show", "1"); !strings.Contains(out, "assignee\t\n") {
+		t.Errorf("assignee not cleared:\n%s", out)
+	}
+	h.expectExit(cli.ExitUsage, "item", "edit", "1")
+}
+
+func TestItemShowTerminalAndJSON(t *testing.T) {
+	h := seeded(t).terminal()
+	h.must("item", "add", "Work", "a", "-n", "line one\nline two")
+	out := h.must("item", "show", "1")
+	for _, want := range []string{"ID:", "List:", "Work", "Title:", "Notes:     line one", "line two"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("show lacks %q:\n%s", want, out)
+		}
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(h.must("item", "show", "1", "--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["notes"] != "line one\nline two" || got["list_id"].(float64) != 1 {
+		t.Errorf("json = %v", got)
+	}
+}
+
+func TestItemShowMissingAndBadID(t *testing.T) {
+	h := seeded(t)
+	h.expectExit(cli.ExitFailure, "item", "show", "99")
+	h.expectExit(cli.ExitUsage, "item", "show", "abc")
+	if !strings.Contains(h.Err.String(), "invalid item id 'abc'") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestItemLsFilters(t *testing.T) {
+	h := seeded(t)
+	h.must("item", "add", "Work", "a", "-a", "sam")
+	h.must("item", "add", "Work", "b", "-s", "blocked")
+	h.must("item", "add", "Work", "c", "-s", "done", "-a", "Sam")
+	if got := titles(t, h, "Work", "-s", "todo", "-s", "done"); !sameOrder(got, "a", "c") {
+		t.Errorf("status filter = %v", got)
+	}
+	if got := titles(t, h, "Work", "--status=todo,blocked"); !sameOrder(got, "a", "b") {
+		t.Errorf("comma status filter = %v", got)
+	}
+	if got := titles(t, h, "Work", "-a", "sam"); !sameOrder(got, "a", "c") {
+		t.Errorf("assignee filter = %v", got)
+	}
+	h.expectExit(cli.ExitFailure, "item", "ls", "Work", "-s", "nope")
+}
+
+func TestItemLsEmptyJSONIsAnArray(t *testing.T) {
+	h := seeded(t)
+	if out := h.must("item", "ls", "Work", "--json"); strings.TrimSpace(out) != "[]" {
+		t.Errorf("json = %q", out)
+	}
+}
+
+func TestItemTitleTabsAreFlattenedInTables(t *testing.T) {
+	h := seeded(t)
+	h.must("item", "add", "Work", "a\tb")
+	if out := h.must("item", "ls", "Work"); strings.Count(out, "\t") != 3 {
+		t.Errorf("tab inside a cell broke the columns: %q", out)
+	}
+}
+
+func TestItemRmConfirmation(t *testing.T) {
+	h := seeded(t)
+	h.withStdin("a\nb\n").must("item", "add", "Work", "-")
+	h.withStdin("").expectExit(cli.ExitUsage, "item", "rm", "1")
+	h.must("item", "rm", "1", "2", "--yes")
+	if got := titles(t, h, "Work"); len(got) != 0 {
+		t.Errorf("items remain: %v", got)
+	}
+	h.expectExit(cli.ExitFailure, "item", "rm", "1", "-y")
+}
+
+func TestItemRmValidatesAllIDsBeforeDeleting(t *testing.T) {
+	h := seeded(t)
+	h.must("item", "add", "Work", "a")
+	h.expectExit(cli.ExitFailure, "item", "rm", "1", "99", "-y")
+	if got := titles(t, h, "Work"); len(got) != 1 {
+		t.Errorf("item deleted despite a bad id: %v", got)
+	}
+}
+
+func TestItemRmPromptOnTerminal(t *testing.T) {
+	h := seeded(t).terminal().withStdin("yes\n")
+	h.must("item", "add", "Work", "a")
+	h.must("item", "rm", "1")
+	if !strings.Contains(h.Err.String(), "delete 1 item? [y/N]") {
+		t.Errorf("prompt = %q", h.Err)
+	}
+}
