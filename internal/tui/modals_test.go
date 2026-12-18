@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"github.com/charmbracelet/colorprofile"
 	"strings"
 	"testing"
 	"time"
@@ -306,5 +307,34 @@ func TestHelpModal_FitsNarrowTerminals(t *testing.T) {
 		if view := ansi.Strip(m.view()); !strings.Contains(view, "…") && width < 80 {
 			t.Errorf("long descriptions must be truncated with an ellipsis at width %d:\n%s", width, view)
 		}
+	}
+}
+
+func TestHelpModal_IsBorderlessOnItsOwnSurfaceInColor(t *testing.T) {
+	th := newTheme(themeDark, nil, cornersSquare)
+	km := newKeymap(nil, discardLog())
+	m := newHelpModal(th, km.helpSections(), 10, 120)
+	plain := ansi.Strip(m.view())
+	for _, glyph := range []string{"┌", "┐", "└", "┘", "│", "╭", "╮", "╰", "╯"} {
+		if strings.Contains(plain, glyph) {
+			t.Fatalf("help must not draw a border, found %q:\n%s", glyph, plain)
+		}
+	}
+	if th.fillOnCard == th.card {
+		t.Fatal("the help surface must differ from the card color")
+	}
+	lines := splitLines(m.view())
+	if len(lines) != 10+4 || textWidthMax(m.view()) != m.contentW+boxChromeW {
+		t.Errorf("help is %dx%d, want %dx%d", textWidthMax(m.view()), len(lines), m.contentW+boxChromeW, 14)
+	}
+}
+
+func TestHelpModal_KeepsItsBorderWithoutColor(t *testing.T) {
+	th := newTheme(themeDark, nil, cornersSquare)
+	th.setProfile(colorprofile.ASCII)
+	km := newKeymap(nil, discardLog())
+	m := newHelpModal(th, km.helpSections(), 10, 120)
+	if !strings.Contains(ansi.Strip(m.view()), "│") {
+		t.Fatalf("without color the border is the only edge:\n%s", ansi.Strip(m.view()))
 	}
 }

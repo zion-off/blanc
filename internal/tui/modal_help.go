@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -8,6 +9,7 @@ import (
 
 type helpModal struct {
 	th       *theme
+	surface  color.Color
 	lines    []string
 	rows     int
 	vp       viewport
@@ -22,7 +24,15 @@ const (
 	helpMinWidth = 30
 )
 
+func helpSurface(th *theme) color.Color {
+	if th.noColor() {
+		return th.card
+	}
+	return th.fillOnCard
+}
+
 func newHelpModal(th *theme, sections []helpSection, maxRows, maxWidth int) *helpModal {
+	surface := helpSurface(th)
 	keyW := 0
 	for _, s := range sections {
 		for _, e := range s.entries {
@@ -41,17 +51,17 @@ func newHelpModal(th *theme, sections []helpSection, maxRows, maxWidth int) *hel
 		if i > 0 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, th.onCard(th.accentText, attrBold, s.title))
+		lines = append(lines, th.paint(th.accentText, surface, attrBold, s.title))
 		for _, e := range s.entries {
 			var l ln
-			paintKeyChips(&l, th, e.keys)
-			l.pad(th, th.card, keyW-l.w+helpDescGap)
-			l.put(th, th.text, th.card, 0, truncate(e.desc, max(1, contentW-l.w)))
+			paintKeyChips(&l, th, surface, e.keys)
+			l.pad(th, surface, keyW-l.w+helpDescGap)
+			l.put(th, th.text, surface, 0, truncate(e.desc, max(1, contentW-l.w)))
 			lines = append(lines, l.String())
 		}
 	}
-	lines = append(lines, "", th.onCard(th.dim, 0, truncate(helpMouse, contentW)))
-	return &helpModal{th: th, lines: lines, rows: clamp(len(lines), 1, max(1, maxRows)), contentW: contentW}
+	lines = append(lines, "", th.paint(th.dim, surface, 0, truncate(helpMouse, contentW)))
+	return &helpModal{th: th, surface: surface, lines: lines, rows: clamp(len(lines), 1, max(1, maxRows)), contentW: contentW}
 }
 
 func splitKeys(keys string) []string { return strings.Split(keys, " / ") }
@@ -68,16 +78,20 @@ func keyChipsWidth(keys string) int {
 	return w
 }
 
-func paintKeyChips(l *ln, th *theme, keys string) {
+func paintKeyChips(l *ln, th *theme, surface color.Color, keys string) {
 	if keys == helpUnbound {
-		l.put(th, th.faint, th.card, 0, keys)
+		l.put(th, th.faint, surface, 0, keys)
 		return
+	}
+	chip := th.card
+	if th.noColor() {
+		chip = surface
 	}
 	for i, k := range splitKeys(keys) {
 		if i > 0 {
-			l.pad(th, th.card, helpKeyGap)
+			l.pad(th, surface, helpKeyGap)
 		}
-		l.put(th, th.text, th.fillOnCard, attrBold, " "+k+" ")
+		l.put(th, th.text, chip, attrBold, " "+k+" ")
 	}
 }
 
@@ -122,5 +136,8 @@ func (m *helpModal) view() string {
 	} else {
 		title += "  ·  esc to close"
 	}
-	return modalBox(m.th, title, body, m.contentW)
+	if m.th.noColor() {
+		return modalBox(m.th, title, body, m.contentW)
+	}
+	return strings.Join(m.th.panelLines(title, body, m.contentW, m.surface), "\n")
 }

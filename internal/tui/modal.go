@@ -78,6 +78,19 @@ func (t *theme) boxLines(title string, body []string, cw int) []string {
 	return append(lines, t.paint(border, t.card, 0, t.corners.bottom(cw+4)))
 }
 
+func (t *theme) panelLines(title string, body []string, cw int, surface color.Color) []string {
+	blank := t.paint(nil, surface, 0, spaces(cw+boxChromeW))
+	edge := t.paint(nil, surface, 0, spaces(boxInsetX))
+	row := func(content string) string {
+		return edge + content + t.paint(nil, surface, 0, spaces(cw-textWidth(content))) + edge
+	}
+	lines := []string{blank, row(t.paint(t.text, surface, attrBold, fit(title, cw))), row("")}
+	for _, b := range body {
+		lines = append(lines, row(b))
+	}
+	return append(lines, blank)
+}
+
 func modalBox(t *theme, title string, body []string, cw int) string {
 	return strings.Join(t.boxLines(title, body, cw), "\n")
 }
