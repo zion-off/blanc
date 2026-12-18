@@ -1,10 +1,13 @@
 package tui
 
 import (
-	"github.com/charmbracelet/x/ansi"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -194,5 +197,89 @@ func TestBar_ScrollMarksAreWideAndReactToHover(t *testing.T) {
 	h.click(left.x+left.w-1, left.y)
 	if h.m.ws.chipOff != 0 {
 		t.Fatalf("clicking the left mark must scroll back, chipOff = %d", h.m.ws.chipOff)
+	}
+}
+
+func withArchived(be *fakeBackend, n int) *fakeBackend {
+	for i := range n {
+		l := be.seedList("Old " + itoa(i+1))
+		be.lists[len(be.lists)-1].SetArchived(true, l.UpdatedAt)
+	}
+	return be
+}
+
+func requireBarFits(t *testing.T, h *harness, width int) {
+	t.Helper()
+	top := h.line(0)
+	if got := ansi.StringWidth(top); got != width {
+		t.Fatalf("bar draws %d cells in a %d-column terminal: %q", got, width, top)
+	}
+	for _, r := range h.m.hits.regions {
+		if r.area.y != 0 {
+			continue
+		}
+		if r.area.x < 0 || r.area.x+r.area.w > width {
+			t.Fatalf("hit target %+v of kind %d sits outside the %d-column bar", r.area, r.target.kind, width)
+		}
+		drawn := ansi.Cut(top, r.area.x, r.area.x+r.area.w)
+		switch r.target.kind {
+		case hitChipScroll:
+			if !strings.ContainsAny(drawn, "‹›") {
+				t.Fatalf("scroll mark target %+v covers %q, not a mark, in %q", r.area, drawn, top)
+			}
+		case hitHideAll:
+			if drawn != "Hide all" {
+				t.Fatalf("Hide all target covers %q in %q", drawn, top)
+			}
+		}
+	}
+	if !strings.HasSuffix(top, "Hide all ") {
+		t.Fatalf("Hide all is cut off: %q", top)
+	}
+}
+
+func TestBar_ArchivedChipLeavesRoomForListChips(t *testing.T) {
+	cases := []struct {
+		width, lists, archived int
+	}{
+		{56, 3, 0}, {57, 3, 0}, {58, 3, 0},
+		{72, 12, 0}, {73, 12, 0}, {74, 12, 0},
+		{56, 3, 10}, {56, 3, 100},
+	}
+	for _, c := range cases {
+		t.Run(fmt.Sprintf("%dcols_%dlists_%darchived", c.width, c.lists, c.archived), func(t *testing.T) {
+			be := threeLists()
+			if c.lists != 3 {
+				be = manyLists(c.lists)
+			}
+			h := newHarnessWith(t, withArchived(be, c.archived), harnessOpts{width: c.width, height: 20})
+			requireBarFits(t, h, c.width)
+			if !h.hasRegion(hitChip, forList(1)) || h.regionOf(hitChip, forList(1)).w < 8 {
+				t.Fatalf("the list chips have no room: %q", h.line(0))
+			}
+		})
+	}
+}
+
+func TestBar_ScrollMarkTargetsSitOnTheDrawnMarksAtEveryWidth(t *testing.T) {
+	for _, archived := range []int{0, 10, 100} {
+		h := newHarnessWith(t, withArchived(manyLists(12), archived), harnessOpts{width: 130, height: 20})
+		for _, editing := range []bool{false, true} {
+			if editing {
+				h.keys("n")
+			}
+			for width := minScreenWidth; width <= 130; width++ {
+				h.send(tea.WindowSizeMsg{Width: width, Height: 20})
+				requireBarFits(t, h, width)
+			}
+		}
+	}
+}
+
+func TestBar_ArchivedChipStaysWhenTheListChipsFit(t *testing.T) {
+	h := newHarnessWith(t, withArchived(newFakeBackend(), 2), harnessOpts{width: minScreenWidth, height: 12})
+	requireBarFits(t, h, minScreenWidth)
+	if !h.hasRegion(hitArchived, nil) {
+		t.Fatalf("with no list chips to make room for, the Archived chip stays: %q", h.line(0))
 	}
 }
