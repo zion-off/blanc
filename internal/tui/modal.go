@@ -8,9 +8,11 @@ import (
 )
 
 const (
-	boxInsetX  = 2
-	boxInsetY  = 1
-	boxChromeW = 4
+	boxInsetX        = 2
+	boxInsetY        = 1
+	boxChromeW       = 4
+	boxChromeH       = 4
+	dialogMinContent = minScreenWidth - boxChromeW
 )
 
 type modal interface {
@@ -18,13 +20,38 @@ type modal interface {
 	view() string
 }
 
+type resizable interface {
+	resize(termW, termH int)
+}
+
 type modalStack struct {
 	stack []modal
+	w, h  int
 }
 
 func (s *modalStack) open() bool { return len(s.stack) > 0 }
 
-func (s *modalStack) push(m modal) { s.stack = append(s.stack, m) }
+func (s *modalStack) push(m modal) {
+	s.fit(m)
+	s.stack = append(s.stack, m)
+}
+
+func (s *modalStack) setSize(w, h int) {
+	s.w, s.h = w, h
+	for _, m := range s.stack {
+		s.fit(m)
+	}
+}
+
+func (s *modalStack) fit(m modal) {
+	if r, ok := m.(resizable); ok && s.w > 0 && s.h > 0 {
+		r.resize(s.w, s.h)
+	}
+}
+
+func dialogWidth(termW, natural int) int {
+	return clamp(termW-boxChromeW, min(natural, dialogMinContent), natural)
+}
 
 func (s *modalStack) top() modal {
 	if len(s.stack) == 0 {

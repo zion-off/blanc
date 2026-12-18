@@ -27,6 +27,7 @@ type inputModal struct {
 	errText    string
 	bar        *buttonBar
 	submit     func(string) tea.Cmd
+	width      int
 }
 
 func newInputModal(th *theme, title, hintText, initial string, allowEmpty bool, submit func(string) tea.Cmd) *inputModal {
@@ -34,14 +35,25 @@ func newInputModal(th *theme, title, hintText, initial string, allowEmpty bool, 
 	input.Prompt = ""
 	styleInputOn(&input, th, th.fillOnCard)
 	input.CharLimit = 500
-	input.SetWidth(inputContentWidth - 2*inputFieldPad - 1)
 	input.SetValue(initial)
 	input.CursorEnd()
 	input.Focus()
-	return &inputModal{
+	m := &inputModal{
 		th: th, title: title, hintText: hintText, input: input, allowEmpty: allowEmpty,
 		bar: newButtonBar(th, "OK", "Cancel"), submit: submit,
 	}
+	m.setWidth(inputContentWidth)
+	return m
+}
+
+func (m *inputModal) resize(termW, _ int) { m.setWidth(dialogWidth(termW, inputContentWidth)) }
+
+func (m *inputModal) setWidth(w int) {
+	m.width = w
+	m.input.SetWidth(w - 2*inputFieldPad - 1)
+	pos := m.input.Position()
+	m.input.CursorEnd()
+	m.input.SetCursor(pos)
 }
 
 func (m *inputModal) update(msg tea.Msg) (tea.Cmd, bool) {
@@ -96,8 +108,8 @@ func (m *inputModal) view() string {
 	if m.errText != "" {
 		note, noteFg = m.errText, t.blocked
 	}
-	body := append(m.field(), t.onCard(noteFg, 0, fit(note, inputContentWidth)), "", m.bar.render())
-	return modalBox(t, m.title, body, inputContentWidth)
+	body := append(m.field(), t.onCard(noteFg, 0, fit(note, m.width)), "", m.bar.render())
+	return modalBox(t, m.title, body, m.width)
 }
 
 func (m *inputModal) field() []string {
@@ -115,7 +127,7 @@ func (m *inputModal) field() []string {
 }
 
 func (m *inputModal) halfPadRow(fill color.Color, block string) string {
-	return m.th.halfPadRow(fill, m.th.card, block, inputContentWidth)
+	return m.th.halfPadRow(fill, m.th.card, block, m.width)
 }
 
 func styleInput(input *textinput.Model, th *theme) { styleInputOn(input, th, th.card) }
