@@ -51,11 +51,12 @@ type Overrides struct {
 }
 
 type Sources struct {
-	Overrides Overrides
-	Environ   []string
-	Dirs      xdg.Dirs
-	Cwd       string
-	ReadFile  func(string) ([]byte, error)
+	Overrides     Overrides
+	Environ       []string
+	Dirs          xdg.Dirs
+	Cwd           string
+	ReadFile      func(string) ([]byte, error)
+	BuiltinStores []string
 }
 
 func System(overrides Overrides) Sources {

@@ -40,7 +40,7 @@ command = "/opt/blanc/postgres-store --verbose"
 dsn = "postgres://localhost/todo"
 ```
 
-Store options such as `dsn` are sent to the program when it starts, over its standard input. They are never put on the command line or in the environment, so secrets do not show up in the process list. A project file cannot set `command`.
+Store options such as `dsn` are sent to the program when it starts, over its standard input. They are never put on the command line or in the environment, so secrets do not show up in the process list. A project file cannot set any option of an external store, so set them in the user config file, in `BLANC_STORE_*` environment variables or with `--store-opt`. A project file can still select any backend found on `PATH`, and `BLANC_STORE_*` variables and `--store-opt` flags go to whichever backend is selected, so keep a secret meant for one backend in that backend's `[store.NAME]` table in the user config file.
 
 To write your own, read [Writing a store](/writing-a-store) and the [Store protocol](/store-protocol). The program `blanc-store-sqlite` is a complete working example, and `blanc-store-check` tests any store.
 

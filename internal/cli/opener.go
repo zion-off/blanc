@@ -18,7 +18,9 @@ type ConfigOpener struct {
 }
 
 func (o ConfigOpener) Load(global Global) (config.Config, error) {
-	return config.Load(o.Sources(global.Overrides()))
+	src := o.Sources(global.Overrides())
+	src.BuiltinStores = o.Opener.Registry.Names()
+	return config.Load(src)
 }
 
 func (o ConfigOpener) Open(ctx context.Context, req OpenRequest) (Runtime, io.Closer, error) {
