@@ -282,3 +282,44 @@ func TestHeader_DoubleClickOnALightActsOnOneList(t *testing.T) {
 		})
 	}
 }
+
+func (h *harness) archivedButton(name, label string) (x, y int, ok bool) {
+	for i, line := range splitLines(h.screen()) {
+		if strings.Contains(line, name) && strings.Contains(line, label) {
+			return runeIndex(line, label) + len(label)/2, i, true
+		}
+	}
+	return 0, 0, false
+}
+
+func TestArchive_ModalFitsNarrowTerminals(t *testing.T) {
+	for _, size := range [][2]int{{40, 10}, {47, 12}, {48, 12}, {50, 12}, {59, 14}, {60, 14}} {
+		width, height := size[0], size[1]
+		t.Run(fmt.Sprintf("%dx%d", width, height), func(t *testing.T) {
+			h := newHarnessWith(t, threeLists(), harnessOpts{width: width, height: height})
+			h.keys("Z", "Z", "V")
+			box := h.m.modalRect()
+			if box.x < 0 || box.x+box.w > width || box.y < 0 || box.y+box.h > height {
+				t.Fatalf("dialog %+v leaves the %dx%d terminal", box, width, height)
+			}
+			for _, name := range []string{"Work", "Home"} {
+				for _, label := range []string{"Restore", "Delete"} {
+					if _, _, ok := h.archivedButton(name, label); !ok {
+						t.Fatalf("the %s row lacks its %s button:\n%s", name, label, h.screen())
+					}
+				}
+			}
+			x, y, _ := h.archivedButton("Work", "Delete")
+			h.click(x, y)
+			if !h.contains("Delete list") {
+				t.Fatalf("Delete at (%d,%d) did not ask for confirmation:\n%s", x, y, h.screen())
+			}
+			h.keys("esc")
+			x, y, _ = h.archivedButton("Work", "Restore")
+			h.click(x, y)
+			if !slices.Equal(archivedNames(h), []string{"Home"}) {
+				t.Fatalf("Restore at (%d,%d) left archived = %v:\n%s", x, y, archivedNames(h), h.screen())
+			}
+		})
+	}
+}

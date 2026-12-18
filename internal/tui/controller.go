@@ -349,8 +349,7 @@ func (c *controller) archive(a action) tea.Cmd {
 }
 
 func (c *controller) openArchived() {
-	_, h := c.size()
-	c.ov.modals.push(newArchivedModal(c.th, archivedLists{c}, h-10))
+	c.ov.modals.push(newArchivedModal(c.th, archivedLists{c}, c.size))
 }
 
 type archivedLists struct{ c *controller }
