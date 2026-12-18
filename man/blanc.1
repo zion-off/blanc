@@ -386,7 +386,7 @@ chip opens a dialog to restore or delete archived lists.
 One card can be maximized to fill the window and restored again.
 Changing the status of an item opens a status popover beside it, where a new status can be added too.
 .PP
-The mouse works as in a graphical program: click a card, row or chip to select it, click the check box to toggle an item, double\-click to edit, hover to highlight, scroll with the wheel, drag an item to reorder it, and drag it to another card to move it to that list.
+The mouse works as in a graphical program: click a card or row to select it, click a chip to show or hide that list, double\-click a row to edit it, hover to highlight, scroll with the wheel, drag an item to reorder it, and drag it to another card to move it to that list.
 .PP
 Keys follow Vim: for example
 .BR j " and " k
@@ -555,7 +555,7 @@ The default is 5; 0 disables restarts.
 .IP
 All other options are passed to the backend.
 Use
-.BR blanc\-store\-check (1)
+.B blanc\-store\-check
 to test a new backend.
 .TP
 .B [[hook]]
@@ -657,7 +657,7 @@ Rebinds interactive actions.
 Each key is an action name from
 .B blanc keys
 and the value is a key or a list of keys, for example
-.BR "down = [\(dqn\(dq, \(dqctrl+n\(dq]" .
+.BR "move\-down = [\(dqj\(dq, \(dqdown\(dq, \(dqctrl+n\(dq]" .
 .SH EXAMPLES
 Create a list and add items:
 .PP
@@ -697,8 +697,6 @@ blanc \-\-store\-opt path=/tmp/test.db list ls
 .RE
 .fi
 .SH SEE ALSO
-.BR blanc\-store\-sqlite (1),
-.BR blanc\-store\-check (1),
 .BR jq (1)
 .PP
 .B blanc\-store\-sqlite

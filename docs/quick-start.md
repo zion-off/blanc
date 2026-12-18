@@ -22,6 +22,7 @@ blanc item add Work "Call Sam" --assignee sam
 Add many items at once by piping one title per line:
 
 ```
+blanc list add Home
 printf 'Book flights\nRenew passport\n' | blanc item add Home -
 ```
 
@@ -42,8 +43,8 @@ blanc item ls Work --status todo --json | jq '.[].title'
 ```
 blanc item done 1                 # finish an item
 blanc item set-status 2 blocked   # any status
-blanc item mv 3 --top             # put an item first
-blanc item mv 3 --list Home       # move it to another list
+blanc item mv 4 --top             # put an item first
+blanc item mv 4 --list Work       # move it to another list
 blanc item edit 2 --notes "Waiting for the invoice"
 ```
 
