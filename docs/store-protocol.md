@@ -167,7 +167,7 @@ A `Change` has `entity` (`list`, `item` or `status`), `op` (`created`, `updated`
 
 ## Minimal Python 3 backend (sketch)
 
-A backend without a change feed reports `"changes": false`; blanc then runs without live updates. This sketch keeps everything in memory and implements only `lists.*` to show the shape. It is not complete and is not tested by this repository.
+A backend without a change feed reports `"changes": false`; blanc then runs without live updates. This sketch keeps everything in memory and implements only a few `lists.*` methods to show the shape. It has no items, so its summaries count zero. It is not complete and is not tested by this repository.
 
 ```python
 #!/usr/bin/env python3
@@ -204,7 +204,16 @@ def lists_all(_):
     return {"lists": [lists[i] for i in sorted(lists)]}
 
 
-HANDLERS = {"lists.create": lists_create, "lists.get": lists_get, "lists.all": lists_all}
+def lists_summaries(_):
+    return {"lists": [dict(lists[i], open=0, active=0, closed=0) for i in sorted(lists)]}
+
+
+HANDLERS = {
+    "lists.create": lists_create,
+    "lists.get": lists_get,
+    "lists.all": lists_all,
+    "lists.summaries": lists_summaries,
+}
 
 
 def reply(msg_id, result=None, error=None):
@@ -273,7 +282,7 @@ Every case must start from an empty store. The tool creates a new empty director
 
 The suite is the Go package `internal/store/storetest`, whose cases need a `*testing.T`. The tool therefore re-runs its own executable as a test runner (`testing.Main` with `-test.v=test2json`) and reads the result lines it prints. Those lines carry a marker character, so a case's own log output can never be mistaken for a result. This keeps the check independent of `go test`, isolates a backend that crashes or hangs from the tool's output, and lets the tool kill the whole run on `--timeout` (default 5 minutes) or on Ctrl+C.
 
-For a backend written in Go you can also call `storetest.Run` from your own `go test`, passing a function that returns `external.Spawn(ctx, "/path/to/your-backend", external.Config{Options: ...}, log)`.
+A backend in this repository can also call `storetest.Run` from its own `go test`, passing a function that returns `external.Spawn(ctx, "/path/to/your-backend", external.Config{Options: ...}, log)`. Both packages are `internal`, which Go does not allow another module to import, so a backend in its own module uses `blanc-store-check`.
 
 Without the tool, a quick smoke test is one line:
 

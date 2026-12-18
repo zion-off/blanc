@@ -34,7 +34,7 @@ The checker starts your program the way blanc does, once per connection, and run
 
 If your store keeps data on disk, follow the `scratch_dir` convention described in the protocol, so that every test case starts empty.
 
-If you write the store in Go, the `internal/store/external/server` package implements the server side of the protocol. `cmd/blanc-store-sqlite` is a short program on top of it.
+Inside this repository, the `internal/store/external/server` package implements the server side of the protocol, and `cmd/blanc-store-sqlite` is a short program on top of it. Go does not allow another module to import blanc's `internal` packages, so a store in its own module, even one written in Go, implements the protocol itself and is tested with `blanc-store-check`.
 
 ## An in-tree adapter
 
