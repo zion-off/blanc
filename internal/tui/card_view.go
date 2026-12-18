@@ -149,7 +149,7 @@ func (v *cardView) innerOn(bg color.Color, build func(l *ln, cw int)) ln {
 
 func (v *cardView) headerHovered() bool {
 	h := v.hover
-	return h.list == v.c.list.ID && (h.kind == hitCardHeader || h.kind == hitCardMaximize || h.kind == hitCardHide)
+	return h.list == v.c.list.ID && (h.kind == hitCardHeader || h.kind == hitCardArchive || h.kind == hitCardMaximize || h.kind == hitCardHide)
 }
 
 func (v *cardView) headerLine() string {
@@ -165,7 +165,7 @@ func (v *cardView) headerLine() string {
 		right := textWidth(count)
 		hovered := v.headerHovered()
 		if hovered {
-			right = max(right, 6)
+			right = max(right, headerButtonsWidth)
 		}
 		num := itoa(v.number) + " "
 		availLeft := cw - cardPadX - textWidth(num) - right - 1
@@ -191,7 +191,7 @@ func (v *cardView) headerLine() string {
 
 func (v *cardView) headerButtons(l *ln, width int, surface color.Color) {
 	t := v.t
-	l.pad(t, surface, width-6)
+	l.pad(t, surface, width-headerButtonsWidth)
 	button := func(glyph string, kind hitKind) {
 		hovered := v.hover.kind == kind && v.hover.list == v.c.list.ID
 		fg, bg, a := t.dim, surface, attr(0)
@@ -203,9 +203,15 @@ func (v *cardView) headerButtons(l *ln, width int, surface color.Color) {
 		}
 		l.put(t, fg, bg, a, " "+glyph+" ")
 	}
+	button(archiveGlyph, hitCardArchive)
 	button(maximizeGlyph(v.maxed), hitCardMaximize)
 	button("✕", hitCardHide)
 }
+
+const (
+	archiveGlyph       = "↧"
+	headerButtonsWidth = 9
+)
 
 func maximizeGlyph(maxed bool) string {
 	if maxed {
@@ -427,6 +433,7 @@ func (v *cardView) emitHits() {
 	v.emit(rect{0, 0, w, v.rect.h}, hitTarget{kind: hitCardBody, list: id})
 	v.emit(rect{0, top, w, 1}, hitTarget{kind: hitCardHeader, list: id})
 	if v.headerHovered() {
+		v.emit(rect{end - 9, top, 3, 1}, hitTarget{kind: hitCardArchive, list: id})
 		v.emit(rect{end - 6, top, 3, 1}, hitTarget{kind: hitCardMaximize, list: id})
 		v.emit(rect{end - 3, top, 3, 1}, hitTarget{kind: hitCardHide, list: id})
 	}

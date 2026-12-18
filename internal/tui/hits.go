@@ -33,6 +33,7 @@ const (
 	hitTab
 	hitChipScroll
 	hitCardHeader
+	hitCardArchive
 	hitCardMaximize
 	hitCardHide
 	hitCardBody

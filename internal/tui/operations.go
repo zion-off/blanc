@@ -61,6 +61,20 @@ func (o *operations) assignList(id int64, assignee string) tea.Cmd {
 	})
 }
 
+func (o *operations) archiveList(id int64, name string) tea.Cmd {
+	return o.run("archive list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
+		_, err := o.lists.SetArchived(ctx, id, true)
+		return outcome{toast: "Archived “" + name + "”"}, err
+	})
+}
+
+func (o *operations) unarchiveList(id int64, name string) tea.Cmd {
+	return o.run("unarchive list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
+		_, err := o.lists.SetArchived(ctx, id, false)
+		return outcome{selectList: id, toast: "Restored “" + name + "”"}, err
+	})
+}
+
 func (o *operations) deleteList(id int64) tea.Cmd {
 	return o.run("delete list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
 		return outcome{toast: "List deleted"}, o.lists.Delete(ctx, id)

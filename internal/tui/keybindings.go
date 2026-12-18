@@ -40,6 +40,7 @@ var actionSpecs = []actionSpec{
 	{actRenameList, nameRenameList, groupCards, "Rename the focused list", []string{"r"}},
 	{actAssignList, nameAssignList, groupCards, "Set the assignee of the focused list", []string{"@"}},
 	{actDeleteList, nameDeleteList, groupCards, "Delete the focused list", []string{"X"}},
+	{actArchiveList, nameArchiveList, groupCards, "Archive the focused list", []string{"Z"}},
 
 	{actDown, nameMoveDown, groupItems, "Select the next item (count: 5j)", []string{"j", "down"}},
 	{actUp, nameMoveUp, groupItems, "Select the previous item (count: 5k)", []string{"k", "up"}},

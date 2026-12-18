@@ -276,6 +276,8 @@ func (c *controller) performLists(a action) (tea.Cmd, bool) {
 		return c.promptAssignList(a), true
 	case actDeleteList:
 		return c.promptDeleteList(a), true
+	case actArchiveList:
+		return c.archive(a), true
 	}
 	return nil, false
 }
@@ -323,12 +325,24 @@ func (c *controller) promptDeleteList(a action) tea.Cmd {
 	if !ok {
 		return c.notify("No list focused.", true)
 	}
-	list := cd.list
+	c.confirmDeleteList(cd.list)
+	return nil
+}
+
+func (c *controller) confirmDeleteList(list domain.ListSummary) {
 	message := fmt.Sprintf("Delete the list “%s” and its %d items? This cannot be undone.", list.Name, list.Total())
 	c.ov.modals.push(newConfirmModal(c.th, "Delete list", message, "Delete", func() tea.Cmd {
 		return c.ops.deleteList(list.ID)
 	}))
-	return nil
+}
+
+func (c *controller) archive(a action) tea.Cmd {
+	cd, ok := c.card(a)
+	if !ok {
+		return c.notify("No list focused.", true)
+	}
+	c.log.Info("archiving list", "list_id", cd.list.ID)
+	return c.ops.archiveList(cd.list.ID, cd.list.Name)
 }
 
 func (c *controller) windowTitle() string {

@@ -96,6 +96,8 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		return do(actHideAll)
 	case hitChipScroll:
 		p.ws.chipOff = max(0, p.ws.chipOff+t.index*chipScrollStep)
+	case hitCardArchive:
+		return do(actArchiveList)
 	case hitCardMaximize:
 		return do(actMaximize)
 	case hitCardHide:

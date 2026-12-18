@@ -14,6 +14,7 @@ type hideRecord struct {
 type workspace struct {
 	th          *theme
 	lists       []domain.ListSummary
+	archived    []domain.ListSummary
 	cards       map[int64]*card
 	shown       []int64
 	focus       int64
@@ -34,8 +35,9 @@ func newWorkspace(th *theme) *workspace {
 	return &workspace{th: th, cards: map[int64]*card{}, seen: map[int64]bool{}, statuses: newStatusBook(nil)}
 }
 
-func (w *workspace) init(lists []domain.ListSummary, ids []int64, maxID int64, follow bool) {
-	w.lists = lists
+func (w *workspace) init(summaries []domain.ListSummary, ids []int64, maxID int64, follow bool) {
+	lists, archived := domain.PartitionArchived(summaries)
+	w.lists, w.archived = lists, archived
 	w.follow = follow
 	w.seen = make(map[int64]bool, len(lists))
 	for _, l := range lists {
@@ -89,7 +91,9 @@ type summaryDiff struct {
 	removed []int64
 }
 
-func (w *workspace) setSummaries(rows []domain.ListSummary) summaryDiff {
+func (w *workspace) setSummaries(summaries []domain.ListSummary) summaryDiff {
+	rows, archived := domain.PartitionArchived(summaries)
+	w.archived = archived
 	var diff summaryDiff
 	present := make(map[int64]bool, len(rows))
 	for _, r := range rows {

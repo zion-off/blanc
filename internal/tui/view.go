@@ -35,6 +35,11 @@ func resolveView(ctx context.Context, finder listFinder, spec ViewSpec, lists []
 			log.Warn("view refers to an unknown list", "view", spec.Name, "ref", ref, "error", err)
 			return 0, false
 		}
+		if l.Archived {
+			out.warnings = append(out.warnings, fmt.Sprintf("list %q is archived; skipped", ref))
+			log.Warn("view refers to an archived list", "view", spec.Name, "ref", ref)
+			return 0, false
+		}
 		return l.ID, true
 	}
 	if spec.isAll() {

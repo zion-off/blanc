@@ -77,7 +77,7 @@ func (c *controller) applyLoaded(msg loadedMsg) tea.Cmd {
 			cmds = append(cmds, c.loadNewlyShown(diff.added...))
 		}
 		if len(diff.removed) > 0 {
-			c.log.Info("lists removed elsewhere", "list_ids", diff.removed)
+			c.log.Info("lists left the view", "list_ids", diff.removed)
 		}
 	}
 	for id, res := range msg.items {

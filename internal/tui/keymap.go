@@ -40,6 +40,7 @@ const (
 	actRenameList
 	actAssignList
 	actDeleteList
+	actArchiveList
 	actFilter
 	actClearFilter
 	actMaximize

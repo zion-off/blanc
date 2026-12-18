@@ -140,6 +140,21 @@ func (a listAdapter) Update(_ context.Context, id int64, patch domain.ListPatch)
 	return a.updateList(id, patch)
 }
 
+func (a listAdapter) SetArchived(_ context.Context, id int64, archived bool) (domain.List, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("archive-list %d %t", id, archived)); err != nil {
+		return domain.List{}, err
+	}
+	for i := range a.lists {
+		if a.lists[i].ID == id {
+			a.lists[i].SetArchived(archived, testTime)
+			return a.lists[i], nil
+		}
+	}
+	return domain.List{}, domain.NotFound("list", fmt.Sprint(id))
+}
+
 func (a listAdapter) Delete(_ context.Context, id int64) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()

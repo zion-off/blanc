@@ -34,6 +34,7 @@ const (
 	nameMoveCardRight = "move-card-right"
 	nameAssignList    = "assign-list"
 	nameDeleteList    = "delete-list"
+	nameArchiveList   = "archive-list"
 	nameFilter        = "filter"
 	nameClearFilter   = "clear-filter"
 )
