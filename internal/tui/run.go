@@ -78,6 +78,7 @@ func run(ctx context.Context, svc Services, log *slog.Logger, opts []Option, pro
 	programOpts = append([]tea.ProgramOption{tea.WithContext(ctx)}, programOpts...)
 	log.Info("tui started", "live_updates", sub != nil)
 	_, err := tea.NewProgram(model, programOpts...).Run()
+	model.ctl.ops.wait()
 	log.Info("tui stopped")
 	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
 		return ctx.Err()
