@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/zion-off/blanc/internal/domain"
 )
 
 func TestCards_HAndLMoveFocusBetweenCards(t *testing.T) {
@@ -334,4 +336,46 @@ func TestCards_AssignItemWithShiftA(t *testing.T) {
 		t.Fatalf("assignee = %q", be.items[0].Assignee)
 	}
 	h.requireText("@alex")
+}
+
+func TestCards_ReshownCardShowsTheItemsChangedWhileHidden(t *testing.T) {
+	cases := []struct {
+		name string
+		show func(h *harness)
+	}{
+		{"undo", func(h *harness) { h.keys("u") }},
+		{"chip", func(h *harness) { h.clickRegion(hitChip, forList(2)) }},
+		{"show all", func(h *harness) { h.clickRegion(hitShowAll, nil) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			be := threeLists()
+			h := newHarness(t, be, nil)
+			h.keys("2", "c")
+			if h.m.ws.isShown(2) {
+				t.Fatal("Home is still shown")
+			}
+			be.seedItem(2, "h2")
+			h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpCreated, ListID: 2}})
+			h.send(reloadTickMsg{})
+			tc.show(h)
+			if !h.m.ws.isShown(2) {
+				t.Fatal("Home is not shown again")
+			}
+			if got, want := rowTitlesOf(h.m.ws.cards[2]), []string{"h1", "h2"}; !slices.Equal(got, want) {
+				t.Fatalf("Home rows = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func rowTitlesOf(cd *card) []string {
+	if cd == nil {
+		return nil
+	}
+	out := make([]string, 0, len(cd.rows))
+	for _, it := range cd.rows {
+		out = append(out, it.Title)
+	}
+	return out
 }
