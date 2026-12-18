@@ -1,9 +1,12 @@
 package tui
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -207,5 +210,71 @@ func TestPopover_TallerThanTheScreenIsClippedNotOverflowing(t *testing.T) {
 	h.keys("s")
 	if got := len(splitLines(h.m.frame)); got != 10 {
 		t.Fatalf("frame has %d lines", got)
+	}
+}
+
+func TestPopover_ItemScrolledOffTheGridDoesNotOpen(t *testing.T) {
+	be := newFakeBackend()
+	for i := range 6 {
+		be.seedList("List "+itoa(i+1), "a", "b", "c")
+	}
+	h := newHarnessWith(t, be, harnessOpts{width: 100, height: 24})
+	for range 5 {
+		h.wheel(0, 12, true)
+	}
+	if h.m.ws.scrollY == 0 || h.m.ws.focus != 1 {
+		t.Fatalf("setup: scrollY = %d, focus = %d", h.m.ws.scrollY, h.m.ws.focus)
+	}
+	h.keys("s")
+	if p := h.m.ov.popover; p != nil {
+		t.Fatalf("popover opened at %+v for a row scrolled off the grid", p.box)
+	}
+	h.requireText("The item is not visible.")
+}
+
+func TestPopover_FollowsItsRowWhenTheTerminalResizes(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("Work", "w1", "w2", "w3")
+	be.seedList("Home", "h1", "h2")
+	h := newHarnessWith(t, be, harnessOpts{width: 100, height: 24})
+	h.keys("l", "s")
+	if h.m.ov.popover == nil {
+		t.Fatal("popover not open")
+	}
+	h.send(tea.WindowSizeMsg{Width: 60, Height: 24})
+	p := h.m.ov.popover
+	if p == nil {
+		t.Fatal("popover closed by the resize")
+	}
+	if want := h.regionOf(hitRowStatus, forItem(4)); p.anchor != want {
+		t.Fatalf("popover anchored at %+v after the resize, h1's status is at %+v", p.anchor, want)
+	}
+}
+
+func TestPopover_FollowsItsRowWhenItemsChangeElsewhere(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("j", "s")
+	remove := func(id int64) {
+		t.Helper()
+		if err := (itemAdapter{be}).Delete(context.Background(), id); err != nil {
+			t.Fatal(err)
+		}
+		h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpDeleted, ListID: 1}})
+		h.send(reloadTickMsg{})
+	}
+
+	remove(1)
+	p := h.m.ov.popover
+	if p == nil {
+		t.Fatal("popover closed when another item was removed")
+	}
+	if want := h.regionOf(hitRowStatus, forItem(2)); p.anchor != want {
+		t.Fatalf("popover anchored at %+v, w2's status moved to %+v", p.anchor, want)
+	}
+
+	remove(2)
+	if p := h.m.ov.popover; p != nil {
+		t.Fatalf("popover still open at %+v for a removed item", p.box)
 	}
 }

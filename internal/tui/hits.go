@@ -91,6 +91,15 @@ func (h *hitMap) at(x, y int) hitTarget {
 	return hitTarget{}
 }
 
+func (h *hitMap) find(kind hitKind, list, item int64) (rect, bool) {
+	for i := len(h.regions) - 1; i >= 0; i-- {
+		if t := h.regions[i].target; t.kind == kind && t.list == list && t.item == item {
+			return h.regions[i].area, true
+		}
+	}
+	return rect{}, false
+}
+
 type emitter func(area rect, target hitTarget)
 
 func (h *hitMap) emitter(origin rect, clip rect) emitter {

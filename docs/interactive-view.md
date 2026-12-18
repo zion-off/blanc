@@ -25,7 +25,7 @@ Press `z`, or click the green light in a card header, to make one card fill the 
 
 ### Statuses
 
-Click the status of a row, or press `s`, to open a small popover beside it. It lists every status in its color and has a `New status…` row. Move with `j` and `k`, pick with `1` to `8` or Enter, close with `Esc`.
+Click the status of a row, or press `s`, to open a small popover beside it. It lists every status in its color and has a `New status…` row. Move with `j` and `k`, pick with `1` to `8` or Enter, close with `Esc`. The popover stays beside its row when the view is resized or reflows, and closes when the row leaves the screen, for example when the item is deleted elsewhere.
 
 ## Mouse
 

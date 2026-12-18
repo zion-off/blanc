@@ -197,13 +197,14 @@ func (c *controller) sendToList(from *card, it domain.Item, dest int64, at domai
 
 func (c *controller) openStatusPopover(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
-		anchor, ok := c.statusAnchor(cd, it)
+		anchor, ok := c.hits.find(hitRowStatus, cd.list.ID, it.ID)
 		if !ok {
+			c.log.Debug("status popover not opened; the item is off screen", "list_id", cd.list.ID, "item_id", it.ID)
 			return c.notify("The item is not visible.", true)
 		}
 		c.ws.setFocus(cd.list.ID)
 		cd.selectID(it.ID)
-		c.ov.popover = newStatusPopover(c.th, cd.list.ID, it, c.ws.statuses.list, anchor)
+		c.ov.popover = newStatusPopover(c.th, cd.list.ID, it, c.ws.statuses.list, hitRowStatus, anchor)
 		return nil
 	})
 }
@@ -309,21 +310,6 @@ func (c *controller) dropFilter(cd *card) tea.Cmd {
 	return c.reload(plan(false, cd.list.ID))
 }
 
-func (c *controller) statusAnchor(cd *card, it domain.Item) (rect, bool) {
-	cell, ok := c.ws.cellFor(cd.list.ID)
-	idx := cd.indexOf(it.ID)
-	if !ok || idx < 0 || idx < cd.vp.offset || idx >= cd.vp.offset+cd.bodyRows {
-		return rect{}, false
-	}
-	pw := panelWidthFor(cell.w, c.ws.maxed != 0)
-	sw := c.ws.statuses.width
-	return rect{
-		x: c.ws.area.x + cell.x + pw - cardPadX - sw,
-		y: c.ws.area.y + cell.y - c.ws.scrollY + cardBodyTop + idx - cd.vp.offset,
-		w: sw, h: 1,
-	}, true
-}
-
 func (c *controller) openInspectorStatus(t hitTarget, anchor rect) tea.Cmd {
 	cd, ok := c.ws.cards[t.list]
 	if !ok {
@@ -333,6 +319,6 @@ func (c *controller) openInspectorStatus(t hitTarget, anchor rect) tea.Cmd {
 	if !found {
 		return nil
 	}
-	c.ov.popover = newStatusPopover(c.th, cd.list.ID, it, c.ws.statuses.list, anchor)
+	c.ov.popover = newStatusPopover(c.th, cd.list.ID, it, c.ws.statuses.list, hitInspectorStatus, anchor)
 	return nil
 }
