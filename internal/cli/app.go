@@ -32,15 +32,17 @@ func (a *application) dispatch(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if root.version {
-		fmt.Fprintf(a.Env.Stdout, "blanc %s\n", a.Version)
-		return nil
+	if root.global.Version {
+		return a.printVersion()
 	}
 	if root.global.Help {
 		writeRootHelp(a.Env.Stdout, a.Registry)
 		return nil
 	}
 	if len(rest) == 0 {
+		if root.json {
+			return usagef("--json applies only to commands that print data; run 'blanc COMMAND --json'")
+		}
 		return a.openInteractive(ctx, root.global, root.launch)
 	}
 	if used := root.launch.used(); len(used) > 0 {
@@ -49,13 +51,18 @@ func (a *application) dispatch(ctx context.Context, args []string) error {
 	if rest[0] == "help" {
 		return a.help(rest[1:])
 	}
-	return a.runCommand(ctx, root.global, rest)
+	return a.runCommand(ctx, root, rest)
+}
+
+func (a *application) printVersion() error {
+	_, err := fmt.Fprintf(a.Env.Stdout, "blanc %s\n", a.Version)
+	return err
 }
 
 type rootOptions struct {
-	global  Global
-	launch  launchFlags
-	version bool
+	global Global
+	launch launchFlags
+	json   bool
 }
 
 func (a *application) parseRoot(args []string) (rootOptions, []string, error) {
@@ -64,7 +71,7 @@ func (a *application) parseRoot(args []string) (rootOptions, []string, error) {
 	fs.SetInterspersed(false)
 	root.global.Bind(fs)
 	root.launch.Bind(fs)
-	fs.BoolVar(&root.version, "version", false, "print the version")
+	fs.BoolVar(&root.json, "json", false, "print JSON")
 	if err := fs.Parse(args); err != nil {
 		return root, nil, usagef("%v; try 'blanc --help'", err)
 	}
@@ -109,7 +116,7 @@ func (a *application) help(topic []string) error {
 	return nil
 }
 
-func (a *application) runCommand(ctx context.Context, global Global, args []string) (err error) {
+func (a *application) runCommand(ctx context.Context, root rootOptions, args []string) (err error) {
 	b, operands := a.Registry.resolve(args)
 	if b == nil {
 		return a.unresolved(args)
@@ -118,14 +125,22 @@ func (a *application) runCommand(ctx context.Context, global Global, args []stri
 	if err != nil {
 		return err
 	}
+	if b.global.Version {
+		return a.printVersion()
+	}
 	if b.global.Help {
 		writeCommandHelp(a.Env.Stdout, b)
 		return nil
 	}
+	if root.json {
+		if err := b.enableJSON(); err != nil {
+			return err
+		}
+	}
 	if err := b.checkArity(cmdArgs); err != nil {
 		return err
 	}
-	merged := global.Merge(b.global)
+	merged := root.global.Merge(b.global)
 	sess := newSession(a.Opener, merged, merged.Verbose)
 	defer sess.closeInto(&err)
 	call := &Call{Args: cmdArgs, Flags: b.fs, Global: merged, Env: a.Env, session: sess, loader: a.Config, keys: a.Keys}
@@ -137,7 +152,11 @@ func (a *application) unresolved(args []string) error {
 	if len(members) == 0 {
 		return usagef("unknown command '%s'; try 'blanc --help'", args[0])
 	}
-	if wantsHelp(args[1:]) {
+	asked := groupFlags(args[1:])
+	if asked.Version {
+		return a.printVersion()
+	}
+	if asked.Help {
 		writeGroupHelp(a.Env.Stdout, args[0], members)
 		return nil
 	}
@@ -148,12 +167,12 @@ func (a *application) unresolved(args []string) error {
 	return errUsagePrinted
 }
 
-func wantsHelp(args []string) bool {
-	fs := quietFlagSet("help")
+func groupFlags(args []string) Global {
+	fs := quietFlagSet("group")
 	var g Global
 	g.Bind(fs)
 	_ = fs.Parse(args)
-	return g.Help
+	return g
 }
 
 func isFlag(arg string) bool { return len(arg) > 1 && arg[0] == '-' }

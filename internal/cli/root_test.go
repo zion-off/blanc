@@ -197,3 +197,35 @@ func TestSilentByDefaultOnSuccess(t *testing.T) {
 		t.Errorf("stderr = %q, want empty", h.Err)
 	}
 }
+
+func TestJSONBeforeTheCommandAppliesToIt(t *testing.T) {
+	h := newHarness(t)
+	h.must("list", "add", "Work")
+	h.must("item", "add", "Work", "a")
+	if out := h.must("--json", "list", "ls"); !strings.Contains(out, `"name":"Work"`) {
+		t.Errorf("blanc --json list ls = %q", out)
+	}
+	if out := h.must("--json", "keys"); !strings.HasPrefix(out, "[") {
+		t.Errorf("blanc --json keys = %q", out)
+	}
+	h.expectExit(cli.ExitUsage, "--json", "item", "mv", "1", "--top")
+	if !strings.Contains(h.Err.String(), "--json") || !strings.Contains(h.Err.String(), "item mv") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+	h.terminal().expectExit(cli.ExitUsage, "--json")
+	if h.tui.launched != 0 {
+		t.Error("--json without a command opened the interactive view")
+	}
+}
+
+func TestVersionAfterACommand(t *testing.T) {
+	h := newHarness(t)
+	for _, args := range [][]string{{"list", "ls", "--version"}, {"keys", "--version"}, {"item", "add", "Work", "x", "--version"}, {"item", "--version"}} {
+		if out := h.must(args...); out != "blanc 1.2.3\n" {
+			t.Errorf("blanc %v = %q", args, out)
+		}
+	}
+	if _, err := os.Stat(h.dbPath); !os.IsNotExist(err) {
+		t.Errorf("database was created by --version: %v", err)
+	}
+}

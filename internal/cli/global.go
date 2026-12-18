@@ -13,6 +13,7 @@ type Global struct {
 	Verbose      bool
 	Quiet        bool
 	Help         bool
+	Version      bool
 }
 
 func (g *Global) Bind(fs *pflag.FlagSet) {
@@ -22,6 +23,7 @@ func (g *Global) Bind(fs *pflag.FlagSet) {
 	fs.BoolVarP(&g.Verbose, "verbose", "v", false, "mirror debug logs to stderr")
 	fs.BoolVarP(&g.Quiet, "quiet", "q", false, "do not print confirmations")
 	fs.BoolVarP(&g.Help, "help", "h", false, "show help")
+	fs.BoolVar(&g.Version, "version", false, "print the version")
 }
 
 func (g Global) Merge(other Global) Global {
@@ -36,6 +38,7 @@ func (g Global) Merge(other Global) Global {
 	merged.Verbose = g.Verbose || other.Verbose
 	merged.Quiet = g.Quiet || other.Quiet
 	merged.Help = g.Help || other.Help
+	merged.Version = g.Version || other.Version
 	return merged
 }
 
