@@ -1,0 +1,156 @@
+---
+title: Command line
+summary: Every command and option, for scripts and quick edits.
+section: using-blanc
+order: 2
+---
+
+# Command line
+
+`blanc COMMAND [ARGUMENT]...` does one job and exits. `blanc --help` lists every command, and `blanc help COMMAND` shows one. The same text is in the man page, `man blanc`.
+
+Options may be given before or after the operands. Use `--` to end option parsing.
+
+## Output
+
+- On a terminal, tables are aligned in columns with upper-case headers.
+- When standard output is not a terminal, tables are tab-separated, have no header and keep a stable column order.
+- Commands that print data accept `--json`, with snake_case keys and RFC 3339 timestamps.
+- Commands that change data print a one-line confirmation on a terminal and nothing when piped. `add` commands are the exception: when piped they print the new id (or key) on its own line.
+
+## Exit status
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | Failure: something was not found, already exists or is in use, or the store could not be used |
+| 2 | Usage error: unknown command or option, missing argument, invalid value, or a confirmation was needed but standard input is not a terminal |
+| 130 | Cancelled with Ctrl+C, or a confirmation was declined |
+
+## Lists
+
+| Command | Description |
+| --- | --- |
+| `list ls` | Show all lists with the number of open, active and closed items. |
+| `list add NAME` | Create a list. `-a, --assignee USER` assigns it. |
+| `list edit LIST` | Rename (`--name`) or reassign (`-a`) a list. An empty assignee clears it. |
+| `list rm LIST` | Delete a list and all its items. `-y, --yes` skips the confirmation, which is required when standard input is not a terminal. |
+
+## Items
+
+| Command | Description |
+| --- | --- |
+| `item ls LIST` | Show the items of a list in order. |
+| `item add LIST [TITLE\|-]` | Add an item at the bottom. |
+| `item show ID` | Show one item with its notes. |
+| `item edit ID` | Change the title, notes, status or assignee. |
+| `item done ID...` | Set items to done. Items that are already done are reported and left alone. |
+| `item reopen ID...` | Set finished items (any status in the closed category) back to todo. |
+| `item set-status ID STATUS` | Set the status of an item. |
+| `item mv ID` | Move an item inside its list, or to another list. |
+| `item rm ID...` | Delete items. All ids are checked before anything is deleted. |
+
+### `item ls`
+
+| Option | Description |
+| --- | --- |
+| `-s, --status KEY` | Only items with this status. Repeat it or use a comma-separated list. |
+| `-a, --assignee USER` | Only items assigned to USER. |
+| `-S, --search TEXT` | Only items whose title or notes contain TEXT, ignoring case. It combines with the other filters. |
+
+### `item add`
+
+With `-` as the title, or with no title when standard input is not a terminal, one item is added for each non-empty line read from standard input, in order.
+
+| Option | Description |
+| --- | --- |
+| `-n, --notes TEXT` | Notes. |
+| `-s, --status KEY` | Initial status. The default is `todo`. |
+| `-a, --assignee USER` | Assign the item. |
+| `--top` | Place at the top of the list. |
+| `--before ID`, `--after ID` | Place relative to another item. |
+
+### `item edit`
+
+Only the options that are given change anything.
+
+| Option | Description |
+| --- | --- |
+| `--title TITLE` | New title. |
+| `-n, --notes TEXT` | New notes. An empty value clears them. |
+| `-s, --status KEY` | New status. |
+| `-a, --assignee USER` | New assignee. An empty value clears it. |
+
+### `item mv`
+
+Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is required. With `--list`, the item goes to the bottom of the target list unless a placement is given. An item that is already in the requested place is reported and left alone.
+
+| Option | Description |
+| --- | --- |
+| `--list LIST` | Move the item to LIST. A placement anchor must belong to LIST. |
+| `--top`, `--bottom` | Move to the top or the bottom. |
+| `--before ID`, `--after ID` | Move next to item ID. |
+
+## Statuses
+
+| Command | Description |
+| --- | --- |
+| `status ls` | Show the built-in and custom statuses. |
+| `status add KEY` | Add a custom status. `--name NAME` sets the display name, `-c, --category open\|active\|closed` its category (default `open`). |
+| `status rm KEY` | Remove a custom status that no item uses. |
+
+## Watching
+
+`blanc watch [LIST]` prints changes as they happen, one per line, until interrupted. The columns are entity, operation, list id and reference. Without LIST, every list is watched. Changes made by other processes, including the interactive view, are included. With `--json` it prints one JSON object per line.
+
+## Settings
+
+| Command | Description |
+| --- | --- |
+| `config show` | Print the resolved configuration without opening the store. Values of store options whose name contains password, secret, token or key are masked, and hook commands are not printed. |
+| `keys` | List every action of the interactive view with its effective keys. |
+
+## Options for every command
+
+| Option | Description |
+| --- | --- |
+| `--backend NAME` | Data store backend. The default is `sqlite`. |
+| `--store-opt KEY=VALUE` | Backend option. May be repeated. |
+| `--log-level LEVEL` | `debug`, `info`, `warn` or `error`. |
+| `-v, --verbose` | Mirror debug logs to standard error. |
+| `-q, --quiet` | Do not print confirmations. |
+| `--json` | Print JSON, for commands that print data. |
+| `-h, --help` | Print the usage of the command. |
+| `--version` | Print the version. |
+
+Flags win over environment variables, which win over the config file.
+
+## Environment
+
+| Variable | Meaning |
+| --- | --- |
+| `BLANC_BACKEND` | Backend name. The default is `sqlite`. |
+| `BLANC_STORE_KEY` | Option passed to the backend, with the key in lower case. For SQLite, `BLANC_STORE_PATH` sets the database file. |
+| `BLANC_LOG_LEVEL` | `debug`, `info`, `warn` or `error`. The default is `info`. |
+| `BLANC_LOG_FILE` | Log file. |
+| `BLANC_THEME` | `auto`, `light` or `dark`. |
+| `BLANC_CORNERS` | `rounded` or `square`. |
+| `NO_COLOR` | Disable color. Color is also off when `TERM` is dumb or the output is not a terminal. |
+
+## Examples
+
+```
+blanc list add Work
+blanc item add Work "Write the report" --status in-progress
+printf 'one\ntwo\n' | blanc item add Work -
+
+blanc item ls Work --status todo --json | jq '.[].title'
+blanc item ls Work --search report
+
+blanc item mv 12 --top
+blanc item mv 12 --list Home
+blanc item done 12
+blanc watch Work
+
+blanc --store-opt path=/tmp/test.db list ls
+```
