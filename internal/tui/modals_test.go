@@ -549,3 +549,51 @@ func modalText(h *harness) string {
 	}
 	return strings.Join(out, "\n")
 }
+
+func TestHelpModal_ShortensAKeySequenceWiderThanTheColumn(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("Work", "alpha")
+	h := newHarnessWith(t, be, harnessOpts{width: minScreenWidth, height: 40, overrides: map[string][]string{nameToggleDone: {"ctrl+x ctrl+c ctrl+q"}}})
+	h.keys("?")
+	m := h.m.ov.modals.top().(*helpModal)
+	if got := textWidthMax(m.view()); got > minScreenWidth {
+		t.Fatalf("help is %d columns wide in a %d column terminal:\n%s", got, minScreenWidth, ansi.Strip(m.view()))
+	}
+	for _, s := range m.sections {
+		for _, e := range s.entries {
+			first := ansi.Strip(m.entryLines(e)[0])
+			want := e.desc
+			if textWidth(want) > helpMinDesc {
+				want = ansi.Truncate(want, helpMinDesc-1, "")
+			}
+			if !strings.Contains(first, want) {
+				t.Errorf("%q keeps fewer than %d columns of its description: %q", e.desc, helpMinDesc, first)
+			}
+			if e.desc == "Toggle done" && (strings.Contains(first, "ctrl+q") || !strings.Contains(first, "…")) {
+				t.Errorf("the key sequence must be shortened with an ellipsis: %q", first)
+			}
+		}
+	}
+}
+
+func TestHelpModal_WrapsLongKeyListsOnNarrowTerminals(t *testing.T) {
+	keys := []string{"x", "space", "ctrl+x", "ctrl+t", "t", "y"}
+	be := newFakeBackend()
+	be.seedList("Work", "alpha")
+	h := newHarnessWith(t, be, harnessOpts{width: minScreenWidth, height: 40, overrides: map[string][]string{nameToggleDone: keys}})
+	h.keys("?", "/")
+	h.typeText("toggle")
+	view := h.m.ov.modals.top().view()
+	if got := textWidthMax(view); got > minScreenWidth {
+		t.Fatalf("help is %d columns wide in a %d column terminal:\n%s", got, minScreenWidth, ansi.Strip(view))
+	}
+	plain := ansi.Strip(view)
+	if !strings.Contains(plain, "Toggle done") {
+		t.Fatalf("the description of the long key list is cut:\n%s", plain)
+	}
+	for _, k := range keys {
+		if !strings.Contains(plain, " "+k+" ") {
+			t.Errorf("key %q is not shown whole:\n%s", k, plain)
+		}
+	}
+}
