@@ -65,7 +65,7 @@ func listNames(h *harness) []string {
 	return names
 }
 
-func TestHeader_TrafficLightsComeFirstAndTheListNameSitsOnTheRight(t *testing.T) {
+func TestHeader_TrafficLightsAreFollowedByTheListName(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 
 	archive := h.regionOf(hitCardArchive, forList(1))
@@ -79,8 +79,8 @@ func TestHeader_TrafficLightsComeFirstAndTheListNameSitsOnTheRight(t *testing.T)
 	if strings.Count(card, headerLightDot) != 3 {
 		t.Errorf("header lacks the three lights: %q", line)
 	}
-	if strings.Index(line, "0/2 done") > strings.Index(line, "1 Work") {
-		t.Errorf("the done count must sit left of the list name: %q", line)
+	if strings.Contains(line, "done") || strings.Index(line, headerLightDot) > strings.Index(line, "1 Work") {
+		t.Errorf("the list name follows the lights and the header has no done count: %q", line)
 	}
 
 	h.hoverAt(archive.x, archive.y)

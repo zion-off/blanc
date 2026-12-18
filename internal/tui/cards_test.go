@@ -206,7 +206,7 @@ func TestCards_ToggleDoneWithXAndSpace(t *testing.T) {
 	if be.statusOf("w2") != "done" {
 		t.Fatalf("status = %q", be.statusOf("w2"))
 	}
-	h.requireText("2/2 done")
+	h.requireText("Work 2/2")
 }
 
 func TestCards_ToggleOnEmptyCardIsHarmless(t *testing.T) {

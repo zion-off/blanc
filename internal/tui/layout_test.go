@@ -159,19 +159,19 @@ func headerOf(t *testing.T, h *harness, width int) string {
 	return ansi.Strip(view.lines()[cardPadY])
 }
 
-func TestHeader_AssigneeAndDoneCountPriorities(t *testing.T) {
+func TestHeader_AssigneeIsDroppedOnNarrowCards(t *testing.T) {
 	be := newFakeBackend()
 	be.seedList("Quite a long list name indeed", "a")
 	be.lists[0].Assignee = "someone"
 	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 20})
 
 	wide := headerOf(t, h, 72)
-	if !contains(wide, "@someone") || !contains(wide, "0/1 done") {
+	if !contains(wide, "@someone") || contains(wide, "done") {
 		t.Fatalf("wide header = %q", wide)
 	}
 	narrow := headerOf(t, h, 33)
-	if contains(narrow, "@someone") || contains(narrow, "done") || !contains(narrow, "0/1") {
-		t.Fatalf("below 34 columns the assignee and the word done are dropped: %q", narrow)
+	if contains(narrow, "@someone") {
+		t.Fatalf("below 34 columns the assignee is dropped: %q", narrow)
 	}
 	if got := ansi.StringWidth(narrow); got != 33 {
 		t.Fatalf("narrow header width = %d", got)
@@ -189,14 +189,14 @@ func TestHeader_AssigneeShrinksBeforeTheName(t *testing.T) {
 	}
 }
 
-func TestHeader_LongNamesTruncateWithAnEllipsisBeforeTheCount(t *testing.T) {
+func TestHeader_LongNamesTruncateWithAnEllipsis(t *testing.T) {
 	be := newFakeBackend()
 	name := "An extraordinarily long list name that cannot possibly fit in forty six columns"
 	be.seedList(name, "a")
 	be.lists[0].Assignee = "sam"
 	h := newHarnessWith(t, be, harnessOpts{width: 60, height: 20})
 	row := h.line(h.rowOf("1 An"))
-	if !contains(row, "…") || !contains(row, "0/1 done") {
+	if !contains(row, "…") || contains(row, "done") {
 		t.Fatalf("header = %q", row)
 	}
 }

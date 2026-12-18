@@ -158,24 +158,13 @@ func (v *cardView) headerLine() string {
 	bg := v.headerBackground()
 	l := v.innerOn(bg, func(l *ln, cw int) {
 		v.paintLights(l, bg)
-		done, total := v.c.doneCount()
-		count := fmt.Sprintf("%d/%d done", done, total)
-		if v.rect.w < 34 {
-			count = fmt.Sprintf("%d/%d", done, total)
-		}
-		l.put(t, t.dim, bg, 0, spaces(headerLightsGap)+count)
+		l.pad(t, bg, headerLightsGap)
 		num := itoa(v.number) + " "
-		avail := cw - l.w - headerGroupGap - textWidth(num)
 		name, who := list.Name, ""
 		if list.Assignee != "" && v.rect.w >= 34 {
 			who = "@" + list.Assignee
 		}
-		name, who = fitHeader(name, who, avail)
-		right := textWidth(num) + textWidth(name)
-		if who != "" {
-			right += 1 + textWidth(who)
-		}
-		l.pad(t, bg, cw-l.w-right)
+		name, who = fitHeader(name, who, cw-l.w-textWidth(num))
 		l.put(t, t.dim, bg, 0, num)
 		l.put(t, v.nameColor(), bg, attrBold, name)
 		if who != "" {
@@ -227,7 +216,6 @@ const (
 	headerLightDot   = "●"
 	headerLightPitch = 2
 	headerLightsGap  = 2
-	headerGroupGap   = 2
 )
 
 func maximizeGlyph(maxed bool) string {

@@ -181,7 +181,3 @@ func (c *card) clearFilter() bool {
 }
 
 func (c *card) filterActive() bool { return c.query != "" || c.filtering }
-
-func (c *card) doneCount() (done, total int) {
-	return c.list.Closed, c.list.Total()
-}

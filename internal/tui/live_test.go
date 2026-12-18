@@ -132,8 +132,8 @@ func TestLive_TwoTerminalsOnDifferentViewsStayInSyncWithARealStore(t *testing.T)
 	if _, err := cli.Services.Items.Toggle(ctx, added.ID); err != nil {
 		t.Fatal(err)
 	}
-	all.pumpUntil(func() bool { return containsText(all.m, "1/2 done") })
-	only.pumpUntil(func() bool { return containsText(only.m, "1/2 done") })
+	all.pumpUntil(func() bool { return containsText(all.m, "Work 1/2") })
+	only.pumpUntil(func() bool { return containsText(only.m, "Work 1/2") })
 
 	if _, err := cli.Services.Items.Add(ctx, home.ID, domain.ItemDraft{Title: "buy milk"}, domain.PlaceBottom()); err != nil {
 		t.Fatal(err)
