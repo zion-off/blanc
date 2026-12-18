@@ -146,7 +146,7 @@ func TestModal_IsCompositedOverTheScreenWithoutChangingItsSize(t *testing.T) {
 		t.Fatalf("frame height %d -> %d", before, got)
 	}
 	h.requireText("Keyboard shortcuts")
-	h.requireText("1 Work")
+	h.requireText("2 Home")
 }
 
 func TestClickTracker_DoubleClicks(t *testing.T) {

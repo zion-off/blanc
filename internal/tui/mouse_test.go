@@ -186,8 +186,8 @@ func TestMouse_DragRowOntoCardHeaderLandsOnTop(t *testing.T) {
 	src := h.regionOf(hitRow, forItem(1))
 	hdr := h.regionOf(hitCardHeader, forList(3))
 	h.press(src.x+4, src.y)
-	h.drag(hdr.x+4, hdr.y)
-	h.release(hdr.x+4, hdr.y)
+	h.drag(hdr.x+hdr.w/2, hdr.y)
+	h.release(hdr.x+hdr.w/2, hdr.y)
 	if got := be.titles(3); !slices.Equal(got, []string{"w1", "r1"}) {
 		t.Fatalf("reading = %v", got)
 	}
@@ -197,7 +197,7 @@ func TestMouse_DragCardHeaderReordersCards(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 	src := h.regionOf(hitCardHeader, forList(1))
 	dst := h.regionOf(hitCardHeader, forList(2))
-	h.press(src.x+4, src.y)
+	h.press(src.x+src.w/2, src.y)
 	h.drag(dst.x+dst.w-3, dst.y)
 	h.release(dst.x+dst.w-3, dst.y)
 	if !slices.Equal(h.m.ws.shown, []int64{2, 1, 3}) {
@@ -209,7 +209,7 @@ func TestMouse_DragCardToTheLeftHalfPlacesItBefore(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 	src := h.regionOf(hitCardHeader, forList(2))
 	dst := h.regionOf(hitCardHeader, forList(1))
-	h.press(src.x+4, src.y)
+	h.press(src.x+src.w/2, src.y)
 	h.drag(dst.x+3, dst.y)
 	h.release(dst.x+3, dst.y)
 	if !slices.Equal(h.m.ws.shown, []int64{2, 1, 3}) {

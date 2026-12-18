@@ -65,20 +65,28 @@ func listNames(h *harness) []string {
 	return names
 }
 
-func TestArchive_HeaderButtonSitsLeftOfMaximize(t *testing.T) {
+func TestHeader_TrafficLightsComeFirstAndTheListNameSitsOnTheRight(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
-	r := h.regionOf(hitCardHeader, forList(1))
-	h.hoverAt(r.x+5, r.y)
 
 	archive := h.regionOf(hitCardArchive, forList(1))
+	hide := h.regionOf(hitCardHide, forList(1))
 	maximize := h.regionOf(hitCardMaximize, forList(1))
-	if archive.x+archive.w != maximize.x || archive.y != maximize.y {
-		t.Fatalf("archive %+v must sit directly left of maximize %+v", archive, maximize)
+	if archive.y != hide.y || hide.y != maximize.y || archive.x+archive.w != hide.x || hide.x+hide.w != maximize.x {
+		t.Fatalf("lights must be adjacent, red, yellow, green: %+v %+v %+v", archive, hide, maximize)
 	}
-	if !strings.Contains(h.line(archive.y), archiveGlyph) {
-		t.Errorf("header lacks the archive glyph: %q", h.line(archive.y))
+	line := h.line(archive.y)
+	card := line[:strings.Index(line, "1 Work")]
+	if strings.Count(card, headerLightDot) != 3 {
+		t.Errorf("header lacks the three lights: %q", line)
+	}
+	if strings.Index(line, "0/2 done") > strings.Index(line, "1 Work") {
+		t.Errorf("the done count must sit left of the list name: %q", line)
 	}
 
+	h.hoverAt(archive.x, archive.y)
+	if !strings.Contains(h.line(archive.y), archiveGlyph) {
+		t.Errorf("hovering the archive light must show its glyph: %q", h.line(archive.y))
+	}
 	h.clickRegion(hitCardArchive, forList(1))
 	if !slices.Equal(archivedNames(h), []string{"Work"}) {
 		t.Fatalf("archived = %v", archivedNames(h))

@@ -193,7 +193,7 @@ func (p *pointer) dragItemTo(t hitTarget, x, y int) {
 	switch t.kind {
 	case hitRow, hitRowStatus:
 		d.overList, d.overIndex = t.list, t.index
-	case hitCardHeader:
+	case hitCardHeader, hitCardHide, hitCardArchive, hitCardMaximize:
 		d.overList, d.overIndex = t.list, 0
 	case hitCardBody, hitAdd, hitFilterClear:
 		if cd, ok := p.ws.cards[t.list]; ok {
@@ -225,7 +225,7 @@ func (p *pointer) rowEdge(t hitTarget) int {
 		return 0
 	}
 	switch t.kind {
-	case hitCardHeader:
+	case hitCardHeader, hitCardHide, hitCardArchive, hitCardMaximize:
 		return -1
 	case hitAdd:
 		return 1

@@ -78,13 +78,13 @@ func TestMaximize_HeaderSpansTheInspectorColumn(t *testing.T) {
 	h.keys("z")
 	lines := splitLines(h.screen())
 	first := 1 + gridMarginY + cardPadY
-	want := strings.Index(lines[first], "│")
+	want := runeIndex(lines[first], "│")
 	if want < 0 {
 		t.Fatalf("header row has no inspector separator: %q", lines[first])
 	}
 	for i := first + 1; i < first+5; i++ {
-		if got := strings.Index(lines[i], "│"); got != want {
-			t.Fatalf("row %d separator at byte %d, header at %d: %q", i, got, want, lines[i])
+		if got := runeIndex(lines[i], "│"); got != want {
+			t.Fatalf("row %d separator at column %d, header at %d: %q", i, got, want, lines[i])
 		}
 	}
 }
@@ -182,4 +182,12 @@ func TestChooser_SpaceTogglesAndAAndNShowHideAll(t *testing.T) {
 	if h.m.ov.modals.open() {
 		t.Fatal("esc must close the chooser")
 	}
+}
+
+func runeIndex(s, sub string) int {
+	i := strings.Index(s, sub)
+	if i < 0 {
+		return -1
+	}
+	return len([]rune(s[:i]))
 }

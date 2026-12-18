@@ -165,7 +165,7 @@ func TestHeader_AssigneeAndDoneCountPriorities(t *testing.T) {
 	be.lists[0].Assignee = "someone"
 	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 20})
 
-	wide := headerOf(t, h, 60)
+	wide := headerOf(t, h, 72)
 	if !contains(wide, "@someone") || !contains(wide, "0/1 done") {
 		t.Fatalf("wide header = %q", wide)
 	}
