@@ -323,3 +323,21 @@ func TestArchive_ModalFitsNarrowTerminals(t *testing.T) {
 		})
 	}
 }
+
+func TestArchive_RestoredListReturnsToItsPlaceInTheGrid(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("Z")
+	if !slices.Equal(h.m.ws.shown, []int64{2, 3}) {
+		t.Fatalf("precondition: shown = %v", h.m.ws.shown)
+	}
+	h.keys("V", "enter")
+	if !slices.Equal(h.m.ws.shown, []int64{1, 2, 3}) {
+		t.Fatalf("a restored list must return to its list order, shown = %v", h.m.ws.shown)
+	}
+	if h.m.ws.number(1) != 1 {
+		t.Errorf("the restored Work card is number %d, want 1", h.m.ws.number(1))
+	}
+	h.keys("esc")
+	h.requireText("1 Work")
+	h.requireText("2 Home")
+}
