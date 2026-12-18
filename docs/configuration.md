@@ -22,7 +22,7 @@ blanc works without any configuration. Settings come from four places. When the 
 backend = "sqlite"
 log_level = "info"
 theme = "auto"
-corners = "rounded"
+corners = "square"
 
 [store.sqlite]
 path = "~/notes/blanc.db"
@@ -48,7 +48,7 @@ timeout = "5s"
 | `log_level` | `debug`, `info`, `warn` or `error`. The default is `info`. | `BLANC_LOG_LEVEL` |
 | `log_file` | Log file path. The default is `~/.local/state/blanc/blanc.log`. | `BLANC_LOG_FILE` |
 | `theme` | `auto`, `light` or `dark`. | `BLANC_THEME` |
-| `corners` | `rounded` or `square`. Rounded corners use the curved box-drawing characters. | `BLANC_CORNERS` |
+| `corners` | `square` or `rounded`. Rounded corners use the curved box-drawing characters. | `BLANC_CORNERS` |
 
 ## Project files
 

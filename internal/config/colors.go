@@ -12,7 +12,7 @@ const (
 	CornersSquare  = "square"
 	CornersRounded = "rounded"
 
-	DefaultCorners = CornersRounded
+	DefaultCorners = CornersSquare
 	EnvCorners     = "BLANC_CORNERS"
 )
 

@@ -49,7 +49,7 @@ Precedence: flags, then `BLANC_*` environment variables, then `.blanc/config.tom
 backend = "sqlite"
 log_level = "info"
 theme = "auto"
-corners = "rounded"
+corners = "square"
 
 [view.default]
 lists = "all"

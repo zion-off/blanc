@@ -51,7 +51,7 @@ func newModel(d appDeps) *model {
 	}
 	cornerName, knownCorners := normalizeCorners(d.corners)
 	if !knownCorners {
-		d.log.Warn("unknown corners; using rounded", "corners", d.corners)
+		d.log.Warn("unknown corners; using square", "corners", d.corners)
 	}
 	th := newTheme(mode, d.colors, cornerName)
 	for _, w := range th.warnings {

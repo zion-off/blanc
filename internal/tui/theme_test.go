@@ -99,14 +99,17 @@ func TestCorners_RoundedAndSquareGlyphsInCardsChipsAndPopovers(t *testing.T) {
 	}
 }
 
-func TestCorners_UnknownNameFallsBackToRounded(t *testing.T) {
-	if name, known := normalizeCorners("hexagon"); known || name != cornersRounded {
+func TestCorners_UnknownNameFallsBackToSquare(t *testing.T) {
+	if name, known := normalizeCorners("hexagon"); known || name != cornersSquare {
 		t.Fatalf("got %q known=%v", name, known)
 	}
 	if name, known := normalizeCorners("ROUND"); !known || name != cornersRounded {
 		t.Fatalf("got %q known=%v", name, known)
 	}
 	if name, known := normalizeCorners("Square"); !known || name != cornersSquare {
+		t.Fatalf("got %q known=%v", name, known)
+	}
+	if name, known := normalizeCorners(""); !known || name != cornersSquare {
 		t.Fatalf("got %q known=%v", name, known)
 	}
 }

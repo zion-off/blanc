@@ -39,7 +39,7 @@ func environmentLines() [][2]string {
 		{config.EnvLogLevel, "debug, info, warn or error (default info)"},
 		{config.EnvLogFile, "log file (default ~/.local/state/blanc/blanc.log)"},
 		{config.EnvTheme, "interactive view theme: auto, light or dark (default auto)"},
-		{config.EnvCorners, "card corners in the interactive view: rounded or square (default rounded)"},
+		{config.EnvCorners, "card corners in the interactive view: rounded or square (default square)"},
 		{"NO_COLOR", "disable color"},
 		{"PATH", "where 'blanc-store-<name>' backend programs are looked up"},
 		{"XDG_CONFIG_HOME", "config in $XDG_CONFIG_HOME/blanc/config.toml (default ~/.config)"},

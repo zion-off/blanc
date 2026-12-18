@@ -196,14 +196,14 @@ func TestTheme(t *testing.T) {
 
 func TestCorners(t *testing.T) {
 	cfg, err := config.Load(layered("/", nil))
-	if err != nil || cfg.Corners != "rounded" {
+	if err != nil || cfg.Corners != "square" {
 		t.Fatalf("default corners = %q, %v", cfg.Corners, err)
 	}
-	files := map[string]string{userFile: `corners = "square"`}
-	if cfg, _ = config.Load(layered("/", files)); cfg.Corners != "square" {
+	files := map[string]string{userFile: `corners = "rounded"`}
+	if cfg, _ = config.Load(layered("/", files)); cfg.Corners != "rounded" {
 		t.Errorf("file corners = %q", cfg.Corners)
 	}
-	if cfg, _ = config.Load(layered("/", files, "BLANC_CORNERS=rounded")); cfg.Corners != "rounded" {
+	if cfg, _ = config.Load(layered("/", files, "BLANC_CORNERS=square")); cfg.Corners != "square" {
 		t.Errorf("env should win over file: %q", cfg.Corners)
 	}
 	for _, bad := range []map[string]string{{userFile: `corners = "pointy"`}} {

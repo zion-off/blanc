@@ -21,9 +21,9 @@ func normalizeCorners(name string) (string, bool) {
 	case "round":
 		return cornersRounded, true
 	case "":
-		return cornersRounded, true
+		return cornersSquare, true
 	}
-	return cornersRounded, false
+	return cornersSquare, false
 }
 
 func newCorners(name string) corners {

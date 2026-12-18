@@ -78,7 +78,7 @@ func TestMaximize_HeaderSpansTheInspectorColumn(t *testing.T) {
 	h.keys("z")
 	lines := splitLines(h.screen())
 	for i := 1; i < 6; i++ {
-		if !strings.HasSuffix(strings.TrimRight(lines[i], " "), "│") && !strings.HasSuffix(strings.TrimRight(lines[i], " "), "╮") {
+		if !strings.HasSuffix(strings.TrimRight(lines[i], " "), "│") && !strings.HasSuffix(strings.TrimRight(lines[i], " "), "┐") {
 			t.Fatalf("row %d does not end on the card border: %q", i, lines[i])
 		}
 	}

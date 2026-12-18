@@ -222,7 +222,7 @@ func TestConfigShowWithoutViewsOrColorsUsesEmptyCollections(t *testing.T) {
 			t.Errorf("%s = %v, want {}", key, got[key])
 		}
 	}
-	if got["corners"] != "rounded" {
+	if got["corners"] != "square" {
 		t.Errorf("default corners = %v", got["corners"])
 	}
 }
