@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -378,4 +379,72 @@ func rowTitlesOf(cd *card) []string {
 		out = append(out, it.Title)
 	}
 	return out
+}
+
+func TestCards_LongFilterStaysInsideTheCard(t *testing.T) {
+	query := strings.Repeat("abcdefghij", 5) + "XY"
+	open := func(t *testing.T) *harness {
+		t.Helper()
+		be := newFakeBackend()
+		be.seedList("Work", "alpha")
+		be.seedList("Home", "one")
+		h := newHarnessWith(t, be, harnessOpts{width: 100, height: 14})
+		h.keys("/")
+		h.typeText(query)
+		return h
+	}
+	requireInside := func(t *testing.T, h *harness) int {
+		t.Helper()
+		for y, line := range splitLines(h.screen()) {
+			if w := textWidth(line); w != 100 {
+				t.Fatalf("row %d is %d cells wide, want 100:\n%s", y, w, h.screen())
+			}
+		}
+		add := h.regionOf(hitAdd, forList(2))
+		if got := lastCellOf(h.line(add.y), "＋ Add item"); got != add.x {
+			t.Fatalf("Home's add button is drawn at column %d, its target starts at %d:\n%s", got, add.x, h.screen())
+		}
+		return add.y
+	}
+
+	t.Run("typing", func(t *testing.T) {
+		h := open(t)
+		y := requireInside(t, h)
+		if line := h.line(y); !strings.Contains(line, "/…") || !strings.Contains(line, query[len(query)-12:]+"▏") {
+			t.Fatalf("the field does not end with the query's last characters: %q", line)
+		}
+	})
+
+	t.Run("committed", func(t *testing.T) {
+		h := open(t)
+		h.keys("enter")
+		y := requireInside(t, h)
+		if line := h.line(y); !strings.Contains(line, "/…") || !strings.Contains(line, query[len(query)-12:]+" · 0 ✕") {
+			t.Fatalf("the footer does not end with the query's last characters: %q", line)
+		}
+		clear := h.regionOf(hitFilterClear, forList(1))
+		if col := cellOf(h.line(clear.y), "✕"); col < clear.x || col >= clear.x+clear.w {
+			t.Fatalf("✕ drawn at column %d, its target is %+v", col, clear)
+		}
+		h.click(clear.x+clear.w/2, clear.y)
+		if q := h.m.ws.cards[1].query; q != "" {
+			t.Fatalf("query after clicking ✕ = %q", q)
+		}
+	})
+}
+
+func cellOf(line, sub string) int {
+	i := strings.Index(line, sub)
+	if i < 0 {
+		return -1
+	}
+	return textWidth(line[:i])
+}
+
+func lastCellOf(line, sub string) int {
+	i := strings.LastIndex(line, sub)
+	if i < 0 {
+		return -1
+	}
+	return textWidth(line[:i])
 }

@@ -396,24 +396,38 @@ func (v *cardView) footerLine() ln {
 			right = fmt.Sprintf("▾ %d more", n)
 		}
 		if v.c.query != "" {
-			matches := fmt.Sprintf("/%s · %d", v.c.query, len(v.c.rows))
-			rightW := 0
-			if right != "" {
-				rightW = textWidth(right) + 1
-			}
-			l.pad(t, t.card, cw-l.w-rightW-textWidth(matches)-2)
-			if right != "" {
-				l.put(t, t.dim, t.card, 0, right+" ")
-			}
-			clear := v.hover.kind == hitFilterClear && v.hover.list == v.c.list.ID
-			cfg, ca := t.hoverText(t.accentText, clear)
-			l.put(t, t.dim, t.card, 0, matches+" ")
-			l.put(t, cfg, t.card, ca, "✕")
+			v.filterSummary(l, cw, right)
 			return
 		}
 		l.pad(t, t.card, cw-l.w-textWidth(right))
 		l.put(t, t.dim, t.card, 0, right)
 	})
+}
+
+const filterMinQuery = 4
+
+func (v *cardView) filterSummary(l *ln, cw int, right string) {
+	t := v.t
+	count := fmt.Sprintf(" · %d ", len(v.c.rows))
+	fixed := textWidth("/"+count+"✕") + 1
+	rightW := 0
+	if right != "" {
+		rightW = textWidth(right) + 1
+	}
+	room := cw - l.w - fixed - rightW
+	if room < filterMinQuery && right != "" {
+		right, rightW = "", 0
+		room = cw - l.w - fixed
+	}
+	matches := "/" + truncateLeft(v.c.query, max(0, room)) + count
+	l.pad(t, t.card, cw-l.w-rightW-textWidth(matches)-1)
+	if right != "" {
+		l.put(t, t.dim, t.card, 0, right+" ")
+	}
+	clear := v.hover.kind == hitFilterClear && v.hover.list == v.c.list.ID
+	cfg, ca := t.hoverText(t.accentText, clear)
+	l.put(t, t.dim, t.card, 0, matches)
+	l.put(t, cfg, t.card, ca, "✕")
 }
 
 func (v *cardView) filterField(l *ln, cw int) {
@@ -423,7 +437,8 @@ func (v *cardView) filterField(l *ln, cw int) {
 		count += "es"
 	}
 	l.put(t, t.accentText, t.card, attrBold, "/")
-	l.put(t, t.text, t.card, 0, v.c.filter.Value())
+	room := cw - l.w - textWidth("▏") - 1 - textWidth(count)
+	l.put(t, t.text, t.card, 0, truncateLeft(v.c.filter.Value(), max(0, room)))
 	l.put(t, t.accentText, t.card, 0, "▏")
 	l.pad(t, t.card, cw-l.w-textWidth(count))
 	l.put(t, t.dim, t.card, 0, count)
