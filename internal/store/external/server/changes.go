@@ -34,11 +34,11 @@ func (s *subscriptions) handlers() table {
 		wire.MethodChangesSubscribe: handle(func(ctx context.Context, p wire.SubscribeParams) (wire.SubscribeResult, error) {
 			return wire.SubscribeResult{SubscriptionID: p.SubscriptionID}, s.subscribe(p.SubscriptionID)
 		}),
-		wire.MethodChangesWatch: handle(func(ctx context.Context, p wire.WatchParams) (wire.Empty, error) {
-			return wire.Empty{}, s.watch(p.SubscriptionID, p.Scope.ToDomain())
+		wire.MethodChangesWatch: handleVoid(func(ctx context.Context, p wire.WatchParams) error {
+			return s.watch(p.SubscriptionID, p.Scope.ToDomain())
 		}),
-		wire.MethodChangesUnsubscribe: handle(func(ctx context.Context, p wire.UnsubscribeParams) (wire.Empty, error) {
-			return wire.Empty{}, s.unsubscribe(p.SubscriptionID)
+		wire.MethodChangesUnsubscribe: handleVoid(func(ctx context.Context, p wire.UnsubscribeParams) error {
+			return s.unsubscribe(p.SubscriptionID)
 		}),
 	}
 }
@@ -47,14 +47,13 @@ func (s *subscriptions) subscribe(id string) error {
 	if id == "" {
 		return domain.Invalid("subscription_id must not be empty")
 	}
-	s.mu.Lock()
-	if _, exists := s.subs[id]; exists {
-		s.mu.Unlock()
-		return domain.AlreadyExists("subscription", id)
+	if err := s.claim(id); err != nil {
+		return err
 	}
-	s.mu.Unlock()
 	sub, err := s.feed.Subscribe(s.lifetime)
 	if err != nil {
+		s.release(id)
+		s.log.Error("opening subscription failed", "subscription_id", id, "error", err)
 		return err
 	}
 	s.mu.Lock()
@@ -64,6 +63,23 @@ func (s *subscriptions) subscribe(id string) error {
 	go s.forward(id, sub)
 	s.log.Info("subscription opened", "subscription_id", id)
 	return nil
+}
+
+func (s *subscriptions) claim(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, taken := s.subs[id]; taken {
+		s.log.Warn("rejecting duplicate subscription id", "subscription_id", id)
+		return domain.AlreadyExists("subscription", id)
+	}
+	s.subs[id] = nil
+	return nil
+}
+
+func (s *subscriptions) release(id string) {
+	s.mu.Lock()
+	delete(s.subs, id)
+	s.mu.Unlock()
 }
 
 func (s *subscriptions) forward(id string, sub app.Subscription) {
@@ -88,10 +104,12 @@ func (s *subscriptions) watch(id string, scope domain.ChangeScope) error {
 
 func (s *subscriptions) unsubscribe(id string) error {
 	s.mu.Lock()
-	sub, ok := s.subs[id]
-	delete(s.subs, id)
+	sub := s.subs[id]
+	if sub != nil {
+		delete(s.subs, id)
+	}
 	s.mu.Unlock()
-	if !ok {
+	if sub == nil {
 		return domain.NotFound("subscription", id)
 	}
 	s.log.Info("subscription closed", "subscription_id", id)
@@ -101,8 +119,8 @@ func (s *subscriptions) unsubscribe(id string) error {
 func (s *subscriptions) find(id string) (app.Subscription, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	sub, ok := s.subs[id]
-	if !ok {
+	sub := s.subs[id]
+	if sub == nil {
 		return nil, domain.NotFound("subscription", id)
 	}
 	return sub, nil
@@ -114,6 +132,9 @@ func (s *subscriptions) closeAll() {
 	s.subs = map[string]app.Subscription{}
 	s.mu.Unlock()
 	for id, sub := range open {
+		if sub == nil {
+			continue
+		}
 		if err := sub.Close(); err != nil {
 			s.log.Warn("closing subscription failed", "subscription_id", id, "error", err)
 		}

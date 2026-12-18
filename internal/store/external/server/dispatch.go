@@ -30,3 +30,9 @@ func handle[P, R any](fn func(ctx context.Context, params P) (R, error)) handler
 		return fn(ctx, params)
 	}
 }
+
+func handleVoid[P any](fn func(ctx context.Context, params P) error) handler {
+	return handle(func(ctx context.Context, params P) (any, error) {
+		return nil, fn(ctx, params)
+	})
+}

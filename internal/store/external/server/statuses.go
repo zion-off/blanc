@@ -28,8 +28,8 @@ func statusHandlers(repo app.StatusRepository) table {
 			}
 			return wire.StatusesResult{Statuses: wire.StatusesFromDomain(statuses)}, nil
 		}),
-		wire.MethodStatusesDelete: handle(func(ctx context.Context, p wire.KeyParams) (wire.Empty, error) {
-			return wire.Empty{}, repo.Delete(ctx, p.Key)
+		wire.MethodStatusesDelete: handleVoid(func(ctx context.Context, p wire.KeyParams) error {
+			return repo.Delete(ctx, p.Key)
 		}),
 	}
 }

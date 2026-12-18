@@ -146,7 +146,7 @@ Backends that can report changes set `capabilities.changes` to `true`. blanc use
 
 1. The host sends `changes.subscribe` with a `subscription_id` it chose (so no event can arrive before the host knows the id). Duplicate ids are `already_exists`.
 2. The backend sends one `changes.event` notification for each change committed **after** the subscription started, in commit order.
-3. The host sends `changes.watch` with a `scope` at any time. The scope decides which **item** events are delivered: those with `list_id` in `scope.list_ids`, or all of them when `scope.all_lists` is true. A new subscription starts with an empty scope. Events about lists and statuses are always delivered. Filter on the backend; that is the point of the scope on a remote store.
+3. The host sends `changes.watch` with a `scope` at any time. Apply watches one at a time, in the order they arrive: each replaces the previous scope, so applying two out of order leaves the older scope in force. The scope decides which **item** events are delivered: those with `list_id` in `scope.list_ids`, or all of them when `scope.all_lists` is true. A new subscription starts with an empty scope. Events about lists and statuses are always delivered. Filter on the backend; that is the point of the scope on a remote store.
 4. `changes.unsubscribe` ends the subscription.
 
 A `Change` has `entity` (`list`, `item` or `status`), `op` (`created`, `updated` or `deleted`), `list_id` (the list concerned; `0` for statuses) and `ref` (the id as a decimal string, or the status key). Changes made by the subscribing blanc itself are delivered too. A backend that dropped events (for example after an overflow) sends `{"op": "resync"}` with the other fields empty; blanc then reloads everything.
@@ -237,11 +237,12 @@ def main():
         if method == "initialize":
             INITIALIZED = True
             reply(msg_id, {"protocol_version": 1, "name": "python-memory", "capabilities": {"changes": False}})
+        elif not INITIALIZED:
+            if msg_id is not None:
+                reply(msg_id, error={"code": -32002, "message": "initialize must be called first"})
         elif method == "shutdown":
             reply(msg_id, None)
             return
-        elif not INITIALIZED:
-            reply(msg_id, error={"code": -32002, "message": "initialize must be called first"})
         elif method in HANDLERS:
             try:
                 reply(msg_id, HANDLERS[method](msg.get("params") or {}))
