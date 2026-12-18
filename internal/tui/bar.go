@@ -21,6 +21,7 @@ const (
 	barArchivedIcon = "↧"
 	barScrollMark   = 3
 	barScrollRoomX  = 4
+	barTrackMin     = 12
 )
 
 type barView struct {
@@ -31,6 +32,18 @@ type barView struct {
 	field *newListField
 	off   int
 	emit  emitter
+}
+
+type barFit struct {
+	compact  bool
+	summary  bool
+	archived bool
+}
+
+var barDegrades = []func(*barFit){
+	func(f *barFit) { f.compact = true },
+	func(f *barFit) { f.summary = false },
+	func(f *barFit) { f.archived = false },
 }
 
 type chipPlan struct {
@@ -58,12 +71,25 @@ func (b *barView) counts(l domain.ListSummary) string {
 	return fmt.Sprintf("%d/%d", l.Closed, l.Total())
 }
 
-func (b *barView) rightGroup() (sum, show, hide string, w int) {
+func (b *barView) fit() barFit {
+	_, total := b.plan()
+	need := min(barTrackMin, total)
+	f := barFit{compact: b.width < barCompactBelow, summary: b.width >= barNarrowBelow, archived: true}
+	for _, degrade := range barDegrades {
+		if b.trackRoom(f) >= need {
+			break
+		}
+		degrade(&f)
+	}
+	return f
+}
+
+func (b *barView) rightGroup(f barFit) (sum, show, hide string, w int) {
 	shown, total := b.ws.counts()
 	sum = fmt.Sprintf("%d of %d shown", shown, total)
 	show, hide = "Show all", "Hide all"
 	w = textWidth(show) + 2 + textWidth(hide) + 1
-	if b.width >= barNarrowBelow {
+	if f.summary {
 		w += textWidth(sum) + 2
 	} else {
 		sum = ""
@@ -78,47 +104,48 @@ func (b *barView) leadWidth() int {
 	return barLead
 }
 
-func (b *barView) newLabel() string {
-	if b.width < barCompactBelow {
+func (b *barView) newLabel(f barFit) string {
+	if f.compact {
 		return barCompactNew
 	}
 	return barNewLabel
 }
 
-func (b *barView) archivedLabel() string {
+func (b *barView) archivedLabel(f barFit) string {
 	n := len(b.ws.archived)
-	if b.width < barCompactBelow {
+	if f.compact {
 		return fmt.Sprintf("%s%d", barArchivedIcon, n)
 	}
 	return fmt.Sprintf("Archived (%d)", n)
 }
 
-func (b *barView) archivedChipWidth() int { return textWidth(b.archivedLabel()) + 4 }
-
-func (b *barView) archivedSlot() int {
-	slot := b.archivedChipWidth() + 1
-	if b.field != nil && b.field.active && b.width-b.leadWidth()-b.rightWidth()-3-slot < newListFieldMin+2 {
+func (b *barView) archivedSlot(f barFit) int {
+	if !f.archived {
 		return 0
 	}
-	return slot
+	return textWidth(b.archivedLabel(f)) + 5
 }
 
-func (b *barView) addWidth() int {
-	if b.field != nil && b.field.active {
-		room := b.width - b.leadWidth() - b.rightWidth() - b.archivedSlot() - 3
+func (b *barView) editing() bool { return b.field != nil && b.field.active }
+
+func (b *barView) addWidth(f barFit) int {
+	if b.editing() {
+		room := b.width - b.leadWidth() - b.rightWidth(f) - b.archivedSlot(f) - 3
 		return clamp(newListFieldWidth+4, newListFieldMin+2, room)
 	}
-	return textWidth(b.newLabel()) + 4
+	return textWidth(b.newLabel(f)) + 4
+}
+
+func (b *barView) trackRoom(f barFit) int {
+	return b.width - b.leadWidth() - b.addWidth(f) - 1 - b.archivedSlot(f) - b.rightWidth(f) - 2
 }
 
 func (b *barView) trackBounds() (x, w int) {
-	_, _, _, right := b.rightGroup()
-	x = b.leadWidth()
 	if b.ws.maxed != 0 {
 		x = 1 + textWidth(barBackLabel) + 2
 		return x, max(0, b.width-x-1)
 	}
-	return x, max(0, b.width-x-b.addWidth()-1-b.archivedSlot()-right-2)
+	return b.leadWidth(), max(0, b.trackRoom(b.fit()))
 }
 
 func (b *barView) plan() (chips []chipPlan, total int) {
@@ -258,20 +285,21 @@ func (b *barView) line() string {
 		l.fillTo(t, t.bg, b.width)
 		return l.String()
 	}
+	f := b.fit()
 	l.pad(t, t.bg, 1)
-	b.paintAdd(&l)
-	if b.archivedSlot() > 0 {
+	b.paintAdd(&l, f)
+	if f.archived {
 		l.pad(t, t.bg, 1)
-		b.paintArchived(&l)
+		b.paintArchived(&l, f)
 	}
-	l.pad(t, t.bg, max(1, b.width-l.w-b.rightWidth()))
-	b.paintRight(&l)
+	l.pad(t, t.bg, max(1, b.width-l.w-b.rightWidth(f)))
+	b.paintRight(&l, f)
 	l.fillTo(t, t.bg, b.width)
 	return l.String()
 }
 
-func (b *barView) rightWidth() int {
-	_, _, _, w := b.rightGroup()
+func (b *barView) rightWidth(f barFit) int {
+	_, _, _, w := b.rightGroup(f)
 	return w
 }
 
@@ -280,6 +308,9 @@ func (b *barView) paintTrack(l *ln, chips []chipPlan, total, trackX, trackW int)
 	full := b.track(chips)
 	left, right := b.off > 0, b.off+trackW < total
 	mark := scrollMarkWidth(trackW)
+	if mark*(boolInt(left)+boolInt(right)) > trackW {
+		left, right = false, false
+	}
 	start, end := b.off, b.off+trackW
 	if left {
 		start += mark
@@ -341,10 +372,10 @@ func boolInt(v bool) int {
 	return 0
 }
 
-func (b *barView) paintAdd(l *ln) {
+func (b *barView) paintAdd(l *ln, f barFit) {
 	t := b.t
 	x := l.w
-	if b.field != nil && b.field.active {
+	if b.editing() {
 		before, after := b.field.text()
 		open, closer := "[", "]"
 		if t.corners.rounded() {
@@ -360,7 +391,7 @@ func (b *barView) paintAdd(l *ln) {
 			body.put(t, t.accentText, t.card, 0, "▏")
 			body.put(t, t.text, t.card, 0, after)
 		}
-		inner := b.addWidth() - 2
+		inner := b.addWidth(f) - 2
 		if body.w > inner {
 			cut := ansi.TruncateLeft(body.String(), body.w-inner, "")
 			l.sb.WriteString(cut)
@@ -383,12 +414,12 @@ func (b *barView) paintAdd(l *ln) {
 		}
 	}
 	l.putChipStart(t, fill)
-	l.put(t, t.accentText, fillOrBg(t, fill), a, " "+b.newLabel()+" ")
+	l.put(t, t.accentText, fillOrBg(t, fill), a, " "+b.newLabel(f)+" ")
 	l.putChipEnd(t, fill)
 	b.emit(rect{x, 0, l.w - x, 1}, hitTarget{kind: hitNewList})
 }
 
-func (b *barView) paintArchived(l *ln) {
+func (b *barView) paintArchived(l *ln, f barFit) {
 	t := b.t
 	x := l.w
 	var fill color.Color
@@ -407,14 +438,14 @@ func (b *barView) paintArchived(l *ln) {
 		}
 	}
 	l.putChipStart(t, fill)
-	l.put(t, fg, fillOrBg(t, fill), a, " "+b.archivedLabel()+" ")
+	l.put(t, fg, fillOrBg(t, fill), a, " "+b.archivedLabel(f)+" ")
 	l.putChipEnd(t, fill)
 	b.emit(rect{x, 0, l.w - x, 1}, hitTarget{kind: hitArchived})
 }
 
-func (b *barView) paintRight(l *ln) {
+func (b *barView) paintRight(l *ln, f barFit) {
 	t := b.t
-	sum, show, hide, _ := b.rightGroup()
+	sum, show, hide, _ := b.rightGroup(f)
 	if sum != "" {
 		l.put(t, t.dim, t.bg, 0, sum+"  ")
 	}

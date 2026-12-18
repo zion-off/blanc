@@ -17,7 +17,7 @@ Each list is a card in a grid, and the items of a list are the rows of its card.
 - A row shows the title, the assignee, and on the right the status, colored by its category, except that `blocked` and `in-review` have colors of their own. Finished items are dimmed and cancelled items are struck through.
 - Cards are never squeezed below about 46 columns. When the rows of cards do not fit, the card area scrolls.
 - The lists bar at the top has a chip for every list with its `done/total` count. Click a chip to show or hide that list. `＋ New list` at the end creates a list in place. `Show all` and `Hide all` are on the right.
-- The `Archived (N)` chip next to `＋ New list` opens the archived lists. An archived list leaves the bar and the grid, keeps its items, and can be restored or deleted from the `Archived` dialog.
+- The `Archived (N)` chip next to `＋ New list` opens the archived lists. An archived list leaves the bar and the grid, keeps its items, and can be restored or deleted from the `Archived` dialog. When the list chips run short of room, the bar first shortens `＋ New list` to `＋` and the chip to `↧N`, then drops the shown count, then the chip itself; `V` still opens the dialog.
 
 ### Maximize
 
