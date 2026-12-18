@@ -143,7 +143,7 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		if cd, ok := p.ws.cards[t.list]; ok {
 			return p.c.dropFilter(cd)
 		}
-	case hitCardBody:
+	case hitCardBody, hitCardTop:
 		return do(actFocusCard)
 	case hitScrollbar:
 		p.scrollTo(y)
@@ -165,7 +165,7 @@ func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 	case hitChip, hitTab, hitChipScroll, hitNewList, hitArchived, hitShowAll, hitHideAll, hitBack:
 		p.ws.chipOff = max(0, p.ws.chipOff+dir*chipScrollStep)
 		return nil
-	case hitRow, hitRowStatus, hitCardBody, hitAdd, hitCardHeader:
+	case hitRow, hitRowStatus, hitCardBody, hitCardTop, hitAdd, hitCardHeader:
 		if cd, ok := p.ws.cards[t.list]; ok {
 			before := cd.vp.offset
 			cd.scroll(dir * wheelStep)
@@ -206,7 +206,7 @@ func (p *pointer) dragItemTo(t hitTarget, x, y int) {
 	switch t.kind {
 	case hitRow, hitRowStatus:
 		d.overList, d.overIndex = t.list, t.index
-	case hitCardHeader, hitCardHide, hitCardArchive, hitCardMaximize:
+	case hitCardHeader, hitCardHide, hitCardArchive, hitCardMaximize, hitCardTop:
 		d.overList, d.overIndex = t.list, 0
 	case hitCardBody, hitAdd, hitFilterClear:
 		if cd, ok := p.ws.cards[t.list]; ok {
@@ -238,7 +238,7 @@ func (p *pointer) rowEdge(t hitTarget) int {
 		return 0
 	}
 	switch t.kind {
-	case hitCardHeader, hitCardHide, hitCardArchive, hitCardMaximize:
+	case hitCardHeader, hitCardHide, hitCardArchive, hitCardMaximize, hitCardTop:
 		return -1
 	case hitAdd:
 		return 1

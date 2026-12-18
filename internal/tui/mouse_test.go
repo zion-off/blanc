@@ -320,3 +320,60 @@ func splitParams(s string) []string {
 	}
 	return out
 }
+
+func TestMouse_DragRowAboveTheFirstRowLandsOnTop(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("A", "a1", "a2", "a3")
+	be.seedList("B", "b1", "b2")
+	h := newHarness(t, be, nil)
+	gap := h.regionOf(hitCardHeader, forList(1))
+	src := h.regionOf(hitRow, forItem(3))
+	h.press(src.x+4, src.y)
+	h.drag(gap.x+gap.w/2, gap.y+1)
+	h.release(gap.x+gap.w/2, gap.y+1)
+	if got := be.titles(1); !slices.Equal(got, []string{"a3", "a1", "a2"}) {
+		t.Fatalf("same card: A = %v, want [a3 a1 a2]", got)
+	}
+	gap = h.regionOf(hitCardHeader, forList(2))
+	src = h.regionOf(hitRow, forItem(1))
+	h.press(src.x+4, src.y)
+	h.drag(gap.x+gap.w/2, gap.y+1)
+	h.release(gap.x+gap.w/2, gap.y+1)
+	if got := be.titles(2); !slices.Equal(got, []string{"a1", "b1", "b2"}) {
+		t.Fatalf("other card: B = %v, want [a1 b1 b2]", got)
+	}
+}
+
+func TestMouse_DragAboveTheFirstRowScrollsTheCardUp(t *testing.T) {
+	be := newFakeBackend()
+	var titles []string
+	for i := range 30 {
+		titles = append(titles, "task "+itoa(i+1))
+	}
+	be.seedList("Long", titles...)
+	h := newHarnessWith(t, be, harnessOpts{width: 80, height: 24})
+	cd := h.m.ws.cards[1]
+	cd.scroll(10)
+	h.send(tea.WindowSizeMsg{Width: 80, Height: 24})
+	src := h.regionOf(hitRow, func(t hitTarget) bool { return t.index == cd.vp.offset+3 })
+	h.press(src.x+4, src.y)
+	hdr := h.regionOf(hitCardHeader, forList(1))
+	h.send(tea.MouseMotionMsg{X: hdr.x + 10, Y: hdr.y + 1, Button: tea.MouseLeft})
+	before := cd.vp.offset
+	h.send(dragScrollMsg{})
+	if cd.vp.offset >= before {
+		t.Fatalf("auto-scroll above the first row did not move the rows up: %d -> %d", before, cd.vp.offset)
+	}
+}
+
+func TestMouse_ClickAboveTheFirstRowFocusesWithoutDraggingTheCard(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	hdr := h.regionOf(hitCardHeader, forList(3))
+	h.press(hdr.x+hdr.w/2, hdr.y+1)
+	if h.m.ws.focus != 3 {
+		t.Fatalf("focus = %d", h.m.ws.focus)
+	}
+	if h.m.drag.kind != dragNone {
+		t.Fatalf("a press above the first row started a drag: %+v", *h.m.drag)
+	}
+}
