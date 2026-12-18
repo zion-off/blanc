@@ -1,0 +1,326 @@
+package server_test
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/store"
+	"github.com/zion-off/blanc/internal/store/external/server"
+	"github.com/zion-off/blanc/internal/store/external/wire"
+	"github.com/zion-off/blanc/internal/store/sqlite"
+	"github.com/zion-off/blanc/internal/xdg"
+)
+
+type closeSpy struct {
+	app.Store
+	closed atomic.Bool
+}
+
+func (c *closeSpy) Close() error {
+	c.closed.Store(true)
+	return c.Store.Close()
+}
+
+type harness struct {
+	t      *testing.T
+	in     *io.PipeWriter
+	out    *bufio.Reader
+	done   chan error
+	spy    *closeSpy
+	nextID int
+}
+
+func start(t *testing.T) *harness {
+	t.Helper()
+	return startWrapped(t, func(st app.Store) app.Store { return st })
+}
+
+func startWrapped(t *testing.T, wrap func(app.Store) app.Store) *harness {
+	t.Helper()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	h := &harness{t: t, done: make(chan error, 1)}
+	open := func(ctx context.Context, opts store.Options, l *slog.Logger) (app.Store, error) {
+		st, err := sqlite.Factory(xdg.System())(ctx, opts, l)
+		if err != nil {
+			return nil, err
+		}
+		h.spy = &closeSpy{Store: wrap(st)}
+		return h.spy, nil
+	}
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	h.in, h.out = inW, bufio.NewReader(outR)
+	go func() {
+		err := server.Serve(context.Background(), inR, outW, open, log)
+		outW.Close()
+		h.done <- err
+	}()
+	t.Cleanup(func() { inW.Close() })
+	return h
+}
+
+func (h *harness) sendRaw(line string) {
+	h.t.Helper()
+	if _, err := io.WriteString(h.in, line+"\n"); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *harness) read() wire.Message {
+	h.t.Helper()
+	type result struct {
+		line []byte
+		err  error
+	}
+	ch := make(chan result, 1)
+	go func() { l, err := h.out.ReadBytes('\n'); ch <- result{l, err} }()
+	select {
+	case r := <-ch:
+		if r.err != nil {
+			h.t.Fatalf("read: %v", r.err)
+		}
+		msg, err := wire.Decode(r.line)
+		if err != nil {
+			h.t.Fatalf("decode %q: %v", r.line, err)
+		}
+		return msg
+	case <-time.After(10 * time.Second):
+		h.t.Fatal("timed out waiting for a message")
+		return wire.Message{}
+	}
+}
+
+func (h *harness) call(method string, params any) wire.Message {
+	h.t.Helper()
+	h.nextID++
+	req, err := wire.NewRequest(int64(h.nextID), method, params)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	line, _ := wire.Encode(req)
+	h.sendRaw(string(line[:len(line)-1]))
+	return h.read()
+}
+
+func (h *harness) initialize() {
+	h.t.Helper()
+	path := filepath.Join(h.t.TempDir(), "blanc.db")
+	res := h.call(wire.MethodInitialize, wire.InitializeParams{
+		ProtocolVersion: wire.ProtocolVersion,
+		Client:          wire.ClientInfo{Name: "test"},
+		Options:         map[string]string{"path": path},
+	})
+	if res.Error != nil {
+		h.t.Fatalf("initialize: %v", res.Error)
+	}
+}
+
+func wantError(t *testing.T, msg wire.Message, code int, kind string) {
+	t.Helper()
+	if msg.Error == nil {
+		t.Fatalf("want error %d, got result %s", code, msg.Result)
+	}
+	if msg.Error.Code != code {
+		t.Errorf("code = %d (%s), want %d", msg.Error.Code, msg.Error.Message, code)
+	}
+	if kind != "" && (msg.Error.Data == nil || msg.Error.Data.Kind != kind) {
+		t.Errorf("kind = %+v, want %s", msg.Error.Data, kind)
+	}
+}
+
+func TestRequestBeforeInitialize(t *testing.T) {
+	h := start(t)
+	wantError(t, h.call(wire.MethodListsAll, nil), wire.CodeNotInitialized, "")
+}
+
+func TestMalformedLine(t *testing.T) {
+	h := start(t)
+	h.sendRaw("{not json")
+	msg := h.read()
+	wantError(t, msg, wire.CodeParse, "")
+	if string(msg.ID) != "null" {
+		t.Errorf("id = %s, want null", msg.ID)
+	}
+}
+
+func TestUnknownMethodAndBadParams(t *testing.T) {
+	h := start(t)
+	h.initialize()
+	wantError(t, h.call("nope.nothing", nil), wire.CodeMethodNotFound, "")
+	h.nextID++
+	h.sendRaw(`{"jsonrpc":"2.0","id":99,"method":"lists.get","params":"not an object"}`)
+	wantError(t, h.read(), wire.CodeInvalidParams, "")
+}
+
+func TestInitializeRules(t *testing.T) {
+	h := start(t)
+	bad := h.call(wire.MethodInitialize, wire.InitializeParams{ProtocolVersion: 42})
+	wantError(t, bad, wire.CodeServer, wire.KindInvalid)
+
+	h.initialize()
+	again := h.call(wire.MethodInitialize, wire.InitializeParams{ProtocolVersion: wire.ProtocolVersion})
+	wantError(t, again, wire.CodeInvalidRequest, "")
+}
+
+func TestOpenFailureIsReported(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	inR, inW := io.Pipe()
+	outR, outW := io.Pipe()
+	go server.Serve(context.Background(), inR, outW, func(context.Context, store.Options, *slog.Logger) (app.Store, error) {
+		return nil, io.ErrUnexpectedEOF
+	}, log)
+	h := &harness{t: t, in: inW, out: bufio.NewReader(outR)}
+	t.Cleanup(func() { inW.Close(); outR.Close() })
+	wantError(t, h.call(wire.MethodInitialize, wire.InitializeParams{ProtocolVersion: wire.ProtocolVersion}), wire.CodeServer, wire.KindInternal)
+}
+
+func TestDomainErrorsCarryKinds(t *testing.T) {
+	h := start(t)
+	h.initialize()
+	wantError(t, h.call(wire.MethodListsGet, wire.IDParams{ID: 404}), wire.CodeServer, wire.KindNotFound)
+	wantError(t, h.call(wire.MethodStatusesDelete, wire.KeyParams{Key: "ghost"}), wire.CodeServer, wire.KindNotFound)
+}
+
+func TestSubscriptionRules(t *testing.T) {
+	h := start(t)
+	h.initialize()
+	wantError(t, h.call(wire.MethodChangesWatch, wire.WatchParams{SubscriptionID: "nope"}), wire.CodeServer, wire.KindNotFound)
+	wantError(t, h.call(wire.MethodChangesSubscribe, wire.SubscribeParams{}), wire.CodeServer, wire.KindInvalid)
+	if res := h.call(wire.MethodChangesSubscribe, wire.SubscribeParams{SubscriptionID: "s1"}); res.Error != nil {
+		t.Fatalf("subscribe: %v", res.Error)
+	}
+	wantError(t, h.call(wire.MethodChangesSubscribe, wire.SubscribeParams{SubscriptionID: "s1"}), wire.CodeServer, wire.KindAlreadyExists)
+	if res := h.call(wire.MethodChangesUnsubscribe, wire.UnsubscribeParams{SubscriptionID: "s1"}); res.Error != nil {
+		t.Fatalf("unsubscribe: %v", res.Error)
+	}
+}
+
+func TestShutdownClosesStoreAndReturns(t *testing.T) {
+	h := start(t)
+	h.initialize()
+	res := h.call(wire.MethodShutdown, nil)
+	if res.Error != nil || string(res.Result) != "null" {
+		t.Fatalf("shutdown reply = %+v", res)
+	}
+	select {
+	case err := <-h.done:
+		if err != nil {
+			t.Errorf("Serve returned %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not return after shutdown")
+	}
+	if !h.spy.closed.Load() {
+		t.Error("store was not closed")
+	}
+}
+
+func TestEOFClosesStoreAndReturns(t *testing.T) {
+	h := start(t)
+	h.initialize()
+	h.in.Close()
+	select {
+	case err := <-h.done:
+		if err != nil {
+			t.Errorf("Serve returned %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve did not return after EOF")
+	}
+	if !h.spy.closed.Load() {
+		t.Error("store was not closed on EOF")
+	}
+}
+
+func TestContextCancelStopsServer(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	inR, inW := io.Pipe()
+	defer inW.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(ctx, inR, io.Discard, nil, log) }()
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Serve returned %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Serve ignored context cancellation")
+	}
+}
+
+func TestInitializeResultAdvertisesChanges(t *testing.T) {
+	h := start(t)
+	path := filepath.Join(t.TempDir(), "blanc.db")
+	res := h.call(wire.MethodInitialize, wire.InitializeParams{ProtocolVersion: wire.ProtocolVersion, Options: map[string]string{"path": path}})
+	var out wire.InitializeResult
+	if err := json.Unmarshal(res.Result, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !out.Capabilities.Changes || out.ProtocolVersion != wire.ProtocolVersion || out.Name == "" {
+		t.Errorf("result = %+v", out)
+	}
+}
+
+type blockingLists struct {
+	app.ListRepository
+	started chan struct{}
+}
+
+func (b *blockingLists) All(ctx context.Context) ([]domain.List, error) {
+	b.started <- struct{}{}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+type blockingStore struct {
+	app.Store
+	lists *blockingLists
+}
+
+func (b *blockingStore) Lists() app.ListRepository { return b.lists }
+
+func TestCancelStopsTheHandlerAndAnswersCancelled(t *testing.T) {
+	lists := &blockingLists{started: make(chan struct{}, 1)}
+	h := startWrapped(t, func(st app.Store) app.Store {
+		lists.ListRepository = st.Lists()
+		return &blockingStore{Store: st, lists: lists}
+	})
+	h.initialize()
+
+	h.sendRaw(`{"jsonrpc":"2.0","id":50,"method":"lists.all"}`)
+	<-lists.started
+	h.sendRaw(`{"jsonrpc":"2.0","method":"$/cancel","params":{"id":50}}`)
+
+	reply := h.read()
+	wantError(t, reply, wire.CodeCancelled, "")
+	if string(reply.ID) != "50" {
+		t.Errorf("reply id = %s, want 50", reply.ID)
+	}
+}
+
+func TestNotificationsNeverGetReplies(t *testing.T) {
+	h := start(t)
+	h.sendRaw(`{"jsonrpc":"2.0","method":"nope/before-init"}`)
+	h.initialize()
+	h.sendRaw(`{"jsonrpc":"2.0","method":"nope/after-init","params":{"x":1}}`)
+	h.sendRaw(`{"jsonrpc":"2.0","method":"$/cancel","params":{"id":12345}}`)
+	h.sendRaw(`{"jsonrpc":"2.0","method":"$/cancel","params":"garbage"}`)
+	h.sendRaw(`{"jsonrpc":"2.0","method":"changes.watch","params":{"subscription_id":"ghost"}}`)
+
+	reply := h.call(wire.MethodListsAll, nil)
+	if reply.Error != nil || string(reply.ID) != fmt.Sprint(h.nextID) {
+		t.Fatalf("the next message must be the reply to the request, got %+v", reply)
+	}
+}
