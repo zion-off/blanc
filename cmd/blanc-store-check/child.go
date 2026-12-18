@@ -44,7 +44,6 @@ func runChild(raw string) {
 func matchString(pattern, text string) (bool, error) { return regexp.MatchString(pattern, text) }
 
 func (c childConfig) logger() *slog.Logger {
-	// testing rebinds os.Stderr to os.Stdout in test2json mode, which would mix logs into the parsed results.
 	if !c.Verbose {
 		return slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
