@@ -1,6 +1,10 @@
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 type helpModal struct {
 	th       *theme
@@ -10,28 +14,65 @@ type helpModal struct {
 	contentW int
 }
 
+const (
+	helpKeyGap  = 1
+	helpDescGap = 3
+	helpMouse   = "Mouse: click, double-click to edit, drag to reorder or move, wheel to scroll."
+	helpUnbound = "(unbound)"
+)
+
 func newHelpModal(th *theme, sections []helpSection, maxRows int) *helpModal {
 	keyW := 0
 	for _, s := range sections {
 		for _, e := range s.entries {
-			keyW = max(keyW, textWidth(e.keys))
+			keyW = max(keyW, keyChipsWidth(e.keys))
 		}
 	}
 	var lines []string
-	contentW := 0
+	contentW := textWidth(helpMouse)
 	for i, s := range sections {
 		if i > 0 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, th.onCard(th.dim, attrBold|attrUnderline, s.title))
+		lines = append(lines, th.onCard(th.accentText, attrBold, s.title))
 		for _, e := range s.entries {
-			lines = append(lines, th.onCard(th.accentText, attrBold, fit(e.keys, keyW))+th.onCard(th.text, 0, "  "+e.desc))
-			contentW = max(contentW, keyW+2+textWidth(e.desc))
+			var l ln
+			paintKeyChips(&l, th, e.keys)
+			l.pad(th, th.card, keyW-l.w+helpDescGap)
+			l.put(th, th.text, th.card, 0, e.desc)
+			lines = append(lines, l.String())
+			contentW = max(contentW, keyW+helpDescGap+textWidth(e.desc))
 		}
 	}
-	lines = append(lines, "", th.onCard(th.dim, 0, "Mouse: click, double-click to edit, drag to reorder or move, wheel to scroll."))
-	contentW = max(contentW, 70)
+	lines = append(lines, "", th.onCard(th.dim, 0, helpMouse))
 	return &helpModal{th: th, lines: lines, rows: clamp(len(lines), 1, max(1, maxRows)), contentW: contentW}
+}
+
+func splitKeys(keys string) []string { return strings.Split(keys, " / ") }
+
+func keyChipsWidth(keys string) int {
+	if keys == helpUnbound {
+		return textWidth(keys)
+	}
+	parts := splitKeys(keys)
+	w := helpKeyGap * (len(parts) - 1)
+	for _, k := range parts {
+		w += textWidth(k) + 2
+	}
+	return w
+}
+
+func paintKeyChips(l *ln, th *theme, keys string) {
+	if keys == helpUnbound {
+		l.put(th, th.faint, th.card, 0, keys)
+		return
+	}
+	for i, k := range splitKeys(keys) {
+		if i > 0 {
+			l.pad(th, th.card, helpKeyGap)
+		}
+		l.put(th, th.text, th.fillOnCard, attrBold, " "+k+" ")
+	}
 }
 
 func (m *helpModal) update(msg tea.Msg) (tea.Cmd, bool) {
@@ -71,7 +112,9 @@ func (m *helpModal) view() string {
 	body := append([]string(nil), m.lines[m.vp.offset:end]...)
 	title := "Keyboard shortcuts"
 	if len(m.lines) > m.rows {
-		title += "  (j/k to scroll)"
+		title += "  ·  j/k to scroll, esc to close"
+	} else {
+		title += "  ·  esc to close"
 	}
 	return modalBox(m.th, title, body, m.contentW)
 }

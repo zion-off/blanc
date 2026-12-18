@@ -271,3 +271,20 @@ func TestInputModal_ClickingOKSubmits(t *testing.T) {
 	}
 	h.requireText("Call dentist")
 }
+
+func TestHelpModal_ShowsEachKeyAsItsOwnChip(t *testing.T) {
+	th := newTheme(themeDark, nil, cornersSquare)
+	m := newHelpModal(th, []helpSection{{title: "General", entries: []helpEntry{
+		{keys: "l / right / tab", desc: "Focus the next card"},
+		{keys: helpUnbound, desc: "Show this help"},
+	}}}, 20)
+	view := ansi.Strip(m.view())
+	for _, want := range []string{"General", " l ", " right ", " tab ", "Focus the next card", "(unbound)", "esc to close"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("help lacks %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, " / ") {
+		t.Errorf("keys must not be joined with slashes:\n%s", view)
+	}
+}
