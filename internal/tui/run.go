@@ -1,0 +1,86 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/zion-off/blanc/internal/app"
+)
+
+type ViewSpec struct {
+	Name      string
+	All       bool
+	Lists     []string
+	Maximized string
+}
+
+type settings struct {
+	keyOverrides map[string][]string
+	theme        string
+	view         ViewSpec
+	corners      string
+	colors       map[string]map[string]string
+}
+
+type Option func(*settings)
+
+func WithKeyOverrides(keys map[string][]string) Option {
+	return func(s *settings) { s.keyOverrides = keys }
+}
+
+func WithView(v ViewSpec) Option {
+	return func(s *settings) { s.view = v }
+}
+
+func WithCorners(name string) Option {
+	return func(s *settings) { s.corners = name }
+}
+
+func WithColors(overrides map[string]map[string]string) Option {
+	return func(s *settings) { s.colors = overrides }
+}
+
+func WithTheme(name string) Option {
+	return func(s *settings) { s.theme = name }
+}
+
+func Run(ctx context.Context, svc *app.Services, log *slog.Logger, opts ...Option) error {
+	return run(ctx, servicesFrom(svc), log, opts)
+}
+
+func run(ctx context.Context, svc Services, log *slog.Logger, opts []Option, programOpts ...tea.ProgramOption) error {
+	var cfg settings
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+	log = log.With("component", "tui")
+
+	var sub app.Subscription
+	if svc.Changes != nil {
+		var err error
+		if sub, err = svc.Changes.Subscribe(ctx); err != nil {
+			log.Warn("live updates unavailable", "error", err)
+			sub = nil
+		}
+	}
+
+	model := newModel(appDeps{
+		ctx: ctx, services: svc, sub: sub, log: log, now: time.Now,
+		keys: newKeymap(cfg.keyOverrides, log), theme: cfg.theme,
+		corners: cfg.corners, colors: cfg.colors, view: cfg.view,
+	})
+	defer model.live.close()
+
+	programOpts = append([]tea.ProgramOption{tea.WithContext(ctx)}, programOpts...)
+	log.Info("tui started", "live_updates", sub != nil)
+	_, err := tea.NewProgram(model, programOpts...).Run()
+	log.Info("tui stopped")
+	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return err
+}

@@ -1,0 +1,180 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestMaximize_ZTogglesAndEscRestores(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("l", "z")
+	if h.m.ws.maxed != 2 {
+		t.Fatalf("maxed = %d, want the focused card 2", h.m.ws.maxed)
+	}
+	h.keys("z")
+	if h.m.ws.maxed != 0 {
+		t.Fatal("z must restore")
+	}
+	h.keys("z", "esc")
+	if h.m.ws.maxed != 0 {
+		t.Fatal("esc must restore")
+	}
+}
+
+func TestMaximize_OnlyTheMaximizedCardIsDrawn(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("l", "z")
+	h.requireText("2 Home")
+	if h.contains("1 Work") || h.contains("3 Reading") {
+		t.Fatalf("other cards visible while maximized:\n%s", h.screen())
+	}
+}
+
+func TestMaximize_InspectorShowsTheSelectedItem(t *testing.T) {
+	be := threeLists()
+	be.items[0].Assignee = "alex"
+	be.items[0].Notes = "Remember the milk"
+	h := newHarness(t, be, nil)
+	h.keys("z")
+	for _, want := range []string{"STATUS", "ASSIGNEE", "UPDATED", "LIST", "@alex", "Remember the milk", "To do"} {
+		h.requireText(want)
+	}
+	h.keys("j")
+	h.requireText("No notes")
+}
+
+func TestMaximize_InspectorHiddenOnNarrowTerminals(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 70, height: 24})
+	h.keys("z")
+	if h.contains("ASSIGNEE") {
+		t.Fatalf("inspector must be hidden below %d columns:\n%s", inspectorMin, h.screen())
+	}
+	h.requireText("w1")
+}
+
+func TestMaximize_RowsGainAnUpdatedColumn(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.clock = testTime.Add(3 * time.Hour)
+	h.keys("z")
+	if row := h.line(h.rowOf("w1")); !strings.Contains(row, "3h") {
+		t.Fatalf("maximized row has no updated column: %q", row)
+	}
+	h.requireText("3h ago")
+}
+
+func TestMaximize_InspectorSaysJustNowForFreshItems(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("z")
+	h.requireText("just now")
+	if h.contains("now ago") {
+		t.Fatal("\"now ago\" is not a phrase")
+	}
+}
+
+func TestMaximize_HeaderSpansTheInspectorColumn(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("z")
+	lines := splitLines(h.screen())
+	for i := 1; i < 6; i++ {
+		if !strings.HasSuffix(strings.TrimRight(lines[i], " "), "│") && !strings.HasSuffix(strings.TrimRight(lines[i], " "), "╮") {
+			t.Fatalf("row %d does not end on the card border: %q", i, lines[i])
+		}
+	}
+}
+
+func TestMaximize_ButtonOnHeaderHoverAndDoubleClick(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	r := h.regionOf(hitCardHeader, forList(1))
+	h.hoverAt(r.x+5, r.y)
+	if !h.hasRegion(hitCardMaximize, forList(1)) || !h.hasRegion(hitCardHide, forList(1)) {
+		t.Fatalf("maximize and hide buttons must exist on header hover")
+	}
+	h.clickRegion(hitCardMaximize, forList(1))
+	if h.m.ws.maxed != 1 {
+		t.Fatalf("maxed = %d", h.m.ws.maxed)
+	}
+	h.keys("esc")
+	r = h.regionOf(hitCardHeader, forList(2))
+	h.click(r.x+8, r.y)
+	h.click(r.x+8, r.y)
+	if h.m.ws.maxed != 2 {
+		t.Fatalf("double click on a header must maximize, maxed = %d", h.m.ws.maxed)
+	}
+}
+
+func TestMaximize_HideButtonHidesTheCard(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	r := h.regionOf(hitCardHeader, forList(2))
+	h.hoverAt(r.x+5, r.y)
+	h.clickRegion(hitCardHide, forList(2))
+	if h.m.ws.isShown(2) {
+		t.Fatal("card still shown")
+	}
+}
+
+func TestMaximize_EscapeClearsFilterBeforeRestoring(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("z", "/")
+	h.typeText("w2")
+	h.keys("enter")
+	h.keys("esc")
+	if h.m.ws.maxed == 0 {
+		t.Fatal("first esc must clear the filter only")
+	}
+	if h.m.ws.focused().filterActive() {
+		t.Fatal("filter still active")
+	}
+	h.keys("esc")
+	if h.m.ws.maxed != 0 {
+		t.Fatal("second esc must restore")
+	}
+}
+
+func TestMaximize_ChangesTheWindowTitleToTheList(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("l", "z")
+	if got := h.m.View().WindowTitle; got != "blanc — Home" {
+		t.Fatalf("title = %q", got)
+	}
+}
+
+func TestMaximize_HidingTheMaximizedCardRestores(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("z", "c")
+	if h.m.ws.maxed != 0 && !h.m.ws.isShown(h.m.ws.maxed) {
+		t.Fatalf("maxed = %d refers to a hidden card", h.m.ws.maxed)
+	}
+}
+
+func TestChooser_VOpensAListWithCheckStates(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("v")
+	if !h.m.ov.modals.open() {
+		t.Fatal("chooser not open")
+	}
+	for _, want := range []string{"Work", "Home", "Reading"} {
+		h.requireText(want)
+	}
+}
+
+func TestChooser_SpaceTogglesAndAAndNShowHideAll(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("v", "j", "space")
+	if h.m.ws.isShown(2) {
+		t.Fatal("space must hide the list under the cursor")
+	}
+	h.keys("n")
+	if len(h.m.ws.shown) != 0 {
+		t.Fatalf("shown = %v", h.m.ws.shown)
+	}
+	h.keys("a")
+	if len(h.m.ws.shown) != 3 {
+		t.Fatalf("shown = %v", h.m.ws.shown)
+	}
+	h.keys("esc")
+	if h.m.ov.modals.open() {
+		t.Fatal("esc must close the chooser")
+	}
+}

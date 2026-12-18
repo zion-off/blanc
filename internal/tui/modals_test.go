@@ -1,0 +1,218 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+func TestInputModal_TrimsAndValidates(t *testing.T) {
+	var got string
+	m := newInputModal(newTheme(themeDark, nil, cornersRounded), "T", "h", "  ", false, func(v string) tea.Cmd { got = v; return nil })
+	if _, done := m.update(keyMsg("enter")); done || m.errText == "" {
+		t.Fatal("blank input must be rejected with a message")
+	}
+	m.update(keyMsg("a"))
+	if m.errText != "" {
+		t.Error("typing should clear the error")
+	}
+	m.update(keyMsg("b"))
+	if _, done := m.update(keyMsg("enter")); !done || got != "ab" {
+		t.Errorf("submit got %q done=%v", got, done)
+	}
+}
+
+func TestInputModal_AllowEmptyForClearing(t *testing.T) {
+	called := false
+	m := newInputModal(newTheme(themeDark, nil, cornersRounded), "T", "h", "x", true, func(v string) tea.Cmd { called = v == ""; return nil })
+	m.update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	if _, done := m.update(keyMsg("enter")); !done || !called {
+		t.Error("empty value should be accepted when allowed")
+	}
+}
+
+func TestConfirmModal_Keys(t *testing.T) {
+	th := newTheme(themeDark, nil, cornersRounded)
+	for key, wantConfirm := range map[string]bool{"y": true, "enter": true, "n": false, "esc": false, "q": false} {
+		confirmed := false
+		m := newConfirmModal(th, "T", "message", "Delete", func() tea.Cmd { confirmed = true; return nil })
+		_, done := m.update(keyMsg(key))
+		if !done || confirmed != wantConfirm {
+			t.Errorf("key %q: done=%v confirmed=%v", key, done, confirmed)
+		}
+	}
+	m := newConfirmModal(th, "T", "message", "Delete", func() tea.Cmd { return nil })
+	if _, done := m.update(keyMsg("x")); done {
+		t.Error("unrelated keys must not close the dialog")
+	}
+}
+
+func TestPickerModal_KeysAndBounds(t *testing.T) {
+	picked := -1
+	opts := []pickerOption{{label: "a"}, {label: "b"}, {label: "c"}}
+	m := newPickerModal(newTheme(themeDark, nil, cornersRounded), "T", opts, 0, func(i int) tea.Cmd { picked = i; return nil })
+	m.update(keyMsg("k"))
+	if m.cursor != 0 {
+		t.Error("cursor must not go above the first row")
+	}
+	m.update(keyMsg("G"))
+	m.update(keyMsg("j"))
+	if m.cursor != 2 {
+		t.Errorf("cursor = %d", m.cursor)
+	}
+	if _, done := m.update(keyMsg("enter")); !done || picked != 2 {
+		t.Errorf("picked=%d done=%v", picked, done)
+	}
+}
+
+func TestPickerModal_ScrollsWhenLong(t *testing.T) {
+	opts := make([]pickerOption, 30)
+	for i := range opts {
+		opts[i] = pickerOption{label: "row"}
+	}
+	m := newPickerModal(newTheme(themeDark, nil, cornersRounded), "T", opts, 25, func(int) tea.Cmd { return nil })
+	if m.vp.offset == 0 {
+		t.Error("starting on a far row should scroll it into view")
+	}
+	if n := strings.Count(m.view(), "\n") + 1; n != pickerMaxRows+4 {
+		t.Errorf("picker height = %d, want %d", n, pickerMaxRows+4)
+	}
+}
+
+func TestHelpModal_Scrolls(t *testing.T) {
+	km := newKeymap(nil, discardLog())
+	m := newHelpModal(newTheme(themeDark, nil, cornersRounded), km.helpSections(), 8)
+	first := m.view()
+	m.update(keyMsg("j"))
+	m.update(keyMsg("j"))
+	if m.view() == first {
+		t.Error("scrolling should change the visible window")
+	}
+	if strings.Count(m.view(), "\n")+1 != 8+4 {
+		t.Errorf("help height = %d", strings.Count(m.view(), "\n")+1)
+	}
+	if _, done := m.update(keyMsg("esc")); !done {
+		t.Error("esc closes help")
+	}
+}
+
+func TestHelpSections_ListEffectiveKeys(t *testing.T) {
+	km := newKeymap(map[string][]string{nameToggleDone: {"t"}, nameHelp: {}}, discardLog())
+	var text strings.Builder
+	for _, s := range km.helpSections() {
+		for _, e := range s.entries {
+			text.WriteString(e.keys + " | " + e.desc + "\n")
+		}
+	}
+	if !strings.Contains(text.String(), "t | Toggle done") {
+		t.Errorf("help lacks the overridden key:\n%s", text.String())
+	}
+	if !strings.Contains(text.String(), "(unbound) | Show this help") {
+		t.Errorf("unbound actions should be marked:\n%s", text.String())
+	}
+}
+
+func TestChooserModal_HeightDoesNotExceedTheCap(t *testing.T) {
+	be := manyLists(30)
+	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 40})
+	h.keys("v")
+	top := h.m.ov.modals.top().view()
+	if n := lineCount(top); n > chooserMaxRows+6 {
+		t.Fatalf("chooser height = %d", n)
+	}
+}
+
+func TestChooserModal_ClickTogglesAndFooterButtonsWork(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("v")
+	box := h.m.modalRect()
+	h.click(box.x+boxInsetX+4, box.y+boxInsetY+chooserFirstRow)
+	if h.m.ws.isShown(1) {
+		t.Fatalf("clicking the first row must hide Work, shown = %v", h.m.ws.shown)
+	}
+}
+
+func TestModal_IsCompositedOverTheScreenWithoutChangingItsSize(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	before := lineCount(h.m.frame)
+	h.keys("?")
+	if got := lineCount(h.m.frame); got != before {
+		t.Fatalf("frame height %d -> %d", before, got)
+	}
+	h.requireText("Keyboard shortcuts")
+	h.requireText("1 Work")
+}
+
+func TestClickTracker_DoubleClicks(t *testing.T) {
+	now := testTime
+	c := newClickTracker(func() time.Time { return now })
+	if c.register(3, 4) != 1 || c.register(3, 4) != 2 {
+		t.Fatal("second quick click is a double click")
+	}
+	if c.register(3, 4) != 3 {
+		t.Error("third quick click keeps counting")
+	}
+	if c.register(5, 4) != 1 {
+		t.Error("another cell resets")
+	}
+	now = now.Add(doubleClickWindow + time.Millisecond)
+	if c.register(5, 4) != 1 {
+		t.Error("a slow click resets")
+	}
+}
+
+func TestSlugify(t *testing.T) {
+	cases := map[string]string{
+		"In review":      "in-review",
+		"  QA / Staging": "qa-staging",
+		"123":            "s-123",
+		"Über":           "ber",
+		"":               "s-",
+	}
+	for in, want := range cases {
+		if got := slugify(in); got != want {
+			t.Errorf("slugify(%q) = %q, want %q", in, got, want)
+		}
+		if _, err := domain.NewStatus(slugify(in), in, domain.CategoryOpen); err != nil {
+			t.Errorf("slug of %q is not a valid key: %v", in, err)
+		}
+	}
+	if long := slugify(strings.Repeat("abc ", 30)); len(long) > 32 || strings.HasSuffix(long, "-") {
+		t.Errorf("long slug = %q", long)
+	}
+}
+
+func TestNotes_EditorButtonsAreClickable(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("N")
+	h.typeText("hello")
+	box := h.m.modalRect()
+	view := splitLines(ansiStrip(h.m.ov.modals.top().view()))
+	row, col := -1, -1
+	for i, line := range view {
+		if c := strings.Index(line, "Save"); c >= 0 {
+			row, col = i, len([]rune(line[:c]))
+		}
+	}
+	if row < 0 {
+		t.Fatalf("no Save button in the editor:\n%s", strings.Join(view, "\n"))
+	}
+	h.click(box.x+col+1, box.y+row)
+	if be.items[0].Notes != "hello" {
+		t.Fatalf("notes = %q", be.items[0].Notes)
+	}
+}
+
+func TestNotes_EditorKeepsAllKeysForTyping(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("N")
+	h.typeText("qzc?")
+	if h.m.ws.maxed != 0 || len(h.m.ws.shown) != 3 {
+		t.Fatal("shortcut keys leaked while editing notes")
+	}
+}

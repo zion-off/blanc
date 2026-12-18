@@ -1,0 +1,337 @@
+package tui
+
+import (
+	"slices"
+	"testing"
+	"time"
+)
+
+func TestCards_HAndLMoveFocusBetweenCards(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	if h.m.ws.focus != 1 {
+		t.Fatalf("initial focus = %d", h.m.ws.focus)
+	}
+	h.keys("l")
+	if h.m.ws.focus != 2 {
+		t.Fatalf("focus after l = %d, want 2", h.m.ws.focus)
+	}
+	h.keys("l", "l")
+	if h.m.ws.focus != 3 {
+		t.Fatalf("focus must stop at the last card, got %d", h.m.ws.focus)
+	}
+	h.keys("h")
+	if h.m.ws.focus != 2 {
+		t.Fatalf("focus after h = %d, want 2", h.m.ws.focus)
+	}
+}
+
+func TestCards_TabAndShiftTabStillCycleCards(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("tab")
+	if h.m.ws.focus != 2 {
+		t.Fatalf("focus after tab = %d", h.m.ws.focus)
+	}
+	h.keys("shift+tab")
+	if h.m.ws.focus != 1 {
+		t.Fatalf("focus after shift+tab = %d", h.m.ws.focus)
+	}
+}
+
+func TestCards_DigitJumpsToCard(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("3")
+	if h.m.ws.focus != 3 {
+		t.Fatalf("focus after 3 = %d", h.m.ws.focus)
+	}
+	h.clock = h.clock.Add(time.Second)
+	h.keys("9")
+	if h.m.ws.focus != 3 {
+		t.Fatalf("jumping to a missing card must keep focus, got %d", h.m.ws.focus)
+	}
+}
+
+func TestCards_ConsecutiveJumpsAfterAPauseEachJump(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("3")
+	h.clock = h.clock.Add(time.Second)
+	h.keys("1")
+	if h.m.ws.focus != 1 {
+		t.Fatalf("a second digit after a pause must jump again, focus = %d", h.m.ws.focus)
+	}
+	h.clock = h.clock.Add(time.Second)
+	h.keys("2")
+	if h.m.ws.focus != 2 {
+		t.Fatalf("focus = %d", h.m.ws.focus)
+	}
+}
+
+func TestCards_FastDigitsFormACountAndUndoTheJump(t *testing.T) {
+	be := newFakeBackend()
+	var titles []string
+	for i := range 15 {
+		titles = append(titles, "t"+itoa(i+1))
+	}
+	be.seedList("A", titles...)
+	be.seedList("B", "b1")
+	h := newHarness(t, be, nil)
+	h.keys("1", "2", "j")
+	if h.m.ws.focus != 1 {
+		t.Fatalf("12j must not leave card A, focus = %d", h.m.ws.focus)
+	}
+	if got := h.selectedTitle(); got != "t13" {
+		t.Fatalf("selected = %q, want t13", got)
+	}
+}
+
+func TestCards_DigitFollowedByMotionIsACountNotAJump(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("A", "a1", "a2", "a3", "a4", "a5")
+	be.seedList("B", "b1")
+	be.seedList("C", "c1")
+	h := newHarness(t, be, nil)
+	h.keys("2", "j")
+	if h.m.ws.focus != 1 {
+		t.Fatalf("2j must move the selection inside the card, focus moved to %d", h.m.ws.focus)
+	}
+	if got := h.selectedTitle(); got != "a3" {
+		t.Fatalf("selected = %q, want a3", got)
+	}
+}
+
+func TestCards_ItemNavigationWithJK(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("j")
+	if got := h.selectedTitle(); got != "w2" {
+		t.Fatalf("selected = %q", got)
+	}
+	h.keys("k")
+	if got := h.selectedTitle(); got != "w1" {
+		t.Fatalf("selected = %q", got)
+	}
+}
+
+func TestCards_SelectionIsRememberedPerCard(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("j", "l", "h")
+	if got := h.selectedTitle(); got != "w2" {
+		t.Fatalf("selection lost when leaving and returning: %q", got)
+	}
+}
+
+func TestCards_HideUndoAndFocusMovesOn(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("c")
+	if h.m.ws.isShown(1) || h.m.ws.focus != 2 {
+		t.Fatalf("shown=%v focus=%d", h.m.ws.shown, h.m.ws.focus)
+	}
+	h.keys("u")
+	if !slices.Equal(h.m.ws.shown, []int64{1, 2, 3}) {
+		t.Fatalf("undo must restore the card at its old position, shown = %v", h.m.ws.shown)
+	}
+}
+
+func TestCards_UndoRestoresInReverseOrder(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("c", "c")
+	if !slices.Equal(h.m.ws.shown, []int64{3}) {
+		t.Fatalf("shown = %v", h.m.ws.shown)
+	}
+	h.keys("u")
+	if !slices.Equal(h.m.ws.shown, []int64{2, 3}) {
+		t.Fatalf("shown = %v", h.m.ws.shown)
+	}
+	h.keys("u")
+	if !slices.Equal(h.m.ws.shown, []int64{1, 2, 3}) {
+		t.Fatalf("shown = %v", h.m.ws.shown)
+	}
+}
+
+func TestCards_HideLastCardLeavesAnEmptyState(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("c", "c", "c")
+	if len(h.m.ws.shown) != 0 {
+		t.Fatalf("shown = %v", h.m.ws.shown)
+	}
+	h.requireText("0 of 3 shown")
+	h.keys("u")
+	if len(h.m.ws.shown) != 1 {
+		t.Fatalf("shown = %v", h.m.ws.shown)
+	}
+}
+
+func TestCards_MoveCardWithHandL(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("L")
+	if !slices.Equal(h.m.ws.shown, []int64{2, 1, 3}) {
+		t.Fatalf("shown after L = %v", h.m.ws.shown)
+	}
+	if h.m.ws.focus != 1 {
+		t.Fatalf("focus must follow the moved card, got %d", h.m.ws.focus)
+	}
+	h.keys("H")
+	if !slices.Equal(h.m.ws.shown, []int64{1, 2, 3}) {
+		t.Fatalf("shown after H = %v", h.m.ws.shown)
+	}
+	h.keys("H")
+	if !slices.Equal(h.m.ws.shown, []int64{1, 2, 3}) {
+		t.Fatalf("moving the first card left must be a no-op, got %v", h.m.ws.shown)
+	}
+}
+
+func TestCards_NumbersFollowTheCardOrder(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("L")
+	h.requireText("1 Home")
+	h.requireText("2 Work")
+}
+
+func TestCards_ShowAllAndHideAll(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.m.ctl.perform(action{Kind: actHideAll})
+	h.m.refresh()
+	h.requireText("0 of 3 shown")
+	h.m.ctl.perform(action{Kind: actShowAll})
+	h.m.refresh()
+	h.requireText("3 of 3 shown")
+}
+
+func TestCards_ToggleDoneWithXAndSpace(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("x")
+	if be.statusOf("w1") != "done" {
+		t.Fatalf("status = %q", be.statusOf("w1"))
+	}
+	h.keys("j", "space")
+	if be.statusOf("w2") != "done" {
+		t.Fatalf("status = %q", be.statusOf("w2"))
+	}
+	h.requireText("2/2 done")
+}
+
+func TestCards_ToggleOnEmptyCardIsHarmless(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("Empty")
+	h := newHarness(t, be, nil)
+	h.keys("x", "s", "j", "e")
+	h.requireText("No items yet")
+}
+
+func TestCards_ScrollingKeepsSelectionVisible(t *testing.T) {
+	be := newFakeBackend()
+	var titles []string
+	for i := range 30 {
+		titles = append(titles, "task "+itoa(i+1))
+	}
+	be.seedList("Long", titles...)
+	h := newHarnessWith(t, be, harnessOpts{width: 80, height: 24})
+	h.keys("G")
+	h.requireText("task 30")
+	h.keys("g", "g")
+	h.requireText("task 1 ")
+}
+
+func TestCards_MoreIndicatorCountsHiddenRows(t *testing.T) {
+	be := newFakeBackend()
+	var titles []string
+	for i := range 30 {
+		titles = append(titles, "task "+itoa(i+1))
+	}
+	be.seedList("Long", titles...)
+	h := newHarnessWith(t, be, harnessOpts{width: 80, height: 24})
+	h.requireText("▾ 11 more")
+}
+
+func TestCards_AddItemKeyCreatesItem(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("a")
+	h.typeText("fresh")
+	h.keys("enter")
+	if !slices.Contains(be.titles(1), "fresh") {
+		t.Fatalf("titles = %v", be.titles(1))
+	}
+	h.requireText("fresh")
+}
+
+func TestCards_EditTitleWithE(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("e")
+	h.keys("ctrl+u")
+	h.typeText("renamed")
+	h.keys("enter")
+	if !slices.Contains(be.titles(1), "renamed") {
+		t.Fatalf("titles = %v", be.titles(1))
+	}
+}
+
+func TestCards_DeleteItemAsksForConfirmation(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("d", "d")
+	h.requireText("Delete")
+	h.keys("enter")
+	if slices.Contains(be.titles(1), "w1") {
+		t.Fatalf("w1 still present: %v", be.titles(1))
+	}
+}
+
+func TestCards_ReorderItemsWithShiftJK(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("J")
+	if got := be.titles(1); !slices.Equal(got, []string{"w2", "w1"}) {
+		t.Fatalf("titles = %v", got)
+	}
+}
+
+func TestCards_RenameListActsOnTheFocusedCard(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("l", "r")
+	h.keys("ctrl+u")
+	h.typeText("Household")
+	h.keys("enter")
+	if be.lists[1].Name != "Household" {
+		t.Fatalf("lists = %+v", be.lists)
+	}
+	h.requireText("2 Household")
+}
+
+func TestCards_DeleteListActsOnTheFocusedCardAfterConfirmation(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("l", "X")
+	h.requireText("Delete list")
+	h.keys("enter")
+	for _, l := range be.lists {
+		if l.Name == "Home" {
+			t.Fatalf("Home was not deleted: %+v", be.lists)
+		}
+	}
+}
+
+func TestCards_AssignListWithAt(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("@")
+	h.typeText("sam")
+	h.keys("enter")
+	if be.lists[0].Assignee != "sam" {
+		t.Fatalf("assignee = %q", be.lists[0].Assignee)
+	}
+	h.requireText("@sam")
+}
+
+func TestCards_AssignItemWithShiftA(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("A")
+	h.typeText("alex")
+	h.keys("enter")
+	if be.items[0].Assignee != "alex" {
+		t.Fatalf("assignee = %q", be.items[0].Assignee)
+	}
+	h.requireText("@alex")
+}

@@ -1,0 +1,132 @@
+package tui
+
+import (
+	"image/color"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+const (
+	pickerContentWidth = 36
+	pickerMaxRows      = 10
+	pickerFirstRow     = 2
+)
+
+type pickerOption struct {
+	label   string
+	glyph   string
+	color   color.Color
+	current bool
+}
+
+type pickerModal struct {
+	th      *theme
+	title   string
+	options []pickerOption
+	cursor  int
+	hover   int
+	vp      viewport
+	onPick  func(index int) tea.Cmd
+}
+
+func newPickerModal(th *theme, title string, options []pickerOption, cursor int, onPick func(int) tea.Cmd) *pickerModal {
+	m := &pickerModal{th: th, title: title, options: options, cursor: clamp(cursor, 0, len(options)-1), hover: noHover, onPick: onPick}
+	m.vp.reveal(m.cursor, m.rows(), len(options))
+	return m
+}
+
+func (m *pickerModal) rows() int { return min(len(m.options), pickerMaxRows) }
+
+func (m *pickerModal) update(msg tea.Msg) (tea.Cmd, bool) {
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		return m.key(msg)
+	case modalMouse:
+		return m.mouse(msg)
+	}
+	return nil, false
+}
+
+func (m *pickerModal) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	switch msg.String() {
+	case "j", "down", "ctrl+n":
+		m.cursor = clamp(m.cursor+1, 0, len(m.options)-1)
+	case "k", "up", "ctrl+p":
+		m.cursor = clamp(m.cursor-1, 0, len(m.options)-1)
+	case "g", "home":
+		m.cursor = 0
+	case "G", "end":
+		m.cursor = len(m.options) - 1
+	case "enter", "space":
+		return m.onPick(m.cursor), true
+	case "q":
+		return nil, true
+	default:
+		return nil, isCancelKey(msg)
+	}
+	m.vp.reveal(m.cursor, m.rows(), len(m.options))
+	return nil, false
+}
+
+func (m *pickerModal) mouse(msg modalMouse) (tea.Cmd, bool) {
+	switch msg.kind {
+	case mouseWheelUp:
+		m.vp.scroll(-1, m.rows(), len(m.options))
+		return nil, false
+	case mouseWheelDown:
+		m.vp.scroll(1, m.rows(), len(m.options))
+		return nil, false
+	}
+	idx := m.vp.offset + msg.y - pickerFirstRow
+	inside := msg.y >= pickerFirstRow && msg.y < pickerFirstRow+m.rows() && idx < len(m.options)
+	m.hover = noHover
+	if !inside {
+		return nil, false
+	}
+	if msg.kind == mousePress {
+		m.cursor = idx
+		return m.onPick(idx), true
+	}
+	m.hover = idx
+	return nil, false
+}
+
+func (m *pickerModal) view() string {
+	body := make([]string, 0, m.rows())
+	for i := range m.rows() {
+		body = append(body, m.row(m.vp.offset+i))
+	}
+	return modalBox(m.th, m.title, body, pickerContentWidth)
+}
+
+func (m *pickerModal) row(idx int) string {
+	t := m.th
+	opt := m.options[idx]
+	bg, fg, a := t.card, t.text, attr(0)
+	switch {
+	case idx == m.cursor && !t.noColor():
+		bg, fg = t.accent, t.onAccent
+	case idx == m.cursor:
+		a = attrReverse
+	case idx == m.hover:
+		bg = t.hover
+	}
+	color := opt.color
+	if color == nil || idx == m.cursor && !t.noColor() {
+		color = fg
+	}
+	mark := "  "
+	if opt.current {
+		mark = "✓ "
+	}
+	glyph := opt.glyph
+	if glyph == "" {
+		glyph = " "
+	}
+	var l ln
+	l.put(t, fg, bg, a, " "+mark)
+	l.put(t, color, bg, a, glyph+" ")
+	l.put(t, fg, bg, a, fit(opt.label, pickerContentWidth-5))
+	l.fillTo(t, bg, pickerContentWidth)
+	return l.String()
+}

@@ -1,0 +1,201 @@
+package tui
+
+import (
+	"github.com/charmbracelet/x/ansi"
+	"strings"
+	"time"
+
+	"charm.land/lipgloss/v2"
+)
+
+type screen struct {
+	th    *theme
+	ws    *workspace
+	ov    *overlays
+	keys  *keymap
+	hits  *hitMap
+	toast *toaster
+	hover hitTarget
+	drag  *dragState
+	now   func() time.Time
+	w, h  int
+}
+
+func (s *screen) usable() bool { return s.w >= minScreenWidth && s.h >= minScreenHeight }
+
+const (
+	minScreenWidth  = 40
+	minScreenHeight = 10
+)
+
+func (s *screen) compose() string {
+	s.hits.reset()
+	t := s.th
+	if !s.usable() {
+		return lipgloss.Place(s.w, s.h, lipgloss.Center, lipgloss.Center,
+			t.paint(t.text, t.bg, 0, "Terminal too small\n(need at least 40×10)"),
+			lipgloss.WithWhitespaceStyle(t.style(nil, t.bg, 0)))
+	}
+	area := rect{0, 1, s.w, s.h - 1}
+	s.ws.arrange(area, false)
+	lines := []string{s.barLine()}
+	lines = append(lines, s.areaLines(area)...)
+	screen := strings.Join(lines, "\n")
+
+	layers := []*lipgloss.Layer{lipgloss.NewLayer(screen)}
+	if p := s.ov.popover; p != nil {
+		p.place(s.w, s.h)
+		p.emit(s.hits)
+		rows := p.lines()
+		layers = append(layers, lipgloss.NewLayer(strings.Join(rows[:min(len(rows), p.box.h)], "\n")).X(p.box.x).Y(p.box.y).Z(2))
+	}
+	if top := s.ov.modals.top(); top != nil {
+		view := clipBlock(top.view(), s.w, s.h)
+		r := centered(s.w, s.h, lipgloss.Width(view), lipgloss.Height(view))
+		layers = append(layers, lipgloss.NewLayer(view).X(r.x).Y(r.y).Z(3))
+	}
+	if text, isErr := s.toast.current(); text != "" {
+		layers = append(layers, s.toastLayer(text, isErr))
+	}
+	if len(layers) == 1 {
+		return screen
+	}
+	return lipgloss.NewCompositor(layers...).Render()
+}
+
+func clipBlock(block string, w, h int) string {
+	lines := strings.Split(block, "\n")
+	lines = lines[:min(len(lines), h)]
+	for i, line := range lines {
+		lines[i] = ansi.Truncate(line, w, "")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func centered(w, h, bw, bh int) rect {
+	bw, bh = min(bw, w), min(bh, h)
+	return rect{(w - bw) / 2, (h - bh) / 2, bw, bh}
+}
+
+func (s *screen) toastLayer(text string, isErr bool) *lipgloss.Layer {
+	t := s.th
+	fg := t.text
+	if isErr {
+		fg = t.blocked
+	}
+	text = truncate(text, max(10, s.w-8))
+	var l ln
+	l.put(t, fg, t.selInactive, attrBold, "  "+text+"  ")
+	return lipgloss.NewLayer(l.String()).X(max(0, (s.w-l.w)/2)).Y(s.h - 1).Z(4)
+}
+
+func (s *screen) blank(w int) string { return s.th.paint(nil, s.th.bg, 0, spaces(w)) }
+
+func (s *screen) barLine() string {
+	bv := &barView{t: s.th, ws: s.ws, width: s.w, hover: s.hover, field: s.ov.field, off: s.ws.chipOff, emit: s.hits.emitter(rect{}, rect{0, 0, s.w, 1})}
+	if s.ws.chipReveal {
+		bv.reveal(s.ws.focus)
+		s.ws.chipReveal = false
+	}
+	line := bv.line()
+	s.ws.chipOff = bv.off
+	return line
+}
+
+func (s *screen) areaLines(area rect) []string {
+	cards := s.ws.visibleCards()
+	if len(cards) == 0 {
+		return s.emptyArea(area)
+	}
+	clip := area
+	rendered := make([][]string, len(cards))
+	for i, c := range cards {
+		cell := s.ws.grid.cell(i)
+		origin := rect{area.x + cell.x, area.y + cell.y - s.ws.scrollY, 0, 0}
+		view := &cardView{
+			t: s.th, c: c, rect: cell, number: s.ws.number(c.list.ID), focused: c.list.ID == s.ws.focus,
+			maxed: s.ws.maxed != 0, hover: s.hover, statuses: s.ws.statuses, keys: s.keys, drag: *s.drag, now: s.now(),
+			emit: s.hits.emitter(origin, clip),
+		}
+		rendered[i] = view.lines()
+	}
+	g := s.ws.grid
+	content := make([]string, 0, g.contentH)
+	for y := range g.contentH {
+		row, yy := y/g.cardH, y%g.cardH
+		var b strings.Builder
+		for col := range g.cols {
+			i := row*g.cols + col
+			cell := g.cell(col)
+			if col > 0 {
+				b.WriteString(s.blank(gridGapX))
+			}
+			if i < len(rendered) {
+				b.WriteString(rendered[i][yy])
+			} else {
+				b.WriteString(s.blank(cell.w))
+			}
+		}
+		content = append(content, b.String())
+	}
+	return s.window(content, area)
+}
+
+func (s *screen) window(content []string, area rect) []string {
+	g := s.ws.grid
+	out := make([]string, 0, area.h)
+	gridW := area.w
+	if g.scrollbar {
+		gridW--
+	}
+	for y := range area.h {
+		line := s.blank(gridW)
+		if idx := s.ws.scrollY + y; idx < len(content) {
+			line = content[idx]
+		}
+		if g.scrollbar {
+			line += s.scrollbarCell(y, area.h, g.contentH)
+		}
+		out = append(out, line)
+	}
+	if g.scrollbar {
+		s.hits.add(rect{area.w - 1, area.y, 1, area.h}, hitTarget{kind: hitScrollbar})
+	}
+	return out
+}
+
+func (s *screen) scrollbarCell(y, areaH, contentH int) string {
+	t := s.th
+	thumb := max(1, areaH*areaH/contentH)
+	maxScroll := max(1, contentH-areaH)
+	top := s.ws.scrollY * (areaH - thumb) / maxScroll
+	if y >= top && y < top+thumb {
+		return t.paint(t.dim, t.bg, 0, "┃")
+	}
+	return t.paint(t.faint, t.bg, 0, "│")
+}
+
+func (s *screen) emptyArea(area rect) []string {
+	t := s.th
+	msg := "No lists shown."
+	if len(s.ws.lists) == 0 {
+		msg = "No lists yet."
+	}
+	hint := msg + " Press " + s.keys.label(actNewList) + " to create a list"
+	if len(s.ws.lists) > 0 {
+		hint = msg + " Press " + s.keys.label(actChooseLists) + " to choose lists, or " + s.keys.label(actNewList) + " to create one."
+	} else {
+		hint += "."
+	}
+	out := make([]string, area.h)
+	for i := range out {
+		out[i] = s.blank(area.w)
+	}
+	mid := area.h / 3
+	var l ln
+	l.pad(t, t.bg, max(0, (area.w-textWidth(hint))/2))
+	l.put(t, t.dim, t.bg, 0, truncate(hint, area.w))
+	l.fillTo(t, t.bg, area.w)
+	out[mid] = l.String()
+	return out
+}

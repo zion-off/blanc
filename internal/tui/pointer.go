@@ -1,0 +1,344 @@
+package tui
+
+import (
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+const (
+	dragScrollInterval = 70 * time.Millisecond
+	chipScrollStep     = 8
+)
+
+type pointer struct {
+	c      *controller
+	hits   *hitMap
+	ws     *workspace
+	ov     *overlays
+	drag   *dragState
+	hover  *hitTarget
+	clicks *clickTracker
+}
+
+func (p *pointer) handle(kind mouseKind, x, y int) tea.Cmd {
+	if p.ov.popover != nil {
+		return p.popover(kind, x, y)
+	}
+	switch kind {
+	case mouseMotion:
+		*p.hover = p.hits.at(x, y)
+	case mousePress:
+		return p.press(x, y)
+	case mouseDrag:
+		return p.dragMove(x, y)
+	case mouseRelease:
+		return p.release(x, y)
+	case mouseWheelUp:
+		return p.wheel(x, y, -1)
+	case mouseWheelDown:
+		return p.wheel(x, y, 1)
+	}
+	return nil
+}
+
+func (p *pointer) popover(kind mouseKind, x, y int) tea.Cmd {
+	pop := p.ov.popover
+	t := p.hits.at(x, y)
+	switch kind {
+	case mouseMotion, mouseDrag:
+		pop.hover = noHover
+		if t.kind == hitPopoverOption {
+			pop.hover = t.index
+		}
+	case mousePress:
+		switch {
+		case t.kind == hitPopoverOption:
+			p.ov.popover = nil
+			return p.c.pickStatus(pop, t.index)
+		case t.kind == hitBlocker && t.index == 1:
+			p.ov.popover = nil
+		}
+	case mouseWheelUp:
+		pop.cursor = max(0, pop.cursor-1)
+	case mouseWheelDown:
+		pop.cursor = min(pop.optionCount()-1, pop.cursor+1)
+	}
+	return nil
+}
+
+func (p *pointer) press(x, y int) tea.Cmd {
+	area, t := p.hits.areaAt(x, y)
+	clicks := p.clicks.register(x, y)
+	if p.ov.field.active && t.kind != hitNewList && p.ov.field.value() == "" {
+		p.ov.field.close()
+	}
+	do := func(kind actionKind) tea.Cmd {
+		return p.c.perform(action{Kind: kind, ListID: t.list, TargetID: t.item})
+	}
+	switch t.kind {
+	case hitChip:
+		return do(actToggleChip)
+	case hitTab:
+		return do(actTab)
+	case hitBack:
+		return do(actBack)
+	case hitNewList:
+		if p.ov.field.active {
+			return nil
+		}
+		return do(actNewList)
+	case hitShowAll:
+		return do(actShowAll)
+	case hitHideAll:
+		return do(actHideAll)
+	case hitChipScroll:
+		p.ws.chipOff = max(0, p.ws.chipOff+t.index*chipScrollStep)
+	case hitCardMaximize:
+		return do(actMaximize)
+	case hitCardHide:
+		return do(actHideCard)
+	case hitCardHeader:
+		cmd := do(actFocusCard)
+		*p.drag = dragState{kind: dragCard, list: t.list}
+		if clicks >= 2 {
+			*p.drag = dragState{}
+			return tea.Batch(cmd, do(actMaximize))
+		}
+		return cmd
+	case hitRow:
+		cmd := tea.Batch(do(actFocusCard), do(actSelectItem))
+		*p.drag = dragState{kind: dragItem, list: t.list, item: t.item, overList: t.list, overIndex: t.index}
+		if clicks >= 2 {
+			*p.drag = dragState{}
+			return tea.Batch(cmd, do(actEditTitle))
+		}
+		return cmd
+	case hitRowEdit:
+		return tea.Batch(do(actSelectItem), do(actEditTitle))
+	case hitRowStatus:
+		return tea.Batch(do(actSelectItem), do(actStatus))
+	case hitInspectorStatus:
+		return p.c.openInspectorStatus(t, area)
+	case hitAdd:
+		return do(actAddEnd)
+	case hitFilterClear:
+		if cd, ok := p.ws.cards[t.list]; ok {
+			return p.c.dropFilter(cd)
+		}
+	case hitCardBody:
+		return do(actFocusCard)
+	case hitScrollbar:
+		p.scrollTo(y)
+	}
+	return nil
+}
+
+func (p *pointer) scrollTo(y int) {
+	g, a := p.ws.grid, p.ws.area
+	if a.h <= 1 || g.contentH <= a.h {
+		return
+	}
+	p.ws.scrollY = clampScroll((y-a.y)*(g.contentH-a.h)/(a.h-1), g.contentH, a.h)
+}
+
+func (p *pointer) wheel(x, y, dir int) tea.Cmd {
+	t := p.hits.at(x, y)
+	switch t.kind {
+	case hitChip, hitTab, hitChipScroll, hitNewList, hitShowAll, hitHideAll, hitBack:
+		p.ws.chipOff = max(0, p.ws.chipOff+dir*chipScrollStep)
+		return nil
+	case hitRow, hitRowEdit, hitRowStatus, hitCardBody, hitAdd, hitCardHeader:
+		if cd, ok := p.ws.cards[t.list]; ok {
+			before := cd.vp.offset
+			cd.scroll(dir * wheelStep)
+			if cd.vp.offset != before {
+				return nil
+			}
+		}
+	}
+	p.ws.scrollY = clampScroll(p.ws.scrollY+dir*wheelStep, p.ws.grid.contentH, p.ws.area.h)
+	return nil
+}
+
+func (p *pointer) dragMove(x, y int) tea.Cmd {
+	*p.hover = hitTarget{}
+	t := p.hits.at(x, y)
+	d := p.drag
+	switch d.kind {
+	case dragItem:
+		p.dragItemTo(t, x, y)
+		return p.startDragScroll()
+	case dragCard:
+		p.dragCardTo(t, x)
+	}
+	return nil
+}
+
+func (p *pointer) dragItemTo(t hitTarget, x, y int) {
+	d := p.drag
+	prevList, prevIdx := d.overList, d.overIndex
+	d.gridEdge = 0
+	switch a := p.ws.area; {
+	case y <= a.y:
+		d.gridEdge = -1
+	case y >= a.y+a.h-1:
+		d.gridEdge = 1
+	}
+	d.edge = 0
+	switch t.kind {
+	case hitRow, hitRowEdit, hitRowStatus:
+		d.overList, d.overIndex = t.list, t.index
+	case hitCardHeader:
+		d.overList, d.overIndex = t.list, 0
+	case hitCardBody, hitAdd, hitFilterClear:
+		if cd, ok := p.ws.cards[t.list]; ok {
+			d.overList, d.overIndex = t.list, len(cd.rows)
+		}
+	case hitChip, hitTab:
+		d.overList, d.overIndex = t.list, 1<<30
+	default:
+		d.overList, d.overIndex = 0, 0
+	}
+	if d.overList == d.list {
+		d.edge = p.rowEdge(t)
+	}
+	if d.overList != prevList || d.overIndex != prevIdx || d.overList != d.list || d.overIndex != p.indexOfDragged() {
+		d.active = true
+	}
+}
+
+func (p *pointer) indexOfDragged() int {
+	if cd, ok := p.ws.cards[p.drag.list]; ok {
+		return cd.indexOf(p.drag.item)
+	}
+	return -1
+}
+
+func (p *pointer) rowEdge(t hitTarget) int {
+	cd, ok := p.ws.cards[t.list]
+	if !ok {
+		return 0
+	}
+	switch t.kind {
+	case hitCardHeader:
+		return -1
+	case hitAdd:
+		return 1
+	case hitRow, hitRowEdit, hitRowStatus:
+		rel := t.index - cd.vp.offset
+		switch {
+		case rel <= edgeReach-1:
+			return -1
+		case rel >= cd.bodyRows-edgeReach:
+			return 1
+		}
+	}
+	return 0
+}
+
+const edgeReach = 1
+
+func (p *pointer) dragCardTo(t hitTarget, x int) {
+	d := p.drag
+	if t.list == 0 || t.list == d.list || !p.ws.isShown(t.list) {
+		return
+	}
+	cell, ok := p.ws.cellFor(t.list)
+	if !ok {
+		return
+	}
+	d.dropCard = t.list
+	d.dropAfter = x >= p.ws.area.x+cell.x+cell.w/2
+	d.active = true
+}
+
+func (p *pointer) release(x, y int) tea.Cmd {
+	d := *p.drag
+	*p.drag = dragState{}
+	if !d.active {
+		return nil
+	}
+	switch d.kind {
+	case dragCard:
+		if d.dropCard != 0 && p.ws.reorder(d.list, d.dropCard, d.dropAfter) {
+			p.ws.revealFocus = true
+			return p.c.notify("Moved “"+p.listName(d.list)+"”", false)
+		}
+	case dragItem:
+		return p.dropItem(d)
+	}
+	return nil
+}
+
+func (p *pointer) listName(id int64) string {
+	l, _ := p.ws.list(id)
+	return l.Name
+}
+
+func (p *pointer) dropItem(d dragState) tea.Cmd {
+	src, ok := p.ws.cards[d.list]
+	if !ok || d.overList == 0 {
+		return nil
+	}
+	if d.overList == d.list {
+		from := src.indexOf(d.item)
+		to := min(d.overIndex, len(src.rows)-1)
+		if from < 0 || to == from || to < 0 {
+			return nil
+		}
+		at := domain.PlaceBefore(src.rows[to].ID)
+		if to > from {
+			at = domain.PlaceAfter(src.rows[to].ID)
+		}
+		return p.c.perform(action{Kind: actMoveTo, ListID: d.list, TargetID: d.item, Placement: at})
+	}
+	at := domain.PlaceBottom()
+	if dest, has := p.ws.cards[d.overList]; has && d.overIndex < len(dest.rows) {
+		at = domain.PlaceBefore(dest.rows[d.overIndex].ID)
+	}
+	return p.c.perform(action{Kind: actMoveToList, ListID: d.list, TargetID: d.item, DestID: d.overList, Placement: at})
+}
+
+func (p *pointer) startDragScroll() tea.Cmd {
+	d := p.drag
+	if d.ticking || !p.canScroll() {
+		return nil
+	}
+	d.ticking = true
+	return tea.Tick(dragScrollInterval, func(time.Time) tea.Msg { return dragScrollMsg{} })
+}
+
+func (p *pointer) canScroll() bool {
+	d := p.drag
+	if !d.active || d.kind != dragItem {
+		return false
+	}
+	if cd, ok := p.ws.cards[d.list]; ok && d.edge != 0 {
+		if d.edge < 0 && cd.vp.offset > 0 || d.edge > 0 && cd.hiddenBelow() > 0 {
+			return true
+		}
+	}
+	a, g := p.ws.area, p.ws.grid
+	return d.gridEdge < 0 && p.ws.scrollY > 0 || d.gridEdge > 0 && p.ws.scrollY < g.contentH-a.h
+}
+
+func (p *pointer) onDragScroll() tea.Cmd {
+	d := p.drag
+	d.ticking = false
+	if !p.canScroll() {
+		return nil
+	}
+	if cd, ok := p.ws.cards[d.list]; ok && d.edge != 0 {
+		cd.scroll(d.edge)
+		if d.overList == d.list {
+			d.overIndex = clamp(d.overIndex+d.edge, 0, max(0, len(cd.rows)-1))
+		}
+	} else if d.gridEdge != 0 {
+		p.ws.scrollY = clampScroll(p.ws.scrollY+d.gridEdge, p.ws.grid.contentH, p.ws.area.h)
+	}
+	p.c.log.Debug("drag auto-scroll", "edge", d.edge, "grid_edge", d.gridEdge)
+	return p.startDragScroll()
+}

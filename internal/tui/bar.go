@@ -1,0 +1,377 @@
+package tui
+
+import (
+	"fmt"
+	"image/color"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+const (
+	barLabel        = " LISTS "
+	barChipName     = 22
+	barBackLabel    = "‹ All lists"
+	barNewLabel     = "＋ New list"
+	barNarrowBelow  = 72
+	barCompactBelow = 56
+	barCompactLabel = " "
+	barCompactNew   = "＋"
+)
+
+type barView struct {
+	t     *theme
+	ws    *workspace
+	width int
+	hover hitTarget
+	field *newListField
+	off   int
+	emit  emitter
+}
+
+type chipPlan struct {
+	list   domain.ListSummary
+	x, w   int
+	counts bool
+}
+
+func (b *barView) explicitHidden(l domain.ListSummary) bool {
+	return !b.ws.follow && !b.ws.isShown(l.ID)
+}
+
+func chipText(name, counts string) string {
+	text := truncate(name, barChipName)
+	if counts != "" {
+		text += " " + counts
+	}
+	return text
+}
+
+func (b *barView) counts(l domain.ListSummary) string {
+	if b.explicitHidden(l) {
+		return ""
+	}
+	return fmt.Sprintf("%d/%d", l.Closed, l.Total())
+}
+
+func (b *barView) rightGroup() (sum, show, hide string, w int) {
+	shown, total := b.ws.counts()
+	sum = fmt.Sprintf("%d of %d shown", shown, total)
+	show, hide = "Show all", "Hide all"
+	w = textWidth(show) + 2 + textWidth(hide) + 1
+	if b.width >= barNarrowBelow {
+		w += textWidth(sum) + 2
+	} else {
+		sum = ""
+	}
+	return
+}
+
+func (b *barView) label() string {
+	if b.width < barCompactBelow {
+		return barCompactLabel
+	}
+	return barLabel
+}
+
+func (b *barView) newLabel() string {
+	if b.width < barCompactBelow {
+		return barCompactNew
+	}
+	return barNewLabel
+}
+
+func (b *barView) addWidth() int {
+	if b.field != nil && b.field.active {
+		room := b.width - textWidth(b.label()) - b.rightWidth() - 3
+		return clamp(newListFieldWidth+4, newListFieldMin+2, room)
+	}
+	return textWidth(b.newLabel()) + 4
+}
+
+func (b *barView) trackBounds() (x, w int) {
+	_, _, _, right := b.rightGroup()
+	x = textWidth(b.label())
+	if b.ws.maxed != 0 {
+		x = 1 + textWidth(barBackLabel) + 2
+		return x, max(0, b.width-x-1)
+	}
+	return x, max(0, b.width-x-b.addWidth()-1-right-2)
+}
+
+func (b *barView) plan() (chips []chipPlan, total int) {
+	x := 0
+	lists := b.ws.lists
+	if b.ws.maxed != 0 {
+		lists = lists[:0:0]
+		for _, id := range b.ws.shown {
+			if l, ok := b.ws.list(id); ok {
+				lists = append(lists, l)
+			}
+		}
+	}
+	for _, l := range lists {
+		counts := b.counts(l)
+		w := 4 + textWidth(chipText(l.Name, counts))
+		chips = append(chips, chipPlan{list: l, x: x, w: w, counts: counts != ""})
+		x += w + 1
+	}
+	return chips, max(0, x-1)
+}
+
+func (b *barView) chipStyle(l domain.ListSummary, hovered bool) (fill, fg color.Color, a attr) {
+	t := b.t
+	on := b.ws.isShown(l.ID)
+	switch {
+	case !on:
+		fill, fg = nil, t.faint
+		if t.noColor() {
+			a = attrFaint
+		}
+		if hovered {
+			fill, fg = t.hoverOnBg, t.dim
+		}
+	default:
+		fill, fg = t.fill, t.text
+		if t.noColor() {
+			a = attrBold
+		}
+		if hovered {
+			fill = t.glow(t.fill)
+		}
+	}
+	if hovered && t.noColor() {
+		a |= attrUnderline
+	}
+	return
+}
+
+func (b *barView) track(chips []chipPlan) ln {
+	t := b.t
+	var l ln
+	for i, c := range chips {
+		if i > 0 {
+			l.pad(t, t.bg, 1)
+		}
+		b.paintChip(&l, c)
+	}
+	return l
+}
+
+func (b *barView) paintChip(l *ln, c chipPlan) {
+	t := b.t
+	var fill, fg color.Color
+	var a attr
+	if b.ws.maxed != 0 {
+		fill, fg = nil, t.dim
+		switch {
+		case c.list.ID == b.ws.maxed:
+			fill, fg, a = t.accent, t.onAccent, attrBold
+		case b.hover.kind == hitTab && b.hover.list == c.list.ID:
+			fill, fg = t.hoverOnBg, t.text
+			if t.noColor() {
+				a = attrUnderline
+			}
+		}
+	} else {
+		fill, fg, a = b.chipStyle(c.list, b.hover.kind == hitChip && b.hover.list == c.list.ID)
+	}
+	name := truncate(c.list.Name, barChipName)
+	l.putChipStart(t, fill)
+	l.put(t, fg, fillOrBg(t, fill), a, " "+name)
+	if counts := b.counts(c.list); counts != "" {
+		cfg := t.dim
+		if fill == t.accent {
+			cfg = t.onAccent
+		}
+		l.put(t, cfg, fillOrBg(t, fill), 0, " "+counts)
+	}
+	l.put(t, fg, fillOrBg(t, fill), a, " ")
+	l.putChipEnd(t, fill)
+}
+
+func fillOrBg(t *theme, fill color.Color) color.Color {
+	if fill == nil {
+		return t.bg
+	}
+	return fill
+}
+
+func (l *ln) putChipStart(t *theme, fill color.Color) {
+	switch {
+	case fill == nil || !t.corners.rounded():
+		l.put(t, nil, fillOrBg(t, fill), 0, " ")
+	default:
+		l.put(t, fill, t.bg, 0, t.corners.capL)
+	}
+}
+
+func (l *ln) putChipEnd(t *theme, fill color.Color) {
+	switch {
+	case fill == nil || !t.corners.rounded():
+		l.put(t, nil, fillOrBg(t, fill), 0, " ")
+	default:
+		l.put(t, fill, t.bg, 0, t.corners.capR)
+	}
+}
+
+func (b *barView) line() string {
+	t := b.t
+	var l ln
+	if b.ws.maxed != 0 {
+		l.pad(t, t.bg, 1)
+		hovered := b.hover.kind == hitBack
+		fg, a := t.hoverText(t.accentText, hovered)
+		b.emit(rect{l.w, 0, textWidth(barBackLabel), 1}, hitTarget{kind: hitBack})
+		l.put(t, fg, t.bg, a|attrBold, barBackLabel)
+		l.pad(t, t.bg, 2)
+	} else {
+		l.put(t, t.dim, t.bg, attrBold, b.label())
+	}
+	trackX, trackW := b.trackBounds()
+	chips, total := b.plan()
+	b.off = clamp(b.off, 0, max(0, total-trackW))
+	b.paintTrack(&l, chips, total, trackX, trackW)
+	if b.ws.maxed != 0 {
+		l.fillTo(t, t.bg, b.width)
+		return l.String()
+	}
+	l.pad(t, t.bg, 1)
+	b.paintAdd(&l)
+	l.pad(t, t.bg, max(1, b.width-l.w-b.rightWidth()))
+	b.paintRight(&l)
+	l.fillTo(t, t.bg, b.width)
+	return l.String()
+}
+
+func (b *barView) rightWidth() int {
+	_, _, _, w := b.rightGroup()
+	return w
+}
+
+func (b *barView) paintTrack(l *ln, chips []chipPlan, total, trackX, trackW int) {
+	t := b.t
+	full := b.track(chips)
+	left, right := b.off > 0, b.off+trackW < total
+	start, end := b.off, b.off+trackW
+	if left {
+		start++
+	}
+	if right {
+		end--
+	}
+	region := ansi.Cut(full.String(), start, end)
+	got := textWidth(region)
+	if left {
+		b.emit(rect{trackX, 0, 1, 1}, hitTarget{kind: hitChipScroll, index: -1})
+		l.put(t, t.accentText, t.bg, attrBold, "‹")
+	}
+	l.sb.WriteString(region)
+	l.w += got
+	l.pad(t, t.bg, trackW-got-boolInt(left)-boolInt(right))
+	if right {
+		b.emit(rect{trackX + trackW - 1, 0, 1, 1}, hitTarget{kind: hitChipScroll, index: 1})
+		l.put(t, t.accentText, t.bg, attrBold, "›")
+	}
+	for _, c := range chips {
+		x := trackX + c.x - b.off
+		kind := hitChip
+		if b.ws.maxed != 0 {
+			kind = hitTab
+		}
+		b.emit(rect{x, 0, c.w, 1}.intersect(rect{trackX + boolInt(left), 0, trackW - boolInt(left) - boolInt(right), 1}), hitTarget{kind: kind, list: c.list.ID})
+	}
+}
+
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
+
+func (b *barView) paintAdd(l *ln) {
+	t := b.t
+	x := l.w
+	if b.field != nil && b.field.active {
+		before, after := b.field.text()
+		open, closer := "[", "]"
+		if t.corners.rounded() {
+			open, closer = "(", ")"
+		}
+		l.put(t, t.accentText, t.bg, attrBold, open)
+		body := ln{}
+		if before == "" && after == "" {
+			body.put(t, t.dim, t.card, 0, "List name")
+			body.put(t, t.accentText, t.card, 0, "▏")
+		} else {
+			body.put(t, t.text, t.card, 0, before)
+			body.put(t, t.accentText, t.card, 0, "▏")
+			body.put(t, t.text, t.card, 0, after)
+		}
+		inner := b.addWidth() - 2
+		if body.w > inner {
+			cut := ansi.TruncateLeft(body.String(), body.w-inner, "")
+			l.sb.WriteString(cut)
+			l.w += inner
+		} else {
+			l.put(t, nil, t.card, 0, " ")
+			l.sb.WriteString(body.String())
+			l.w += body.w
+			l.pad(t, t.card, inner-body.w-1)
+		}
+		l.put(t, t.accentText, t.bg, attrBold, closer)
+		return
+	}
+	hovered := b.hover.kind == hitNewList
+	fg, a := t.hoverText(t.accentText, hovered)
+	edge := "╎"
+	l.put(t, t.accentText, t.bg, 0, edge)
+	l.put(t, fg, t.bg, a, " "+b.newLabel()+" ")
+	l.put(t, t.accentText, t.bg, 0, edge)
+	b.emit(rect{x, 0, l.w - x, 1}, hitTarget{kind: hitNewList})
+}
+
+func (b *barView) paintRight(l *ln) {
+	t := b.t
+	sum, show, hide, _ := b.rightGroup()
+	if sum != "" {
+		l.put(t, t.dim, t.bg, 0, sum+"  ")
+	}
+	shown, total := b.ws.counts()
+	control := func(label string, enabled bool, kind hitKind) {
+		x := l.w
+		fg, a := t.faint, attr(0)
+		if t.noColor() && !enabled {
+			a = attrFaint
+		}
+		if enabled {
+			fg, a = t.hoverText(t.accentText, b.hover.kind == kind)
+		}
+		l.put(t, fg, t.bg, a, label)
+		if enabled {
+			b.emit(rect{x, 0, textWidth(label), 1}, hitTarget{kind: kind})
+		}
+	}
+	control(show, shown < total, hitShowAll)
+	l.pad(t, t.bg, 2)
+	control(hide, shown > 0, hitHideAll)
+	l.pad(t, t.bg, 1)
+}
+
+func (b *barView) reveal(id int64) {
+	_, trackW := b.trackBounds()
+	chips, _ := b.plan()
+	for _, c := range chips {
+		if c.list.ID != id {
+			continue
+		}
+		switch {
+		case c.x < b.off+1:
+			b.off = max(0, c.x-1)
+		case c.x+c.w > b.off+trackW-1:
+			b.off = c.x + c.w - trackW + 1
+		}
+	}
+}

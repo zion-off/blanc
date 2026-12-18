@@ -1,0 +1,151 @@
+package tui
+
+import (
+	"image/color"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+const (
+	boxInsetX = 2
+	boxInsetY = 1
+)
+
+type modal interface {
+	update(msg tea.Msg) (tea.Cmd, bool)
+	view() string
+}
+
+type modalStack struct {
+	stack []modal
+}
+
+func (s *modalStack) open() bool { return len(s.stack) > 0 }
+
+func (s *modalStack) push(m modal) { s.stack = append(s.stack, m) }
+
+func (s *modalStack) top() modal {
+	if len(s.stack) == 0 {
+		return nil
+	}
+	return s.stack[len(s.stack)-1]
+}
+
+func (s *modalStack) update(msg tea.Msg) tea.Cmd {
+	target := s.top()
+	if target == nil {
+		return nil
+	}
+	cmd, done := target.update(msg)
+	if done {
+		s.remove(target)
+	}
+	return cmd
+}
+
+func (s *modalStack) remove(target modal) {
+	for i, m := range s.stack {
+		if m == target {
+			s.stack = append(s.stack[:i], s.stack[i+1:]...)
+			return
+		}
+	}
+}
+
+func (s *modalStack) cancelTop() {
+	if len(s.stack) > 0 {
+		s.stack = s.stack[:len(s.stack)-1]
+	}
+}
+
+func (t *theme) onCard(fg color.Color, a attr, s string) string { return t.paint(fg, t.card, a, s) }
+
+func (t *theme) cardPad(n int) string { return t.paint(nil, t.card, 0, spaces(n)) }
+
+func (t *theme) boxLines(title string, body []string, cw int) []string {
+	border := t.accent
+	side := t.paint(border, t.card, 0, t.corners.v)
+	row := func(content string) string {
+		return side + t.cardPad(1) + content + t.cardPad(cw-textWidth(content)) + t.cardPad(1) + side
+	}
+	lines := []string{t.paint(border, t.card, 0, t.corners.top(cw+4))}
+	lines = append(lines, row(t.onCard(t.text, attrBold, fit(title, cw))), row(""))
+	for _, b := range body {
+		lines = append(lines, row(b))
+	}
+	return append(lines, t.paint(border, t.card, 0, t.corners.bottom(cw+4)))
+}
+
+func modalBox(t *theme, title string, body []string, cw int) string {
+	return strings.Join(t.boxLines(title, body, cw), "\n")
+}
+
+func (l *ln) chip(t *theme, surface, fill, fg color.Color, a attr, label string) {
+	if fill == nil {
+		l.put(t, fg, surface, a, "  "+label+"  ")
+		return
+	}
+	if t.corners.rounded() {
+		l.put(t, fill, surface, 0, t.corners.capL)
+		l.put(t, fg, fill, a, " "+label+" ")
+		l.put(t, fill, surface, 0, t.corners.capR)
+		return
+	}
+	l.put(t, fg, fill, a, "  "+label+"  ")
+}
+
+type buttonBar struct {
+	th     *theme
+	labels []string
+	hover  int
+	spans  []span
+}
+
+func newButtonBar(th *theme, labels ...string) *buttonBar {
+	return &buttonBar{th: th, labels: labels, hover: noHover}
+}
+
+func (b *buttonBar) render() string {
+	t := b.th
+	var l ln
+	b.spans = b.spans[:0]
+	for i, label := range b.labels {
+		if i > 0 {
+			l.pad(t, t.card, 1)
+		}
+		start := l.w
+		fill, fg := t.fillOnCard, t.text
+		if i == 0 {
+			fill, fg = t.accent, t.onAccent
+		}
+		var a attr = attrBold
+		if i == b.hover {
+			if t.noColor() {
+				a |= attrUnderline
+			} else {
+				fill = t.glow(fill)
+			}
+		}
+		l.chip(t, t.card, fill, fg, a, label)
+		b.spans = append(b.spans, span{start, l.w})
+	}
+	return l.String()
+}
+
+func (b *buttonBar) at(x int) int {
+	for i, s := range b.spans {
+		if x >= s.start && x < s.end {
+			return i
+		}
+	}
+	return noHover
+}
+
+func isCancelKey(msg tea.KeyPressMsg) bool {
+	switch msg.String() {
+	case "esc", "ctrl+c":
+		return true
+	}
+	return false
+}

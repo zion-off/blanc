@@ -1,0 +1,243 @@
+package tui
+
+import (
+	"image/color"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+
+	tokens "github.com/zion-off/blanc/internal/theme"
+)
+
+func TestPalette_TextContrastMeetsWCAGAAInBothVariants(t *testing.T) {
+	for _, mode := range []string{themeDark, themeLight} {
+		th := newTheme(mode, nil, cornersRounded)
+		r := th.res
+		type pair struct {
+			name   string
+			fg, bg tokens.RGBA
+		}
+		var pairs []pair
+		for _, surface := range []struct {
+			name string
+			c    tokens.RGBA
+		}{{"bg", r.Bg}, {"card", r.Card}, {"sel_inactive", r.SelInactive}, {"hover", r.Hover}} {
+			for _, fg := range []struct {
+				name string
+				c    tokens.RGBA
+			}{{"text", r.Text}, {"dim", r.Dim}, {"accent_text", r.AccentText}, {"open", r.Open}, {"prog", r.Prog}, {"review", r.Review}, {"blocked", r.Blocked}, {"closed", r.Closed}} {
+				if surface.name == "bg" && fg.name != "text" && fg.name != "dim" && fg.name != "accent_text" {
+					continue
+				}
+				pairs = append(pairs, pair{fg.name + " on " + surface.name, fg.c, surface.c})
+			}
+		}
+		pairs = append(pairs, pair{"selection text on accent", r.OnAccent, r.Accent})
+		for _, p := range pairs {
+			if got := tokens.Contrast(p.fg, p.bg); got < 4.5 {
+				t.Errorf("%s: %s contrast %.2f is below 4.5", mode, p.name, got)
+			}
+		}
+	}
+}
+
+func TestPalette_GlowKeepsHoveredStatusTextReadable(t *testing.T) {
+	for _, mode := range []string{themeDark, themeLight} {
+		th := newTheme(mode, nil, cornersRounded)
+		for name, c := range map[string]tokens.RGBA{"open": th.res.Open, "prog": th.res.Prog, "closed": th.res.Closed} {
+			glowed := th.glow(stdColor{c})
+			if got := tokens.Contrast(toRGBA(glowed), th.res.Hover); got < 4.5 {
+				t.Errorf("%s: hovered %s contrast %.2f is below 4.5", mode, name, got)
+			}
+		}
+	}
+}
+
+type stdColor struct{ c tokens.RGBA }
+
+func (s stdColor) RGBA() (r, g, b, a uint32) {
+	return uint32(s.c.R) * 0x101, uint32(s.c.G) * 0x101, uint32(s.c.B) * 0x101, 0xffff
+}
+
+func toRGBA(c color.Color) tokens.RGBA {
+	r, g, b, _ := c.RGBA()
+	return tokens.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 255}
+}
+
+func TestCorners_RoundedAndSquareGlyphsInCardsChipsAndPopovers(t *testing.T) {
+	cases := []struct {
+		corners        string
+		want, rejected []string
+	}{
+		{cornersRounded, []string{"╭", "╮", "╰", "╯", "◖", "◗"}, []string{"┌", "┐", "└", "┘"}},
+		{cornersSquare, []string{"┌", "┐", "└", "┘"}, []string{"╭", "╮", "╰", "╯", "◖", "◗"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.corners, func(t *testing.T) {
+			h := newHarnessWith(t, threeLists(), harnessOpts{corners: tc.corners})
+			h.keys("s")
+			screen := h.screen()
+			for _, g := range tc.want {
+				if !strings.Contains(screen, g) {
+					t.Errorf("missing %q", g)
+				}
+			}
+			for _, g := range tc.rejected {
+				if strings.Contains(screen, g) {
+					t.Errorf("unexpected %q", g)
+				}
+			}
+			h.keys("esc", "e")
+			for _, g := range tc.want[:4] {
+				if !strings.Contains(h.screen(), g) {
+					t.Errorf("modal lacks %q", g)
+				}
+			}
+		})
+	}
+}
+
+func TestCorners_UnknownNameFallsBackToRounded(t *testing.T) {
+	if name, known := normalizeCorners("hexagon"); known || name != cornersRounded {
+		t.Fatalf("got %q known=%v", name, known)
+	}
+	if name, known := normalizeCorners("ROUND"); !known || name != cornersRounded {
+		t.Fatalf("got %q known=%v", name, known)
+	}
+	if name, known := normalizeCorners("Square"); !known || name != cornersSquare {
+		t.Fatalf("got %q known=%v", name, known)
+	}
+}
+
+func TestCorners_ChipWidthIsTheSameInBothStyles(t *testing.T) {
+	a := newHarnessWith(t, threeLists(), harnessOpts{corners: cornersRounded})
+	b := newHarnessWith(t, threeLists(), harnessOpts{corners: cornersSquare})
+	ra, rb := a.regionOf(hitChip, forList(1)), b.regionOf(hitChip, forList(1))
+	if ra.w != rb.w {
+		t.Fatalf("chip widths differ: rounded %d, square %d", ra.w, rb.w)
+	}
+}
+
+func TestColors_OverridesReachTheFrame(t *testing.T) {
+	plain := newHarnessWith(t, threeLists(), harnessOpts{})
+	custom := newHarnessWith(t, threeLists(), harnessOpts{colors: map[string]map[string]string{"dark": {"accent": "#ff0000"}}})
+	if strings.Contains(plain.m.frame, "48;2;255;0;0") {
+		t.Fatal("precondition: default frame has no red")
+	}
+	if !strings.Contains(custom.m.frame, "48;2;255;0;0") {
+		t.Fatalf("accent override missing from the frame")
+	}
+}
+
+func TestColors_OnlyTheActiveVariantIsApplied(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{theme: themeLight, colors: map[string]map[string]string{"dark": {"accent": "#ff0000"}}})
+	if strings.Contains(h.m.frame, "48;2;255;0;0") {
+		t.Fatal("a dark override leaked into the light theme")
+	}
+}
+
+func TestColors_InvalidOverridesWarnAndFallBack(t *testing.T) {
+	th := newTheme(themeDark, map[string]map[string]string{"dark": {"accent": "not-a-colour"}}, cornersRounded)
+	if len(th.warnings) == 0 {
+		t.Fatal("a bad override must produce a warning")
+	}
+	defaults, err := tokens.Resolve(tokens.Dark, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if th.res.Accent != defaults.Accent {
+		t.Fatalf("fell back to %v", th.res.Accent)
+	}
+}
+
+func TestTheme_AutoFollowsTheTerminalBackground(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{theme: themeAuto})
+	h.send(tea.BackgroundColorMsg{Color: stdColor{tokens.RGBA{R: 250, G: 250, B: 250, A: 255}}})
+	if h.m.th.dark {
+		t.Fatal("a light background must switch auto to light")
+	}
+	h.send(tea.BackgroundColorMsg{Color: stdColor{tokens.RGBA{R: 10, G: 10, B: 10, A: 255}}})
+	if !h.m.th.dark {
+		t.Fatal("a dark background must switch auto back to dark")
+	}
+}
+
+func TestTheme_ExplicitThemeIgnoresTheTerminalBackground(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{theme: themeDark})
+	h.send(tea.BackgroundColorMsg{Color: stdColor{tokens.RGBA{R: 250, G: 250, B: 250, A: 255}}})
+	if !h.m.th.dark {
+		t.Fatal("an explicit theme must not follow the terminal")
+	}
+}
+
+func TestTheme_InitAsksForTheBackgroundOnlyInAuto(t *testing.T) {
+	auto := newHarnessWith(t, threeLists(), harnessOpts{theme: themeAuto})
+	fixed := newHarnessWith(t, threeLists(), harnessOpts{theme: themeLight})
+	if auto.m.th.mode != themeAuto || fixed.m.th.mode != themeLight || fixed.m.th.dark {
+		t.Fatalf("modes: %q %q dark=%v", auto.m.th.mode, fixed.m.th.mode, fixed.m.th.dark)
+	}
+}
+
+func TestTheme_UnknownNameFallsBackToAuto(t *testing.T) {
+	if mode, known := normalizeTheme("purple"); known || mode != themeAuto {
+		t.Fatalf("got %q known=%v", mode, known)
+	}
+}
+
+func TestDepth_ProfilesMapToDegradation(t *testing.T) {
+	cases := map[colorprofile.Profile]tokens.Depth{
+		colorprofile.TrueColor: tokens.TrueColor,
+		colorprofile.ANSI256:   tokens.Color256,
+		colorprofile.ANSI:      tokens.Color16,
+		colorprofile.ASCII:     tokens.Mono,
+		colorprofile.NoTTY:     tokens.Mono,
+	}
+	for profile, want := range cases {
+		if got := depthOf(profile); got != want {
+			t.Errorf("depthOf(%v) = %v, want %v", profile, got, want)
+		}
+	}
+}
+
+func TestDepth_LimitedTerminalsKeepSurfacesDistinct(t *testing.T) {
+	for _, profile := range []colorprofile.Profile{colorprofile.ANSI256, colorprofile.ANSI} {
+		h := newHarness(t, threeLists(), nil)
+		h.send(tea.ColorProfileMsg{Profile: profile})
+		r := h.m.th.res
+		if r.Card == r.SelInactive || r.Card == r.Accent || r.SelInactive == r.Accent {
+			t.Errorf("%v: selection surfaces collapsed: card=%v sel=%v accent=%v", profile, r.Card, r.SelInactive, r.Accent)
+		}
+		if profile == colorprofile.ANSI256 && r.Bg == r.Card {
+			t.Errorf("%v: card must stay distinct from the window", profile)
+		}
+		h.requireText("1 Work")
+	}
+}
+
+func TestNoColor_UsesAttributesForSelectionAndHover(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.send(tea.ColorProfileMsg{Profile: colorprofile.ASCII})
+	if !h.m.th.noColor() {
+		t.Fatal("ASCII profile must mean no colour")
+	}
+	if !containsSGR(h.m.frame, "7") {
+		t.Fatal("the selection must use reverse video without colour")
+	}
+	h.keys("c")
+	r := h.regionOf(hitShowAll, nil)
+	h.hoverAt(r.x+1, r.y)
+	if !containsSGR(h.m.frame, "4") {
+		t.Fatal("hover must underline when colour is off")
+	}
+}
+
+func TestNoColor_InactiveSelectionIsMarked(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.send(tea.ColorProfileMsg{Profile: colorprofile.ASCII})
+	h.keys("l")
+	if !strings.Contains(h.screen(), "› w1") && !strings.Contains(h.screen(), "›w1") {
+		t.Fatalf("the selected row of an unfocused card needs a marker:\n%s", h.screen())
+	}
+}

@@ -1,0 +1,344 @@
+package tui
+
+import (
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+type overlays struct {
+	modals  *modalStack
+	popover *statusPopover
+	field   *newListField
+}
+
+type controller struct {
+	th    *theme
+	ws    *workspace
+	ov    *overlays
+	ops   *operations
+	loads *loader
+	toast *toaster
+	sched *reloadScheduler
+	keys  *keymap
+	view  ViewSpec
+	size  func() (w, h int)
+	now   func() time.Time
+	log   *slog.Logger
+	jump  jumpMemory
+
+	digitAt time.Time
+
+	pendingList int64
+	pendingItem int64
+}
+
+type jumpMemory struct {
+	from int64
+	at   time.Time
+	live bool
+}
+
+const jumpUndoWindow = 300 * time.Millisecond
+
+func (c *controller) notify(text string, isErr bool) tea.Cmd { return c.toast.show(text, isErr) }
+
+func (c *controller) card(a action) (*card, bool) {
+	if a.ListID != 0 {
+		cd, ok := c.ws.cards[a.ListID]
+		return cd, ok
+	}
+	cd := c.ws.focused()
+	return cd, cd != nil
+}
+
+func (c *controller) perform(a action) tea.Cmd {
+	if a.Kind == actNone {
+		return nil
+	}
+	c.log.Debug("action", "action", kindName(a.Kind), "count", a.Count, "list_id", a.ListID, "target_id", a.TargetID)
+	if cmd, handled := c.performCards(a); handled {
+		return cmd
+	}
+	if cmd, handled := c.performLists(a); handled {
+		return cmd
+	}
+	return c.performItems(a)
+}
+
+func (c *controller) performCards(a action) (tea.Cmd, bool) {
+	switch a.Kind {
+	case actQuit:
+		c.log.Info("quit requested")
+		return tea.Quit, true
+	case actHelp:
+		_, h := c.size()
+		c.ov.modals.push(newHelpModal(c.th, c.keys.helpSections(), h-6))
+		return nil, true
+	case actReload:
+		return c.reload(reloadPlan{summaries: true, statuses: true, items: map[int64]bool{allShownLists: true}}), true
+	case actFocusNext:
+		return c.focusStep(1), true
+	case actFocusPrev:
+		return c.focusStep(-1), true
+	case actJumpCard:
+		return c.jumpTo(a.Count), true
+	case actFocusCard:
+		c.ws.setFocus(a.ListID)
+		c.ws.revealFocus = true
+		return nil, true
+	case actMaximize:
+		return c.maximize(a), true
+	case actBack:
+		c.ws.maxed = 0
+		return nil, true
+	case actTab:
+		c.ws.setFocus(a.ListID)
+		c.ws.revealFocus = true
+		return nil, true
+	case actHideCard:
+		return c.hide(a), true
+	case actUndoHide:
+		return c.undoHide(), true
+	case actChooseLists:
+		c.openChooser()
+		return nil, true
+	case actMoveCardLeft:
+		return c.moveCard(-1), true
+	case actMoveCardRight:
+		return c.moveCard(1), true
+	case actToggleChip:
+		return c.toggleChip(a.ListID), true
+	case actShowAll:
+		return c.showAll(), true
+	case actHideAll:
+		c.ws.hideAll()
+		return nil, true
+	case actClearFilter:
+		return c.escape(), true
+	}
+	return nil, false
+}
+
+func (c *controller) focusStep(delta int) tea.Cmd {
+	if c.ws.focusStep(delta) {
+		c.ws.revealFocus = true
+		c.log.Debug("card focused", "list_id", c.ws.focus)
+	}
+	return nil
+}
+
+func (c *controller) jumpTo(n int) tea.Cmd {
+	prev := c.ws.focus
+	if c.ws.focusNumber(n) {
+		c.ws.revealFocus = true
+		c.jump = jumpMemory{from: prev, at: c.now(), live: true}
+	}
+	return nil
+}
+
+func (c *controller) digit(r *resolver, n int) {
+	now := c.now()
+	if r.count > 0 && now.Sub(c.digitAt) > jumpUndoWindow {
+		r.reset()
+	}
+	c.digitAt = now
+	if r.count > 0 {
+		c.undoJump()
+		return
+	}
+	c.jumpTo(n)
+}
+
+func (c *controller) undoJump() {
+	if c.jump.live && c.now().Sub(c.jump.at) <= jumpUndoWindow {
+		c.ws.setFocus(c.jump.from)
+		c.ws.revealFocus = true
+	}
+	c.jump = jumpMemory{}
+}
+
+func (c *controller) maximize(a action) tea.Cmd {
+	cd, ok := c.card(a)
+	if !ok {
+		return nil
+	}
+	c.ws.maximize(cd.list.ID)
+	c.ws.revealFocus = true
+	c.log.Info("maximize toggled", "list_id", cd.list.ID, "maximized", c.ws.maxed != 0)
+	return nil
+}
+
+func (c *controller) hide(a action) tea.Cmd {
+	cd, ok := c.card(a)
+	if !ok {
+		return nil
+	}
+	if c.ws.hide(cd.list.ID) {
+		c.log.Info("card hidden", "list_id", cd.list.ID)
+		return c.notify(fmt.Sprintf("Hid “%s”. Press %s to undo.", cd.list.Name, c.keys.label(actUndoHide)), false)
+	}
+	return nil
+}
+
+func (c *controller) undoHide() tea.Cmd {
+	id, ok := c.ws.undoHide()
+	if !ok {
+		return c.notify("Nothing to undo.", false)
+	}
+	c.ws.revealFocus = true
+	return tea.Batch(c.loadNewlyShown(id), c.notify("Restored the card.", false))
+}
+
+func (c *controller) moveCard(delta int) tea.Cmd {
+	if c.ws.moveCard(c.ws.focus, delta) {
+		c.ws.revealFocus = true
+	}
+	return nil
+}
+
+func (c *controller) toggleChip(id int64) tea.Cmd {
+	on := !c.ws.isShown(id)
+	if !c.ws.setShown(id, on) {
+		return nil
+	}
+	c.log.Info("list visibility toggled", "list_id", id, "shown", on)
+	if on {
+		c.ws.setFocus(id)
+		c.ws.revealFocus = true
+		return c.loadNewlyShown(id)
+	}
+	return nil
+}
+
+func (c *controller) showAll() tea.Cmd {
+	added := c.ws.showAll()
+	c.log.Info("all lists shown", "added", len(added))
+	return c.loadNewlyShown(added...)
+}
+
+func (c *controller) loadNewlyShown(ids ...int64) tea.Cmd {
+	var need []int64
+	for _, id := range ids {
+		if cd, ok := c.ws.cards[id]; ok && !cd.loaded {
+			need = append(need, id)
+		}
+	}
+	if len(need) == 0 {
+		return nil
+	}
+	return c.reload(plan(false, need...))
+}
+
+func (c *controller) escape() tea.Cmd {
+	if cd := c.ws.focused(); cd != nil && cd.filterActive() {
+		return c.dropFilter(cd)
+	}
+	if c.ws.maxed != 0 {
+		c.ws.maxed = 0
+	}
+	return nil
+}
+
+func (c *controller) openChooser() {
+	snapshot := append([]domain.ListSummary(nil), c.ws.lists...)
+	c.ov.modals.push(newChooserModal(c.th, chooser{c}, snapshot))
+}
+
+type chooser struct{ c *controller }
+
+func (h chooser) isShown(id int64) bool { return h.c.ws.isShown(id) }
+
+func (h chooser) toggle(id int64) tea.Cmd { return h.c.toggleChip(id) }
+
+func (h chooser) showAll() tea.Cmd { return h.c.showAll() }
+
+func (h chooser) hideAll() tea.Cmd {
+	h.c.ws.hideAll()
+	return nil
+}
+
+func (h chooser) counts() (int, int) { return h.c.ws.counts() }
+
+func (c *controller) performLists(a action) (tea.Cmd, bool) {
+	switch a.Kind {
+	case actNewList:
+		c.ws.maxed = 0
+		return c.ov.field.open(), true
+	case actRenameList:
+		return c.promptRenameList(a), true
+	case actAssignList:
+		return c.promptAssignList(a), true
+	case actDeleteList:
+		return c.promptDeleteList(a), true
+	}
+	return nil, false
+}
+
+func (c *controller) submitNewList() tea.Cmd {
+	name := c.ov.field.value()
+	if err := validateListName(name, c.ws.lists); err != nil {
+		c.log.Debug("new list rejected", "name", name, "error", err)
+		return c.notify(err.Error(), true)
+	}
+	c.ov.field.close()
+	return c.ops.createList(name)
+}
+
+func (c *controller) cancelNewList() {
+	c.ov.field.close()
+}
+
+func (c *controller) promptRenameList(a action) tea.Cmd {
+	cd, ok := c.card(a)
+	if !ok {
+		return c.notify("No list focused.", true)
+	}
+	list := cd.list
+	c.ov.modals.push(newInputModal(c.th, "Rename list", "New name", list.Name, false, func(name string) tea.Cmd {
+		return c.ops.renameList(list.ID, name)
+	}))
+	return nil
+}
+
+func (c *controller) promptAssignList(a action) tea.Cmd {
+	cd, ok := c.card(a)
+	if !ok {
+		return c.notify("No list focused.", true)
+	}
+	list := cd.list
+	c.ov.modals.push(newInputModal(c.th, "Assign list", "Assignee (empty to clear)", list.Assignee, true, func(who string) tea.Cmd {
+		return c.ops.assignList(list.ID, who)
+	}))
+	return nil
+}
+
+func (c *controller) promptDeleteList(a action) tea.Cmd {
+	cd, ok := c.card(a)
+	if !ok {
+		return c.notify("No list focused.", true)
+	}
+	list := cd.list
+	message := fmt.Sprintf("Delete the list “%s” and its %d items? This cannot be undone.", list.Name, list.Total())
+	c.ov.modals.push(newConfirmModal(c.th, "Delete list", message, "Delete", func() tea.Cmd {
+		return c.ops.deleteList(list.ID)
+	}))
+	return nil
+}
+
+func (c *controller) windowTitle() string {
+	switch {
+	case strings.TrimSpace(c.view.Name) != "":
+		return "blanc — " + c.view.Name
+	case c.ws.maxed != 0:
+		if l, ok := c.ws.list(c.ws.maxed); ok {
+			return "blanc — " + l.Name
+		}
+	}
+	return "blanc — all lists"
+}

@@ -1,0 +1,121 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+type outcome struct {
+	selectItem int64
+	selectList int64
+	toast      string
+}
+
+type operations struct {
+	ctx      context.Context
+	lists    ListService
+	items    ItemService
+	statuses StatusService
+	log      *slog.Logger
+}
+
+func (o *operations) run(op string, p reloadPlan, fn func(ctx context.Context) (outcome, error)) tea.Cmd {
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(o.ctx, serviceTimeout)
+		defer cancel()
+		started := time.Now()
+		out, err := fn(ctx)
+		if err != nil {
+			o.log.Warn("operation failed", "op", op, "error", err, "took", time.Since(started))
+			return opResultMsg{op: op, err: err}
+		}
+		o.log.Debug("operation done", "op", op, "took", time.Since(started))
+		return opResultMsg{op: op, plan: p, selectItem: out.selectItem, selectList: out.selectList, toast: out.toast}
+	}
+}
+
+func (o *operations) createList(name string) tea.Cmd {
+	return o.run("create list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
+		l, err := o.lists.Create(ctx, name, "")
+		return outcome{selectList: l.ID, toast: "Created “" + name + "”"}, err
+	})
+}
+
+func (o *operations) renameList(id int64, name string) tea.Cmd {
+	return o.run("rename list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
+		_, err := o.lists.Update(ctx, id, domain.ListPatch{Name: &name})
+		return outcome{}, err
+	})
+}
+
+func (o *operations) assignList(id int64, assignee string) tea.Cmd {
+	return o.run("assign list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
+		_, err := o.lists.Update(ctx, id, domain.ListPatch{Assignee: &assignee})
+		return outcome{}, err
+	})
+}
+
+func (o *operations) deleteList(id int64) tea.Cmd {
+	return o.run("delete list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
+		return outcome{toast: "List deleted"}, o.lists.Delete(ctx, id)
+	})
+}
+
+func (o *operations) addItem(listID int64, title string, at domain.Placement) tea.Cmd {
+	return o.run("add item", plan(true, listID), func(ctx context.Context) (outcome, error) {
+		it, err := o.items.Add(ctx, listID, domain.ItemDraft{Title: title}, at)
+		return outcome{selectItem: it.ID}, err
+	})
+}
+
+func (o *operations) patchItem(op string, listID, id int64, patch domain.ItemPatch) tea.Cmd {
+	return o.run(op, plan(true, listID), func(ctx context.Context) (outcome, error) {
+		_, err := o.items.Update(ctx, id, patch)
+		return outcome{selectItem: id}, err
+	})
+}
+
+func (o *operations) toggle(listID, id int64) tea.Cmd {
+	return o.run("toggle item", plan(true, listID), func(ctx context.Context) (outcome, error) {
+		_, err := o.items.Toggle(ctx, id)
+		return outcome{selectItem: id}, err
+	})
+}
+
+func (o *operations) move(listID, id int64, at domain.Placement) tea.Cmd {
+	return o.run("move item", plan(true, listID), func(ctx context.Context) (outcome, error) {
+		_, err := o.items.Move(ctx, id, at)
+		return outcome{selectItem: id}, err
+	})
+}
+
+func (o *operations) deleteItem(listID, id int64) tea.Cmd {
+	return o.run("delete item", plan(true, listID), func(ctx context.Context) (outcome, error) {
+		return outcome{toast: "Item deleted"}, o.items.Delete(ctx, id)
+	})
+}
+
+func (o *operations) moveToList(from, to, itemID int64, at domain.Placement, listName string, selectNext int64) tea.Cmd {
+	return o.run("move item to list", plan(true, from, to), func(ctx context.Context) (outcome, error) {
+		_, err := o.items.MoveToList(ctx, itemID, to, at)
+		return outcome{selectItem: selectNext, toast: "Moved to " + listName}, err
+	})
+}
+
+func (o *operations) addStatusAndApply(listID, itemID int64, name string, category domain.Category) tea.Cmd {
+	p := reloadPlan{statuses: true, summaries: true, items: map[int64]bool{allShownLists: true}}
+	return o.run("add status", p, func(ctx context.Context) (outcome, error) {
+		key := slugify(name)
+		if _, err := o.statuses.Add(ctx, key, name, category); err != nil && !errors.Is(err, domain.ErrAlreadyExists) {
+			return outcome{}, err
+		}
+		_, err := o.items.Update(ctx, itemID, domain.ItemPatch{Status: &key})
+		return outcome{selectItem: itemID, toast: "Status “" + name + "” added"}, err
+	})
+}

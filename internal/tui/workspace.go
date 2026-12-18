@@ -1,0 +1,327 @@
+package tui
+
+import (
+	"slices"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+type hideRecord struct {
+	id    int64
+	index int
+}
+
+type workspace struct {
+	th          *theme
+	lists       []domain.ListSummary
+	cards       map[int64]*card
+	shown       []int64
+	focus       int64
+	maxed       int64
+	follow      bool
+	seen        map[int64]bool
+	undo        []hideRecord
+	scrollY     int
+	grid        gridSpec
+	area        rect
+	chipOff     int
+	statuses    *statusBook
+	revealFocus bool
+	chipReveal  bool
+}
+
+func newWorkspace(th *theme) *workspace {
+	return &workspace{th: th, cards: map[int64]*card{}, seen: map[int64]bool{}, statuses: newStatusBook(nil)}
+}
+
+func (w *workspace) init(lists []domain.ListSummary, ids []int64, maxID int64, follow bool) {
+	w.lists = lists
+	w.follow = follow
+	w.seen = make(map[int64]bool, len(lists))
+	for _, l := range lists {
+		w.seen[l.ID] = true
+	}
+	w.shown = nil
+	for _, id := range ids {
+		if _, ok := w.list(id); ok && !slices.Contains(w.shown, id) {
+			w.shown = append(w.shown, id)
+		}
+	}
+	w.syncCards()
+	w.maxed = 0
+	if maxID != 0 && slices.Contains(w.shown, maxID) {
+		w.maxed = maxID
+	}
+	w.focus = 0
+	if len(w.shown) > 0 {
+		w.focus = w.shown[0]
+	}
+	if w.maxed != 0 {
+		w.focus = w.maxed
+	}
+}
+
+func (w *workspace) list(id int64) (domain.ListSummary, bool) {
+	for _, l := range w.lists {
+		if l.ID == id {
+			return l, true
+		}
+	}
+	return domain.ListSummary{}, false
+}
+
+func (w *workspace) syncCards() {
+	for _, id := range w.shown {
+		l, ok := w.list(id)
+		if !ok {
+			continue
+		}
+		if c, exists := w.cards[id]; exists {
+			c.list = l
+			continue
+		}
+		w.cards[id] = newCard(l, w.th)
+	}
+}
+
+type summaryDiff struct {
+	added   []int64
+	removed []int64
+}
+
+func (w *workspace) setSummaries(rows []domain.ListSummary) summaryDiff {
+	var diff summaryDiff
+	present := make(map[int64]bool, len(rows))
+	for _, r := range rows {
+		present[r.ID] = true
+		if !w.seen[r.ID] {
+			w.seen[r.ID] = true
+			diff.added = append(diff.added, r.ID)
+			if w.follow {
+				w.shown = append(w.shown, r.ID)
+			}
+		}
+	}
+	for _, old := range w.lists {
+		if !present[old.ID] {
+			diff.removed = append(diff.removed, old.ID)
+		}
+	}
+	w.lists = rows
+	for _, id := range diff.removed {
+		w.forget(id)
+	}
+	w.syncCards()
+	w.fixFocus()
+	return diff
+}
+
+func (w *workspace) forget(id int64) {
+	w.shown = slices.DeleteFunc(w.shown, func(x int64) bool { return x == id })
+	delete(w.cards, id)
+	delete(w.seen, id)
+	w.undo = slices.DeleteFunc(w.undo, func(r hideRecord) bool { return r.id == id })
+}
+
+func (w *workspace) fixFocus() {
+	if !slices.Contains(w.shown, w.focus) {
+		w.focus = 0
+		if len(w.shown) > 0 {
+			w.focus = w.shown[0]
+		}
+	}
+	if w.maxed != 0 && !slices.Contains(w.shown, w.maxed) {
+		w.maxed = 0
+	}
+}
+
+func (w *workspace) isShown(id int64) bool { return slices.Contains(w.shown, id) }
+
+func (w *workspace) number(id int64) int { return slices.Index(w.shown, id) + 1 }
+
+func (w *workspace) visibleCards() []*card {
+	ids := w.shown
+	if w.maxed != 0 {
+		ids = []int64{w.maxed}
+	}
+	out := make([]*card, 0, len(ids))
+	for _, id := range ids {
+		if c, ok := w.cards[id]; ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (w *workspace) focused() *card { return w.cards[w.focus] }
+
+func (w *workspace) show(id int64) bool {
+	if _, ok := w.list(id); !ok || w.isShown(id) {
+		return false
+	}
+	at := 0
+	for _, l := range w.lists {
+		if l.ID == id {
+			break
+		}
+		if p := slices.Index(w.shown, l.ID); p >= 0 {
+			at = p + 1
+		}
+	}
+	w.shown = slices.Insert(w.shown, at, id)
+	w.syncCards()
+	return true
+}
+
+func (w *workspace) hide(id int64) bool {
+	i := slices.Index(w.shown, id)
+	if i < 0 {
+		return false
+	}
+	w.undo = append(w.undo, hideRecord{id: id, index: i})
+	w.shown = slices.Delete(w.shown, i, i+1)
+	if w.maxed == id {
+		w.maxed = 0
+	}
+	if w.focus == id {
+		w.focus = 0
+		if len(w.shown) > 0 {
+			w.focus = w.shown[min(i, len(w.shown)-1)]
+		}
+	}
+	return true
+}
+
+func (w *workspace) undoHide() (int64, bool) {
+	for len(w.undo) > 0 {
+		last := w.undo[len(w.undo)-1]
+		w.undo = w.undo[:len(w.undo)-1]
+		if _, ok := w.list(last.id); !ok || w.isShown(last.id) {
+			continue
+		}
+		w.shown = slices.Insert(w.shown, min(last.index, len(w.shown)), last.id)
+		w.syncCards()
+		w.focus = last.id
+		return last.id, true
+	}
+	return 0, false
+}
+
+func (w *workspace) showAll() []int64 {
+	var added []int64
+	for _, l := range w.lists {
+		if w.show(l.ID) {
+			added = append(added, l.ID)
+		}
+	}
+	return added
+}
+
+func (w *workspace) hideAll() {
+	w.shown, w.maxed, w.focus = nil, 0, 0
+}
+
+func (w *workspace) setShown(id int64, on bool) bool {
+	if on {
+		return w.show(id)
+	}
+	return w.hide(id)
+}
+
+func (w *workspace) moveCard(id int64, delta int) bool {
+	i := slices.Index(w.shown, id)
+	j := i + delta
+	if i < 0 || j < 0 || j >= len(w.shown) {
+		return false
+	}
+	w.shown[i], w.shown[j] = w.shown[j], w.shown[i]
+	return true
+}
+
+func (w *workspace) reorder(id, target int64, after bool) bool {
+	if id == target || !w.isShown(id) || !w.isShown(target) {
+		return false
+	}
+	w.shown = slices.DeleteFunc(w.shown, func(x int64) bool { return x == id })
+	at := slices.Index(w.shown, target)
+	if after {
+		at++
+	}
+	w.shown = slices.Insert(w.shown, at, id)
+	return true
+}
+
+func (w *workspace) setFocus(id int64) {
+	if !w.isShown(id) {
+		return
+	}
+	w.focus = id
+	if w.maxed != 0 {
+		w.maxed = id
+	}
+}
+
+func (w *workspace) focusStep(delta int) bool {
+	i := slices.Index(w.shown, w.focus)
+	if i < 0 || len(w.shown) == 0 {
+		return false
+	}
+	j := clamp(i+delta, 0, len(w.shown)-1)
+	if j == i {
+		return false
+	}
+	w.setFocus(w.shown[j])
+	return true
+}
+
+func (w *workspace) focusNumber(n int) bool {
+	if n < 1 || n > len(w.shown) || w.shown[n-1] == w.focus {
+		return false
+	}
+	w.setFocus(w.shown[n-1])
+	return true
+}
+
+func (w *workspace) maximize(id int64) {
+	if !w.isShown(id) {
+		return
+	}
+	w.focus = id
+	if w.maxed == id {
+		w.maxed = 0
+		return
+	}
+	w.maxed = id
+}
+
+func (w *workspace) arrange(area rect, reveal bool) {
+	w.area = area
+	cards := w.visibleCards()
+	if w.maxed != 0 {
+		w.grid = gridSpec{cols: 1, rows: 1, cardH: area.h, contentH: area.h, cells: []rect{{0, 0, area.w, area.h}}}
+	} else {
+		w.grid = computeGrid(area.w, area.h, len(cards))
+	}
+	for i, c := range cards {
+		cell := w.grid.cell(i)
+		c.setBody(cell.h - 4)
+		if w.maxed == 0 && (reveal || w.revealFocus) && c.list.ID == w.focus {
+			w.scrollY = scrollToShow(w.scrollY, cell, area.h)
+		}
+	}
+	w.scrollY = clampScroll(w.scrollY, w.grid.contentH, area.h)
+	w.chipReveal = w.chipReveal || w.revealFocus
+	w.revealFocus = false
+}
+
+func (w *workspace) cellFor(id int64) (rect, bool) {
+	cards := w.visibleCards()
+	for i, c := range cards {
+		if c.list.ID == id {
+			return w.grid.cell(i), true
+		}
+	}
+	return rect{}, false
+}
+
+func (w *workspace) counts() (shown, total int) { return len(w.shown), len(w.lists) }

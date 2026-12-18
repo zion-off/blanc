@@ -1,0 +1,104 @@
+package tui
+
+import (
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+const allShownLists int64 = 0
+
+type reloadPlan struct {
+	summaries bool
+	statuses  bool
+	items     map[int64]bool
+}
+
+func (p *reloadPlan) merge(o reloadPlan) {
+	p.summaries = p.summaries || o.summaries
+	p.statuses = p.statuses || o.statuses
+	for id := range o.items {
+		if p.items == nil {
+			p.items = map[int64]bool{}
+		}
+		p.items[id] = true
+	}
+}
+
+func (p reloadPlan) empty() bool { return !p.summaries && !p.statuses && len(p.items) == 0 }
+
+func plan(summaries bool, lists ...int64) reloadPlan {
+	p := reloadPlan{summaries: summaries}
+	for _, id := range lists {
+		if p.items == nil {
+			p.items = map[int64]bool{}
+		}
+		p.items[id] = true
+	}
+	return p
+}
+
+type itemQuery struct {
+	listID int64
+	text   string
+}
+
+type itemsResult struct {
+	text  string
+	items []domain.Item
+}
+
+type loadedMsg struct {
+	plan      reloadPlan
+	summaries []domain.ListSummary
+	statuses  []domain.Status
+	items     map[int64]itemsResult
+	err       error
+}
+
+type bootMsg struct {
+	summaries []domain.ListSummary
+	statuses  []domain.Status
+	ids       []int64
+	maxID     int64
+	follow    bool
+	warnings  []string
+	err       error
+}
+
+type opResultMsg struct {
+	op         string
+	err        error
+	plan       reloadPlan
+	selectItem int64
+	selectList int64
+	toast      string
+}
+
+type changeMsg struct{ change domain.Change }
+
+type feedClosedMsg struct{}
+
+type reloadTickMsg struct{}
+
+type toastExpiredMsg struct{ seq int }
+
+type filterTickMsg struct {
+	list int64
+	seq  int
+}
+
+type dragScrollMsg struct{}
+
+func planFor(c domain.Change, shown func(int64) bool) reloadPlan {
+	if c.Op == domain.OpResync {
+		return reloadPlan{summaries: true, statuses: true, items: map[int64]bool{allShownLists: true}}
+	}
+	switch c.Entity {
+	case domain.EntityStatus:
+		return reloadPlan{statuses: true, items: map[int64]bool{allShownLists: true}}
+	case domain.EntityItem:
+		if shown(c.ListID) {
+			return plan(true, c.ListID)
+		}
+	}
+	return reloadPlan{summaries: true}
+}

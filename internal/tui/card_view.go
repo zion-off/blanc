@@ -1,0 +1,445 @@
+package tui
+
+import (
+	"fmt"
+	"image/color"
+	"strings"
+	"time"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+type cardView struct {
+	t        *theme
+	c        *card
+	rect     rect
+	number   int
+	focused  bool
+	maxed    bool
+	hover    hitTarget
+	statuses *statusBook
+	keys     *keymap
+	drag     dragState
+	now      time.Time
+	emit     emitter
+	late     []lateHit
+}
+
+type lateHit struct {
+	area   rect
+	target hitTarget
+}
+
+func (v *cardView) panelWidth() int {
+	if v.hasInspector() {
+		return v.rect.w - 2 - inspectorWide
+	}
+	return v.rect.w - 2
+}
+
+func (v *cardView) hasInspector() bool { return v.maxed && v.rect.w >= inspectorMin }
+
+func (v *cardView) bodyRows() int { return max(0, v.rect.h-4) }
+
+func (v *cardView) borderColor() color.Color {
+	switch {
+	case v.drag.draggingCard() && v.drag.list == v.c.list.ID:
+		return v.t.faint
+	case v.drag.draggingItem() && v.drag.overList == v.c.list.ID && v.drag.list != v.c.list.ID:
+		return v.t.accentText
+	case v.focused:
+		return v.t.accent
+	}
+	return v.t.lineOnBg
+}
+
+func (v *cardView) lines() []string {
+	w, h := v.rect.w, v.rect.h
+	t := v.t
+	out := make([]string, 0, h)
+	border := v.borderColor()
+	out = append(out, t.paint(border, t.bg, 0, t.corners.top(w)))
+	out = append(out, v.frame(v.headerLine()+v.headerSide()))
+	rows := v.bodyRows()
+	body := v.rowLines(rows)
+	footer := v.footerLine()
+	var side []string
+	if v.hasInspector() {
+		side = v.inspectorLines(rows + 1)
+	}
+	for i := range rows {
+		out = append(out, v.bodyLine(body[i], side, i))
+	}
+	out = append(out, v.bodyLine(footer, side, rows))
+	out = append(out, t.paint(border, t.bg, 0, t.corners.bottom(w)))
+	v.emitHits()
+	return out
+}
+
+func (v *cardView) borders() (left, right string) {
+	t := v.t
+	lc, rc := v.borderColor(), v.borderColor()
+	lg, rg := t.corners.v, t.corners.v
+	if v.drag.draggingCard() && v.drag.dropCard == v.c.list.ID {
+		if v.drag.dropAfter {
+			rc, rg = t.accent, "┃"
+		} else {
+			lc, lg = t.accent, "┃"
+		}
+	}
+	return t.paint(lc, t.bg, 0, lg), t.paint(rc, t.bg, 0, rg)
+}
+
+func (v *cardView) frame(content string) string {
+	left, right := v.borders()
+	return left + content + right
+}
+
+func (v *cardView) bodyLine(left ln, side []string, row int) string {
+	content := left.String()
+	if side != nil {
+		sep := v.t.paint(v.t.line, v.t.card, 0, "│")
+		content += sep + side[row]
+	}
+	return v.frame(content)
+}
+
+func (v *cardView) headerSide() string {
+	if !v.hasInspector() {
+		return ""
+	}
+	t := v.t
+	var l ln
+	l.pad(t, t.card, inspectorWide-1)
+	return t.paint(t.line, t.card, 0, "│") + l.String()
+}
+
+func (v *cardView) inner(build func(l *ln, cw int)) ln {
+	t := v.t
+	pw := v.panelWidth()
+	var l ln
+	l.pad(t, t.card, 2)
+	build(&l, pw-4)
+	l.fillTo(t, t.card, pw-2)
+	l.pad(t, t.card, 2)
+	return l
+}
+
+func (v *cardView) headerHovered() bool {
+	h := v.hover
+	return h.list == v.c.list.ID && (h.kind == hitCardHeader || h.kind == hitCardMaximize || h.kind == hitCardHide)
+}
+
+func (v *cardView) headerLine() string {
+	t := v.t
+	list := v.c.list
+	l := v.inner(func(l *ln, cw int) {
+		done, total := v.c.doneCount()
+		count := fmt.Sprintf("%d/%d done", done, total)
+		if v.rect.w < 34 {
+			count = fmt.Sprintf("%d/%d", done, total)
+		}
+		right := textWidth(count)
+		hovered := v.headerHovered()
+		if hovered {
+			right = max(right, 6)
+		}
+		num := itoa(v.number) + " "
+		availLeft := cw - textWidth(num) - right - 1
+		name, who := list.Name, ""
+		if list.Assignee != "" && v.rect.w >= 34 {
+			who = "@" + list.Assignee
+		}
+		name, who = fitHeader(name, who, availLeft)
+		l.put(t, t.dim, t.card, 0, num)
+		l.put(t, t.text, t.card, attrBold, name)
+		if who != "" {
+			l.put(t, t.dim, t.card, 0, " "+who)
+		}
+		l.pad(t, t.card, cw-l.w-right)
+		if hovered {
+			v.headerButtons(l, right)
+			return
+		}
+		l.put(t, t.dim, t.card, 0, alignRight(count, right))
+	})
+	return l.String()
+}
+
+func (v *cardView) headerButtons(l *ln, width int) {
+	t := v.t
+	l.pad(t, t.card, width-6)
+	button := func(glyph string, kind hitKind) {
+		hovered := v.hover.kind == kind && v.hover.list == v.c.list.ID
+		fg, bg, a := t.dim, t.card, attr(0)
+		if hovered {
+			fg, bg = t.text, t.fillOnCard
+			if t.noColor() {
+				a = attrUnderline
+			}
+		}
+		l.put(t, fg, bg, a, " "+glyph+" ")
+	}
+	button(maximizeGlyph(v.maxed), hitCardMaximize)
+	button("✕", hitCardHide)
+}
+
+func maximizeGlyph(maxed bool) string {
+	if maxed {
+		return "⤡"
+	}
+	return "⤢"
+}
+
+func fitHeader(name, who string, avail int) (string, string) {
+	whoW := 0
+	if who != "" {
+		whoW = 1 + textWidth(who)
+	}
+	if textWidth(name)+whoW <= avail {
+		return name, who
+	}
+	over := textWidth(name) + whoW - avail
+	if who != "" {
+		cut := min(over, whoW)
+		if textWidth(who)-cut >= 3 {
+			who = fit(who, textWidth(who)-cut)
+			over -= cut
+		} else {
+			over -= whoW
+			who = ""
+		}
+	}
+	if over > 0 {
+		name = fit(name, max(min(textWidth(name), 8), textWidth(name)-over))
+	}
+	return strings.TrimRight(name, " "), strings.TrimRight(who, " ")
+}
+
+func (v *cardView) rowBackground(sel bool, hovered bool) (bg color.Color, fg color.Color, a attr) {
+	t := v.t
+	switch {
+	case sel && v.focused && !t.noColor():
+		return t.accent, t.onAccent, attrBold
+	case sel && v.focused:
+		return t.card, t.text, attrReverse | attrBold
+	case sel && !t.noColor():
+		return t.selInactive, t.text, 0
+	case sel:
+		return t.card, t.text, attrBold
+	case hovered:
+		return t.hover, t.text, 0
+	}
+	return t.card, t.text, 0
+}
+
+func (v *cardView) rowLines(n int) []ln {
+	t := v.t
+	pw := v.panelWidth()
+	lines := make([]ln, 0, n)
+	if len(v.c.rows) == 0 {
+		hint := "No items yet."
+		if key := v.keys.label(actAddEnd); key != "" {
+			hint = "No items yet. Press " + key + " to add one."
+		}
+		if v.c.query != "" {
+			hint = "No items match the filter."
+		}
+		for i := range n {
+			lines = append(lines, v.inner(func(l *ln, cw int) {
+				if i == 1 && !v.c.loaded {
+					return
+				}
+				if i == 1 {
+					l.put(t, t.dim, t.card, 0, fit(hint, cw))
+				}
+			}))
+		}
+		return lines
+	}
+	for i := range n {
+		idx := v.c.vp.offset + i
+		if idx >= len(v.c.rows) {
+			lines = append(lines, v.inner(func(*ln, int) {}))
+			continue
+		}
+		lines = append(lines, v.itemLine(idx, pw))
+	}
+	return lines
+}
+
+func (v *cardView) itemLine(idx, pw int) ln {
+	t := v.t
+	it := v.c.rows[idx]
+	st := v.statuses.get(it.Status)
+	selected := it.ID == v.c.cursorID
+	h := v.hover
+	hovered := h.item == it.ID && h.list == v.c.list.ID && (h.kind == hitRow || h.kind == hitRowEdit || h.kind == hitRowStatus)
+	bg, fg, a := v.rowBackground(selected, hovered)
+	dropRow := v.drag.draggingItem() && v.drag.overList == v.c.list.ID && v.drag.overIndex == idx
+	if dropRow {
+		bg = t.fillOnCard
+	}
+	bw := pw - 4
+	assignee := ""
+	if it.Assignee != "" {
+		assignee = "@" + it.Assignee
+	}
+	g := planRow(bw, v.rect.w, textWidth(it.Title), textWidth(assignee), v.statuses.width, v.maxed)
+	onAccent := selected && v.focused && !t.noColor()
+
+	var region ln
+	marker := " "
+	switch {
+	case dropRow:
+		marker = "▸"
+	case selected && t.noColor():
+		marker = "›"
+	}
+	region.put(t, t.accentText, bg, 0, marker)
+
+	titleFg, titleAttr := fg, a
+	if st.Closed() && !isCancelled(st) && !onAccent {
+		titleFg = t.dim
+	}
+	if isCancelled(st) {
+		titleAttr |= attrStrike
+	}
+	if v.drag.draggingItem() && v.drag.item == it.ID {
+		titleFg, titleAttr = t.faint, attrItalic
+	}
+	if hovered && t.noColor() {
+		titleAttr |= attrUnderline
+	}
+	region.put(t, titleFg, bg, titleAttr, fit(it.Title, g.titleW))
+	if g.assignW > 0 {
+		assignFg := t.dim
+		if onAccent {
+			assignFg = t.onAccent
+		}
+		region.put(t, assignFg, bg, 0, spaces(rowGap)+fit(assignee, g.assignW))
+	}
+	region.pad(t, bg, 1+g.pencilX-region.w)
+	if hovered {
+		pfg, pa := t.dim, attr(0)
+		if h.kind == hitRowEdit {
+			pfg, pa = t.hoverText(t.accentText, true)
+		}
+		region.put(t, pfg, bg, pa, " ✎ ")
+	} else {
+		region.pad(t, bg, rowPencilWidth)
+	}
+	if v.maxed {
+		region.put(t, t.dim, bg, 0, alignRight(updatedAgo(v.now, it.UpdatedAt), rowUpdatedWidth-1)+" ")
+	}
+	if g.statusW > 0 {
+		stFg, sa := t.statusColor(st), attr(0)
+		switch {
+		case onAccent:
+			stFg = t.onAccent
+		case h.kind == hitRowStatus && h.item == it.ID:
+			stFg, sa = t.hoverText(stFg, true)
+		}
+		region.put(t, stFg, bg, sa, alignRight(st.Name, g.statusW))
+	}
+	region.fillTo(t, bg, bw+2)
+
+	var line ln
+	line.pad(t, t.card, 1)
+	line.sb.WriteString(region.String())
+	line.w += region.w
+	line.pad(t, t.card, 1)
+	return line
+}
+
+func (v *cardView) footerLine() ln {
+	t := v.t
+	return v.inner(func(l *ln, cw int) {
+		if v.c.filtering {
+			v.filterField(l, cw)
+			return
+		}
+		hovered := v.hover.kind == hitAdd && v.hover.list == v.c.list.ID
+		fg, a := t.hoverText(t.accentText, hovered)
+		l.put(t, fg, t.card, attrBold|a, "＋ Add item")
+		right := ""
+		if n := v.c.hiddenBelow(); n > 0 {
+			right = fmt.Sprintf("▾ %d more", n)
+		}
+		if v.c.query != "" {
+			matches := fmt.Sprintf("/%s · %d", v.c.query, len(v.c.rows))
+			rightW := 0
+			if right != "" {
+				rightW = textWidth(right) + 1
+			}
+			l.pad(t, t.card, cw-l.w-rightW-textWidth(matches)-2)
+			if right != "" {
+				l.put(t, t.dim, t.card, 0, right+" ")
+			}
+			clear := v.hover.kind == hitFilterClear && v.hover.list == v.c.list.ID
+			cfg, ca := t.hoverText(t.accentText, clear)
+			l.put(t, t.dim, t.card, 0, matches+" ")
+			l.put(t, cfg, t.card, ca, "✕")
+			return
+		}
+		l.pad(t, t.card, cw-l.w-textWidth(right))
+		l.put(t, t.dim, t.card, 0, right)
+	})
+}
+
+func (v *cardView) filterField(l *ln, cw int) {
+	t := v.t
+	count := fmt.Sprintf("%d match", len(v.c.rows))
+	if len(v.c.rows) != 1 {
+		count += "es"
+	}
+	l.put(t, t.accentText, t.card, attrBold, "/")
+	l.put(t, t.text, t.card, 0, v.c.filter.Value())
+	l.put(t, t.accentText, t.card, 0, "▏")
+	l.pad(t, t.card, cw-l.w-textWidth(count))
+	l.put(t, t.dim, t.card, 0, count)
+}
+
+func (v *cardView) emitHits() {
+	w, id := v.rect.w, v.c.list.ID
+	pw := v.panelWidth()
+	cw := pw - 4
+	v.emit(rect{0, 0, w, v.rect.h}, hitTarget{kind: hitCardBody, list: id})
+	v.emit(rect{1, 1, w - 2, 1}, hitTarget{kind: hitCardHeader, list: id})
+	if v.headerHovered() {
+		v.emit(rect{3 + cw - 6, 1, 3, 1}, hitTarget{kind: hitCardMaximize, list: id})
+		v.emit(rect{3 + cw - 3, 1, 3, 1}, hitTarget{kind: hitCardHide, list: id})
+	}
+	g := func(it domain.Item) rowGeom {
+		assignee := 0
+		if it.Assignee != "" {
+			assignee = 1 + textWidth(it.Assignee)
+		}
+		return planRow(cw, v.rect.w, textWidth(it.Title), assignee, v.statuses.width, v.maxed)
+	}
+	for i := range v.bodyRows() {
+		idx := v.c.vp.offset + i
+		if idx >= len(v.c.rows) {
+			break
+		}
+		it := v.c.rows[idx]
+		y := 2 + i
+		v.emit(rect{1, y, pw, 1}, hitTarget{kind: hitRow, list: id, item: it.ID, index: idx})
+		geom := g(it)
+		x0 := 3
+		v.emit(rect{x0 + geom.pencilX, y, rowPencilWidth, 1}, hitTarget{kind: hitRowEdit, list: id, item: it.ID, index: idx})
+		if geom.statusW > 0 {
+			v.emit(rect{x0 + geom.statusX, y, geom.statusW, 1}, hitTarget{kind: hitRowStatus, list: id, item: it.ID, index: idx})
+		}
+	}
+	fy := 2 + v.bodyRows()
+	if !v.c.filtering {
+		v.emit(rect{3, fy, textWidth("＋ Add item"), 1}, hitTarget{kind: hitAdd, list: id})
+	}
+	if v.c.query != "" && !v.c.filtering {
+		v.emit(rect{3 + cw - 2, fy, 3, 1}, hitTarget{kind: hitFilterClear, list: id})
+	}
+	for _, h := range v.late {
+		v.emit(h.area, h.target)
+	}
+}

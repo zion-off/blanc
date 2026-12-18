@@ -1,0 +1,657 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+var testTime = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+func discardLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+type fakeBackend struct {
+	mu       sync.Mutex
+	nextList int64
+	nextItem int64
+	lists    []domain.List
+	items    []domain.Item
+	statuses []domain.Status
+	failWith error
+	calls    []string
+}
+
+func newFakeBackend() *fakeBackend {
+	return &fakeBackend{statuses: domain.BuiltinStatuses()}
+}
+
+func (f *fakeBackend) record(call string) error {
+	f.calls = append(f.calls, call)
+	return f.failWith
+}
+
+func (f *fakeBackend) seedList(name string, titles ...string) domain.List {
+	f.nextList++
+	l := domain.List{ID: f.nextList, Name: name, CreatedAt: testTime, UpdatedAt: testTime}
+	f.lists = append(f.lists, l)
+	for _, title := range titles {
+		f.nextItem++
+		f.items = append(f.items, domain.Item{ID: f.nextItem, ListID: l.ID, Title: title, Status: domain.StatusTodo, CreatedAt: testTime, UpdatedAt: testTime, Rank: fmt.Sprintf("a%02d", f.nextItem)})
+	}
+	return l
+}
+
+func (f *fakeBackend) titles(listID int64) []string {
+	var out []string
+	for _, it := range f.items {
+		if it.ListID == listID {
+			out = append(out, it.Title)
+		}
+	}
+	return out
+}
+
+func (f *fakeBackend) statusOf(title string) string {
+	for _, it := range f.items {
+		if it.Title == title {
+			return it.Status
+		}
+	}
+	return ""
+}
+
+func (f *fakeBackend) category(key string) domain.Category {
+	for _, s := range f.statuses {
+		if s.Key == key {
+			return s.Category
+		}
+	}
+	return domain.CategoryOpen
+}
+
+func (f *fakeBackend) Summaries(context.Context) ([]domain.ListSummary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record("summaries"); err != nil {
+		return nil, err
+	}
+	out := make([]domain.ListSummary, 0, len(f.lists))
+	for _, l := range f.lists {
+		s := domain.ListSummary{List: l}
+		for _, it := range f.items {
+			if it.ListID != l.ID {
+				continue
+			}
+			switch f.category(it.Status) {
+			case domain.CategoryActive:
+				s.Active++
+			case domain.CategoryClosed:
+				s.Closed++
+			default:
+				s.Open++
+			}
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+func (f *fakeBackend) Create(_ context.Context, name, assignee string) (domain.List, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record("create-list " + name); err != nil {
+		return domain.List{}, err
+	}
+	l := f.seedList(name)
+	f.lists[len(f.lists)-1].Assignee = assignee
+	return l, nil
+}
+
+func (f *fakeBackend) updateList(id int64, patch domain.ListPatch) (domain.List, error) {
+	for i := range f.lists {
+		if f.lists[i].ID == id {
+			if err := f.lists[i].Apply(patch, testTime); err != nil {
+				return domain.List{}, err
+			}
+			return f.lists[i], nil
+		}
+	}
+	return domain.List{}, domain.NotFound("list", fmt.Sprint(id))
+}
+
+type listAdapter struct{ *fakeBackend }
+
+func (a listAdapter) Update(_ context.Context, id int64, patch domain.ListPatch) (domain.List, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("update-list %d", id)); err != nil {
+		return domain.List{}, err
+	}
+	return a.updateList(id, patch)
+}
+
+func (a listAdapter) Delete(_ context.Context, id int64) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("delete-list %d", id)); err != nil {
+		return err
+	}
+	for i, l := range a.lists {
+		if l.ID == id {
+			a.lists = append(a.lists[:i], a.lists[i+1:]...)
+			break
+		}
+	}
+	kept := a.items[:0]
+	for _, it := range a.items {
+		if it.ListID != id {
+			kept = append(kept, it)
+		}
+	}
+	a.items = kept
+	return nil
+}
+
+func (a listAdapter) Find(_ context.Context, ref string) (domain.List, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record("find " + ref); err != nil {
+		return domain.List{}, err
+	}
+	for _, l := range a.lists {
+		if strings.EqualFold(l.Name, ref) || fmt.Sprint(l.ID) == ref {
+			return l, nil
+		}
+	}
+	return domain.List{}, domain.NotFound("list", ref)
+}
+
+type itemAdapter struct{ *fakeBackend }
+
+func (a itemAdapter) ByList(_ context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	call := fmt.Sprintf("items %d", listID)
+	if filter.Text != "" {
+		call += " text=" + filter.Text
+	}
+	if err := a.record(call); err != nil {
+		return nil, err
+	}
+	needle := strings.ToLower(filter.Text)
+	var out []domain.Item
+	for _, it := range a.items {
+		if it.ListID != listID {
+			continue
+		}
+		if needle != "" && !strings.Contains(strings.ToLower(it.Title+"\n"+it.Notes), needle) {
+			continue
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+func (a itemAdapter) MoveToList(_ context.Context, id, listID int64, at domain.Placement) (domain.Item, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("move-to-list %d -> %d", id, listID)); err != nil {
+		return domain.Item{}, err
+	}
+	i, err := a.find(id)
+	if err != nil {
+		return domain.Item{}, err
+	}
+	item := a.items[i]
+	a.items = append(a.items[:i], a.items[i+1:]...)
+	item.ListID = listID
+	a.place(item, at)
+	return item, nil
+}
+
+func (a itemAdapter) place(item domain.Item, at domain.Placement) {
+	idx := len(a.items)
+	last := -1
+	for i, it := range a.items {
+		if it.ListID == item.ListID {
+			last = i
+		}
+	}
+	switch at.Kind {
+	case domain.PlacedBottom:
+		idx = last + 1
+		if last < 0 {
+			idx = len(a.items)
+		}
+	case domain.PlacedTop:
+		idx = 0
+		for i, it := range a.items {
+			if it.ListID == item.ListID {
+				idx = i
+				break
+			}
+		}
+	case domain.PlacedBefore, domain.PlacedAfter:
+		for i, it := range a.items {
+			if it.ID == at.AnchorID {
+				idx = i
+				if at.Kind == domain.PlacedAfter {
+					idx = i + 1
+				}
+			}
+		}
+	}
+	a.items = append(a.items, domain.Item{})
+	copy(a.items[idx+1:], a.items[idx:])
+	a.items[idx] = item
+}
+
+func (a itemAdapter) Add(_ context.Context, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record("add-item " + draft.Title); err != nil {
+		return domain.Item{}, err
+	}
+	a.nextItem++
+	item, err := domain.NewItem(listID, draft, "a", testTime)
+	if err != nil {
+		return domain.Item{}, err
+	}
+	item.ID = a.nextItem
+	a.place(item, at)
+	return item, nil
+}
+
+func (a itemAdapter) find(id int64) (int, error) {
+	for i, it := range a.items {
+		if it.ID == id {
+			return i, nil
+		}
+	}
+	return -1, domain.NotFound("item", fmt.Sprint(id))
+}
+
+func (a itemAdapter) Update(_ context.Context, id int64, patch domain.ItemPatch) (domain.Item, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("update-item %d", id)); err != nil {
+		return domain.Item{}, err
+	}
+	i, err := a.find(id)
+	if err != nil {
+		return domain.Item{}, err
+	}
+	if err := a.items[i].Apply(patch, testTime); err != nil {
+		return domain.Item{}, err
+	}
+	return a.items[i], nil
+}
+
+func (a itemAdapter) Toggle(_ context.Context, id int64) (domain.Item, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("toggle %d", id)); err != nil {
+		return domain.Item{}, err
+	}
+	i, err := a.find(id)
+	if err != nil {
+		return domain.Item{}, err
+	}
+	if a.category(a.items[i].Status) == domain.CategoryClosed {
+		a.items[i].Status = domain.StatusTodo
+	} else {
+		a.items[i].Status = domain.StatusDone
+	}
+	return a.items[i], nil
+}
+
+func (a itemAdapter) Move(_ context.Context, id int64, at domain.Placement) (domain.Item, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("move %d kind=%d anchor=%d", id, at.Kind, at.AnchorID)); err != nil {
+		return domain.Item{}, err
+	}
+	i, err := a.find(id)
+	if err != nil {
+		return domain.Item{}, err
+	}
+	item := a.items[i]
+	a.items = append(a.items[:i], a.items[i+1:]...)
+	a.place(item, at)
+	return item, nil
+}
+
+func (a itemAdapter) Delete(_ context.Context, id int64) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("delete-item %d", id)); err != nil {
+		return err
+	}
+	i, err := a.find(id)
+	if err != nil {
+		return err
+	}
+	a.items = append(a.items[:i], a.items[i+1:]...)
+	return nil
+}
+
+type statusAdapter struct{ *fakeBackend }
+
+func (a statusAdapter) All(context.Context) ([]domain.Status, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record("statuses"); err != nil {
+		return nil, err
+	}
+	return append([]domain.Status(nil), a.statuses...), nil
+}
+
+func (a statusAdapter) Add(_ context.Context, key, name string, category domain.Category) (domain.Status, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record("add-status " + key); err != nil {
+		return domain.Status{}, err
+	}
+	s, err := domain.NewStatus(key, name, category)
+	if err != nil {
+		return domain.Status{}, err
+	}
+	s.Position = len(a.statuses)
+	a.statuses = append(a.statuses, s)
+	return s, nil
+}
+
+func (f *fakeBackend) services() Services {
+	return Services{Lists: listAdapter{f}, Items: itemAdapter{f}, Statuses: statusAdapter{f}}
+}
+
+type fakeSub struct {
+	ch     chan domain.Change
+	mu     sync.Mutex
+	scopes []domain.ChangeScope
+	closed bool
+}
+
+func newFakeSub() *fakeSub { return &fakeSub{ch: make(chan domain.Change, 16)} }
+
+func (s *fakeSub) Changes() <-chan domain.Change { return s.ch }
+
+func (s *fakeSub) Watch(scope domain.ChangeScope) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.scopes = append(s.scopes, scope)
+}
+
+func (s *fakeSub) Close() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.closed {
+		s.closed = true
+		close(s.ch)
+	}
+	return nil
+}
+
+func (s *fakeSub) lastScope() domain.ChangeScope {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.scopes) == 0 {
+		return domain.ChangeScope{}
+	}
+	return s.scopes[len(s.scopes)-1]
+}
+
+type harness struct {
+	t     *testing.T
+	m     *model
+	be    *fakeBackend
+	sub   *fakeSub
+	clock time.Time
+}
+
+type harnessOpts struct {
+	overrides map[string][]string
+	view      ViewSpec
+	theme     string
+	corners   string
+	colors    map[string]map[string]string
+	width     int
+	height    int
+}
+
+func newHarness(t *testing.T, be *fakeBackend, overrides map[string][]string) *harness {
+	t.Helper()
+	return newHarnessWith(t, be, harnessOpts{overrides: overrides})
+}
+
+func newHarnessWith(t *testing.T, be *fakeBackend, o harnessOpts) *harness {
+	t.Helper()
+	h := &harness{t: t, be: be, sub: newFakeSub(), clock: testTime}
+	if o.theme == "" {
+		o.theme = themeDark
+	}
+	if o.width == 0 {
+		o.width, o.height = 120, 36
+	}
+	h.m = newModel(appDeps{
+		ctx: context.Background(), services: be.services(), sub: h.sub, log: discardLog(),
+		keys: newKeymap(o.overrides, discardLog()), theme: o.theme, corners: o.corners, colors: o.colors, view: o.view,
+		now: func() time.Time { return h.clock },
+	})
+	h.send(tea.WindowSizeMsg{Width: o.width, Height: o.height})
+	h.run(h.m.Init())
+	return h
+}
+
+func (h *harness) send(msg tea.Msg) {
+	h.t.Helper()
+	_, cmd := h.m.Update(msg)
+	h.run(cmd)
+}
+
+func (h *harness) run(cmd tea.Cmd) {
+	h.t.Helper()
+	for _, msg := range execute(cmd) {
+		h.send(msg)
+	}
+}
+
+func execute(cmd tea.Cmd) []tea.Msg {
+	if cmd == nil {
+		return nil
+	}
+	result := make(chan tea.Msg, 1)
+	go func() { result <- cmd() }()
+	select {
+	case msg := <-result:
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			var out []tea.Msg
+			for _, c := range batch {
+				out = append(out, execute(c)...)
+			}
+			return out
+		}
+		if msg == nil {
+			return nil
+		}
+		return []tea.Msg{msg}
+	case <-time.After(30 * time.Millisecond):
+		return nil
+	}
+}
+
+func (h *harness) keys(keys ...string) {
+	h.t.Helper()
+	for _, k := range keys {
+		h.send(keyMsg(k))
+	}
+}
+
+func (h *harness) typeText(text string) {
+	h.t.Helper()
+	for _, r := range text {
+		h.send(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+}
+
+var namedTestKeys = map[string]tea.KeyPressMsg{
+	"enter":     {Code: tea.KeyEnter},
+	"esc":       {Code: tea.KeyEscape},
+	"tab":       {Code: tea.KeyTab},
+	"shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift},
+	"space":     {Code: tea.KeySpace, Text: " "},
+	"down":      {Code: tea.KeyDown},
+	"up":        {Code: tea.KeyUp},
+	"backspace": {Code: tea.KeyBackspace},
+}
+
+func keyMsg(k string) tea.KeyPressMsg {
+	if msg, ok := namedTestKeys[k]; ok {
+		return msg
+	}
+	if rest, ok := strings.CutPrefix(k, "ctrl+"); ok {
+		return tea.KeyPressMsg{Code: []rune(rest)[0], Mod: tea.ModCtrl}
+	}
+	r := []rune(k)[0]
+	return tea.KeyPressMsg{Code: r, Text: k}
+}
+
+func (h *harness) press(x, y int) {
+	h.t.Helper()
+	h.send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+}
+
+func (h *harness) release(x, y int) {
+	h.t.Helper()
+	h.send(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+}
+
+func (h *harness) drag(x, y int) {
+	h.t.Helper()
+	h.send(tea.MouseMotionMsg{X: x, Y: y, Button: tea.MouseLeft})
+}
+
+func (h *harness) hoverAt(x, y int) {
+	h.t.Helper()
+	h.send(tea.MouseMotionMsg{X: x, Y: y, Button: tea.MouseNone})
+}
+
+func (h *harness) wheel(x, y int, down bool) {
+	h.t.Helper()
+	button := tea.MouseWheelUp
+	if down {
+		button = tea.MouseWheelDown
+	}
+	h.send(tea.MouseWheelMsg{X: x, Y: y, Button: button})
+}
+
+func (h *harness) click(x, y int) {
+	h.t.Helper()
+	h.press(x, y)
+	h.release(x, y)
+}
+
+func (h *harness) screen() string { return ansi.Strip(h.m.frame) }
+
+func (h *harness) contains(text string) bool { return strings.Contains(h.screen(), text) }
+
+func (h *harness) requireText(text string) {
+	h.t.Helper()
+	if !h.contains(text) {
+		h.t.Fatalf("screen does not contain %q:\n%s", text, h.screen())
+	}
+}
+
+func (h *harness) rowOf(text string) int {
+	for i, line := range strings.Split(h.screen(), "\n") {
+		if strings.Contains(line, text) {
+			return i
+		}
+	}
+	h.t.Fatalf("no row contains %q:\n%s", text, h.screen())
+	return -1
+}
+
+func (h *harness) selectedTitle() string {
+	cd := h.m.ws.focused()
+	if cd == nil {
+		return ""
+	}
+	it, ok := cd.selected()
+	if !ok {
+		return ""
+	}
+	return it.Title
+}
+
+func stripANSI(s string) string { return ansi.Strip(s) }
+
+func splitLines(s string) []string { return strings.Split(s, "\n") }
+
+func contains(s, sub string) bool { return strings.Contains(s, sub) }
+
+func ansiStrip(s string) string { return ansi.Strip(s) }
+
+func containsText(m *model, text string) bool { return strings.Contains(ansi.Strip(m.frame), text) }
+
+func (f *fakeBackend) seedItem(listID int64, title string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextItem++
+	f.items = append(f.items, domain.Item{ID: f.nextItem, ListID: listID, Title: title, Status: domain.StatusTodo})
+}
+
+func domainStatus(key, name, category string) domain.Status {
+	s, _ := domain.NewStatus(key, name, domain.Category(category))
+	return s
+}
+
+func (h *harness) regionOf(kind hitKind, match func(hitTarget) bool) rect {
+	h.t.Helper()
+	regions := h.m.hits.regions
+	for i := len(regions) - 1; i >= 0; i-- {
+		r := regions[i]
+		if r.target.kind == kind && (match == nil || match(r.target)) && !r.area.empty() {
+			return r.area
+		}
+	}
+	h.t.Fatalf("no hit region of kind %d on screen:\n%s", kind, h.screen())
+	return rect{}
+}
+
+func (h *harness) hasRegion(kind hitKind, match func(hitTarget) bool) bool {
+	for _, r := range h.m.hits.regions {
+		if r.target.kind == kind && (match == nil || match(r.target)) && !r.area.empty() {
+			return true
+		}
+	}
+	return false
+}
+
+func forList(id int64) func(hitTarget) bool { return func(t hitTarget) bool { return t.list == id } }
+
+func forItem(id int64) func(hitTarget) bool { return func(t hitTarget) bool { return t.item == id } }
+
+func (h *harness) clickRegion(kind hitKind, match func(hitTarget) bool) {
+	h.t.Helper()
+	r := h.regionOf(kind, match)
+	h.click(r.x+r.w/2, r.y)
+}
+
+func (h *harness) line(y int) string {
+	lines := splitLines(h.screen())
+	if y < 0 || y >= len(lines) {
+		h.t.Fatalf("row %d outside the %d-row screen", y, len(lines))
+	}
+	return lines[y]
+}
