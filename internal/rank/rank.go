@@ -45,6 +45,30 @@ func Between(lower, upper string) (string, error) {
 	}
 }
 
+func Spread(lower, upper string, n int) ([]string, error) {
+	keys := make([]string, 0, max(n, 0))
+	if err := spread(lower, upper, n, &keys); err != nil {
+		return nil, err
+	}
+	return keys, nil
+}
+
+func spread(lower, upper string, n int, keys *[]string) error {
+	if n <= 0 {
+		return nil
+	}
+	mid, err := Between(lower, upper)
+	if err != nil {
+		return err
+	}
+	left := (n - 1) / 2
+	if err := spread(lower, mid, left, keys); err != nil {
+		return err
+	}
+	*keys = append(*keys, mid)
+	return spread(mid, upper, n-1-left, keys)
+}
+
 func before(upper string) (string, error) {
 	integer, err := integerPart(upper)
 	if err != nil {

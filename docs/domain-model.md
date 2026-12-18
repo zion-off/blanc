@@ -52,12 +52,14 @@ Events go to an `EventSink`. The hook runner is one. Services use a discarding s
 
 Items are kept in a manual order with a fractional index. Each item has a `Rank`, a string over the characters `0-9A-Za-z`. Ranks are compared bytewise, and the items of a list are ordered by `(rank, id)`.
 
-To put an item between two others, the `rank` package creates a string that sorts between their ranks. Only the moved item is written. Placing an item at the top creates a rank before the first one, and the bottom creates one after the last.
+To put an item between two others, the `rank` package creates a string that sorts between their ranks. Usually only the moved item is written. Placing an item at the top creates a rank before the first one, and the bottom creates one after the last.
 
 ```go
 between, err := rank.Between(before.Rank, after.Rank)
 ```
 
-A `Placement` (`PlaceTop`, `PlaceBottom`, `PlaceBefore(id)`, `PlaceAfter(id)`) describes where an item should go, and the service turns it into a rank.
+A `Placement` (`PlaceTop`, `PlaceBottom`, `PlaceBefore(id)`, `PlaceAfter(id)`) describes where an item should go, and the service turns it into a rank from the items directly before and after the anchor. Within one process, placements in the same list take turns, so two of them never pick the same rank.
+
+Two processes adding to a list at the same moment can still give two items the same rank. They stay in `id` order, but there is no rank between them. When an item has to go next to such a tie, the service first gives the tied items distinct ranks in their current order (`rank.Spread`) and then places the item. Each of those writes is checked against the `UpdatedAt` it read, and they go out in an order that keeps the list in the same visible order after every single write, so a failure halfway leaves nothing out of place. A stored rank that is not a valid key fails the placement with an error naming the list; moving that item gives it a fresh rank.
 
 Because ranks are compared as bytes, a store must use a binary collation for the column that holds them. The [store protocol](/store-protocol#what-a-backend-must-guarantee) states this rule, and the contract suite checks it.

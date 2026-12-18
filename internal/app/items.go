@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"strconv"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -20,20 +21,23 @@ type Items struct {
 	lists    listLookup
 	statuses statusLookup
 	ranks    rankAllocator
+	locks    *listLocks
 	clock    Clock
 	sink     EventSink
 	log      *slog.Logger
 }
 
 func NewItems(items ItemRepository, lists listLookup, statuses statusLookup, clock Clock, sink EventSink, log *slog.Logger) *Items {
+	log = log.With("component", "items")
 	return &Items{
 		items:    items,
 		lists:    lists,
 		statuses: statuses,
-		ranks:    rankAllocator{items: items},
+		ranks:    rankAllocator{items: items, clock: clock, log: log},
+		locks:    &listLocks{},
 		clock:    clock,
 		sink:     sink,
-		log:      log.With("component", "items"),
+		log:      log,
 	}
 }
 
@@ -50,15 +54,23 @@ func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, a
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
 	}
-	key, err := s.ranks.allocate(ctx, listID, at, 0)
+	var item domain.Item
+	err = retryOnConflict(ctx, s.log, "add item", func() error {
+		unlock, err := s.locks.lock(ctx, listID)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		key, _, err := s.ranks.allocate(ctx, listID, at, 0)
+		if err != nil {
+			return err
+		}
+		if item, err = domain.NewItem(listID, draft, key, s.clock.Now()); err != nil {
+			return err
+		}
+		return s.items.Create(ctx, &item)
+	}, "list_id", listID)
 	if err != nil {
-		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
-	}
-	item, err := domain.NewItem(listID, draft, key, s.clock.Now())
-	if err != nil {
-		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
-	}
-	if err := s.items.Create(ctx, &item); err != nil {
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
 	}
 	s.log.InfoContext(ctx, "item added", "item_id", item.ID, "list_id", listID, "status", item.Status, "rank", item.Rank)
@@ -181,9 +193,19 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 		if target == current.ListID && at.AnchorID == id && (at.Kind == domain.PlacedBefore || at.Kind == domain.PlacedAfter) {
 			return nil
 		}
-		key, err := s.ranks.allocate(ctx, target, at, id)
+		unlock, err := s.locks.lock(ctx, target)
 		if err != nil {
 			return err
+		}
+		defer unlock()
+		key, reranked, err := s.ranks.allocate(ctx, target, at, id)
+		if err != nil {
+			return err
+		}
+		if reranked {
+			if current, err = s.reread(ctx, current); err != nil {
+				return err
+			}
 		}
 		next := current
 		next.Place(target, key, s.clock.Now())
@@ -206,6 +228,17 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 		s.publish(ctx, domain.Event{Name: domain.EventItemMoved, Item: &after})
 	}
 	return after, nil
+}
+
+func (s *Items) reread(ctx context.Context, item domain.Item) (domain.Item, error) {
+	current, err := s.items.Get(ctx, item.ID)
+	if err != nil {
+		return domain.Item{}, err
+	}
+	if current.ListID != item.ListID {
+		return domain.Item{}, domain.Conflict("item", strconv.FormatInt(item.ID, 10))
+	}
+	return current, nil
 }
 
 func (s *Items) Delete(ctx context.Context, id int64) error {

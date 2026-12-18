@@ -139,3 +139,52 @@ func TestBetween_RepeatedInsertAtSamePositionGrowsSlowly(t *testing.T) {
 		t.Errorf("key length %d after 200 same-slot inserts is unreasonably long", len(upper))
 	}
 }
+
+func TestSpread(t *testing.T) {
+	smallest := "A" + strings.Repeat("0", 26)
+	largest := strings.Repeat("z", 27)
+	cases := []struct {
+		lower, upper string
+		n, maxLen    int
+	}{
+		{"a0", "a1", 10000, 5},
+		{"a0", "a1", 3, 3},
+		{"a0", "a0V", 1, 3},
+		{"", "", 100, 3},
+		{"", smallest + "1", 50, 0},
+		{largest, "", 50, 0},
+		{smallest + "1", smallest + "2", 1000, 0},
+		{"a01", "", 7, 0},
+	}
+	for _, tc := range cases {
+		keys, err := rank.Spread(tc.lower, tc.upper, tc.n)
+		if err != nil {
+			t.Fatalf("Spread(%q, %q, %d): %v", tc.lower, tc.upper, tc.n, err)
+		}
+		if len(keys) != tc.n {
+			t.Fatalf("Spread(%q, %q, %d) gave %d keys", tc.lower, tc.upper, tc.n, len(keys))
+		}
+		prev := tc.lower
+		for i, key := range keys {
+			if (prev != "" && key <= prev) || (tc.upper != "" && key >= tc.upper) {
+				t.Fatalf("Spread(%q, %q, %d)[%d] = %q, not strictly between %q and %q", tc.lower, tc.upper, tc.n, i, key, prev, tc.upper)
+			}
+			if _, err := rank.Between(key, ""); err != nil {
+				t.Fatalf("Spread(%q, %q, %d)[%d] = %q is not a valid key: %v", tc.lower, tc.upper, tc.n, i, key, err)
+			}
+			if tc.maxLen > 0 && len(key) > tc.maxLen {
+				t.Errorf("Spread(%q, %q, %d)[%d] = %q is longer than %d", tc.lower, tc.upper, tc.n, i, key, tc.maxLen)
+			}
+			prev = key
+		}
+	}
+	if keys, err := rank.Spread("a0", "a1", 0); err != nil || len(keys) != 0 {
+		t.Errorf("Spread of nothing = %v, %v", keys, err)
+	}
+	if _, err := rank.Spread("a1", "a0", 2); !errors.Is(err, rank.ErrOrder) {
+		t.Errorf("reversed bounds: got %v, want ErrOrder", err)
+	}
+	if _, err := rank.Spread("Z!", "", 2); !errors.Is(err, rank.ErrInvalidKey) {
+		t.Errorf("corrupt bound: got %v, want ErrInvalidKey", err)
+	}
+}
