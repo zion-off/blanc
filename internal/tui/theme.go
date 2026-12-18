@@ -108,14 +108,8 @@ func depthOf(p colorprofile.Profile) tokens.Depth {
 }
 
 var statusTokens = map[string]func(*theme) color.Color{
-	domain.StatusTodo:       func(t *theme) color.Color { return t.open },
-	"someday":               func(t *theme) color.Color { return t.open },
-	domain.StatusCancelled:  func(t *theme) color.Color { return t.open },
-	domain.StatusInProgress: func(t *theme) color.Color { return t.prog },
-	"in-review":             func(t *theme) color.Color { return t.review },
-	domain.StatusBlocked:    func(t *theme) color.Color { return t.blocked },
-	domain.StatusDone:       func(t *theme) color.Color { return t.closed },
-	"shipped":               func(t *theme) color.Color { return t.closed },
+	"in-review":          func(t *theme) color.Color { return t.review },
+	domain.StatusBlocked: func(t *theme) color.Color { return t.blocked },
 }
 
 func (t *theme) statusColor(s domain.Status) color.Color {

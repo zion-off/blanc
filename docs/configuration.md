@@ -98,8 +98,8 @@ down = ["n", "ctrl+n"]
 | `sel_inactive` | The selected row of a card that has no focus |
 | `open` | Statuses in the open category, such as To do |
 | `prog` | Statuses in the active category, such as In progress |
-| `review` | In review |
-| `blocked` | Blocked |
+| `review` | The `in-review` status, whatever its category |
+| `blocked` | The `blocked` status |
 | `closed` | Statuses in the closed category, such as Done |
 
 ## Views
