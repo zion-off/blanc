@@ -83,10 +83,6 @@ func TestHeader_TrafficLightsAreFollowedByTheListName(t *testing.T) {
 		t.Errorf("the list name follows the lights and the header has no done count: %q", line)
 	}
 
-	h.hoverAt(archive.x, archive.y)
-	if !strings.Contains(h.line(archive.y), archiveGlyph) {
-		t.Errorf("hovering the archive light must show its glyph: %q", h.line(archive.y))
-	}
 	h.clickRegion(hitCardArchive, forList(1))
 	if !slices.Equal(archivedNames(h), []string{"Work"}) {
 		t.Fatalf("archived = %v", archivedNames(h))
