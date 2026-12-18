@@ -32,14 +32,14 @@ func itemHandlers(repo app.ItemRepository) table {
 			}
 			return out, nil
 		}),
-		wire.MethodItemsUpdate: handle(func(ctx context.Context, p wire.ItemUpdateParams) (wire.Empty, error) {
+		wire.MethodItemsUpdate: handleVoid(func(ctx context.Context, p wire.ItemUpdateParams) error {
 			if p.ExpectedUpdatedAt.IsZero() {
-				return wire.Empty{}, domain.Invalid("expected_updated_at is required")
+				return domain.Invalid("expected_updated_at is required")
 			}
-			return wire.Empty{}, repo.Update(ctx, p.Item.ToDomain(), p.ExpectedUpdatedAt.UTC())
+			return repo.Update(ctx, p.Item.ToDomain(), p.ExpectedUpdatedAt.UTC())
 		}),
-		wire.MethodItemsDelete: handle(func(ctx context.Context, p wire.IDParams) (wire.Empty, error) {
-			return wire.Empty{}, repo.Delete(ctx, p.ID)
+		wire.MethodItemsDelete: handleVoid(func(ctx context.Context, p wire.IDParams) error {
+			return repo.Delete(ctx, p.ID)
 		}),
 	}
 }

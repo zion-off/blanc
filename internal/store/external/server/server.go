@@ -117,29 +117,40 @@ func (s *session) process(ctx context.Context, line []byte) bool {
 		return false
 	}
 	switch {
+	case !msg.IsRequest() && !msg.IsNotification():
+		s.log.Warn("ignoring unexpected message from host")
 	case msg.IsRequest() && msg.Method == wire.MethodInitialize:
 		s.initialize(ctx, msg)
-	case msg.IsRequest() && msg.Method == wire.MethodShutdown:
-		return s.shutdown(msg)
 	case msg.IsNotification() && msg.Method == wire.MethodCancel:
 		s.cancel(msg)
-	case msg.IsRequest() || msg.IsNotification():
-		s.dispatch(ctx, msg)
+	case s.st == nil:
+		s.rejectUninitialized(msg)
+	case msg.IsRequest() && msg.Method == wire.MethodShutdown:
+		return s.shutdown(msg)
 	default:
-		s.log.Warn("ignoring unexpected message from host")
+		s.dispatch(ctx, msg)
 	}
 	return false
 }
 
-func (s *session) dispatch(ctx context.Context, msg wire.Message) {
-	if s.st == nil {
-		s.reject(msg, &wire.RPCError{Code: wire.CodeNotInitialized, Message: "initialize must be called first"})
+func (s *session) rejectUninitialized(msg wire.Message) {
+	if msg.IsNotification() {
+		s.log.Debug("ignoring notification before initialize", "method", msg.Method)
 		return
 	}
+	s.log.Warn("request before initialize", "method", msg.Method)
+	s.replyError(msg.ID, &wire.RPCError{Code: wire.CodeNotInitialized, Message: "initialize must be called first"})
+}
+
+func (s *session) dispatch(ctx context.Context, msg wire.Message) {
 	h, ok := s.handlers[msg.Method]
 	if !ok {
 		s.log.Warn("unknown method", "method", msg.Method, "request", msg.IsRequest())
 		s.reject(msg, &wire.RPCError{Code: wire.CodeMethodNotFound, Message: "method not found: " + msg.Method})
+		return
+	}
+	if msg.Method == wire.MethodChangesWatch {
+		s.execute(ctx, msg, h)
 		return
 	}
 	reqCtx, done := s.track(ctx, msg)

@@ -47,14 +47,14 @@ func listHandlers(repo app.ListRepository) table {
 			}
 			return out, nil
 		}),
-		wire.MethodListsUpdate: handle(func(ctx context.Context, p wire.ListUpdateParams) (wire.Empty, error) {
+		wire.MethodListsUpdate: handleVoid(func(ctx context.Context, p wire.ListUpdateParams) error {
 			if p.ExpectedUpdatedAt.IsZero() {
-				return wire.Empty{}, domain.Invalid("expected_updated_at is required")
+				return domain.Invalid("expected_updated_at is required")
 			}
-			return wire.Empty{}, repo.Update(ctx, p.List.ToDomain(), p.ExpectedUpdatedAt.UTC())
+			return repo.Update(ctx, p.List.ToDomain(), p.ExpectedUpdatedAt.UTC())
 		}),
-		wire.MethodListsDelete: handle(func(ctx context.Context, p wire.IDParams) (wire.Empty, error) {
-			return wire.Empty{}, repo.Delete(ctx, p.ID)
+		wire.MethodListsDelete: handleVoid(func(ctx context.Context, p wire.IDParams) error {
+			return repo.Delete(ctx, p.ID)
 		}),
 	}
 }
