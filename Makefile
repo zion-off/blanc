@@ -21,7 +21,7 @@ portability:
 	@for os in darwin windows; do GOOS=$$os GOARCH=amd64 go vet ./... || exit 1; done
 
 man-lint:
-	groff -man -ww -z man/blanc.1
+	{ groff -man -ww -z man/blanc.1 2>&1 || echo "groff exited with status $$?"; } | (! grep .)
 
 install: build
 	install -d $(PREFIX)/bin $(PREFIX)/share/man/man1
