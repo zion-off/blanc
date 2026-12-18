@@ -64,6 +64,17 @@ func truncate(s string, width int) string {
 	return ansi.Truncate(s, width, "…")
 }
 
+func truncateLeft(s string, width int) string {
+	w := ansi.StringWidth(s)
+	if w <= width {
+		return s
+	}
+	if width <= 0 {
+		return ""
+	}
+	return "…" + ansi.TruncateLeft(s, w-width+1, "")
+}
+
 func textWidthMax(s string) int {
 	w := 0
 	for _, l := range strings.Split(s, "\n") {
