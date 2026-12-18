@@ -101,9 +101,6 @@ func (w *workspace) setSummaries(summaries []domain.ListSummary) summaryDiff {
 		if !w.seen[r.ID] {
 			w.seen[r.ID] = true
 			diff.added = append(diff.added, r.ID)
-			if w.follow {
-				w.shown = append(w.shown, r.ID)
-			}
 		}
 	}
 	for _, old := range w.lists {
@@ -114,6 +111,11 @@ func (w *workspace) setSummaries(summaries []domain.ListSummary) summaryDiff {
 	w.lists = rows
 	for _, id := range diff.removed {
 		w.forget(id)
+	}
+	if w.follow {
+		for _, id := range diff.added {
+			w.show(id)
+		}
 	}
 	w.syncCards()
 	w.fixFocus()
