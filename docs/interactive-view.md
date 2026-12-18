@@ -16,7 +16,7 @@ Each list is a card in a grid, and the items of a list are the rows of its card.
 - A card header has three traffic lights on the left, followed by the list number (for jumping with `1` to `9`), the list name and its assignee. The lights are red to archive the list, yellow to hide the card (on a maximized card it restores the grid, like `Esc`) and green to maximize it. They are colored on the focused card and gray elsewhere until the pointer is over the header. Without color, the light under the pointer shows its action instead: `↧` archive, `−` hide and `⤢` maximize (`⤡` restore).
 - A row shows the title, the assignee, and on the right the status, colored by its category, except that `blocked` and `in-review` have colors of their own. Finished items are dimmed and cancelled items are struck through.
 - Cards are never squeezed below about 46 columns. When the rows of cards do not fit, the card area scrolls.
-- The lists bar at the top has a chip for every list with its `done/total` count. Click a chip to show or hide that list. `＋ New list` at the end creates a list in place. `Show all` and `Hide all` are on the right.
+- The lists bar at the top has a chip for every list with its `done/total` count. Click a list chip to show or hide that list. `＋ New list` at the end creates a list in place. `Show all` and `Hide all` are on the right.
 - The `Archived (N)` chip next to `＋ New list` opens the archived lists. An archived list leaves the bar and the grid, keeps its items, and can be restored or deleted from the `Archived` dialog. When the list chips run short of room, the bar first shortens `＋ New list` to `＋` and the chip to `↧N`, then drops the shown count, then the chip itself; `V` still opens the dialog.
 
 ### Maximize
@@ -32,7 +32,7 @@ Click the status of a row, or press `s`, to open a small popover beside it. It l
 | Action | Result |
 | --- | --- |
 | Click a card or row | Select it |
-| Click a chip | Show or hide that list |
+| Click a list chip | Show or hide that list |
 | Double-click a row | Edit its title |
 | Hover | Highlight |
 | Wheel | Scroll |
