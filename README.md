@@ -24,7 +24,7 @@ Bump the Go toolchain  @codex     In progress
 ＋ Add item                                        ＋ Add item
 ```
 
-The bar across the top has a chip for each list with its done and total count, and clicking a chip shows or hides that card. The mouse works the way it does in a graphical program. You can click a row to select it, double-click it to edit the title, drag it to reorder the list, or drag it onto another card to move it there. The keys follow Vim, and many of them take a count, as in `5j`. `x` finishes an item, `s` changes its status, `A` assigns it and `?` lists every key. `z` maximizes a card and opens an inspector beside it with the selected item's status, assignee, last update and notes.
+The bar across the top has a chip for each list with its done and total count, and clicking a list chip shows or hides that card. The mouse works the way it does in a graphical program. You can click a row to select it, double-click it to edit the title, drag it to reorder the list, or drag it onto another card to move it there. The keys follow Vim, and many of them take a count, as in `5j`. `x` finishes an item, `s` changes its status, `A` assigns it and `?` lists every key. `z` maximizes a card and opens an inspector beside it with the selected item's status, assignee, last update and notes.
 
 The view shows changes from every process as they happen, without polling. When an agent runs `blanc item set-status` in another terminal, the row changes on screen. Each terminal can show its own set of lists. `blanc --lists Backlog` shows one list, `blanc --max Backlog` opens with that card maximized, and a `[view.NAME]` table in your config saves a set of lists for `blanc --view NAME`. Two terminals can show different views of the same lists at once.
 
