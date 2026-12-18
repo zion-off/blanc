@@ -33,6 +33,7 @@ Hooks are defined in the user config file, `~/.config/blanc/config.toml`. A proj
 | Event | When |
 | --- | --- |
 | `list.created`, `list.updated`, `list.deleted` | A list changes. |
+| `list.archived`, `list.unarchived` | A list is archived or restored. |
 | `item.created`, `item.updated`, `item.deleted` | An item changes. `item.updated` is the generic event, and it also covers assignment. |
 | `item.status_changed` | An item gets a different status. |
 | `item.moved` | An item moves inside its list or to another list. |

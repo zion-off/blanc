@@ -97,6 +97,28 @@ func TestSpec_Matches(t *testing.T) {
 	}
 }
 
+func TestRunner_ListPayloadCarriesTheArchivedFlag(t *testing.T) {
+	rec := &recorder{}
+	runner := hooks.NewRunner([]hooks.Spec{{Event: "list.archived", Run: "note"}}, rec, discard)
+
+	runner.Publish(context.Background(), domain.Event{
+		Name: domain.EventListArchived, At: time.Now(), List: &domain.List{ID: 5, Name: "Work", Archived: true},
+	})
+	runner.Close()
+
+	if len(rec.calls) != 1 {
+		t.Fatalf("ran %d hooks, want 1", len(rec.calls))
+	}
+	var payload struct {
+		List struct {
+			Archived bool `json:"archived"`
+		} `json:"list"`
+	}
+	if err := json.Unmarshal(rec.calls[0].stdin, &payload); err != nil || !payload.List.Archived {
+		t.Errorf("payload = %s, %v", rec.calls[0].stdin, err)
+	}
+}
+
 func TestRunner_RunsMatchingHooksWithPayloadAndEnvironment(t *testing.T) {
 	rec := &recorder{}
 	runner := hooks.NewRunner([]hooks.Spec{

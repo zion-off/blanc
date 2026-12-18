@@ -74,7 +74,7 @@ run = "notify-send 'Done' \"$BLANC_ITEM_TITLE\""
 timeout = "5s"
 ```
 
-Hooks run a shell command after a matching event, with the event as JSON on stdin and `BLANC_EVENT`, `BLANC_LIST_ID`, `BLANC_ITEM_ID`, `BLANC_ITEM_TITLE`, `BLANC_ITEM_STATUS` in the environment. Events: `list.created|updated|deleted`, `item.created|updated|status_changed|moved|deleted`, `status.created|deleted`; globs such as `item.*` work. Hooks do not run inside other hooks.
+Hooks run a shell command after a matching event, with the event as JSON on stdin and `BLANC_EVENT`, `BLANC_LIST_ID`, `BLANC_ITEM_ID`, `BLANC_ITEM_TITLE`, `BLANC_ITEM_STATUS` in the environment. Events: `list.created|updated|deleted|archived|unarchived`, `item.created|updated|status_changed|moved|deleted`, `status.created|deleted`; globs such as `item.*` work. Hooks do not run inside other hooks.
 
 A project file may set the backend, store options, keys, views, corners and colors. It cannot define hooks, `log_file` or backend commands, so cloning a repository never runs code. Ignored settings are reported on stderr.
 

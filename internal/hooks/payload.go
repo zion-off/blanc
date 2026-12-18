@@ -12,6 +12,7 @@ type listPayload struct {
 	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
 	Assignee  string    `json:"assignee"`
+	Archived  bool      `json:"archived"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -48,7 +49,7 @@ type eventPayload struct {
 func encode(e domain.Event) ([]byte, error) {
 	p := eventPayload{Event: e.Name, Time: e.At.UTC(), PreviousStatus: e.PreviousStatus, PreviousListID: e.PreviousListID}
 	if l := e.List; l != nil {
-		p.List = &listPayload{ID: l.ID, Name: l.Name, Assignee: l.Assignee, CreatedAt: l.CreatedAt.UTC(), UpdatedAt: l.UpdatedAt.UTC()}
+		p.List = &listPayload{ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived, CreatedAt: l.CreatedAt.UTC(), UpdatedAt: l.UpdatedAt.UTC()}
 	}
 	if it := e.Item; it != nil {
 		p.Item = &itemPayload{
