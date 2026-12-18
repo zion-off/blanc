@@ -86,7 +86,7 @@ func TestPickerModal_ScrollsWhenLong(t *testing.T) {
 
 func TestHelpModal_Scrolls(t *testing.T) {
 	km := newKeymap(nil, discardLog())
-	m := newHelpModal(newTheme(themeDark, nil, cornersRounded), km.helpSections(), 8)
+	m := newHelpModal(newTheme(themeDark, nil, cornersRounded), km.helpSections(), 8, 120)
 	first := m.view()
 	m.update(keyMsg("j"))
 	m.update(keyMsg("j"))
@@ -277,7 +277,7 @@ func TestHelpModal_ShowsEachKeyAsItsOwnChip(t *testing.T) {
 	m := newHelpModal(th, []helpSection{{title: "General", entries: []helpEntry{
 		{keys: "l / right / tab", desc: "Focus the next card"},
 		{keys: helpUnbound, desc: "Show this help"},
-	}}}, 20)
+	}}}, 20, 120)
 	view := ansi.Strip(m.view())
 	for _, want := range []string{"General", " l ", " right ", " tab ", "Focus the next card", "(unbound)", "esc to close"} {
 		if !strings.Contains(view, want) {
@@ -286,5 +286,18 @@ func TestHelpModal_ShowsEachKeyAsItsOwnChip(t *testing.T) {
 	}
 	if strings.Contains(view, " / ") {
 		t.Errorf("keys must not be joined with slashes:\n%s", view)
+	}
+}
+
+func TestHelpModal_FitsNarrowTerminals(t *testing.T) {
+	km := newKeymap(nil, discardLog())
+	for _, width := range []int{40, 60, 80} {
+		m := newHelpModal(newTheme(themeDark, nil, cornersSquare), km.helpSections(), 10, width)
+		if got := textWidthMax(m.view()); got > width {
+			t.Errorf("help is %d columns wide in a %d column terminal", got, width)
+		}
+		if view := ansi.Strip(m.view()); !strings.Contains(view, "…") && width < 80 {
+			t.Errorf("long descriptions must be truncated with an ellipsis at width %d:\n%s", width, view)
+		}
 	}
 }

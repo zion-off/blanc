@@ -77,8 +77,8 @@ func (c *controller) performCards(a action) (tea.Cmd, bool) {
 		c.log.Info("quit requested")
 		return tea.Quit, true
 	case actHelp:
-		_, h := c.size()
-		c.ov.modals.push(newHelpModal(c.th, c.keys.helpSections(), h-6))
+		w, h := c.size()
+		c.ov.modals.push(newHelpModal(c.th, c.keys.helpSections(), h-6, w))
 		return nil, true
 	case actReload:
 		return c.reload(reloadPlan{summaries: true, statuses: true, items: map[int64]bool{allShownLists: true}}), true

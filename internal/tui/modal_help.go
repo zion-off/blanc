@@ -15,21 +15,28 @@ type helpModal struct {
 }
 
 const (
-	helpKeyGap  = 1
-	helpDescGap = 3
-	helpMouse   = "Mouse: click, double-click to edit, drag to reorder or move, wheel to scroll."
-	helpUnbound = "(unbound)"
+	helpKeyGap   = 1
+	helpDescGap  = 3
+	helpMouse    = "Mouse: click, double-click to edit, drag to reorder or move, wheel to scroll."
+	helpUnbound  = "(unbound)"
+	helpMinWidth = 30
 )
 
-func newHelpModal(th *theme, sections []helpSection, maxRows int) *helpModal {
+func newHelpModal(th *theme, sections []helpSection, maxRows, maxWidth int) *helpModal {
 	keyW := 0
 	for _, s := range sections {
 		for _, e := range s.entries {
 			keyW = max(keyW, keyChipsWidth(e.keys))
 		}
 	}
+	natural := textWidth(helpMouse)
+	for _, s := range sections {
+		for _, e := range s.entries {
+			natural = max(natural, keyW+helpDescGap+textWidth(e.desc))
+		}
+	}
+	contentW := clamp(natural, min(natural, helpMinWidth), max(helpMinWidth, maxWidth-boxChromeW))
 	var lines []string
-	contentW := textWidth(helpMouse)
 	for i, s := range sections {
 		if i > 0 {
 			lines = append(lines, "")
@@ -39,12 +46,11 @@ func newHelpModal(th *theme, sections []helpSection, maxRows int) *helpModal {
 			var l ln
 			paintKeyChips(&l, th, e.keys)
 			l.pad(th, th.card, keyW-l.w+helpDescGap)
-			l.put(th, th.text, th.card, 0, e.desc)
+			l.put(th, th.text, th.card, 0, truncate(e.desc, max(1, contentW-l.w)))
 			lines = append(lines, l.String())
-			contentW = max(contentW, keyW+helpDescGap+textWidth(e.desc))
 		}
 	}
-	lines = append(lines, "", th.onCard(th.dim, 0, helpMouse))
+	lines = append(lines, "", th.onCard(th.dim, 0, truncate(helpMouse, contentW)))
 	return &helpModal{th: th, lines: lines, rows: clamp(len(lines), 1, max(1, maxRows)), contentW: contentW}
 }
 

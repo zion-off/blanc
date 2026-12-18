@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	boxInsetX = 2
-	boxInsetY = 1
+	boxInsetX  = 2
+	boxInsetY  = 1
+	boxChromeW = 4
 )
 
 type modal interface {
