@@ -41,7 +41,7 @@ func testFolding(t *testing.T, connect Connect) {
 	newList(t, st, "Ärger")
 	other := newList(t, st, "Other")
 	other.Name = "ärger"
-	if err := st.Lists().Update(ctx, other); !errors.Is(err, domain.ErrAlreadyExists) {
+	if err := st.Lists().Update(ctx, other, listReadAt(t, st, other.ID)); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("rename Other to ärger while Ärger exists: got %v, want ErrAlreadyExists", err)
 	}
 }

@@ -29,6 +29,7 @@ func Run(t *testing.T, newBackend Backend) {
 		{"moves", testListMoves},
 		{"search", testTextSearch},
 		{"folding", testFolding},
+		{"conflicts", testConflicts},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, newBackend(t)) })
@@ -94,12 +95,12 @@ func testLists(t *testing.T, connect Connect) {
 	if err := home.Apply(domain.ListPatch{Name: &name, Assignee: &assignee}, epoch.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Lists().Update(ctx, home); err != nil {
+	if err := st.Lists().Update(ctx, home, listReadAt(t, st, home.ID)); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
 	for i, want := range []bool{true, false, true} {
 		home.SetArchived(want, epoch.Add(time.Duration(2+i)*time.Hour))
-		if err := st.Lists().Update(ctx, home); err != nil {
+		if err := st.Lists().Update(ctx, home, listReadAt(t, st, home.ID)); err != nil {
 			t.Fatalf("Update archived=%v: %v", want, err)
 		}
 		if got, err := st.Lists().Get(ctx, home.ID); err != nil || got.Archived != want {
@@ -128,7 +129,7 @@ func testLists(t *testing.T, connect Connect) {
 	clash := "work"
 	other := home
 	other.Name = clash
-	if err := st.Lists().Update(ctx, other); !errors.Is(err, domain.ErrAlreadyExists) {
+	if err := st.Lists().Update(ctx, other, listReadAt(t, st, other.ID)); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("rename onto existing: got %v, want ErrAlreadyExists", err)
 	}
 
@@ -193,7 +194,7 @@ func testItems(t *testing.T, connect Connect) {
 
 	who := "Sam"
 	second.Apply(domain.ItemPatch{Assignee: &who}, epoch)
-	if err := st.Items().Update(ctx, second); err != nil {
+	if err := st.Items().Update(ctx, second, itemReadAt(t, st, second.ID)); err != nil {
 		t.Fatal(err)
 	}
 	assigned, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Assignee: "sam"})
@@ -208,7 +209,7 @@ func testItems(t *testing.T, connect Connect) {
 
 	bad := first
 	bad.Status = "no-such-status"
-	if err := st.Items().Update(ctx, bad); !errors.Is(err, domain.ErrInvalid) {
+	if err := st.Items().Update(ctx, bad, itemReadAt(t, st, bad.ID)); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown status on update: got %v, want ErrInvalid", err)
 	}
 	orphan, _ := domain.NewItem(9999, domain.ItemDraft{Title: "x"}, "a0", epoch)
@@ -301,7 +302,7 @@ func testFeed(t *testing.T, connect Connect) {
 
 	done := domain.StatusDone
 	wanted.Apply(domain.ItemPatch{Status: &done}, epoch)
-	if err := writer.Items().Update(ctx, wanted); err != nil {
+	if err := writer.Items().Update(ctx, wanted, itemReadAt(t, writer, wanted.ID)); err != nil {
 		t.Fatal(err)
 	}
 	if got := next(t, sub); got.Op != domain.OpUpdated || got.Ref == "" {
@@ -394,7 +395,7 @@ func testListMoves(t *testing.T, connect Connect) {
 	sub.Watch(domain.ChangeScope{ListIDs: []int64{from.ID}})
 
 	item.ListID, item.Rank = to.ID, "b0"
-	if err := writer.Items().Update(ctx, item); err != nil {
+	if err := writer.Items().Update(ctx, item, itemReadAt(t, writer, item.ID)); err != nil {
 		t.Fatalf("move to another list: %v", err)
 	}
 	got, err := writer.Items().Get(ctx, item.ID)
@@ -412,7 +413,7 @@ func testListMoves(t *testing.T, connect Connect) {
 	}
 
 	item.ListID = 9999
-	if err := writer.Items().Update(ctx, item); !errors.Is(err, domain.ErrInvalid) {
+	if err := writer.Items().Update(ctx, item, itemReadAt(t, writer, item.ID)); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("move to a missing list: got %v, want ErrInvalid", err)
 	}
 }

@@ -52,4 +52,4 @@ Items are kept in a manual order. `blanc item mv` and the interactive view chang
 
 ## Changes and live updates
 
-The store records every change to a list, item or status. Two terminals and a script running at the same time all see each other's changes, and the interactive view listens only to the lists on screen. See [Data stores](/data-stores) for how this works with other stores.
+The store records every change to a list, item or status. Two terminals and a script running at the same time all see each other's changes, and the interactive view listens only to the lists on screen. When two of them change the same list or item at once, neither undoes the other: blanc notices that the record changed after it read it, reads it again and reapplies its own change. If the record keeps changing, blanc stops with a conflict error and leaves that record as it was. A command that changes several items, such as `blanc item done 1 2` or `blanc item add` reading titles from standard input, stops at that item: the items before it keep their changes. See [Data stores](/data-stores) for how this works with other stores.

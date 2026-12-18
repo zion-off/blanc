@@ -11,9 +11,19 @@ import (
 func failed(ctx context.Context, log *slog.Logger, op string, err error, attrs ...any) error {
 	level := slog.LevelError
 	if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalid) ||
-		errors.Is(err, domain.ErrAlreadyExists) || errors.Is(err, domain.ErrInUse) {
+		errors.Is(err, domain.ErrAlreadyExists) || errors.Is(err, domain.ErrInUse) ||
+		errors.Is(err, domain.ErrConflict) {
 		level = slog.LevelWarn
 	}
 	log.Log(ctx, level, op+" failed", append(attrs, "error", err)...)
 	return err
+}
+
+func retryOnConflict(ctx context.Context, log *slog.Logger, op string, attempt func() error, attrs ...any) error {
+	err := attempt()
+	if !errors.Is(err, domain.ErrConflict) {
+		return err
+	}
+	log.DebugContext(ctx, op+" raced a concurrent change; retrying", append(attrs[:len(attrs):len(attrs)], "error", err)...)
+	return attempt()
 }

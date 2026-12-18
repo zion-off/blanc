@@ -76,6 +76,7 @@ func TestErrorKinds(t *testing.T) {
 		{fmt.Errorf("wrapped: %w", domain.AlreadyExists("list", "x")), wire.KindAlreadyExists, domain.ErrAlreadyExists},
 		{domain.Invalid("bad"), wire.KindInvalid, domain.ErrInvalid},
 		{domain.InUse("status", "x", "3 items"), wire.KindInUse, domain.ErrInUse},
+		{domain.Conflict("item", "3"), wire.KindConflict, domain.ErrConflict},
 	}
 	for _, tc := range cases {
 		rpc := wire.ErrorFor(tc.err)
@@ -95,7 +96,7 @@ func TestErrorFor_UnknownErrorsAreInternal(t *testing.T) {
 		t.Fatalf("kind = %s", rpc.Data.Kind)
 	}
 	back := rpc.ToError()
-	for _, sentinel := range []error{domain.ErrNotFound, domain.ErrAlreadyExists, domain.ErrInvalid, domain.ErrInUse} {
+	for _, sentinel := range []error{domain.ErrNotFound, domain.ErrAlreadyExists, domain.ErrInvalid, domain.ErrInUse, domain.ErrConflict} {
 		if errors.Is(back, sentinel) {
 			t.Errorf("internal error must not match %v", sentinel)
 		}

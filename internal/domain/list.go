@@ -37,10 +37,11 @@ func PartitionArchived(summaries []ListSummary) (active, archived []ListSummary)
 }
 
 func NewList(name, assignee string, now time.Time) (List, error) {
-	l := List{CreatedAt: now, UpdatedAt: now}
+	var l List
 	if err := l.Apply(ListPatch{Name: &name, Assignee: &assignee}, now); err != nil {
 		return List{}, err
 	}
+	l.CreatedAt, l.UpdatedAt = now, now
 	return l, nil
 }
 
@@ -63,12 +64,12 @@ func (l *List) Apply(p ListPatch, now time.Time) error {
 		}
 		next.Assignee = assignee
 	}
-	next.UpdatedAt = now
+	next.UpdatedAt = revised(l.UpdatedAt, now)
 	*l = next
 	return nil
 }
 
 func (l *List) SetArchived(archived bool, now time.Time) {
 	l.Archived = archived
-	l.UpdatedAt = now
+	l.UpdatedAt = revised(l.UpdatedAt, now)
 }

@@ -324,3 +324,42 @@ func TestNotificationsNeverGetReplies(t *testing.T) {
 		t.Fatalf("the next message must be the reply to the request, got %+v", reply)
 	}
 }
+
+func TestUpdatesCompareTheReadUpdatedAt(t *testing.T) {
+	h := start(t)
+	h.initialize()
+	stamp := time.Date(2026, 3, 4, 5, 6, 7, 123456000, time.UTC)
+	var list wire.ListResult
+	created := h.call(wire.MethodListsCreate, wire.ListParams{List: wire.List{Name: "Work", CreatedAt: stamp, UpdatedAt: stamp}})
+	if err := json.Unmarshal(created.Result, &list); err != nil {
+		t.Fatalf("lists.create: %s, %v", created.Result, created.Error)
+	}
+	var item wire.ItemResult
+	created = h.call(wire.MethodItemsCreate, wire.ItemParams{Item: wire.Item{ListID: list.List.ID, Title: "task", Status: "todo", Rank: "a0", CreatedAt: stamp, UpdatedAt: stamp}})
+	if err := json.Unmarshal(created.Result, &item); err != nil {
+		t.Fatalf("items.create: %s, %v", created.Result, created.Error)
+	}
+
+	next := stamp.Add(time.Second)
+	renamed, retitled := list.List, item.Item
+	renamed.Name, renamed.UpdatedAt = "Office", next
+	retitled.Title, retitled.UpdatedAt = "retitled", next
+	stale := stamp.Add(-time.Microsecond)
+	wantError(t, h.call(wire.MethodListsUpdate, wire.ListUpdateParams{List: renamed, ExpectedUpdatedAt: stale}), wire.CodeServer, wire.KindConflict)
+	wantError(t, h.call(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: retitled, ExpectedUpdatedAt: stale}), wire.CodeServer, wire.KindConflict)
+	wantError(t, h.call(wire.MethodListsUpdate, wire.ListParams{List: renamed}), wire.CodeServer, wire.KindInvalid)
+	wantError(t, h.call(wire.MethodItemsUpdate, wire.ItemParams{Item: retitled}), wire.CodeServer, wire.KindInvalid)
+	if res := h.call(wire.MethodListsUpdate, wire.ListUpdateParams{List: renamed, ExpectedUpdatedAt: stamp}); res.Error != nil {
+		t.Errorf("lists.update with the read updated_at: %v", res.Error)
+	}
+	if res := h.call(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: retitled, ExpectedUpdatedAt: stamp}); res.Error != nil {
+		t.Errorf("items.update with the read updated_at: %v", res.Error)
+	}
+	wantError(t, h.call(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: retitled, ExpectedUpdatedAt: stamp}), wire.CodeServer, wire.KindConflict)
+
+	var got wire.ItemResult
+	json.Unmarshal(h.call(wire.MethodItemsGet, wire.IDParams{ID: item.Item.ID}).Result, &got)
+	if got.Item.Title != "retitled" || !got.Item.UpdatedAt.Equal(next) {
+		t.Errorf("item after update = %+v", got.Item)
+	}
+}

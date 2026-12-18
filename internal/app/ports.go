@@ -14,7 +14,7 @@ type ListRepository interface {
 	FindByName(ctx context.Context, name string) (domain.List, error)
 	All(ctx context.Context) ([]domain.List, error)
 	Summaries(ctx context.Context) ([]domain.ListSummary, error)
-	Update(ctx context.Context, list domain.List) error
+	Update(ctx context.Context, list domain.List, readAt time.Time) error
 	Delete(ctx context.Context, id int64) error
 }
 
@@ -22,7 +22,7 @@ type ItemRepository interface {
 	Create(ctx context.Context, item *domain.Item) error
 	Get(ctx context.Context, id int64) (domain.Item, error)
 	ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error)
-	Update(ctx context.Context, item domain.Item) error
+	Update(ctx context.Context, item domain.Item, readAt time.Time) error
 	Delete(ctx context.Context, id int64) error
 }
 

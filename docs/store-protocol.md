@@ -67,12 +67,12 @@ Scope       {all_lists: bool, list_ids: [int]}
 | `lists.find_by_name` | `{name}` | `{list}` |
 | `lists.all` | none | `{lists: [List]}` |
 | `lists.summaries` | none | `{lists: [ListSummary]}` |
-| `lists.update` | `{list}` | `null` |
+| `lists.update` | `{list, expected_updated_at}` | `null` |
 | `lists.delete` | `{id}` | `null` |
 | `items.create` | `{item}` (`id` is 0) | `{item}` with `id` assigned |
 | `items.get` | `{id}` | `{item}` |
 | `items.by_list` | `{list_id, filter}` | `{items: [Item]}` |
-| `items.update` | `{item}` | `null` |
+| `items.update` | `{item, expected_updated_at}` | `null` |
 | `items.delete` | `{id}` | `null` |
 | `statuses.create` | `{status}` | `{status}` as stored |
 | `statuses.get` | `{key}` | `{status}` |
@@ -93,6 +93,7 @@ These rules are what blanc's services assume. They are checked by the contract s
 - **Lists.** `name` is unique **case-insensitively**: `Work` and `work`, or `Über` and `über`, conflict (`already_exists`, also on `lists.update`). `lists.find_by_name` matches case-insensitively. `lists.all` and `lists.summaries` are ordered by `id`. `lists.update` stores `archived` and `lists.get`, `lists.all` and `lists.summaries` return it; archived lists are still returned by `lists.all` and `lists.summaries`, and the front ends decide what to show. `lists.delete` also deletes the list's items.
 - **Summaries.** `lists.summaries` returns every list, including empty ones, with `open`, `active` and `closed` set to the number of its items whose status has that category.
 - **Items.** `items.create` fails with `invalid` if the list or the status does not exist. `items.update` fails with `not_found` for an unknown id and `invalid` for an unknown status, and replaces `list_id`, `title`, `notes`, `status`, `assignee`, `rank` and `updated_at` (it never changes `created_at`). A changed `list_id` moves the item to another list and fails with `invalid` if that list does not exist; the backend must then report an `item` `updated` change for both the old and the new list, so subscribers of either list reload. `filter.statuses` matches any of the given status keys; `filter.assignee` matches case-insensitively; `filter.text` matches items whose title or notes contain the text as a substring, ignoring case; an absent filter matches everything.
+- **Stale writes.** `lists.update` and `items.update` carry `expected_updated_at`, the `updated_at` the host read before it changed the record. The field is required; a request without it fails with `invalid`. The backend checks and writes in one atomic step: it replaces the record only if the stored `updated_at` still equals `expected_updated_at` (compared at microsecond precision). Otherwise it changes nothing and fails with `conflict` when the record exists, or `not_found` when it does not. blanc then reads the record again and reapplies its change once. The `updated_at` blanc sends always moves forward by at least one microsecond, so every write changes the value a later write is checked against.
 - **Statuses.** `statuses.create` ignores `builtin` and `position`: the stored status has `builtin: false` and `position` one greater than the highest existing position. A duplicate `key` is `already_exists`. `statuses.all` is ordered by `(position, key)`. `statuses.delete` fails with `in_use` while any item has the status, and with `not_found` for an unknown key.
 - **Built-in statuses.** On `initialize`, make sure every status in `builtin_statuses` exists (insert missing ones with `builtin: true` and the given `position`; leave existing ones alone). Doing this on every start must be safe when several blanc processes start at once.
 - **Errors.** Use the error kinds below so blanc can react to them.
@@ -107,6 +108,7 @@ A failed request gets a JSON-RPC `error`. Domain failures use code `-32000` and 
 | `already_exists` | a unique name or key is taken |
 | `invalid` | the request is understood but not acceptable (unknown status, unknown list, bad value) |
 | `in_use` | the entity cannot be removed because something refers to it |
+| `conflict` | `lists.update` or `items.update` was sent with an `expected_updated_at` that no longer matches, because the record changed since the host read it |
 | `internal` | anything else (I/O failure, bug); blanc reports it as a backend error |
 
 Protocol faults use the standard codes: `-32700` parse error (reply with `"id": null`), `-32600` invalid request (for example a second `initialize`), `-32601` method not found, `-32602` invalid params, and `-32002` not initialized. `-32800` means the request was cancelled (see below).
@@ -262,7 +264,7 @@ Save it as `blanc-store-memory` on `PATH` (executable) and run `blanc --backend 
 blanc-store-check [-v] [--run REGEX] [--option KEY=VALUE]... [--timeout DURATION] COMMAND [ARG]...
 ```
 
-It starts `COMMAND` (with the optional `ARG`s) the way blanc does, once per connection, and runs every case from `internal/store/storetest` through it: lists, items, statuses, moving items between lists, text search, Unicode case folding and the change feed (that case opens two connections to one store, so it exercises two processes sharing data). It prints one line per case as soon as it finishes:
+It starts `COMMAND` (with the optional `ARG`s) the way blanc does, once per connection, and runs every case from `internal/store/storetest` through it: lists, items, statuses, moving items between lists, text search, Unicode case folding, stale writes and the change feed (that case opens two connections to one store, so it exercises two processes sharing data). It prints one line per case as soon as it finishes:
 
 ```
 PASS lists (30ms)

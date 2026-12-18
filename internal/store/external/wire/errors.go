@@ -12,6 +12,7 @@ const (
 	KindAlreadyExists = "already_exists"
 	KindInvalid       = "invalid"
 	KindInUse         = "in_use"
+	KindConflict      = "conflict"
 	KindInternal      = "internal"
 )
 
@@ -23,6 +24,7 @@ var kinds = []struct {
 	{domain.ErrAlreadyExists, KindAlreadyExists},
 	{domain.ErrInvalid, KindInvalid},
 	{domain.ErrInUse, KindInUse},
+	{domain.ErrConflict, KindConflict},
 }
 
 type RPCError struct {
