@@ -23,10 +23,11 @@ type operations struct {
 	items    ItemService
 	statuses StatusService
 	log      *slog.Logger
+	inflight inflight
 }
 
 func (o *operations) run(op string, p reloadPlan, fn func(ctx context.Context) (outcome, error)) tea.Cmd {
-	return func() tea.Msg {
+	return o.inflight.start(o.log, op, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(o.ctx, serviceTimeout)
 		defer cancel()
 		started := time.Now()
@@ -37,8 +38,10 @@ func (o *operations) run(op string, p reloadPlan, fn func(ctx context.Context) (
 		}
 		o.log.Debug("operation done", "op", op, "took", time.Since(started))
 		return opResultMsg{op: op, plan: p, selectItem: out.selectItem, selectList: out.selectList, toast: out.toast}
-	}
+	})
 }
+
+func (o *operations) wait() { o.inflight.wait(o.log) }
 
 func (o *operations) createList(name string) tea.Cmd {
 	return o.run("create list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
