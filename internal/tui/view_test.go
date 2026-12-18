@@ -184,6 +184,8 @@ func TestWindowTitle(t *testing.T) {
 		{"all lists", harnessOpts{}, nil, "blanc — all lists"},
 		{"named view", harnessOpts{view: ViewSpec{Name: "work", Lists: []string{"Work"}}}, nil, "blanc — work"},
 		{"maximized list", harnessOpts{}, []string{"z"}, "blanc — Work"},
+		{"explicit list", harnessOpts{view: ViewSpec{Lists: []string{"Work"}}}, nil, "blanc — Work"},
+		{"explicit lists by name or id", harnessOpts{view: ViewSpec{Lists: []string{"Work", "3"}}}, nil, "blanc — Work, Reading"},
 		{"view name wins over maximized", harnessOpts{view: ViewSpec{Name: "focus", Lists: []string{"Work"}, Maximized: "Work"}}, nil, "blanc — focus"},
 	}
 	for _, tc := range cases {

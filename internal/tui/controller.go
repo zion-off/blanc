@@ -37,6 +37,8 @@ type controller struct {
 
 	pendingList int64
 	pendingItem int64
+
+	viewLists []int64
 }
 
 type jumpMemory struct {
@@ -365,13 +367,27 @@ func (h archivedLists) restore(list domain.ListSummary) tea.Cmd {
 func (h archivedLists) remove(list domain.ListSummary) { h.c.confirmDeleteList(list) }
 
 func (c *controller) windowTitle() string {
-	switch {
-	case strings.TrimSpace(c.view.Name) != "":
-		return "blanc — " + c.view.Name
-	case c.ws.maxed != 0:
-		if l, ok := c.ws.list(c.ws.maxed); ok {
-			return "blanc — " + l.Name
+	if subject := c.titleSubject(); subject != "" {
+		return "blanc — " + subject
+	}
+	return "blanc"
+}
+
+func (c *controller) titleSubject() string {
+	if strings.TrimSpace(c.view.Name) != "" {
+		return c.view.Name
+	}
+	if l, ok := c.ws.list(c.ws.maxed); ok {
+		return l.Name
+	}
+	if c.view.isAll() {
+		return "all lists"
+	}
+	var names []string
+	for _, id := range c.viewLists {
+		if l, ok := c.ws.list(id); ok {
+			names = append(names, l.Name)
 		}
 	}
-	return "blanc — all lists"
+	return strings.Join(names, ", ")
 }

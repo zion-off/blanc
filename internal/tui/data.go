@@ -52,6 +52,7 @@ func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
 	}
 	c.ws.statuses = newStatusBook(msg.statuses)
 	c.ws.init(msg.summaries, msg.ids, msg.maxID, msg.follow)
+	c.viewLists = msg.ids
 	cmds := []tea.Cmd{c.reload(reloadPlan{items: map[int64]bool{allShownLists: true}})}
 	if len(msg.warnings) > 0 {
 		cmds = append(cmds, c.notify(msg.warnings[0], true))
