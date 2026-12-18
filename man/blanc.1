@@ -516,6 +516,7 @@ debug, info, warn or error.
 .TP
 .B log_file
 Log file path.
+A leading ~/ is the home directory.
 .TP
 .B theme
 auto, light or dark.
@@ -530,6 +531,9 @@ Options for the backend
 for example
 .B path
 for sqlite.
+A leading ~/ in
+.B path
+is the home directory.
 Options whose name contains password, secret, token or key are masked by
 .BR "blanc config show" .
 .IP
