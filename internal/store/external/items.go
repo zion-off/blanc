@@ -2,6 +2,7 @@ package external
 
 import (
 	"context"
+	"time"
 
 	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/store/external/wire"
@@ -38,8 +39,9 @@ func (r *itemClient) ByList(ctx context.Context, listID int64, filter domain.Ite
 	return items, nil
 }
 
-func (r *itemClient) Update(ctx context.Context, item domain.Item) error {
-	_, err := write[wire.Empty](ctx, r.sup, wire.MethodItemsUpdate, wire.ItemParams{Item: wire.ItemFromDomain(item)})
+func (r *itemClient) Update(ctx context.Context, item domain.Item, readAt time.Time) error {
+	params := wire.ItemUpdateParams{Item: wire.ItemFromDomain(item), ExpectedUpdatedAt: readAt}
+	_, err := write[wire.Empty](ctx, r.sup, wire.MethodItemsUpdate, params)
 	return err
 }
 

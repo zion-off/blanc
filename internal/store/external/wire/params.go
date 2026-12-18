@@ -3,6 +3,7 @@ package wire
 import (
 	"encoding/json"
 	"strings"
+	"time"
 )
 
 type ClientInfo struct {
@@ -43,6 +44,11 @@ type ListParams struct {
 	List List `json:"list"`
 }
 
+type ListUpdateParams struct {
+	List              List      `json:"list"`
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
+}
+
 type ListResult struct {
 	List List `json:"list"`
 }
@@ -57,6 +63,11 @@ type SummariesResult struct {
 
 type ItemParams struct {
 	Item Item `json:"item"`
+}
+
+type ItemUpdateParams struct {
+	Item              Item      `json:"item"`
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
 }
 
 type ItemResult struct {

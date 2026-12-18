@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -76,17 +77,17 @@ func (r *itemRepo) ByList(ctx context.Context, listID int64, f domain.ItemFilter
 	return items, rows.Err()
 }
 
-func (r *itemRepo) Update(ctx context.Context, it domain.Item) error {
+func (r *itemRepo) Update(ctx context.Context, it domain.Item, readAt time.Time) error {
 	res, err := r.db.ExecContext(ctx,
-		"UPDATE items SET list_id = ?, title = ?, notes = ?, status = ?, assignee = ?, rank = ?, updated_at = ? WHERE id = ?",
-		it.ListID, it.Title, it.Notes, it.Status, it.Assignee, it.Rank, toMicro(it.UpdatedAt), it.ID)
+		"UPDATE items SET list_id = ?, title = ?, notes = ?, status = ?, assignee = ?, rank = ?, updated_at = ? WHERE id = ? AND updated_at = ?",
+		it.ListID, it.Title, it.Notes, it.Status, it.Assignee, it.Rank, toMicro(it.UpdatedAt), it.ID, toMicro(readAt))
 	if err != nil {
 		if isForeignKeyViolation(err) {
 			return domain.Invalid("list %d or status %q does not exist", it.ListID, it.Status)
 		}
 		return err
 	}
-	return requireAffected(res, "item", strconv.FormatInt(it.ID, 10))
+	return requireUnchanged(ctx, r.db, res, "items", "item", it.ID)
 }
 
 func (r *itemRepo) Delete(ctx context.Context, id int64) error {

@@ -77,14 +77,10 @@ func (s *Lists) Summaries(ctx context.Context) ([]domain.ListSummary, error) {
 }
 
 func (s *Lists) Update(ctx context.Context, id int64, patch domain.ListPatch) (domain.List, error) {
-	list, err := s.repo.Get(ctx, id)
+	list, _, err := s.modify(ctx, "update list", id, func(l *domain.List) (bool, error) {
+		return true, l.Apply(patch, s.clock.Now())
+	})
 	if err != nil {
-		return domain.List{}, failed(ctx, s.log, "update list", err, "list_id", id)
-	}
-	if err := list.Apply(patch, s.clock.Now()); err != nil {
-		return domain.List{}, failed(ctx, s.log, "update list", err, "list_id", id)
-	}
-	if err := s.repo.Update(ctx, list); err != nil {
 		return domain.List{}, failed(ctx, s.log, "update list", err, "list_id", id)
 	}
 	s.log.InfoContext(ctx, "list updated", "list_id", list.ID, "name", list.Name, "assignee", list.Assignee)
@@ -93,16 +89,18 @@ func (s *Lists) Update(ctx context.Context, id int64, patch domain.ListPatch) (d
 }
 
 func (s *Lists) SetArchived(ctx context.Context, id int64, archived bool) (domain.List, error) {
-	list, err := s.repo.Get(ctx, id)
+	list, changed, err := s.modify(ctx, "archive list", id, func(l *domain.List) (bool, error) {
+		if l.Archived == archived {
+			return false, nil
+		}
+		l.SetArchived(archived, s.clock.Now())
+		return true, nil
+	})
 	if err != nil {
-		return domain.List{}, failed(ctx, s.log, "archive list", err, "list_id", id)
-	}
-	if list.Archived == archived {
-		return list, nil
-	}
-	list.SetArchived(archived, s.clock.Now())
-	if err := s.repo.Update(ctx, list); err != nil {
 		return domain.List{}, failed(ctx, s.log, "archive list", err, "list_id", id, "archived", archived)
+	}
+	if !changed {
+		return list, nil
 	}
 	event := domain.EventListUnarchived
 	if archived {
@@ -111,6 +109,30 @@ func (s *Lists) SetArchived(ctx context.Context, id int64, archived bool) (domai
 	s.log.InfoContext(ctx, "list archive state changed", "list_id", list.ID, "name", list.Name, "archived", archived)
 	s.publish(ctx, domain.Event{Name: event, List: &list})
 	return list, nil
+}
+
+func (s *Lists) modify(ctx context.Context, op string, id int64, change func(*domain.List) (bool, error)) (domain.List, bool, error) {
+	var (
+		list    domain.List
+		changed bool
+	)
+	err := retryOnConflict(ctx, s.log, op, func() error {
+		current, err := s.repo.Get(ctx, id)
+		if err != nil {
+			return err
+		}
+		next := current
+		if changed, err = change(&next); err != nil || !changed {
+			list = next
+			return err
+		}
+		if err := s.repo.Update(ctx, next, current.UpdatedAt); err != nil {
+			return err
+		}
+		list = next
+		return nil
+	}, "list_id", id)
+	return list, changed, err
 }
 
 func (s *Lists) Delete(ctx context.Context, id int64) error {

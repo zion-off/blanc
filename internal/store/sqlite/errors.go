@@ -1,8 +1,10 @@
 package sqlite
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -33,6 +35,20 @@ func notFoundIfNoRows(err error, entity, ref string) error {
 		return domain.NotFound(entity, ref)
 	}
 	return err
+}
+
+func requireUnchanged(ctx context.Context, db *sql.DB, res sql.Result, table, entity string, id int64) error {
+	n, err := res.RowsAffected()
+	if err != nil || n > 0 {
+		return err
+	}
+	ref := strconv.FormatInt(id, 10)
+	var exists int
+	err = db.QueryRowContext(ctx, "SELECT 1 FROM "+table+" WHERE id = ?", id).Scan(&exists)
+	if err != nil {
+		return notFoundIfNoRows(err, entity, ref)
+	}
+	return domain.Conflict(entity, ref)
 }
 
 func requireAffected(res sql.Result, entity, ref string) error {

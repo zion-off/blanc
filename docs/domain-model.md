@@ -19,6 +19,8 @@ The `internal/domain` package has no dependencies and does no I/O. Every rule ab
 
 Constructors such as `NewList`, `NewItem` and `NewStatus` validate their input and return a value or an error. A repository only ever stores values that passed validation.
 
+A new list or item has `UpdatedAt` equal to `CreatedAt`. Every change after that (`Apply`, `SetArchived`, `Place`) moves `UpdatedAt` forward by at least one microsecond, even when the clock stands still or steps back, and keeps it at microsecond precision. A store saves an update only if the stored `UpdatedAt` is still the one the service read, so a service never overwrites a change it did not see; on a conflict it reads the record again and reapplies its change once.
+
 ### Statuses and categories
 
 `Category` is a string type with three values: `open`, `active` and `closed`. `ParseCategory` is the only way to turn text into one. The built-in statuses are constants (`StatusTodo`, `StatusInProgress`, `StatusBlocked`, `StatusDone`, `StatusCancelled`). A status key matches `^[a-z][a-z0-9-]*$` and is at most 32 characters.
@@ -27,7 +29,7 @@ Code that needs to know whether work is finished asks for the category of the st
 
 ## Errors
 
-Failures are typed so that front ends and adapters can react to them. `domain.Invalid(...)` builds an error for input that is understood but not acceptable. The same kinds (`not_found`, `already_exists`, `invalid`, `in_use`) travel over the [store protocol](/store-protocol#errors), so an external store can raise them and the CLI can map them to exit codes.
+Failures are typed so that front ends and adapters can react to them. `domain.Invalid(...)` builds an error for input that is understood but not acceptable. `domain.Conflict(...)` reports a write that lost a race: the record changed after the service read it. The same kinds (`not_found`, `already_exists`, `invalid`, `in_use`, `conflict`) travel over the [store protocol](/store-protocol#errors), so an external store can raise them and the CLI can map them to exit codes.
 
 ## Events
 

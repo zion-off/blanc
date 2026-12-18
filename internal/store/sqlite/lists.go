@@ -108,17 +108,17 @@ func (r *listRepo) Summaries(ctx context.Context) ([]domain.ListSummary, error) 
 	return summaries, rows.Err()
 }
 
-func (r *listRepo) Update(ctx context.Context, l domain.List) error {
+func (r *listRepo) Update(ctx context.Context, l domain.List, readAt time.Time) error {
 	res, err := r.db.ExecContext(ctx,
-		"UPDATE lists SET name = ?, name_fold = ?, assignee = ?, archived = ?, updated_at = ? WHERE id = ?",
-		l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, toMicro(l.UpdatedAt), l.ID)
+		"UPDATE lists SET name = ?, name_fold = ?, assignee = ?, archived = ?, updated_at = ? WHERE id = ? AND updated_at = ?",
+		l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, toMicro(l.UpdatedAt), l.ID, toMicro(readAt))
 	if err != nil {
 		if isUniqueViolation(err) {
 			return domain.AlreadyExists("list", l.Name)
 		}
 		return err
 	}
-	return requireAffected(res, "list", strconv.FormatInt(l.ID, 10))
+	return requireUnchanged(ctx, r.db, res, "lists", "list", l.ID)
 }
 
 func (r *listRepo) Delete(ctx context.Context, id int64) error {

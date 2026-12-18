@@ -43,11 +43,12 @@ func NewItem(listID int64, draft ItemDraft, rank string, now time.Time) (Item, e
 	if status == "" {
 		status = StatusTodo
 	}
-	it := Item{ListID: listID, Rank: rank, CreatedAt: now, UpdatedAt: now}
+	it := Item{ListID: listID, Rank: rank}
 	patch := ItemPatch{Title: &draft.Title, Notes: &draft.Notes, Status: &status, Assignee: &draft.Assignee}
 	if err := it.Apply(patch, now); err != nil {
 		return Item{}, err
 	}
+	it.CreatedAt, it.UpdatedAt = now, now
 	return it, nil
 }
 
@@ -80,7 +81,12 @@ func (it *Item) Apply(p ItemPatch, now time.Time) error {
 		}
 		next.Assignee = assignee
 	}
-	next.UpdatedAt = now
+	next.UpdatedAt = revised(it.UpdatedAt, now)
 	*it = next
 	return nil
+}
+
+func (it *Item) Place(listID int64, rank string, now time.Time) {
+	it.ListID, it.Rank = listID, rank
+	it.UpdatedAt = revised(it.UpdatedAt, now)
 }

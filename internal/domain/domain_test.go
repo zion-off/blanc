@@ -46,12 +46,52 @@ func TestListSetArchived(t *testing.T) {
 	l, _ := domain.NewList("Work", "", now)
 	later := now.Add(time.Hour)
 	l.SetArchived(true, later)
-	if !l.Archived || !l.UpdatedAt.Equal(later) {
+	if !l.Archived || l.UpdatedAt.Before(later) {
 		t.Errorf("SetArchived(true) = %+v", l)
 	}
 	l.SetArchived(false, later.Add(time.Hour))
 	if l.Archived {
 		t.Errorf("SetArchived(false) left the list archived: %+v", l)
+	}
+}
+
+func TestChangesAlwaysAdvanceUpdatedAt(t *testing.T) {
+	l, _ := domain.NewList("Work", "", now)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "task"}, "a0", now)
+	if !l.UpdatedAt.Equal(l.CreatedAt) || !it.UpdatedAt.Equal(it.CreatedAt) {
+		t.Fatalf("a new record must have UpdatedAt == CreatedAt: %+v, %+v", l, it)
+	}
+	name, title := "Home", "renamed"
+	changes := map[string]struct {
+		stamp  func() time.Time
+		change func(at time.Time)
+	}{
+		"list apply":     {func() time.Time { return l.UpdatedAt }, func(at time.Time) { l.Apply(domain.ListPatch{Name: &name}, at) }},
+		"list archive":   {func() time.Time { return l.UpdatedAt }, func(at time.Time) { l.SetArchived(!l.Archived, at) }},
+		"item apply":     {func() time.Time { return it.UpdatedAt }, func(at time.Time) { it.Apply(domain.ItemPatch{Title: &title}, at) }},
+		"item placement": {func() time.Time { return it.UpdatedAt }, func(at time.Time) { it.Place(2, "a1", at) }},
+	}
+	clocks := map[string]time.Time{
+		"same instant":    now,
+		"earlier clock":   now.Add(-time.Hour),
+		"sub-microsecond": now.Add(999 * time.Nanosecond),
+		"later clock":     now.Add(time.Minute),
+	}
+	for name, c := range changes {
+		for clock, at := range clocks {
+			before := c.stamp()
+			c.change(at)
+			after := c.stamp()
+			if !after.After(before) || after.Sub(before) < time.Microsecond {
+				t.Errorf("%s with %s: UpdatedAt %v -> %v, want an advance of at least 1µs", name, clock, before, after)
+			}
+			if !after.Equal(time.UnixMicro(after.UnixMicro()).In(after.Location())) {
+				t.Errorf("%s with %s: UpdatedAt %v does not survive a microsecond round trip", name, clock, after)
+			}
+		}
+	}
+	if it.ListID != 2 || it.Rank != "a1" {
+		t.Errorf("Place did not set list and rank: %+v", it)
 	}
 }
 

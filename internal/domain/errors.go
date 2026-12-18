@@ -10,6 +10,7 @@ var (
 	ErrAlreadyExists = errors.New("already exists")
 	ErrInvalid       = errors.New("invalid input")
 	ErrInUse         = errors.New("in use")
+	ErrConflict      = errors.New("conflict")
 )
 
 type Error struct {
@@ -35,6 +36,10 @@ func AlreadyExists(entity, ref string) error {
 
 func InUse(entity, ref, reason string) error {
 	return &Error{kind: ErrInUse, msg: fmt.Sprintf("%s %q is in use: %s", entity, ref, reason)}
+}
+
+func Conflict(entity, ref string) error {
+	return &Error{kind: ErrConflict, msg: fmt.Sprintf("%s %q was changed concurrently; try again", entity, ref)}
 }
 
 func Invalid(format string, args ...any) error {

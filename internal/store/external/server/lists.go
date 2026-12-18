@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/store/external/wire"
 )
 
@@ -46,8 +47,11 @@ func listHandlers(repo app.ListRepository) table {
 			}
 			return out, nil
 		}),
-		wire.MethodListsUpdate: handle(func(ctx context.Context, p wire.ListParams) (wire.Empty, error) {
-			return wire.Empty{}, repo.Update(ctx, p.List.ToDomain())
+		wire.MethodListsUpdate: handle(func(ctx context.Context, p wire.ListUpdateParams) (wire.Empty, error) {
+			if p.ExpectedUpdatedAt.IsZero() {
+				return wire.Empty{}, domain.Invalid("expected_updated_at is required")
+			}
+			return wire.Empty{}, repo.Update(ctx, p.List.ToDomain(), p.ExpectedUpdatedAt.UTC())
 		}),
 		wire.MethodListsDelete: handle(func(ctx context.Context, p wire.IDParams) (wire.Empty, error) {
 			return wire.Empty{}, repo.Delete(ctx, p.ID)

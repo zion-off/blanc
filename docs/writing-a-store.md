@@ -82,3 +82,4 @@ The outer function creates an empty store for one case. The inner function opens
 | `moves` | Moving an item to another list and reporting a change for both lists |
 | `search` | Case-insensitive text search across titles and notes |
 | `folding` | Unicode case folding in list names, lookup by name, the assignee filter and text search |
+| `conflicts` | Updates checked against the `updated_at` the caller read: `conflict` when it is stale, `not_found` when the record is gone, two connections to one store |

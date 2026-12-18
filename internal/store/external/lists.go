@@ -2,6 +2,7 @@ package external
 
 import (
 	"context"
+	"time"
 
 	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/store/external/wire"
@@ -54,8 +55,9 @@ func (r *listClient) Summaries(ctx context.Context) ([]domain.ListSummary, error
 	return summaries, nil
 }
 
-func (r *listClient) Update(ctx context.Context, list domain.List) error {
-	_, err := write[wire.Empty](ctx, r.sup, wire.MethodListsUpdate, wire.ListParams{List: wire.ListFromDomain(list)})
+func (r *listClient) Update(ctx context.Context, list domain.List, readAt time.Time) error {
+	params := wire.ListUpdateParams{List: wire.ListFromDomain(list), ExpectedUpdatedAt: readAt}
+	_, err := write[wire.Empty](ctx, r.sup, wire.MethodListsUpdate, params)
 	return err
 }
 
