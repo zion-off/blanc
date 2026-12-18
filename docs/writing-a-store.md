@@ -83,3 +83,9 @@ The outer function creates an empty store for one case. The inner function opens
 | `search` | Case-insensitive text search across titles and notes |
 | `folding` | Unicode case folding in list names, lookup by name, the assignee filter and text search |
 | `conflicts` | Updates checked against the `updated_at` the caller read: `conflict` when it is stale, `not_found` when the record is gone, two connections to one store |
+| `item-rules` | `invalid` for an unknown status on create, `not_found` for an unknown id on update, `created_at` kept on update |
+| `list-order` | `lists.all` ordered by `id` |
+| `missing-status` | `not_found` when deleting an unknown status |
+| `move-target` | A subscriber of the destination list hears about a move |
+| `duplicate-subscription` | Concurrent `changes.subscribe` calls with one id: exactly one succeeds, the rest are `already_exists` (only through the protocol, so in-tree Go stores skip it) |
+| `builtin-reseed` | Several processes starting at once against an existing store keep its statuses and items |

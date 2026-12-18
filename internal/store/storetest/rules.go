@@ -1,0 +1,219 @@
+package storetest
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/store/external/wire"
+)
+
+const (
+	duplicateSubscribes = 8
+	parallelStarts      = 4
+)
+
+type rawCaller interface {
+	Call(ctx context.Context, method string, params, result any) error
+}
+
+func testItemRules(t *testing.T, connect Connect) {
+	ctx := context.Background()
+	st := connect(t)
+	t.Cleanup(func() { st.Close() })
+	list := newList(t, st, "Work")
+
+	stray, err := domain.NewItem(list.ID, domain.ItemDraft{Title: "stray", Status: "no-such-status"}, "a0", epoch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Items().Create(ctx, &stray); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("unknown status on create: got %v, want ErrInvalid", err)
+	}
+
+	item := newItem(t, st, list.ID, "task", domain.StatusTodo, "a0")
+	ghost := item
+	ghost.ID = item.ID + 1000
+	if err := st.Items().Update(ctx, ghost, item.UpdatedAt); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("update of an unknown id: got %v, want ErrNotFound", err)
+	}
+
+	readAt := item.UpdatedAt
+	later := epoch.Add(time.Hour)
+	title := "renamed"
+	if err := item.Apply(domain.ItemPatch{Title: &title}, later); err != nil {
+		t.Fatal(err)
+	}
+	item.CreatedAt = later
+	if err := st.Items().Update(ctx, item, readAt); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	got, err := st.Items().Get(ctx, item.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != title || !got.UpdatedAt.Equal(item.UpdatedAt) {
+		t.Errorf("after update = %+v, want title %q and updated_at %s", got, title, item.UpdatedAt)
+	}
+	if !got.CreatedAt.Equal(epoch) {
+		t.Errorf("update changed created_at to %s, want %s", got.CreatedAt, epoch)
+	}
+}
+
+func testListOrder(t *testing.T, connect Connect) {
+	ctx := context.Background()
+	st := connect(t)
+	t.Cleanup(func() { st.Close() })
+
+	var want []int64
+	for _, name := range []string{"Zeta", "alpha", "Mid"} {
+		want = append(want, newList(t, st, name).ID)
+	}
+	all, err := st.Lists().All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != len(want) {
+		t.Fatalf("All returned %d lists, want %d", len(all), len(want))
+	}
+	for i, id := range want {
+		if all[i].ID != id {
+			t.Errorf("All position %d = %q (id %d), want id %d: lists.all is ordered by id", i, all[i].Name, all[i].ID, id)
+		}
+	}
+}
+
+func testMissingStatus(t *testing.T, connect Connect) {
+	st := connect(t)
+	t.Cleanup(func() { st.Close() })
+	if err := st.Statuses().Delete(context.Background(), "no-such-status"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("delete of an unknown status: got %v, want ErrNotFound", err)
+	}
+}
+
+func testMoveTarget(t *testing.T, connect Connect) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	reader, writer := connect(t), connect(t)
+	t.Cleanup(func() { reader.Close(); writer.Close() })
+
+	from := newList(t, writer, "from")
+	to := newList(t, writer, "to")
+	item := newItem(t, writer, from.ID, "traveller", domain.StatusTodo, "a0")
+
+	sub, err := reader.Changes().Subscribe(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	sub.Watch(domain.ChangeScope{ListIDs: []int64{to.ID}})
+
+	item.ListID, item.Rank = to.ID, "b0"
+	if err := writer.Items().Update(ctx, item, itemReadAt(t, writer, item.ID)); err != nil {
+		t.Fatalf("move to another list: %v", err)
+	}
+	c := next(t, sub)
+	if c.Entity != domain.EntityItem || c.Op != domain.OpUpdated || c.ListID != to.ID || c.Ref != strconv.FormatInt(item.ID, 10) {
+		t.Errorf("a subscriber of the new list must hear about the move, got %+v", c)
+	}
+}
+
+func testDuplicateSubscription(t *testing.T, connect Connect) {
+	st := connect(t)
+	t.Cleanup(func() { st.Close() })
+	raw, ok := st.(rawCaller)
+	if !ok {
+		t.Skip("the store does not expose raw protocol calls")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	const id = "storetest-duplicate"
+	errs := make([]error, duplicateSubscribes)
+	release := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Go(func() {
+			<-release
+			var res wire.SubscribeResult
+			errs[i] = raw.Call(ctx, wire.MethodChangesSubscribe, wire.SubscribeParams{SubscriptionID: id}, &res)
+		})
+	}
+	close(release)
+	wg.Wait()
+
+	accepted := 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			accepted++
+		case !errors.Is(err, domain.ErrAlreadyExists):
+			t.Errorf("subscribe with a taken id: got %v, want ErrAlreadyExists", err)
+		}
+	}
+	if accepted != 1 {
+		t.Errorf("%d of %d concurrent subscribes with one id succeeded, want exactly 1", accepted, duplicateSubscribes)
+	}
+	if accepted > 0 {
+		if err := raw.Call(ctx, wire.MethodChangesUnsubscribe, wire.UnsubscribeParams{SubscriptionID: id}, nil); err != nil {
+			t.Errorf("unsubscribe: %v", err)
+		}
+	}
+}
+
+func testBuiltinReseed(t *testing.T, connect Connect) {
+	ctx := context.Background()
+	seed := connect(t)
+	t.Cleanup(func() { seed.Close() })
+	list := newList(t, seed, "Work")
+	item := newItem(t, seed, list.ID, "survivor", domain.StatusInProgress, "a0")
+	custom, _ := domain.NewStatus("someday", "Someday", domain.CategoryOpen)
+	if err := seed.Statuses().Create(ctx, custom); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("starts", func(t *testing.T) {
+		for i := range parallelStarts {
+			t.Run(fmt.Sprint(i+1), func(t *testing.T) {
+				t.Parallel()
+				st := connect(t)
+				defer st.Close()
+				checkStatuses(t, st, custom.Key)
+			})
+		}
+	})
+
+	checkStatuses(t, seed, custom.Key)
+	got, err := seed.Items().Get(ctx, item.ID)
+	if err != nil || got.Title != item.Title || got.Status != domain.StatusInProgress || got.ListID != list.ID {
+		t.Errorf("item after parallel starts = %+v, %v; want it unchanged", got, err)
+	}
+}
+
+func checkStatuses(t *testing.T, st app.Store, custom string) {
+	t.Helper()
+	all, err := st.Statuses().All(context.Background())
+	if err != nil {
+		t.Errorf("statuses: %v", err)
+		return
+	}
+	builtins := domain.BuiltinStatuses()
+	if len(all) != len(builtins)+1 {
+		t.Errorf("found %d statuses, want the %d built-ins and %q", len(all), len(builtins), custom)
+		return
+	}
+	for i, b := range builtins {
+		if all[i].Key != b.Key || !all[i].Builtin || all[i].Position != b.Position {
+			t.Errorf("status %d = %+v, want built-in %+v", i, all[i], b)
+		}
+	}
+	if last := all[len(builtins)]; last.Key != custom || last.Builtin {
+		t.Errorf("status %d = %+v, want the custom status %q", len(builtins), last, custom)
+	}
+}
