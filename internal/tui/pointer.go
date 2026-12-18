@@ -103,6 +103,9 @@ func (p *pointer) press(x, y int) tea.Cmd {
 	case hitCardMaximize:
 		return do(actMaximize)
 	case hitCardHide:
+		if p.ws.maxed != 0 {
+			return do(actBack)
+		}
 		return do(actHideCard)
 	case hitCardHeader:
 		cmd := do(actFocusCard)

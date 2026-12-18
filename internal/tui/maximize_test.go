@@ -191,3 +191,18 @@ func runeIndex(s, sub string) int {
 	}
 	return len([]rune(s[:i]))
 }
+
+func TestMaximize_YellowLightRestoresTheGridInsteadOfHiding(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("z")
+	if h.m.ws.maxed != 1 {
+		t.Fatalf("maxed = %d", h.m.ws.maxed)
+	}
+	h.clickRegion(hitCardHide, forList(1))
+	if h.m.ws.maxed != 0 {
+		t.Fatalf("the yellow light must restore the grid, maxed = %d", h.m.ws.maxed)
+	}
+	if !h.m.ws.isShown(1) {
+		t.Fatal("restoring must not hide the card")
+	}
+}
