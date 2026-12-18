@@ -1,7 +1,6 @@
 package tui
 
 const (
-	rowPencilWidth  = 3
 	rowUpdatedWidth = 6
 	rowGap          = 2
 	rowMinTitle     = 10
@@ -11,7 +10,6 @@ const (
 
 type rowGeom struct {
 	titleW, assignX, assignW int
-	pencilX                  int
 	updatedX                 int
 	statusX, statusW         int
 }
@@ -27,8 +25,7 @@ func planRow(cw, cardW, titleLen, assigneeLen, statusW int, withUpdated bool) ro
 		g.updatedX = right - rowUpdatedWidth
 		right = g.updatedX
 	}
-	g.pencilX = right - rowPencilWidth
-	avail := max(0, g.pencilX-1)
+	avail := max(0, right-1)
 
 	title, assignee := titleLen, assigneeLen
 	if assignee > 0 {

@@ -116,8 +116,6 @@ func (p *pointer) press(x, y int) tea.Cmd {
 			return tea.Batch(cmd, do(actEditTitle))
 		}
 		return cmd
-	case hitRowEdit:
-		return tea.Batch(do(actSelectItem), do(actEditTitle))
 	case hitRowStatus:
 		return tea.Batch(do(actSelectItem), do(actStatus))
 	case hitInspectorStatus:
@@ -150,7 +148,7 @@ func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 	case hitChip, hitTab, hitChipScroll, hitNewList, hitShowAll, hitHideAll, hitBack:
 		p.ws.chipOff = max(0, p.ws.chipOff+dir*chipScrollStep)
 		return nil
-	case hitRow, hitRowEdit, hitRowStatus, hitCardBody, hitAdd, hitCardHeader:
+	case hitRow, hitRowStatus, hitCardBody, hitAdd, hitCardHeader:
 		if cd, ok := p.ws.cards[t.list]; ok {
 			before := cd.vp.offset
 			cd.scroll(dir * wheelStep)
@@ -189,7 +187,7 @@ func (p *pointer) dragItemTo(t hitTarget, x, y int) {
 	}
 	d.edge = 0
 	switch t.kind {
-	case hitRow, hitRowEdit, hitRowStatus:
+	case hitRow, hitRowStatus:
 		d.overList, d.overIndex = t.list, t.index
 	case hitCardHeader:
 		d.overList, d.overIndex = t.list, 0
@@ -227,7 +225,7 @@ func (p *pointer) rowEdge(t hitTarget) int {
 		return -1
 	case hitAdd:
 		return 1
-	case hitRow, hitRowEdit, hitRowStatus:
+	case hitRow, hitRowStatus:
 		rel := t.index - cd.vp.offset
 		switch {
 		case rel <= edgeReach-1:

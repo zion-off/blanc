@@ -296,7 +296,7 @@ func (v *cardView) itemLine(idx, pw int) ln {
 	st := v.statuses.get(it.Status)
 	selected := it.ID == v.c.cursorID
 	h := v.hover
-	hovered := h.item == it.ID && h.list == v.c.list.ID && (h.kind == hitRow || h.kind == hitRowEdit || h.kind == hitRowStatus)
+	hovered := h.item == it.ID && h.list == v.c.list.ID && (h.kind == hitRow || h.kind == hitRowStatus)
 	bg, fg, a := v.rowBackground(selected, hovered)
 	dropRow := v.drag.draggingItem() && v.drag.overList == v.c.list.ID && v.drag.overIndex == idx
 	if dropRow {
@@ -341,16 +341,11 @@ func (v *cardView) itemLine(idx, pw int) ln {
 		}
 		region.put(t, assignFg, bg, 0, spaces(rowGap)+fit(assignee, g.assignW))
 	}
-	region.pad(t, bg, 1+g.pencilX-region.w)
-	if hovered {
-		pfg, pa := t.dim, attr(0)
-		if h.kind == hitRowEdit {
-			pfg, pa = t.hoverText(t.accentText, true)
-		}
-		region.put(t, pfg, bg, pa, " ✎ ")
-	} else {
-		region.pad(t, bg, rowPencilWidth)
+	next := g.statusX
+	if v.maxed {
+		next = g.updatedX
 	}
+	region.pad(t, bg, 1+next-region.w)
 	if v.maxed {
 		region.put(t, t.dim, bg, 0, alignRight(updatedAgo(v.now, it.UpdatedAt), rowUpdatedWidth-1)+" ")
 	}
@@ -451,7 +446,6 @@ func (v *cardView) emitHits() {
 		v.emit(rect{0, y, pw, 1}, hitTarget{kind: hitRow, list: id, item: it.ID, index: idx})
 		geom := g(it)
 		x0 := cardPadX
-		v.emit(rect{x0 + geom.pencilX, y, rowPencilWidth, 1}, hitTarget{kind: hitRowEdit, list: id, item: it.ID, index: idx})
 		if geom.statusW > 0 {
 			v.emit(rect{x0 + geom.statusX, y, geom.statusW, 1}, hitTarget{kind: hitRowStatus, list: id, item: it.ID, index: idx})
 		}

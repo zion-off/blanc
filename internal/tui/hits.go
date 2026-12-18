@@ -37,7 +37,6 @@ const (
 	hitCardHide
 	hitCardBody
 	hitRow
-	hitRowEdit
 	hitRowStatus
 	hitAdd
 	hitFilterClear

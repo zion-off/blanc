@@ -51,16 +51,6 @@ func TestMouse_SlowSecondClickIsNotADoubleClick(t *testing.T) {
 	}
 }
 
-func TestMouse_PencilOnHoveredRowEditsTheTitle(t *testing.T) {
-	h := newHarness(t, threeLists(), nil)
-	r := h.regionOf(hitRow, forItem(1))
-	h.hoverAt(r.x+4, r.y)
-	h.clickRegion(hitRowEdit, forItem(1))
-	if !h.m.ov.modals.open() {
-		t.Fatal("the pencil must open the title editor")
-	}
-}
-
 func TestMouse_AddItemClickOpensTheInput(t *testing.T) {
 	be := threeLists()
 	h := newHarness(t, be, nil)
@@ -76,7 +66,7 @@ func TestMouse_HoverStateFollowsThePointer(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 	r := h.regionOf(hitRow, forItem(1))
 	h.hoverAt(r.x+4, r.y)
-	if h.m.hover.kind != hitRow && h.m.hover.kind != hitRowEdit && h.m.hover.kind != hitRowStatus {
+	if h.m.hover.kind != hitRow && h.m.hover.kind != hitRowStatus {
 		t.Fatalf("hover = %+v", h.m.hover)
 	}
 	h.hoverAt(0, 35)

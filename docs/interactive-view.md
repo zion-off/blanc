@@ -33,7 +33,7 @@ Click the status of a row, or press `s`, to open a small popover beside it. It l
 | Click a card, row or chip | Select it |
 | Click the check box | Toggle the item done |
 | Double-click a row | Edit its title |
-| Hover | Highlight; a row shows an edit pencil |
+| Hover | Highlight |
 | Wheel | Scroll |
 | Drag a row | Reorder it; the card scrolls at its edge |
 | Drag a row onto another card | Move the item to that list |

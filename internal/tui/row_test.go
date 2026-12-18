@@ -20,8 +20,8 @@ func TestPlanRow_TitleShrinksBeforeAssignee(t *testing.T) {
 	if g.titleW >= 60 || g.titleW < rowMinTitle {
 		t.Fatalf("title width %d should shrink but stay at or above %d", g.titleW, rowMinTitle)
 	}
-	if g.assignX+g.assignW > g.pencilX {
-		t.Fatalf("assignee overlaps the pencil column: %+v", g)
+	if g.assignX+g.assignW > g.statusX {
+		t.Fatalf("assignee overlaps the status column: %+v", g)
 	}
 }
 
@@ -36,7 +36,7 @@ func TestPlanRow_AssigneeShrinksOnceTitleIsAtMinimum(t *testing.T) {
 }
 
 func TestPlanRow_AssigneeDroppedBeforeTitleBelowMinimum(t *testing.T) {
-	g := planRow(24, 36, 40, 12, 11, false)
+	g := planRow(21, 36, 40, 12, 11, false)
 	if g.assignW != 0 {
 		t.Fatalf("assignee should be dropped, got %+v", g)
 	}
@@ -60,8 +60,5 @@ func TestPlanRow_UpdatedColumnSitsLeftOfStatus(t *testing.T) {
 	g := planRow(70, 72, 20, 0, 11, true)
 	if g.updatedX+rowUpdatedWidth != g.statusX {
 		t.Fatalf("updated column not adjacent to status: %+v", g)
-	}
-	if g.pencilX+rowPencilWidth != g.updatedX {
-		t.Fatalf("pencil column not adjacent to updated: %+v", g)
 	}
 }
