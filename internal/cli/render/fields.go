@@ -30,11 +30,11 @@ func WriteFields(w io.Writer, fields []Field, aligned bool) error {
 	return nil
 }
 
-var escapeNewlines = strings.NewReplacer("\t", `\t`, "\r", `\r`, "\n", `\n`)
+var escapeMachine = strings.NewReplacer(`\`, `\\`, "\t", `\t`, "\r", `\r`, "\n", `\n`)
 
 func writeMachineFields(w io.Writer, fields []Field) error {
 	for _, f := range fields {
-		line := strings.ToLower(strings.ReplaceAll(f.Name, " ", "_")) + "\t" + escapeNewlines.Replace(f.Value)
+		line := strings.ToLower(strings.ReplaceAll(f.Name, " ", "_")) + "\t" + escapeMachine.Replace(f.Value)
 		if _, err := fmt.Fprintln(w, line); err != nil {
 			return err
 		}

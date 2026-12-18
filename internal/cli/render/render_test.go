@@ -90,3 +90,22 @@ func TestColorEnabled(t *testing.T) {
 		t.Error("Style.Error must add color only when enabled")
 	}
 }
+
+func TestMachineFieldsEscapeBackslashSoEscapesDecodeUnambiguously(t *testing.T) {
+	literal := []render.Field{{Name: "Notes", Value: `x\ny`}}
+	newline := []render.Field{{Name: "Notes", Value: "x\ny"}}
+
+	var a, b bytes.Buffer
+	if err := render.WriteFields(&a, literal, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := render.WriteFields(&b, newline, false); err != nil {
+		t.Fatal(err)
+	}
+	if want := "notes\tx\\\\ny\n"; a.String() != want {
+		t.Errorf("literal backslash = %q, want %q", a.String(), want)
+	}
+	if want := "notes\tx\\ny\n"; b.String() != want {
+		t.Errorf("newline = %q, want %q", b.String(), want)
+	}
+}
