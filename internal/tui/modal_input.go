@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	inputContentWidth = 44
+	inputContentWidth = 40
 	inputButtonRow    = 5
 	inputFieldPad     = 1
 )
