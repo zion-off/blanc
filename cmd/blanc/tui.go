@@ -1,0 +1,36 @@
+package main
+
+import (
+	"context"
+
+	"github.com/zion-off/blanc/internal/cli"
+	"github.com/zion-off/blanc/internal/tui"
+)
+
+type tuiLauncher struct{}
+
+func (tuiLauncher) Launch(ctx context.Context, rt cli.Runtime, view cli.ViewSpec) error {
+	return tui.Run(ctx, rt.Services, rt.Log,
+		tui.WithKeyOverrides(rt.Config.Keys),
+		tui.WithTheme(rt.Config.Theme),
+		tui.WithCorners(rt.Config.Corners),
+		tui.WithColors(rt.Config.Colors),
+		tui.WithView(tui.ViewSpec{Name: view.Name, All: view.All, Lists: view.Lists, Maximized: view.Maximized}),
+	)
+}
+
+type tuiKeys struct{}
+
+func (tuiKeys) Bindings(overrides map[string][]string) []cli.KeyBinding {
+	infos := tui.Bindings(overrides)
+	bindings := make([]cli.KeyBinding, len(infos))
+	for i, info := range infos {
+		bindings[i] = cli.KeyBinding{
+			Action:      info.Action,
+			Description: info.Description,
+			Keys:        info.Keys,
+			Overridden:  info.Overridden,
+		}
+	}
+	return bindings
+}
