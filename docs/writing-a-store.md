@@ -75,7 +75,7 @@ The outer function creates an empty store for one case. The inner function opens
 
 | Case | Covers |
 | --- | --- |
-| `lists` | Unique names ignoring case, lookup, summaries, deletion that removes items |
+| `lists` | Unique names ignoring case, lookup, the archived flag, summaries, deletion that removes items |
 | `items` | Creation, ordering by `(rank, id)`, updates, filters by status, assignee and text |
 | `statuses` | Built-in statuses, custom statuses, `in_use` and `not_found` errors |
 | `feed` | Change delivery in commit order, scope filtering, two connections to one store |

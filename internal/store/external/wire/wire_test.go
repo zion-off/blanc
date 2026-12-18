@@ -29,7 +29,7 @@ func roundTrip[T any](t *testing.T, in T) T {
 }
 
 func TestDTORoundTrips(t *testing.T) {
-	list := domain.List{ID: 4, Name: "Work", Assignee: "sam", CreatedAt: stamp, UpdatedAt: stamp.Add(time.Hour)}
+	list := domain.List{ID: 4, Name: "Work", Assignee: "sam", Archived: true, CreatedAt: stamp, UpdatedAt: stamp.Add(time.Hour)}
 	item := domain.Item{ID: 9, ListID: 4, Title: "t", Notes: "n\nmulti", Status: "done", Assignee: "a", Rank: "a0V", CreatedAt: stamp, UpdatedAt: stamp}
 	status := domain.Status{Key: "k", Name: "K", Category: domain.CategoryActive, Builtin: true, Position: 7}
 	summary := domain.ListSummary{List: list, Open: 1, Active: 2, Closed: 3}

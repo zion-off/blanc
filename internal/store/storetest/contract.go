@@ -96,6 +96,13 @@ func testLists(t *testing.T, connect Connect) {
 	if err := st.Lists().Update(ctx, home); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
+	home.SetArchived(true, epoch.Add(2*time.Hour))
+	if err := st.Lists().Update(ctx, home); err != nil {
+		t.Fatalf("Update archived: %v", err)
+	}
+	if got, err := st.Lists().Get(ctx, home.ID); err != nil || !got.Archived {
+		t.Errorf("archived flag not stored: %+v, %v", got, err)
+	}
 	clash := "work"
 	other := home
 	other.Name = clash
@@ -113,7 +120,10 @@ func testLists(t *testing.T, connect Connect) {
 	if s := summaries[0]; s.ID != work.ID || s.Open != 1 || s.Active != 1 || s.Closed != 1 || s.Total() != 3 {
 		t.Errorf("work summary = %+v", s)
 	}
-	if s := summaries[1]; s.Name != "Household" || s.Assignee != "sam" || s.Total() != 0 {
+	if s := summaries[0]; s.Archived {
+		t.Errorf("work summary is archived: %+v", s)
+	}
+	if s := summaries[1]; s.Name != "Household" || s.Assignee != "sam" || s.Total() != 0 || !s.Archived {
 		t.Errorf("home summary = %+v", s)
 	}
 

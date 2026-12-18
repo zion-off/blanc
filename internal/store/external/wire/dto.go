@@ -10,6 +10,7 @@ type List struct {
 	ID        int64     `json:"id"`
 	Name      string    `json:"name"`
 	Assignee  string    `json:"assignee"`
+	Archived  bool      `json:"archived"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -60,11 +61,11 @@ type Scope struct {
 }
 
 func ListFromDomain(l domain.List) List {
-	return List{ID: l.ID, Name: l.Name, Assignee: l.Assignee, CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt}
+	return List{ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived, CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt}
 }
 
 func (l List) ToDomain() domain.List {
-	return domain.List{ID: l.ID, Name: l.Name, Assignee: l.Assignee, CreatedAt: l.CreatedAt.UTC(), UpdatedAt: l.UpdatedAt.UTC()}
+	return domain.List{ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived, CreatedAt: l.CreatedAt.UTC(), UpdatedAt: l.UpdatedAt.UTC()}
 }
 
 func SummaryFromDomain(s domain.ListSummary) ListSummary {

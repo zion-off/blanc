@@ -45,7 +45,7 @@ A project-level `.blanc/config.toml` cannot set `command`; only the user config 
 Timestamps are RFC 3339 strings in UTC with up to nanosecond precision (`2026-03-04T05:06:07.123456Z`). A backend must keep at least microsecond precision. Identifiers of lists and items are 64-bit integers assigned by the backend.
 
 ```
-List        {id, name, assignee, created_at, updated_at}
+List        {id, name, assignee, archived, created_at, updated_at}
 ListSummary List fields plus {open, active, closed}      // item counts by status category
 Item        {id, list_id, title, notes, status, assignee, rank, created_at, updated_at}
 Status      {key, name, category, builtin, position}      // category: "open" | "active" | "closed"
@@ -89,7 +89,7 @@ Scope       {all_lists: bool, list_ids: [int]}
 These rules are what blanc's services assume. They are checked by the contract suite (see below).
 
 - **Ordering of items.** `items.by_list` returns items ordered by `(rank, id)`. `rank` is a string compared **bytewise** (binary or `C` collation, not locale or case-insensitive collation). Ranks use the characters `0-9A-Za-z`; with a bytewise comparison `Zz` sorts before `a0`. In PostgreSQL use `COLLATE "C"`; in MySQL use `utf8mb4_bin`. Store the rank exactly as given.
-- **Lists.** `name` is unique **case-insensitively**: `Work` and `work` conflict (`already_exists`, also on `lists.update`). `lists.find_by_name` matches case-insensitively. `lists.all` and `lists.summaries` are ordered by `id`. `lists.delete` also deletes the list's items.
+- **Lists.** `name` is unique **case-insensitively**: `Work` and `work` conflict (`already_exists`, also on `lists.update`). `lists.find_by_name` matches case-insensitively. `lists.all` and `lists.summaries` are ordered by `id`. `lists.update` stores `archived` and `lists.get`, `lists.all` and `lists.summaries` return it; archived lists are still returned by `lists.all` and `lists.summaries`, and the front ends decide what to show. `lists.delete` also deletes the list's items.
 - **Summaries.** `lists.summaries` returns every list, including empty ones, with `open`, `active` and `closed` set to the number of its items whose status has that category.
 - **Items.** `items.create` fails with `invalid` if the list or the status does not exist. `items.update` fails with `not_found` for an unknown id and `invalid` for an unknown status, and replaces `list_id`, `title`, `notes`, `status`, `assignee`, `rank` and `updated_at` (it never changes `created_at`). A changed `list_id` moves the item to another list and fails with `invalid` if that list does not exist; the backend must then report an `item` `updated` change for both the old and the new list, so subscribers of either list reload. `filter.statuses` matches any of the given status keys; `filter.assignee` matches case-insensitively; `filter.text` matches items whose title or notes contain the text as a substring, ignoring case (at least for ASCII); an absent filter matches everything.
 - **Statuses.** `statuses.create` ignores `builtin` and `position`: the stored status has `builtin: false` and `position` one greater than the highest existing position. A duplicate `key` is `already_exists`. `statuses.all` is ordered by `(position, key)`. `statuses.delete` fails with `in_use` while any item has the status, and with `not_found` for an unknown key.
@@ -153,8 +153,8 @@ A `Change` has `entity` (`list`, `item` or `status`), `op` (`created`, `updated`
 ```
 → {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":1,"client":{"name":"blanc","version":"1.0.0"},"options":{"dsn":"postgres://..."},"builtin_statuses":[{"key":"todo","name":"To do","category":"open","builtin":true,"position":0}]}}
 ← {"jsonrpc":"2.0","id":1,"result":{"protocol_version":1,"name":"postgres","capabilities":{"changes":true}}}
-→ {"jsonrpc":"2.0","id":2,"method":"lists.create","params":{"list":{"id":0,"name":"Work","assignee":"","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
-← {"jsonrpc":"2.0","id":2,"result":{"list":{"id":1,"name":"Work","assignee":"","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
+→ {"jsonrpc":"2.0","id":2,"method":"lists.create","params":{"list":{"id":0,"name":"Work","assignee":"","archived":false,"created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
+← {"jsonrpc":"2.0","id":2,"result":{"list":{"id":1,"name":"Work","assignee":"","archived":false,"created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
 → {"jsonrpc":"2.0","id":3,"method":"lists.get","params":{"id":99}}
 ← {"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"list \"99\" not found","data":{"kind":"not_found"}}}
 → {"jsonrpc":"2.0","id":4,"method":"changes.subscribe","params":{"subscription_id":"sub-1"}}

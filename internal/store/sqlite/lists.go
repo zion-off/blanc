@@ -13,7 +13,7 @@ type listRepo struct {
 	db *sql.DB
 }
 
-const listColumns = "id, name, assignee, created_at, updated_at"
+const listColumns = "id, name, assignee, archived, created_at, updated_at"
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -24,7 +24,7 @@ func scanList(row scanner) (domain.List, error) {
 		l                        domain.List
 		createdMicro, updatedMic int64
 	)
-	if err := row.Scan(&l.ID, &l.Name, &l.Assignee, &createdMicro, &updatedMic); err != nil {
+	if err := row.Scan(&l.ID, &l.Name, &l.Assignee, &l.Archived, &createdMicro, &updatedMic); err != nil {
 		return domain.List{}, err
 	}
 	l.CreatedAt, l.UpdatedAt = fromMicro(createdMicro), fromMicro(updatedMic)
@@ -37,8 +37,8 @@ func fromMicro(v int64) time.Time { return time.UnixMicro(v).UTC() }
 
 func (r *listRepo) Create(ctx context.Context, l *domain.List) error {
 	res, err := r.db.ExecContext(ctx,
-		"INSERT INTO lists (name, assignee, created_at, updated_at) VALUES (?, ?, ?, ?)",
-		l.Name, l.Assignee, toMicro(l.CreatedAt), toMicro(l.UpdatedAt))
+		"INSERT INTO lists (name, assignee, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+		l.Name, l.Assignee, l.Archived, toMicro(l.CreatedAt), toMicro(l.UpdatedAt))
 	if err != nil {
 		if isUniqueViolation(err) {
 			return domain.AlreadyExists("list", l.Name)
@@ -77,7 +77,7 @@ func (r *listRepo) All(ctx context.Context) ([]domain.List, error) {
 }
 
 const summariesQuery = `
-SELECT l.id, l.name, l.assignee, l.created_at, l.updated_at,
+SELECT l.id, l.name, l.assignee, l.archived, l.created_at, l.updated_at,
        COALESCE(SUM(s.category = 'open'), 0),
        COALESCE(SUM(s.category = 'active'), 0),
        COALESCE(SUM(s.category = 'closed'), 0)
@@ -99,7 +99,7 @@ func (r *listRepo) Summaries(ctx context.Context) ([]domain.ListSummary, error) 
 			s                        domain.ListSummary
 			createdMicro, updatedMic int64
 		)
-		if err := rows.Scan(&s.ID, &s.Name, &s.Assignee, &createdMicro, &updatedMic, &s.Open, &s.Active, &s.Closed); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Assignee, &s.Archived, &createdMicro, &updatedMic, &s.Open, &s.Active, &s.Closed); err != nil {
 			return nil, err
 		}
 		s.CreatedAt, s.UpdatedAt = fromMicro(createdMicro), fromMicro(updatedMic)
@@ -110,8 +110,8 @@ func (r *listRepo) Summaries(ctx context.Context) ([]domain.ListSummary, error) 
 
 func (r *listRepo) Update(ctx context.Context, l domain.List) error {
 	res, err := r.db.ExecContext(ctx,
-		"UPDATE lists SET name = ?, assignee = ?, updated_at = ? WHERE id = ?",
-		l.Name, l.Assignee, toMicro(l.UpdatedAt), l.ID)
+		"UPDATE lists SET name = ?, assignee = ?, archived = ?, updated_at = ? WHERE id = ?",
+		l.Name, l.Assignee, l.Archived, toMicro(l.UpdatedAt), l.ID)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return domain.AlreadyExists("list", l.Name)
