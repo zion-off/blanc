@@ -1,0 +1,60 @@
+---
+title: Domain model
+summary: Entities, validation, events and fractional ordering.
+section: developing
+order: 1
+---
+
+# Domain model
+
+The `internal/domain` package has no dependencies and does no I/O. Every rule about what a list, item or status may be lives here, so every front end and every store applies the same rules.
+
+## Entities
+
+| Type | Fields |
+| --- | --- |
+| `List` | `ID`, `Name`, `Assignee`, `CreatedAt`, `UpdatedAt` |
+| `Item` | `ID`, `ListID`, `Title`, `Notes`, `Status`, `Assignee`, `Rank`, `CreatedAt`, `UpdatedAt` |
+| `Status` | `Key`, `Name`, `Category`, `Builtin`, `Position` |
+
+Constructors such as `NewList`, `NewItem` and `NewStatus` validate their input and return a value or an error. A repository only ever stores values that passed validation.
+
+### Statuses and categories
+
+`Category` is a string type with three values: `open`, `active` and `closed`. `ParseCategory` is the only way to turn text into one. The built-in statuses are constants (`StatusTodo`, `StatusInProgress`, `StatusBlocked`, `StatusDone`, `StatusCancelled`). A status key matches `^[a-z][a-z0-9-]*$` and is at most 32 characters.
+
+Code that needs to know whether work is finished asks for the category of the status, never for the key `done`. This is why custom statuses work everywhere.
+
+## Errors
+
+Failures are typed so that front ends and adapters can react to them. `domain.Invalid(...)` builds an error for input that is understood but not acceptable. The same kinds (`not_found`, `already_exists`, `invalid`, `in_use`) travel over the [store protocol](/store-protocol#errors), so an external store can raise them and the CLI can map them to exit codes.
+
+## Events
+
+Services publish a `domain.Event` after each successful change. The event has a name, a time, and the entities involved.
+
+| Name | Constant |
+| --- | --- |
+| `list.created`, `list.updated`, `list.deleted` | `EventListCreated`, `EventListUpdated`, `EventListDeleted` |
+| `item.created`, `item.updated`, `item.deleted` | `EventItemCreated`, `EventItemUpdated`, `EventItemDeleted` |
+| `item.status_changed` | `EventItemStatusChanged` |
+| `item.moved` | `EventItemMoved` |
+| `status.created`, `status.deleted` | `EventStatusCreated`, `EventStatusDeleted` |
+
+`item.updated` is the generic event. Changing the assignee, for example, publishes `item.updated`, not an event of its own. Events carry `PreviousStatus` and `PreviousListID` when they apply, so a consumer does not have to look them up.
+
+Events go to an `EventSink`. The hook runner is one. Services use a discarding sink when none is given.
+
+## Placement and ordering
+
+Items are kept in a manual order with a fractional index. Each item has a `Rank`, a string over the characters `0-9A-Za-z`. Ranks are compared bytewise, and the items of a list are ordered by `(rank, id)`.
+
+To put an item between two others, the `rank` package creates a string that sorts between their ranks. Only the moved item is written. Placing an item at the top creates a rank before the first one, and the bottom creates one after the last.
+
+```go
+between, err := rank.Between(before.Rank, after.Rank)
+```
+
+A `Placement` (`PlaceTop`, `PlaceBottom`, `PlaceBefore(id)`, `PlaceAfter(id)`) describes where an item should go, and the service turns it into a rank.
+
+Because ranks are compared as bytes, a store must use a binary collation for the column that holds them. The [store protocol](/store-protocol#what-a-backend-must-guarantee) states this rule, and the contract suite checks it.
