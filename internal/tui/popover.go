@@ -24,18 +24,27 @@ type statusPopover struct {
 	statuses []domain.Status
 	cursor   int
 	hover    int
+	on       hitKind
 	anchor   rect
 	box      rect
 }
 
-func newStatusPopover(th *theme, listID int64, item domain.Item, statuses []domain.Status, anchor rect) *statusPopover {
-	p := &statusPopover{th: th, listID: listID, itemID: item.ID, current: item.Status, statuses: statuses, hover: noHover, anchor: anchor}
+func newStatusPopover(th *theme, listID int64, item domain.Item, statuses []domain.Status, on hitKind, anchor rect) *statusPopover {
+	p := &statusPopover{th: th, listID: listID, itemID: item.ID, current: item.Status, statuses: statuses, hover: noHover, on: on, anchor: anchor}
 	for i, s := range statuses {
 		if s.Key == item.Status {
 			p.cursor = i
 		}
 	}
 	return p
+}
+
+func (p *statusPopover) follow(hits *hitMap) bool {
+	anchor, ok := hits.find(p.on, p.listID, p.itemID)
+	if ok {
+		p.anchor = anchor
+	}
+	return ok
 }
 
 func (p *statusPopover) optionCount() int { return len(p.statuses) + 1 }

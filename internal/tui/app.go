@@ -65,12 +65,12 @@ func newModel(d appDeps) *model {
 	m.ov = &overlays{modals: &modalStack{}, field: newNewListField(th)}
 	m.loads = &loader{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log}
 	m.ctl = &controller{
-		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
+		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
 		ops:  &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log},
 		size: func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,
 	}
 	m.ptr = &pointer{c: m.ctl, hits: m.hits, ws: m.ws, ov: m.ov, drag: m.drag, hover: &m.hover, clicks: newClickTracker(d.now), lights: newClickTracker(d.now)}
-	m.scr = &screen{th: th, ws: m.ws, ov: m.ov, keys: d.keys, hits: m.hits, toast: m.toast, drag: m.drag, now: d.now}
+	m.scr = &screen{th: th, ws: m.ws, ov: m.ov, keys: d.keys, hits: m.hits, toast: m.toast, drag: m.drag, now: d.now, log: d.log}
 	m.refresh()
 	return m
 }

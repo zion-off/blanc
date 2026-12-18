@@ -2,6 +2,7 @@ package tui
 
 import (
 	"github.com/charmbracelet/x/ansi"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ type screen struct {
 	hover hitTarget
 	drag  *dragState
 	now   func() time.Time
+	log   *slog.Logger
 	w, h  int
 }
 
@@ -41,6 +43,10 @@ func (s *screen) compose() string {
 	lines := []string{s.barLine()}
 	lines = append(lines, s.areaLines(area)...)
 	screen := strings.Join(lines, "\n")
+	if p := s.ov.popover; p != nil && !p.follow(s.hits) {
+		s.log.Debug("status popover closed; its item left the screen", "list_id", p.listID, "item_id", p.itemID)
+		s.ov.popover = nil
+	}
 
 	layers := []*lipgloss.Layer{lipgloss.NewLayer(screen)}
 	if p := s.ov.popover; p != nil {

@@ -24,6 +24,7 @@ type controller struct {
 	ops   *operations
 	loads *loader
 	toast *toaster
+	hits  *hitMap
 	sched *reloadScheduler
 	keys  *keymap
 	view  ViewSpec
