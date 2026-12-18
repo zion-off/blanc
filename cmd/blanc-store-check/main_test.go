@@ -91,7 +91,7 @@ func TestPassesAgainstTheReferenceBackend(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("exit %d\nstdout:\n%s\nstderr:\n%s", code, out, errOut)
 	}
-	for _, name := range []string{"lists", "items", "statuses", "feed", "moves", "search", "conflicts"} {
+	for _, name := range []string{"lists", "items", "statuses", "feed", "moves", "search", "conflicts", "item-rules", "list-order", "missing-status", "move-target", "duplicate-subscription", "builtin-reseed"} {
 		if !regexp.MustCompile(`(?m)^PASS ` + name + ` \(\d+ms\)$`).MatchString(out) {
 			t.Errorf("missing PASS line for %s in:\n%s", name, out)
 		}

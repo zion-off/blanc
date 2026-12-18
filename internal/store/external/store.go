@@ -73,6 +73,10 @@ func (s *Store) Statuses() app.StatusRepository { return s.statuses }
 
 func (s *Store) Changes() app.ChangeFeed { return s.feed }
 
+func (s *Store) Call(ctx context.Context, method string, params, result any) error {
+	return s.sup.call(ctx, method, params, result, false)
+}
+
 func (s *Store) Close() error {
 	s.log.Debug("closing backend")
 	s.sup.close(s.cfg.ShutdownGrace)

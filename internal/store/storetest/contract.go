@@ -30,6 +30,12 @@ func Run(t *testing.T, newBackend Backend) {
 		{"search", testTextSearch},
 		{"folding", testFolding},
 		{"conflicts", testConflicts},
+		{"item-rules", testItemRules},
+		{"list-order", testListOrder},
+		{"missing-status", testMissingStatus},
+		{"move-target", testMoveTarget},
+		{"duplicate-subscription", testDuplicateSubscription},
+		{"builtin-reseed", testBuiltinReseed},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, newBackend(t)) })
