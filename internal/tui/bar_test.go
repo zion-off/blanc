@@ -22,7 +22,7 @@ func TestBar_ShowsOneChipPerListWithCounts(t *testing.T) {
 	be.items[0].Status = domain.StatusDone
 	h := newHarness(t, be, nil)
 	top := h.line(0)
-	for _, want := range []string{"LISTS", "Work 1/2", "Home 0/1", "Reading 0/1", "New list", "3 of 3 shown", "Show all", "Hide all"} {
+	for _, want := range []string{"Work 1/2", "Home 0/1", "Reading 0/1", "New list", "3 of 3 shown", "Show all", "Hide all"} {
 		if !strings.Contains(top, want) {
 			t.Errorf("bar %q misses %q", top, want)
 		}
@@ -157,7 +157,7 @@ func TestBar_MaximizedShowsBackAndTabs(t *testing.T) {
 func TestBar_CompactModeOnNarrowTerminals(t *testing.T) {
 	h := newHarnessWith(t, threeLists(), harnessOpts{width: 50, height: 20})
 	top := h.line(0)
-	if strings.Contains(top, "LISTS") || strings.Contains(top, "New list") {
+	if strings.Contains(top, "New list") {
 		t.Fatalf("compact bar keeps long labels: %q", top)
 	}
 	for _, want := range []string{"＋", "Show all", "Hide all"} {

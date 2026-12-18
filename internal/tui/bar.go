@@ -10,13 +10,13 @@ import (
 )
 
 const (
-	barLabel        = " LISTS "
+	barLead         = 2
 	barChipName     = 22
 	barBackLabel    = "‹ All lists"
 	barNewLabel     = "＋ New list"
 	barNarrowBelow  = 72
 	barCompactBelow = 56
-	barCompactLabel = " "
+	barCompactLead  = 1
 	barCompactNew   = "＋"
 )
 
@@ -68,11 +68,11 @@ func (b *barView) rightGroup() (sum, show, hide string, w int) {
 	return
 }
 
-func (b *barView) label() string {
+func (b *barView) leadWidth() int {
 	if b.width < barCompactBelow {
-		return barCompactLabel
+		return barCompactLead
 	}
-	return barLabel
+	return barLead
 }
 
 func (b *barView) newLabel() string {
@@ -84,7 +84,7 @@ func (b *barView) newLabel() string {
 
 func (b *barView) addWidth() int {
 	if b.field != nil && b.field.active {
-		room := b.width - textWidth(b.label()) - b.rightWidth() - 3
+		room := b.width - b.leadWidth() - b.rightWidth() - 3
 		return clamp(newListFieldWidth+4, newListFieldMin+2, room)
 	}
 	return textWidth(b.newLabel()) + 4
@@ -92,7 +92,7 @@ func (b *barView) addWidth() int {
 
 func (b *barView) trackBounds() (x, w int) {
 	_, _, _, right := b.rightGroup()
-	x = textWidth(b.label())
+	x = b.leadWidth()
 	if b.ws.maxed != 0 {
 		x = 1 + textWidth(barBackLabel) + 2
 		return x, max(0, b.width-x-1)
@@ -227,7 +227,7 @@ func (b *barView) line() string {
 		l.put(t, fg, t.bg, a|attrBold, barBackLabel)
 		l.pad(t, t.bg, 2)
 	} else {
-		l.put(t, t.dim, t.bg, attrBold, b.label())
+		l.pad(t, t.bg, b.leadWidth())
 	}
 	trackX, trackW := b.trackBounds()
 	chips, total := b.plan()
