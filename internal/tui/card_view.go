@@ -68,8 +68,9 @@ func (v *cardView) nameColor() color.Color {
 
 func (v *cardView) lines() []string {
 	out := make([]string, 0, v.rect.h)
-	out = append(out, v.padRows()...)
+	out = append(out, v.blankRows(cardPadY)...)
 	out = append(out, v.frame(v.headerLine()+v.headerSide()))
+	out = append(out, v.blankRows(cardHeaderGap)...)
 	rows := v.bodyRows()
 	body := v.rowLines(rows)
 	footer := v.footerLine()
@@ -81,7 +82,7 @@ func (v *cardView) lines() []string {
 		out = append(out, v.bodyLine(body[i], side, i))
 	}
 	out = append(out, v.bodyLine(footer, side, rows))
-	out = append(out, v.padRows()...)
+	out = append(out, v.blankRows(cardPadY)...)
 	v.emitHits()
 	return out
 }
@@ -97,7 +98,7 @@ func (v *cardView) frame(content string) string {
 	return marker + ansi.TruncateLeft(content, 1, "")
 }
 
-func (v *cardView) padRows() []string {
+func (v *cardView) blankRows(n int) []string {
 	t := v.t
 	var blank ln
 	blank.pad(t, t.card, v.panelWidth())
@@ -107,7 +108,7 @@ func (v *cardView) padRows() []string {
 		side.pad(t, t.card, inspectorWide-1)
 		line += t.paint(t.line, t.card, 0, "│") + side.String()
 	}
-	rows := make([]string, cardPadY)
+	rows := make([]string, n)
 	for i := range rows {
 		rows[i] = v.frame(line)
 	}
@@ -442,7 +443,7 @@ func (v *cardView) emitHits() {
 			break
 		}
 		it := v.c.rows[idx]
-		y := top + 1 + i
+		y := cardBodyTop + i
 		v.emit(rect{0, y, pw, 1}, hitTarget{kind: hitRow, list: id, item: it.ID, index: idx})
 		geom := g(it)
 		x0 := cardPadX
@@ -450,7 +451,7 @@ func (v *cardView) emitHits() {
 			v.emit(rect{x0 + geom.statusX, y, geom.statusW, 1}, hitTarget{kind: hitRowStatus, list: id, item: it.ID, index: idx})
 		}
 	}
-	fy := top + 1 + v.bodyRows()
+	fy := cardBodyTop + v.bodyRows()
 	if !v.c.filtering {
 		v.emit(rect{cardPadX, fy, textWidth("＋ Add item"), 1}, hitTarget{kind: hitAdd, list: id})
 	}

@@ -85,7 +85,7 @@ func (v *cardView) inspectorLines(n int) []string {
 	}
 	if statusRow >= 0 && statusRow < n {
 		x := v.panelWidth() + 1 + 2 + inspectorLabelW
-		v.late = append(v.late, lateHit{rect{x, cardPadY + 1 + statusRow, cw - inspectorLabelW, 1}, hitTarget{kind: hitInspectorStatus, list: v.c.list.ID, item: it.ID}})
+		v.late = append(v.late, lateHit{rect{x, cardBodyTop + statusRow, cw - inspectorLabelW, 1}, hitTarget{kind: hitInspectorStatus, list: v.c.list.ID, item: it.ID}})
 	}
 	out := make([]string, n)
 	for i := range out {

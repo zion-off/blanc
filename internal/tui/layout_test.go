@@ -100,7 +100,7 @@ func TestHitTesting_EveryCellPointResolvesToItsOwnCard(t *testing.T) {
 			if !ok {
 				continue
 			}
-			visible := cell.intersect(ws.area)
+			visible := cell.shift(ws.area.x, ws.area.y-ws.scrollY).intersect(ws.area)
 			if visible.empty() {
 				continue
 			}

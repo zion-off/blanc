@@ -319,7 +319,7 @@ func (c *controller) statusAnchor(cd *card, it domain.Item) (rect, bool) {
 	sw := c.ws.statuses.width
 	return rect{
 		x: c.ws.area.x + cell.x + pw - cardPadX - sw,
-		y: c.ws.area.y + cell.y - c.ws.scrollY + cardPadY + 1 + idx - cd.vp.offset,
+		y: c.ws.area.y + cell.y - c.ws.scrollY + cardBodyTop + idx - cd.vp.offset,
 		w: sw, h: 1,
 	}, true
 }
