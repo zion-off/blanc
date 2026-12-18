@@ -58,7 +58,7 @@ A project file may set the backend, store options, keys, colors and views. It ca
 
 ## Store options
 
-`[store.NAME]` holds options for the backend called NAME. For SQLite, `path` is the database file. For every backend, a leading `~/` in `path` is your home directory. Options can also come from `BLANC_STORE_KEY` or `--store-opt KEY=VALUE`. Options whose name contains `password`, `secret`, `token` or `key` are masked by `blanc config show`.
+`[store.NAME]` holds options for the backend called NAME. For SQLite, `path` is the database file; a relative path is relative to the directory blanc runs in. For every backend, a leading `~/` in `path` is your home directory. Options can also come from `BLANC_STORE_KEY` or `--store-opt KEY=VALUE`. Options whose name contains `password`, `secret`, `token` or `key` are masked by `blanc config show`.
 
 A backend that is not built in runs as an external program. Three options are read by blanc itself and are not passed on:
 
