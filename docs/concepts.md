@@ -1,0 +1,55 @@
+---
+title: Concepts
+summary: Lists, items, statuses, assignees and ordering.
+section: using-blanc
+order: 0
+---
+
+# Concepts
+
+## Lists
+
+A list is an independent to-do list. It has a name and an optional assignee.
+
+- Names are unique, ignoring case: `Work` and `work` conflict.
+- A name cannot be only digits, because a number given to a command means a list id.
+- Anywhere a command takes a `LIST`, an id or a name works.
+- Deleting a list deletes its items.
+
+## Items
+
+An item belongs to exactly one list. It has a title, optional notes, a status and an optional assignee. Item ids are numbers that are unique across all lists, so `blanc item done 12` needs no list.
+
+## Statuses
+
+Every item has a status. blanc ships five built-in statuses, and you can add more.
+
+| Key | Category |
+| --- | --- |
+| `todo` | open |
+| `in-progress` | active |
+| `blocked` | active |
+| `done` | closed |
+| `cancelled` | closed |
+
+blanc cares about the category, not the key:
+
+- `open` is work that has not started.
+- `active` is work in progress.
+- `closed` is finished work.
+
+Counts, `blanc item reopen` and the colors in the interactive view all go by category. A custom status in the `closed` category counts as finished, just like `done`. Built-in statuses cannot be removed. A custom status cannot be removed while any item uses it.
+
+A status key is lower-case letters, digits and dashes, starts with a letter and is at most 32 characters.
+
+## Assignees
+
+Lists and items can have an assignee. It is a free-form name, not an account. Filter by it with `blanc item ls LIST --assignee sam`. Setting an empty value clears it.
+
+## Order
+
+Items are kept in a manual order. `blanc item mv` and the interactive view change it. The order is stored as a short text key for each item (a fractional index), so moving an item rewrites only that item.
+
+## Changes and live updates
+
+The store records every change to a list, item or status. Two terminals and a script running at the same time all see each other's changes, and the interactive view listens only to the lists on screen. See [Data stores](/data-stores) for how this works with other stores.
