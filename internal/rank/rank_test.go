@@ -49,6 +49,21 @@ func TestBetween_Errors(t *testing.T) {
 	}
 }
 
+func TestBetween_RejectsBadIntegerDigits(t *testing.T) {
+	for _, bad := range []string{"Z!", "a~", "b0~", "Y0 ", "a\x00"} {
+		calls := map[string]func() (string, error){
+			"lower": func() (string, error) { return rank.Between(bad, "") },
+			"upper": func() (string, error) { return rank.Between("", bad) },
+			"both":  func() (string, error) { return rank.Between(bad, bad) },
+		}
+		for position, call := range calls {
+			if got, err := call(); !errors.Is(err, rank.ErrInvalidKey) {
+				t.Errorf("%q as %s bound: got %q, %v; want ErrInvalidKey", bad, position, got, err)
+			}
+		}
+	}
+}
+
 func TestBetween_AppendKeepsKeysShort(t *testing.T) {
 	last := ""
 	for i := range 10000 {
