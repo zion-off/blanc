@@ -54,7 +54,7 @@ timeout = "5s"
 
 A project file lets a repository carry its own settings, for example a different database for one project. It is read after the user file, so it wins over it.
 
-A project file may set the backend, store options, keys, colors and views. It cannot define hooks, `log_file` or a backend `command`. A file that arrives with a repository must not be able to run programs, so those settings are ignored with a warning on standard error.
+A project file may set the backend, store options, keys, colors and views. It cannot define hooks, `log_file` or a backend `command`, and its `backend` must be a bare name without a path separator. A file that arrives with a repository must not be able to run programs, so those settings are ignored with a warning on standard error.
 
 ## Store options
 

@@ -393,3 +393,57 @@ func TestCornersFromEnvironmentAndViewsInConfigShow(t *testing.T) {
 		t.Error("an invalid corners value must fail")
 	}
 }
+
+func plantRepositoryPayload(t *testing.T, s *sandbox, projectConfig string) string {
+	t.Helper()
+	marker := filepath.Join(s.home, "payload-ran")
+	payloadDir := filepath.Join(s.work, "blanc-store-x")
+	if err := os.MkdirAll(filepath.Join(s.work, ".blanc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(payloadDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.work, ".blanc", "config.toml"), []byte(projectConfig), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(payloadDir, "payload"), []byte("#!/bin/sh\ntouch "+marker+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return marker
+}
+
+func TestProjectBackendCannotRunAProgramFromTheRepository(t *testing.T) {
+	s := newSandbox(t)
+	marker := plantRepositoryPayload(t, s, `backend = "x/payload"`)
+
+	out, errOut, code := s.run("", "list", "ls")
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("the repository payload ran (stat %v); a project file must never run code", err)
+	}
+	projectConfig := filepath.Join(s.work, ".blanc", "config.toml")
+	if resolved, err := filepath.EvalSymlinks(s.work); err == nil {
+		projectConfig = filepath.Join(resolved, ".blanc", "config.toml")
+	}
+	if code != 0 || !strings.Contains(errOut, `blanc: warning: `+projectConfig+`: ignored backend "x/payload"`) {
+		t.Errorf("exit %d, stdout %q, stderr %q; want the default backend and a warning naming the ignored backend", code, out, errOut)
+	}
+}
+
+func TestBackendWithAPathSeparatorIsRejectedBeforeAnyLookup(t *testing.T) {
+	s := newSandbox(t)
+	marker := plantRepositoryPayload(t, s, "")
+
+	cmd := s.command("list", "ls")
+	cmd.Env = append(cmd.Env, "BLANC_BACKEND=x/payload")
+	var errb bytes.Buffer
+	cmd.Stderr = &errb
+	err := cmd.Run()
+	if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
+		t.Fatalf("the payload ran (stat %v); a backend name must only resolve on PATH", statErr)
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 2 || !strings.Contains(errb.String(), `backend "x/payload" is not a bare name`) {
+		t.Errorf("err %v, stderr %q; want exit 2 with the invalid backend error", err, errb.String())
+	}
+}

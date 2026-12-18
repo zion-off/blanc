@@ -76,7 +76,7 @@ timeout = "5s"
 
 Hooks run a shell command after a matching event, with the event as JSON on stdin and `BLANC_EVENT`, `BLANC_LIST_ID`, `BLANC_ITEM_ID`, `BLANC_ITEM_TITLE`, `BLANC_ITEM_STATUS` in the environment. Events: `list.created|updated|deleted|archived|unarchived`, `item.created|updated|status_changed|moved|deleted`, `status.created|deleted`; globs such as `item.*` work. Hooks do not run inside other hooks.
 
-A project file may set the backend, store options, keys, views, corners and colors. It cannot define hooks, `log_file` or backend commands, so cloning a repository never runs code. Ignored settings are reported on stderr.
+A project file may set the backend, store options, keys, views, corners and colors. It cannot define hooks, `log_file` or backend commands, and its backend must be a bare name found on `PATH`, so cloning a repository never runs code. Ignored settings are reported on stderr.
 
 `theme` is `auto` (follow the terminal background), `light` or `dark`; `BLANC_THEME` overrides it. `corners` is `rounded` or `square` (`BLANC_CORNERS`). `[colors.dark]` and `[colors.light]` override individual colors by token (`bg`, `card`, `line`, `text`, `dim`, `faint`, `accent`, `accent_text`, `hover`, `fill`, `sel_inactive`, `open`, `prog`, `review`, `blocked`, `closed`) with `#rgb`, `#rrggbb` or `#rrggbbaa`; `NO_COLOR` disables color. A view with `lists = "all"` follows lists created elsewhere; a view with explicit names does not. Bare `blanc` opens `view.default` if it exists.
 

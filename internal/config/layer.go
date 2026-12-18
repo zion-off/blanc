@@ -3,6 +3,8 @@ package config
 import (
 	"fmt"
 	"slices"
+
+	"github.com/zion-off/blanc/internal/store"
 )
 
 type layer struct {
@@ -51,6 +53,10 @@ func (base layer) overlay(top layer) layer {
 
 func (l layer) restrictedForProject(path string) (layer, []string) {
 	var warnings []string
+	if l.backend != "" && !store.IsBareName(l.backend) {
+		warnings = append(warnings, fmt.Sprintf("%s: ignored backend %q; backend names must resolve on PATH and only the user config may set commands", path, l.backend))
+		l.backend = ""
+	}
 	if len(l.hooks) > 0 {
 		warnings = append(warnings, fmt.Sprintf("%s: ignored %d hook(s); hooks run commands and are only read from the user config", path, len(l.hooks)))
 		l.hooks = nil
