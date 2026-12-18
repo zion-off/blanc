@@ -121,7 +121,7 @@ Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is
 | `--log-level LEVEL` | `debug`, `info`, `warn` or `error`. |
 | `-v, --verbose` | Mirror debug logs to standard error. |
 | `-q, --quiet` | Do not print confirmations. |
-| `--json` | Print JSON, for commands that print data. |
+| `--json` | Print JSON, for commands that print data. Given before the command, it applies to the command. |
 | `-h, --help` | Print the usage of the command. |
 | `--version` | Print the version. |
 

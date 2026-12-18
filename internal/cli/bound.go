@@ -45,6 +45,13 @@ func (b *bound) parse(args []string) ([]string, error) {
 	return b.fs.Args(), nil
 }
 
+func (b *bound) enableJSON() error {
+	if b.fs.Lookup("json") == nil {
+		return usagef("--json applies only to commands that print data, not to '%s'; try 'blanc %s --help'", b.spec.Name, b.spec.Name)
+	}
+	return b.fs.Set("json", "true")
+}
+
 func (b *bound) checkArity(args []string) error {
 	n := len(args)
 	tooMany := b.spec.MaxArgs >= 0 && n > b.spec.MaxArgs

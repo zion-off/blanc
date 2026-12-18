@@ -109,11 +109,9 @@ func writeCommandHelp(w io.Writer, b *bound) {
 
 func globalUsages() string {
 	var g Global
-	var version bool
 	fs := pflag.NewFlagSet("global", pflag.ContinueOnError)
 	fs.SortFlags = false
 	g.Bind(fs)
-	fs.BoolVar(&version, "version", false, "print the version")
 	return formatFlags(fs)
 }
 
