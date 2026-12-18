@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -214,5 +215,45 @@ func TestNotes_EditorKeepsAllKeysForTyping(t *testing.T) {
 	h.typeText("qzc?")
 	if h.m.ws.maxed != 0 || len(h.m.ws.shown) != 3 {
 		t.Fatal("shortcut keys leaked while editing notes")
+	}
+}
+
+func TestInputModal_HasNoPromptAndFillsTheField(t *testing.T) {
+	th := newTheme(themeDark, nil, cornersSquare)
+	m := newInputModal(th, "New item", "", "", false, func(string) tea.Cmd { return nil })
+	view := ansi.Strip(m.view())
+	if strings.Contains(view, "›") {
+		t.Errorf("input field must not show a prompt glyph:\n%s", view)
+	}
+	if !strings.Contains(m.field(), "48;") && !th.noColor() {
+		t.Errorf("input field must carry a background color: %q", m.field())
+	}
+}
+
+func TestModal_IsCenteredOverTheFocusedCard(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 150, height: 30})
+	h.keys("l", "l")
+	h.keys("a")
+	box := h.m.modalRect()
+	cell, ok := h.m.ws.cellFor(h.m.ws.focus)
+	if !ok {
+		t.Fatal("focused card has no cell")
+	}
+	center := box.x + box.w/2
+	if center < cell.x || center >= cell.x+cell.w {
+		t.Errorf("modal center %d is outside the focused card columns [%d,%d)", center, cell.x, cell.x+cell.w)
+	}
+	if h.m.ws.focus == h.m.ws.shown[0] {
+		t.Fatal("test needs a card other than the first")
+	}
+}
+
+func TestModal_TallerThanTheCardIsCenteredOnTheTerminal(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 150, height: 30})
+	h.keys("l", "l")
+	h.keys("?")
+	box := h.m.modalRect()
+	if got, want := box.x, (150-box.w)/2; got != want {
+		t.Errorf("help x = %d, want terminal-centered %d", got, want)
 	}
 }

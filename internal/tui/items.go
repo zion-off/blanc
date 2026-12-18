@@ -92,7 +92,7 @@ func (c *controller) promptNewItem(a action) tea.Cmd {
 		}
 	}
 	c.ws.setFocus(listID)
-	c.ov.modals.push(newInputModal(c.th, "New item in “"+truncate(cd.list.Name, 28)+"”", "Title of the item", "", false, func(title string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th, "New item in “"+truncate(cd.list.Name, 28)+"”", "", "", false, func(title string) tea.Cmd {
 		return c.ops.addItem(listID, title, at)
 	}))
 	return nil
@@ -100,7 +100,7 @@ func (c *controller) promptNewItem(a action) tea.Cmd {
 
 func (c *controller) promptEditTitle(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
-		c.ov.modals.push(newInputModal(c.th, "Edit title", "Title of the item", it.Title, false, func(title string) tea.Cmd {
+		c.ov.modals.push(newInputModal(c.th, "Edit title", "", it.Title, false, func(title string) tea.Cmd {
 			return c.ops.patchItem("edit title", cd.list.ID, it.ID, domain.ItemPatch{Title: &title})
 		}))
 		return nil

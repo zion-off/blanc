@@ -324,4 +324,15 @@ func (w *workspace) cellFor(id int64) (rect, bool) {
 	return rect{}, false
 }
 
+func (w *workspace) modalRect(termW, termH, boxW, boxH int) rect {
+	host := rect{0, 0, termW, termH}
+	if cell, ok := w.cellFor(w.focus); ok {
+		visible := cell.shift(w.area.x, w.area.y-w.scrollY).intersect(w.area)
+		if !visible.empty() && boxW <= visible.w && boxH <= visible.h {
+			host = visible
+		}
+	}
+	return centeredIn(host, termW, termH, boxW, boxH)
+}
+
 func (w *workspace) counts() (shown, total int) { return len(w.shown), len(w.lists) }

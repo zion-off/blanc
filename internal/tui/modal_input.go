@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -11,6 +12,7 @@ import (
 const (
 	inputContentWidth = 44
 	inputButtonRow    = 5
+	inputFieldPad     = 1
 )
 
 type inputModal struct {
@@ -26,10 +28,10 @@ type inputModal struct {
 
 func newInputModal(th *theme, title, hintText, initial string, allowEmpty bool, submit func(string) tea.Cmd) *inputModal {
 	input := textinput.New()
-	input.Prompt = "› "
-	styleInput(&input, th)
+	input.Prompt = ""
+	styleInputOn(&input, th, th.fillOnCard)
 	input.CharLimit = 500
-	input.SetWidth(inputContentWidth - 3)
+	input.SetWidth(inputContentWidth - 2*inputFieldPad - 1)
 	input.SetValue(initial)
 	input.CursorEnd()
 	input.Focus()
@@ -91,17 +93,25 @@ func (m *inputModal) view() string {
 	if m.errText != "" {
 		note, noteFg = m.errText, t.blocked
 	}
-	body := []string{m.input.View(), t.onCard(noteFg, 0, fit(note, inputContentWidth)), "", m.bar.render()}
+	body := []string{m.field(), t.onCard(noteFg, 0, fit(note, inputContentWidth)), "", m.bar.render()}
 	return modalBox(t, m.title, body, inputContentWidth)
 }
 
-func styleInput(input *textinput.Model, th *theme) {
+func (m *inputModal) field() string {
+	fill := m.th.fillOnCard
+	edge := m.th.paint(nil, fill, 0, spaces(inputFieldPad))
+	return edge + m.input.View() + edge
+}
+
+func styleInput(input *textinput.Model, th *theme) { styleInputOn(input, th, th.card) }
+
+func styleInputOn(input *textinput.Model, th *theme, bg color.Color) {
 	styles := input.Styles()
 	styles.Cursor.Blink = false
 	styles.Cursor.Color = th.accentText
-	prompt := lipgloss.NewStyle().Foreground(th.accentText).Background(th.card)
-	text := lipgloss.NewStyle().Foreground(th.text).Background(th.card)
-	placeholder := lipgloss.NewStyle().Foreground(th.dim).Background(th.card)
+	prompt := lipgloss.NewStyle().Foreground(th.accentText).Background(bg)
+	text := lipgloss.NewStyle().Foreground(th.text).Background(bg)
+	placeholder := lipgloss.NewStyle().Foreground(th.dim).Background(bg)
 	for _, state := range []*textinput.StyleState{&styles.Focused, &styles.Blurred} {
 		state.Prompt, state.Text, state.Placeholder = prompt, text, placeholder
 	}

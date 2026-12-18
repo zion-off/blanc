@@ -51,7 +51,7 @@ func (s *screen) compose() string {
 	}
 	if top := s.ov.modals.top(); top != nil {
 		view := clipBlock(top.view(), s.w, s.h)
-		r := centered(s.w, s.h, lipgloss.Width(view), lipgloss.Height(view))
+		r := s.ws.modalRect(s.w, s.h, lipgloss.Width(view), lipgloss.Height(view))
 		layers = append(layers, lipgloss.NewLayer(view).X(r.x).Y(r.y).Z(3))
 	}
 	if text, isErr := s.toast.current(); text != "" {
@@ -72,9 +72,11 @@ func clipBlock(block string, w, h int) string {
 	return strings.Join(lines, "\n")
 }
 
-func centered(w, h, bw, bh int) rect {
-	bw, bh = min(bw, w), min(bh, h)
-	return rect{(w - bw) / 2, (h - bh) / 2, bw, bh}
+func centeredIn(host rect, termW, termH, bw, bh int) rect {
+	bw, bh = min(bw, termW), min(bh, termH)
+	x := clamp(host.x+(host.w-bw)/2, 0, termW-bw)
+	y := clamp(host.y+(host.h-bh)/2, 0, termH-bh)
+	return rect{x, y, bw, bh}
 }
 
 func (s *screen) toastLayer(text string, isErr bool) *lipgloss.Layer {
