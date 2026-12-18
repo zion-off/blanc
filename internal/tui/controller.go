@@ -287,7 +287,7 @@ func (c *controller) performLists(a action) (tea.Cmd, bool) {
 
 func (c *controller) submitNewList() tea.Cmd {
 	name := c.ov.field.value()
-	if err := validateListName(name, c.ws.lists); err != nil {
+	if err := validateListName(name, c.ws.lists, c.ws.archived); err != nil {
 		c.log.Debug("new list rejected", "name", name, "error", err)
 		return c.notify(err.Error(), true)
 	}

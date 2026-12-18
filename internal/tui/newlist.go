@@ -54,15 +54,25 @@ func (f *newListField) text() (before, after string) {
 	return string(runes[:pos]), string(runes[pos:])
 }
 
-func validateListName(name string, existing []domain.ListSummary) error {
+func validateListName(name string, active, archived []domain.ListSummary) error {
 	if _, err := domain.NewList(name, "", time.Time{}); err != nil {
 		return err
 	}
 	name = strings.TrimSpace(name)
-	for _, l := range existing {
-		if strings.EqualFold(l.Name, name) {
-			return domain.AlreadyExists("list", name)
-		}
+	if l, ok := namedList(active, name); ok {
+		return domain.AlreadyExists("list", l.Name)
+	}
+	if l, ok := namedList(archived, name); ok {
+		return domain.AlreadyExists("archived list", l.Name)
 	}
 	return nil
+}
+
+func namedList(lists []domain.ListSummary, name string) (domain.ListSummary, bool) {
+	for _, l := range lists {
+		if strings.EqualFold(l.Name, name) {
+			return l, true
+		}
+	}
+	return domain.ListSummary{}, false
 }
