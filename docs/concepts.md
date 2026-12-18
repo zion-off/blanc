@@ -48,7 +48,7 @@ Lists and items can have an assignee. It is a free-form name, not an account. Fi
 
 ## Order
 
-Items are kept in a manual order. `blanc item mv` and the interactive view change it. The order is stored as a short text key for each item (a fractional index), so moving an item rewrites only that item.
+Items are kept in a manual order. `blanc item mv` and the interactive view change it. The order is stored as a short text key for each item (a fractional index), so moving an item usually rewrites only that item. Two processes adding items at the same moment can give two items the same key. They still show in the order they were added, and the next time an item is placed next to them blanc gives them distinct keys first.
 
 ## Changes and live updates
 

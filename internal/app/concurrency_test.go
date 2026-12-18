@@ -35,9 +35,12 @@ func (b *lockedBuffer) String() string {
 }
 
 type hooks struct {
-	mu       sync.Mutex
-	itemRead func(id int64)
-	listRead func(id int64)
+	mu          sync.Mutex
+	itemRead    func(id int64)
+	listRead    func(id int64)
+	byList      func(listID int64)
+	itemWrite   func(item domain.Item) error
+	itemWritten func(item domain.Item)
 }
 
 func (h *hooks) fire(pick func(*hooks) func(int64), id int64) {
@@ -66,6 +69,30 @@ func (r hookedItems) Get(ctx context.Context, id int64) (domain.Item, error) {
 	return it, err
 }
 
+func (r hookedItems) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
+	items, err := r.ItemRepository.ByList(ctx, listID, filter)
+	r.h.fire(func(h *hooks) func(int64) { return h.byList }, listID)
+	return items, err
+}
+
+func (r hookedItems) Update(ctx context.Context, item domain.Item, readAt time.Time) error {
+	r.h.mu.Lock()
+	write, written := r.h.itemWrite, r.h.itemWritten
+	r.h.mu.Unlock()
+	if write != nil {
+		if err := write(item); err != nil {
+			return err
+		}
+	}
+	if err := r.ItemRepository.Update(ctx, item, readAt); err != nil {
+		return err
+	}
+	if written != nil {
+		written(item)
+	}
+	return nil
+}
+
 type hookedLists struct {
 	app.ListRepository
 	h *hooks
@@ -89,6 +116,7 @@ func (s hookedStore) Lists() app.ListRepository { return hookedLists{s.Store.Lis
 type racer struct {
 	svc   *app.Services
 	other *app.Services
+	raw   app.Store
 	hooks *hooks
 	logs  *lockedBuffer
 }
@@ -112,11 +140,29 @@ func newRacer(t *testing.T) *racer {
 		return st
 	}
 	h := &hooks{}
+	raw := open()
 	return &racer{
 		svc:   app.NewServices(hookedStore{open(), h}, clock, log),
-		other: app.NewServices(open(), clock, quiet),
+		other: app.NewServices(raw, clock, quiet),
+		raw:   raw,
 		hooks: h,
 		logs:  logs,
+	}
+}
+
+func (r *racer) setRank(t *testing.T, key string, items ...domain.Item) {
+	t.Helper()
+	ctx := context.Background()
+	for _, it := range items {
+		stored, err := r.raw.Items().Get(ctx, it.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := stored
+		next.Place(stored.ListID, key, stored.UpdatedAt)
+		if err := r.raw.Items().Update(ctx, next, stored.UpdatedAt); err != nil {
+			t.Fatalf("set rank of item %d to %q: %v", it.ID, key, err)
+		}
 	}
 }
 
