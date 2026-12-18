@@ -20,8 +20,8 @@ func (c *watch) Spec() Spec {
 	return Spec{
 		Name:    "watch",
 		Args:    "[LIST]",
-		Summary: "print changes as they happen, one per line, until interrupted",
-		Notes:   "Columns: entity, operation, list id, reference. Without LIST every list is watched.",
+		Summary: "print changes as they happen, one per line",
+		Notes:   "Runs until interrupted, or until the store can no longer report changes. Columns: entity, operation, list id, reference. Without LIST every list is watched.",
 		MaxArgs: 1,
 	}
 }
