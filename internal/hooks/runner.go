@@ -10,18 +10,44 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
+const maxConcurrentHooks = 8
+
 type Runner struct {
-	specs []Spec
-	exec  Executor
-	log   *slog.Logger
-	wg    sync.WaitGroup
+	specs     []Spec
+	exec      Executor
+	log       *slog.Logger
+	slots     chan struct{}
+	interrupt <-chan struct{}
+
+	mu     sync.Mutex
+	closed bool
+	wg     sync.WaitGroup
 }
 
-func NewRunner(specs []Spec, exec Executor, log *slog.Logger) *Runner {
-	return &Runner{specs: specs, exec: exec, log: log.With("component", "hooks")}
+type Option func(*Runner)
+
+func WithInterrupt(done <-chan struct{}) Option {
+	return func(r *Runner) { r.interrupt = done }
+}
+
+func NewRunner(specs []Spec, exec Executor, log *slog.Logger, opts ...Option) *Runner {
+	r := &Runner{specs: specs, exec: exec, log: log.With("component", "hooks"), slots: make(chan struct{}, maxConcurrentHooks)}
+	for _, opt := range opts {
+		opt(r)
+	}
+	return r
 }
 
 func (r *Runner) Publish(ctx context.Context, event domain.Event) {
+	var matched []Spec
+	for _, spec := range r.specs {
+		if spec.Matches(event) {
+			matched = append(matched, spec)
+		}
+	}
+	if len(matched) == 0 {
+		return
+	}
 	payload, err := encode(event)
 	if err != nil {
 		r.log.ErrorContext(ctx, "encode hook payload failed", "event", event.Name, "error", err)
@@ -29,23 +55,35 @@ func (r *Runner) Publish(ctx context.Context, event domain.Event) {
 	}
 	detached := context.WithoutCancel(ctx)
 	env := environment(event)
-	for _, spec := range r.specs {
-		if !spec.Matches(event) {
-			continue
-		}
+	queued := time.Now()
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		r.log.WarnContext(ctx, "hooks skipped: event published after shutdown", "event", event.Name, "hooks", len(matched))
+		return
+	}
+	for _, spec := range matched {
 		r.wg.Add(1)
-		go r.run(detached, spec, event.Name, payload, env)
+		go r.run(detached, spec, event.Name, payload, env, queued)
 	}
 }
 
-func (r *Runner) run(ctx context.Context, spec Spec, event string, payload []byte, env []string) {
+func (r *Runner) run(ctx context.Context, spec Spec, event string, payload []byte, env []string, queued time.Time) {
 	defer r.wg.Done()
+	if !r.acquire() {
+		r.log.WarnContext(ctx, "hook skipped: interrupted before it started", "event", event, "run", spec.Run, "waited", time.Since(queued))
+		return
+	}
+	defer r.release()
+	waited := time.Since(queued)
+
 	ctx, cancel := context.WithTimeout(ctx, spec.timeout())
 	defer cancel()
 
 	started := time.Now()
 	result, err := r.exec.Execute(ctx, spec.Run, payload, env)
-	attrs := []any{"event", event, "run", spec.Run, "duration", time.Since(started), "exit_code", result.ExitCode}
+	attrs := []any{"event", event, "run", spec.Run, "waited", waited, "duration", time.Since(started), "exit_code", result.ExitCode}
 	if err != nil {
 		r.log.WarnContext(ctx, "hook failed", append(attrs, "error", err, "output", strings.TrimSpace(result.Output))...)
 		return
@@ -53,7 +91,27 @@ func (r *Runner) run(ctx context.Context, spec Spec, event string, payload []byt
 	r.log.InfoContext(ctx, "hook ran", append(attrs, "output", strings.TrimSpace(result.Output))...)
 }
 
+func (r *Runner) acquire() bool {
+	select {
+	case <-r.interrupt:
+		return false
+	case r.slots <- struct{}{}:
+	}
+	select {
+	case <-r.interrupt:
+		r.release()
+		return false
+	default:
+		return true
+	}
+}
+
+func (r *Runner) release() { <-r.slots }
+
 func (r *Runner) Close() error {
+	r.mu.Lock()
+	r.closed = true
+	r.mu.Unlock()
 	r.wg.Wait()
 	return nil
 }

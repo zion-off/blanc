@@ -8,12 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/bootstrap"
 	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/hooks"
 	"github.com/zion-off/blanc/internal/xdg"
 )
 
@@ -76,6 +78,43 @@ func TestSession_HooksAreDisabledInsideAHook(t *testing.T) {
 	session.Close()
 	if _, err := os.Stat(probe); err == nil {
 		t.Error("hook ran inside a hook; a hook that calls blanc would recurse forever")
+	}
+}
+
+type countingExecutor struct{ runs atomic.Int64 }
+
+func (c *countingExecutor) Execute(context.Context, string, []byte, []string) (hooks.Result, error) {
+	c.runs.Add(1)
+	return hooks.Result{}, nil
+}
+
+func TestSession_HooksDoNotStartOnceTheOpenContextIsCancelled(t *testing.T) {
+	exec := &countingExecutor{}
+	opener := bootstrap.Opener{
+		Registry:     bootstrap.DefaultRegistry(xdg.System()),
+		Clock:        app.SystemClock{},
+		HookExecutor: exec,
+		Getenv:       func(string) string { return "" },
+	}
+	cfg := config.Config{
+		Backend: "sqlite",
+		Store:   map[string]string{"path": filepath.Join(t.TempDir(), "blanc.db")},
+		Hooks:   []config.Hook{{Event: "*", Run: "count"}},
+	}
+	interrupted, cancel := context.WithCancel(context.Background())
+	session, err := opener.Open(interrupted, cfg, discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if _, err := session.Services.Lists.Create(context.Background(), "Work", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := exec.runs.Load(); got != 0 {
+		t.Errorf("%d hooks started after the interrupt, want 0", got)
 	}
 }
 
