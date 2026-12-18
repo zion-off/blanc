@@ -226,6 +226,9 @@ func validate(key string) error {
 	if err != nil {
 		return err
 	}
+	if strings.Trim(integer[1:], digits) != "" {
+		return fmt.Errorf("%w: %q", ErrInvalidKey, key)
+	}
 	fraction := key[len(integer):]
 	if strings.Trim(fraction, digits) != "" || strings.HasSuffix(fraction, string(zero)) {
 		return fmt.Errorf("%w: %q", ErrInvalidKey, key)
