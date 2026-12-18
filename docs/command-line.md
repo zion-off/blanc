@@ -15,6 +15,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 
 - On a terminal, tables are aligned in columns with upper-case headers.
 - When standard output is not a terminal, tables are tab-separated, have no header and keep a stable column order.
+- When piped, `item show` and `config show` print one `name<TAB>value` line per field. A backslash, tab, carriage return or newline in a value is written as `\\`, `\t`, `\r` or `\n`.
 - Commands that print data accept `--json`, with snake_case keys and RFC 3339 timestamps.
 - Commands that change data print a one-line confirmation on a terminal and nothing when piped. `add` commands are the exception: when piped they print the new id (or key) on its own line.
 

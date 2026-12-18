@@ -46,6 +46,17 @@ and the interactive view change.
 .PP
 On a terminal, tables are aligned in columns with upper\-case headers.
 When standard output is not a terminal, tables are tab\-separated without headers, in a stable column order.
+When piped,
+.B item show
+and
+.B config show
+print one line per field: the name, a tab and the value.
+A backslash, tab, carriage return or newline in a value is written as
+.BR \e\e ,
+.BR \et ,
+.B \er
+or
+.BR \en .
 Commands that print data accept
 .B \-\-json
 for structured output with snake_case keys and RFC 3339 timestamps.
