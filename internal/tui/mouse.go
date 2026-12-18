@@ -64,6 +64,8 @@ func newClickTracker(now func() time.Time) *clickTracker {
 	return &clickTracker{now: now}
 }
 
+func (c *clickTracker) reset() { c.count = 0 }
+
 func (c *clickTracker) register(x, y int) int {
 	at := c.now()
 	if c.count > 0 && x == c.lastX && y == c.lastY && at.Sub(c.lastAt) <= doubleClickWindow {

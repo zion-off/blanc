@@ -198,11 +198,37 @@ func TestMaximize_YellowLightRestoresTheGridInsteadOfHiding(t *testing.T) {
 	if h.m.ws.maxed != 1 {
 		t.Fatalf("maxed = %d", h.m.ws.maxed)
 	}
+	h.hoverHeader(1)
 	h.clickRegion(hitCardHide, forList(1))
 	if h.m.ws.maxed != 0 {
 		t.Fatalf("the yellow light must restore the grid, maxed = %d", h.m.ws.maxed)
 	}
 	if !h.m.ws.isShown(1) {
 		t.Fatal("restoring must not hide the card")
+	}
+}
+
+func TestMaximize_DoubleClickOnTheYellowLightRestoresWithoutHiding(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("z")
+	h.hoverHeader(1)
+	r := h.regionOf(hitCardHide, forList(1))
+	h.hoverAt(r.x, r.y)
+	h.click(r.x, r.y)
+	h.click(r.x, r.y)
+	if h.m.ws.maxed != 0 || !h.m.ws.isShown(1) {
+		t.Fatalf("two clicks on the yellow light of a maximized card: maxed = %d, shown = %v", h.m.ws.maxed, h.m.ws.shown)
+	}
+}
+
+func TestMaximize_DoubleClickOnTheGreenLightMaximizesOnce(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.hoverHeader(1)
+	r := h.regionOf(hitCardMaximize, forList(1))
+	h.hoverAt(r.x, r.y)
+	h.click(r.x, r.y)
+	h.click(r.x, r.y)
+	if h.m.ws.maxed != 1 {
+		t.Fatalf("two clicks on the green light of Work: maxed = %d", h.m.ws.maxed)
 	}
 }
