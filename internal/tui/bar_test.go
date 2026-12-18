@@ -170,3 +170,29 @@ func TestBar_CompactModeOnNarrowTerminals(t *testing.T) {
 		t.Fatal("the compact new list chip must still open the field")
 	}
 }
+
+func TestBar_ScrollMarksAreWideAndReactToHover(t *testing.T) {
+	h := newHarnessWith(t, manyLists(12), harnessOpts{width: 100, height: 30})
+	right := h.regionOf(hitChipScroll, func(t hitTarget) bool { return t.index > 0 })
+	if right.w < barScrollMark {
+		t.Fatalf("the scroll mark target is %d wide, want at least %d", right.w, barScrollMark)
+	}
+	before := splitLines(h.m.frame)[0]
+	h.hoverAt(right.x, right.y)
+	if after := splitLines(h.m.frame)[0]; after == before {
+		t.Fatal("hovering a scroll mark must change how it is drawn")
+	}
+	h.hoverAt(right.x+right.w-1, right.y)
+	h.click(right.x+right.w-1, right.y)
+	if h.m.ws.chipOff == 0 {
+		t.Fatal("clicking the far edge of the mark must scroll")
+	}
+	left := h.regionOf(hitChipScroll, func(t hitTarget) bool { return t.index < 0 })
+	if left.w < barScrollMark {
+		t.Fatalf("the left scroll mark target is %d wide", left.w)
+	}
+	h.click(left.x+left.w-1, left.y)
+	if h.m.ws.chipOff != 0 {
+		t.Fatalf("clicking the left mark must scroll back, chipOff = %d", h.m.ws.chipOff)
+	}
+}

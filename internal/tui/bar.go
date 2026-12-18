@@ -19,6 +19,8 @@ const (
 	barCompactLead  = 1
 	barCompactNew   = "＋"
 	barArchivedIcon = "↧"
+	barScrollMark   = 3
+	barScrollRoomX  = 4
 )
 
 type barView struct {
@@ -277,34 +279,59 @@ func (b *barView) paintTrack(l *ln, chips []chipPlan, total, trackX, trackW int)
 	t := b.t
 	full := b.track(chips)
 	left, right := b.off > 0, b.off+trackW < total
+	mark := scrollMarkWidth(trackW)
 	start, end := b.off, b.off+trackW
 	if left {
-		start++
+		start += mark
 	}
 	if right {
-		end--
+		end -= mark
 	}
 	region := ansi.Cut(full.String(), start, end)
 	got := textWidth(region)
 	if left {
-		b.emit(rect{trackX, 0, 1, 1}, hitTarget{kind: hitChipScroll, index: -1})
-		l.put(t, t.accentText, t.bg, attrBold, "‹")
+		b.emit(rect{trackX, 0, mark, 1}, hitTarget{kind: hitChipScroll, index: -1})
+		b.paintScrollMark(l, "‹", -1, mark)
 	}
 	l.sb.WriteString(region)
 	l.w += got
-	l.pad(t, t.bg, trackW-got-boolInt(left)-boolInt(right))
+	l.pad(t, t.bg, trackW-got-mark*(boolInt(left)+boolInt(right)))
 	if right {
-		b.emit(rect{trackX + trackW - 1, 0, 1, 1}, hitTarget{kind: hitChipScroll, index: 1})
-		l.put(t, t.accentText, t.bg, attrBold, "›")
+		b.emit(rect{trackX + trackW - mark, 0, mark, 1}, hitTarget{kind: hitChipScroll, index: 1})
+		b.paintScrollMark(l, "›", 1, mark)
 	}
+	visible := rect{trackX + mark*boolInt(left), 0, trackW - mark*(boolInt(left)+boolInt(right)), 1}
 	for _, c := range chips {
 		x := trackX + c.x - b.off
 		kind := hitChip
 		if b.ws.maxed != 0 {
 			kind = hitTab
 		}
-		b.emit(rect{x, 0, c.w, 1}.intersect(rect{trackX + boolInt(left), 0, trackW - boolInt(left) - boolInt(right), 1}), hitTarget{kind: kind, list: c.list.ID})
+		b.emit(rect{x, 0, c.w, 1}.intersect(visible), hitTarget{kind: kind, list: c.list.ID})
 	}
+}
+
+func scrollMarkWidth(trackW int) int {
+	if trackW < barScrollRoomX*barScrollMark {
+		return 1
+	}
+	return barScrollMark
+}
+
+func (b *barView) paintScrollMark(l *ln, glyph string, dir, width int) {
+	t := b.t
+	fg, bg, a := t.accentText, t.bg, attrBold
+	if b.hover.kind == hitChipScroll && b.hover.index == dir {
+		fg, bg = t.glow(t.accentText), t.hoverOnBg
+		if t.noColor() {
+			a |= attrUnderline
+		}
+	}
+	if width == 1 {
+		l.put(t, fg, bg, a, glyph)
+		return
+	}
+	l.put(t, fg, bg, a, " "+glyph+" ")
 }
 
 func boolInt(v bool) int {
@@ -414,16 +441,17 @@ func (b *barView) paintRight(l *ln) {
 
 func (b *barView) reveal(id int64) {
 	_, trackW := b.trackBounds()
+	mark := scrollMarkWidth(trackW)
 	chips, _ := b.plan()
 	for _, c := range chips {
 		if c.list.ID != id {
 			continue
 		}
 		switch {
-		case c.x < b.off+1:
-			b.off = max(0, c.x-1)
-		case c.x+c.w > b.off+trackW-1:
-			b.off = c.x + c.w - trackW + 1
+		case c.x < b.off+mark:
+			b.off = max(0, c.x-mark)
+		case c.x+c.w > b.off+trackW-mark:
+			b.off = c.x + c.w - trackW + mark
 		}
 	}
 }
