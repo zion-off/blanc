@@ -96,12 +96,33 @@ func testLists(t *testing.T, connect Connect) {
 	if err := st.Lists().Update(ctx, home); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	home.SetArchived(true, epoch.Add(2*time.Hour))
-	if err := st.Lists().Update(ctx, home); err != nil {
-		t.Fatalf("Update archived: %v", err)
-	}
-	if got, err := st.Lists().Get(ctx, home.ID); err != nil || !got.Archived {
-		t.Errorf("archived flag not stored: %+v, %v", got, err)
+	for i, want := range []bool{true, false, true} {
+		home.SetArchived(want, epoch.Add(time.Duration(2+i)*time.Hour))
+		if err := st.Lists().Update(ctx, home); err != nil {
+			t.Fatalf("Update archived=%v: %v", want, err)
+		}
+		if got, err := st.Lists().Get(ctx, home.ID); err != nil || got.Archived != want {
+			t.Errorf("Get after archived=%v: %+v, %v", want, got, err)
+		}
+		all, err := st.Lists().All(ctx)
+		if err != nil {
+			t.Fatalf("All: %v", err)
+		}
+		found := false
+		for _, l := range all {
+			if l.ID == home.ID {
+				found = true
+				if l.Archived != want {
+					t.Errorf("All after archived=%v: %+v", want, l)
+				}
+			}
+			if l.ID == work.ID && l.Archived {
+				t.Errorf("All reports work archived: %+v", l)
+			}
+		}
+		if !found {
+			t.Errorf("All omits list %d: %+v", home.ID, all)
+		}
 	}
 	clash := "work"
 	other := home
