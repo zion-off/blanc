@@ -37,8 +37,10 @@ type Call struct {
 	keys    KeyCatalog
 }
 
+func (c *Call) Runtime(ctx context.Context) (Runtime, error) { return c.session.Runtime(ctx) }
+
 func (c *Call) Services(ctx context.Context) (*app.Services, error) {
-	rt, err := c.session.Runtime(ctx)
+	rt, err := c.Runtime(ctx)
 	return rt.Services, err
 }
 
@@ -58,6 +60,10 @@ func (c *Call) WriteFields(fields []render.Field) error {
 
 func (c *Call) WriteJSON(v any) error {
 	return render.JSON(c.Env.Stdout, v, c.Env.StdoutTTY)
+}
+
+func (c *Call) WriteJSONLine(v any) error {
+	return render.JSON(c.Env.Stdout, v, false)
 }
 
 func (c *Call) Confirm(format string, args ...any) {
