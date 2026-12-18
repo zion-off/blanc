@@ -103,7 +103,7 @@ Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is
 
 ## Watching
 
-`blanc watch [LIST]` prints changes as they happen, one per line, until interrupted. The columns are entity, operation, list id and reference. Without LIST, every list is watched. Changes made by other processes, including the interactive view, are included. With `--json` it prints one JSON object per line.
+`blanc watch [LIST]` prints changes as they happen, one per line, until interrupted. The columns are entity, operation, list id and reference. Without LIST, every list is watched. Changes made by other processes, including the interactive view, are included. With `--json` it prints one JSON object per line. If the store stops sending changes, it says so on standard error and exits with status 1.
 
 ## Settings
 

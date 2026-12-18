@@ -292,6 +292,7 @@ Print changes as they happen, one per line, until interrupted.
 Columns are entity, operation, list id and reference.
 Without LIST every list is watched.
 Changes made by other processes, including the interactive view, are included.
+If the store stops sending changes, it says so on standard error and exits with status 1.
 .RS
 .TP
 .B \-\-json

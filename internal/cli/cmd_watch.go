@@ -2,13 +2,17 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/spf13/pflag"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
+
+var errFeedClosed = errors.New("watch: the change feed closed unexpectedly; the store can no longer report changes")
 
 type watch struct{ jsonFlag }
 
@@ -25,21 +29,22 @@ func (c *watch) Spec() Spec {
 func (c *watch) Bind(fs *pflag.FlagSet) { c.bindJSON(fs) }
 
 func (c *watch) Run(ctx context.Context, call *Call) error {
-	svc, err := call.Services(ctx)
+	rt, err := call.Runtime(ctx)
 	if err != nil {
 		return err
 	}
-	scope, err := c.scope(ctx, svc, call.Args)
+	scope, err := c.scope(ctx, rt.Services, call.Args)
 	if err != nil {
 		return err
 	}
-	sub, err := svc.Changes.Subscribe(ctx)
+	sub, err := rt.Services.Changes.Subscribe(ctx)
 	if err != nil {
 		return fmt.Errorf("watch for changes: %w", err)
 	}
 	defer sub.Close()
 	sub.Watch(scope)
-	return c.stream(ctx, call, sub)
+	log := rt.Log.With("all_lists", scope.AllLists, "list_ids", scope.ListIDs)
+	return c.stream(ctx, call, sub, log)
 }
 
 func (c *watch) scope(ctx context.Context, svc *app.Services, args []string) (domain.ChangeScope, error) {
@@ -53,14 +58,14 @@ func (c *watch) scope(ctx context.Context, svc *app.Services, args []string) (do
 	return domain.ChangeScope{ListIDs: []int64{list.ID}}, nil
 }
 
-func (c *watch) stream(ctx context.Context, call *Call, sub app.Subscription) error {
+func (c *watch) stream(ctx context.Context, call *Call, sub app.Subscription, log *slog.Logger) error {
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case change, open := <-sub.Changes():
 			if !open {
-				return nil
+				return feedEnded(ctx, log)
 			}
 			if err := c.print(call, change); err != nil {
 				return err
@@ -69,9 +74,17 @@ func (c *watch) stream(ctx context.Context, call *Call, sub app.Subscription) er
 	}
 }
 
+func feedEnded(ctx context.Context, log *slog.Logger) error {
+	if ctx.Err() != nil {
+		return nil
+	}
+	log.ErrorContext(ctx, "watch stopped: change feed closed while subscribed")
+	return errFeedClosed
+}
+
 func (c *watch) print(call *Call, change domain.Change) error {
 	if c.JSON {
-		return call.WriteJSON(newChangeView(change))
+		return call.WriteJSONLine(newChangeView(change))
 	}
 	_, err := fmt.Fprintf(call.Env.Stdout, "%s\t%s\t%d\t%s\n", change.Entity, change.Op, change.ListID, change.Ref)
 	return err
