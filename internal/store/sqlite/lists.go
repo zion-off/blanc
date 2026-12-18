@@ -37,8 +37,8 @@ func fromMicro(v int64) time.Time { return time.UnixMicro(v).UTC() }
 
 func (r *listRepo) Create(ctx context.Context, l *domain.List) error {
 	res, err := r.db.ExecContext(ctx,
-		"INSERT INTO lists (name, assignee, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-		l.Name, l.Assignee, l.Archived, toMicro(l.CreatedAt), toMicro(l.UpdatedAt))
+		"INSERT INTO lists (name, name_fold, assignee, archived, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+		l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, toMicro(l.CreatedAt), toMicro(l.UpdatedAt))
 	if err != nil {
 		if isUniqueViolation(err) {
 			return domain.AlreadyExists("list", l.Name)
@@ -55,7 +55,7 @@ func (r *listRepo) Get(ctx context.Context, id int64) (domain.List, error) {
 }
 
 func (r *listRepo) FindByName(ctx context.Context, name string) (domain.List, error) {
-	l, err := scanList(r.db.QueryRowContext(ctx, "SELECT "+listColumns+" FROM lists WHERE name = ?", name))
+	l, err := scanList(r.db.QueryRowContext(ctx, "SELECT "+listColumns+" FROM lists WHERE name_fold = ?", domain.FoldCase(name)))
 	return l, notFoundIfNoRows(err, "list", name)
 }
 
@@ -110,8 +110,8 @@ func (r *listRepo) Summaries(ctx context.Context) ([]domain.ListSummary, error) 
 
 func (r *listRepo) Update(ctx context.Context, l domain.List) error {
 	res, err := r.db.ExecContext(ctx,
-		"UPDATE lists SET name = ?, assignee = ?, archived = ?, updated_at = ? WHERE id = ?",
-		l.Name, l.Assignee, l.Archived, toMicro(l.UpdatedAt), l.ID)
+		"UPDATE lists SET name = ?, name_fold = ?, assignee = ?, archived = ?, updated_at = ? WHERE id = ?",
+		l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, toMicro(l.UpdatedAt), l.ID)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return domain.AlreadyExists("list", l.Name)
