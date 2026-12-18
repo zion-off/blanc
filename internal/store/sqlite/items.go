@@ -13,8 +13,6 @@ type itemRepo struct {
 	db *sql.DB
 }
 
-var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-
 const itemColumns = "id, list_id, title, notes, status, assignee, rank, created_at, updated_at"
 
 func scanItem(row scanner) (domain.Item, error) {
@@ -58,15 +56,6 @@ func (r *itemRepo) ByList(ctx context.Context, listID int64, f domain.ItemFilter
 			args = append(args, s)
 		}
 	}
-	if f.Assignee != "" {
-		query += " AND assignee = ? COLLATE NOCASE"
-		args = append(args, f.Assignee)
-	}
-	if f.Text != "" {
-		query += ` AND (title LIKE ? ESCAPE '\' OR notes LIKE ? ESCAPE '\')`
-		pattern := "%" + likeEscaper.Replace(f.Text) + "%"
-		args = append(args, pattern, pattern)
-	}
 	query += " ORDER BY rank, id"
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
@@ -80,7 +69,9 @@ func (r *itemRepo) ByList(ctx context.Context, listID int64, f domain.ItemFilter
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, it)
+		if f.Matches(it) {
+			items = append(items, it)
+		}
 	}
 	return items, rows.Err()
 }

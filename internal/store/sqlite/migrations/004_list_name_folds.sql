@@ -1,0 +1,1 @@
+ALTER TABLE lists ADD COLUMN name_fold TEXT NOT NULL DEFAULT '';
