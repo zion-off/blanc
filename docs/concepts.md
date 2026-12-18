@@ -13,7 +13,7 @@ A list is an independent to-do list. It has a name and an optional assignee.
 
 - Names are unique, ignoring case: `Work` and `work` conflict.
 - A name cannot be only digits, because a number given to a command means a list id.
-- Anywhere a command takes a `LIST`, an id or a name works.
+- Anywhere a command takes a `LIST`, an id or a name works. Only plain digits are an id; `+1` or `-3` is looked up as a name.
 - Deleting a list deletes its items.
 
 ## Items

@@ -51,7 +51,7 @@ func (l *List) Apply(p ListPatch, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		if isDigits(name) {
+		if IsDigits(name) {
 			return Invalid("list name %q must not be only digits, to stay distinguishable from list ids", name)
 		}
 		next.Name = name

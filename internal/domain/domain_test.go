@@ -23,6 +23,14 @@ func TestNewList(t *testing.T) {
 	}
 }
 
+func TestIsDigits(t *testing.T) {
+	for s, want := range map[string]bool{"1": true, "001": true, "": false, "+1": false, "-3": false, "1e0": false, " 1": false, "\uff11": false} {
+		if got := domain.IsDigits(s); got != want {
+			t.Errorf("IsDigits(%q) = %v, want %v", s, got, want)
+		}
+	}
+}
+
 func TestListApply_IsAtomic(t *testing.T) {
 	l, _ := domain.NewList("Work", "sam", now)
 	badName, goodAssignee := "", "alex"
