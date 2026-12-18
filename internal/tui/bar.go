@@ -324,12 +324,17 @@ func (b *barView) paintAdd(l *ln) {
 		l.put(t, t.accentText, t.bg, attrBold, closer)
 		return
 	}
-	hovered := b.hover.kind == hitNewList
-	fg, a := t.hoverText(t.accentText, hovered)
-	edge := "╎"
-	l.put(t, t.accentText, t.bg, 0, edge)
-	l.put(t, fg, t.bg, a, " "+b.newLabel()+" ")
-	l.put(t, t.accentText, t.bg, 0, edge)
+	var fill color.Color
+	var a attr
+	if b.hover.kind == hitNewList {
+		fill = t.hoverOnBg
+		if t.noColor() {
+			a = attrUnderline
+		}
+	}
+	l.putChipStart(t, fill)
+	l.put(t, t.accentText, fillOrBg(t, fill), a, " "+b.newLabel()+" ")
+	l.putChipEnd(t, fill)
 	b.emit(rect{x, 0, l.w - x, 1}, hitTarget{kind: hitNewList})
 }
 
