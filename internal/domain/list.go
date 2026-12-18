@@ -1,0 +1,57 @@
+package domain
+
+import "time"
+
+type List struct {
+	ID        int64
+	Name      string
+	Assignee  string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type ListPatch struct {
+	Name     *string
+	Assignee *string
+}
+
+type ListSummary struct {
+	List
+	Open   int
+	Active int
+	Closed int
+}
+
+func (s ListSummary) Total() int { return s.Open + s.Active + s.Closed }
+
+func NewList(name, assignee string, now time.Time) (List, error) {
+	l := List{CreatedAt: now, UpdatedAt: now}
+	if err := l.Apply(ListPatch{Name: &name, Assignee: &assignee}, now); err != nil {
+		return List{}, err
+	}
+	return l, nil
+}
+
+func (l *List) Apply(p ListPatch, now time.Time) error {
+	next := *l
+	if p.Name != nil {
+		name, err := singleLine("list name", *p.Name, MaxNameLen, true)
+		if err != nil {
+			return err
+		}
+		if isDigits(name) {
+			return Invalid("list name %q must not be only digits, to stay distinguishable from list ids", name)
+		}
+		next.Name = name
+	}
+	if p.Assignee != nil {
+		assignee, err := singleLine("assignee", *p.Assignee, MaxAssigneeLen, false)
+		if err != nil {
+			return err
+		}
+		next.Assignee = assignee
+	}
+	next.UpdatedAt = now
+	*l = next
+	return nil
+}

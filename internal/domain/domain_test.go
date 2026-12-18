@@ -1,0 +1,102 @@
+package domain_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+var now = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+func TestNewList(t *testing.T) {
+	l, err := domain.NewList("  Groceries ", " sam ", now)
+	if err != nil || l.Name != "Groceries" || l.Assignee != "sam" || !l.UpdatedAt.Equal(now) {
+		t.Fatalf("NewList = %+v, %v", l, err)
+	}
+	for _, bad := range []string{"", "  ", "42", "a\nb", strings.Repeat("x", domain.MaxNameLen+1)} {
+		if _, err := domain.NewList(bad, "", now); !errors.Is(err, domain.ErrInvalid) {
+			t.Errorf("NewList(%q): got %v, want ErrInvalid", bad, err)
+		}
+	}
+}
+
+func TestListApply_IsAtomic(t *testing.T) {
+	l, _ := domain.NewList("Work", "sam", now)
+	badName, goodAssignee := "", "alex"
+	if err := l.Apply(domain.ListPatch{Name: &badName, Assignee: &goodAssignee}, now.Add(time.Hour)); err == nil {
+		t.Fatal("expected error")
+	}
+	if l.Assignee != "sam" || !l.UpdatedAt.Equal(now) {
+		t.Errorf("failed patch mutated the list: %+v", l)
+	}
+}
+
+func TestNewItem(t *testing.T) {
+	it, err := domain.NewItem(3, domain.ItemDraft{Title: " Write tests ", Notes: " some\nnotes "}, "a0", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it.Title != "Write tests" || it.Status != domain.StatusTodo || it.Notes != "some\nnotes" || it.ListID != 3 || it.Rank != "a0" {
+		t.Errorf("NewItem = %+v", it)
+	}
+	if _, err := domain.NewItem(3, domain.ItemDraft{Title: "x", Assignee: "a\nb"}, "a0", now); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("multi-line assignee: got %v", err)
+	}
+	if _, err := domain.NewItem(3, domain.ItemDraft{Title: strings.Repeat("x", domain.MaxTitleLen+1)}, "a0", now); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("long title: got %v", err)
+	}
+}
+
+func TestNewStatus(t *testing.T) {
+	s, err := domain.NewStatus("in-review", "", domain.CategoryActive)
+	if err != nil || s.Name != "in-review" || s.Builtin {
+		t.Fatalf("NewStatus = %+v, %v", s, err)
+	}
+	for _, key := range []string{"", "In-Review", "1st", "has space", strings.Repeat("a", 33)} {
+		if _, err := domain.NewStatus(key, "", domain.CategoryOpen); !errors.Is(err, domain.ErrInvalid) {
+			t.Errorf("NewStatus(%q): got %v, want ErrInvalid", key, err)
+		}
+	}
+	if _, err := domain.ParseCategory(" CLOSED "); err != nil {
+		t.Errorf("ParseCategory should be forgiving: %v", err)
+	}
+}
+
+func TestBuiltinStatuses(t *testing.T) {
+	seen := map[string]bool{}
+	for i, s := range domain.BuiltinStatuses() {
+		if !s.Builtin || s.Position != i || seen[s.Key] {
+			t.Errorf("builtin %d malformed: %+v", i, s)
+		}
+		seen[s.Key] = true
+		if _, err := domain.NewStatus(s.Key, s.Name, s.Category); err != nil {
+			t.Errorf("builtin %q violates its own validation: %v", s.Key, err)
+		}
+	}
+}
+
+func TestChangeInScope(t *testing.T) {
+	item := domain.Change{Entity: domain.EntityItem, ListID: 2}
+	cases := []struct {
+		name   string
+		change domain.Change
+		scope  domain.ChangeScope
+		want   bool
+	}{
+		{"item in listed list", item, domain.ChangeScope{ListIDs: []int64{1, 2}}, true},
+		{"item in other list", item, domain.ChangeScope{ListIDs: []int64{1}}, false},
+		{"item with empty scope", item, domain.ChangeScope{}, false},
+		{"item with all lists", item, domain.ChangeScope{AllLists: true}, true},
+		{"list change ignores scope", domain.Change{Entity: domain.EntityList, ListID: 9}, domain.ChangeScope{}, true},
+		{"status change ignores scope", domain.Change{Entity: domain.EntityStatus}, domain.ChangeScope{}, true},
+		{"resync always passes", domain.Change{Op: domain.OpResync}, domain.ChangeScope{}, true},
+	}
+	for _, tc := range cases {
+		if got := tc.change.InScope(tc.scope); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

@@ -1,0 +1,126 @@
+package rank_test
+
+import (
+	"errors"
+	"math/rand"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/zion-off/blanc/internal/rank"
+)
+
+func TestBetween_Known(t *testing.T) {
+	cases := []struct{ lower, upper, want string }{
+		{"", "", "a0"},
+		{"a0", "", "a1"},
+		{"a1", "", "a2"},
+		{"", "a0", "Zz"},
+		{"", "Zz", "Zy"},
+		{"a0", "a1", "a0V"},
+		{"a0V", "a1", "a0l"},
+		{"Zz", "a0", "ZzV"},
+		{strings.Repeat("z", 27), "", strings.Repeat("z", 27) + "V"},
+		{"a0", "a0V", "a0G"},
+		{"a1", "a2", "a1V"},
+	}
+	for _, tc := range cases {
+		got, err := rank.Between(tc.lower, tc.upper)
+		if err != nil {
+			t.Fatalf("Between(%q, %q): %v", tc.lower, tc.upper, err)
+		}
+		if got != tc.want {
+			t.Errorf("Between(%q, %q) = %q, want %q", tc.lower, tc.upper, got, tc.want)
+		}
+	}
+}
+
+func TestBetween_Errors(t *testing.T) {
+	if _, err := rank.Between("a1", "a0"); !errors.Is(err, rank.ErrOrder) {
+		t.Errorf("reversed bounds: got %v, want ErrOrder", err)
+	}
+	if _, err := rank.Between("a1", "a1"); !errors.Is(err, rank.ErrOrder) {
+		t.Errorf("equal bounds: got %v, want ErrOrder", err)
+	}
+	for _, bad := range []string{"a00", "!", "a", "A00000000000000000000000000"} {
+		if _, err := rank.Between(bad, ""); !errors.Is(err, rank.ErrInvalidKey) {
+			t.Errorf("Between(%q, \"\"): got %v, want ErrInvalidKey", bad, err)
+		}
+	}
+}
+
+func TestBetween_AppendKeepsKeysShort(t *testing.T) {
+	last := ""
+	for i := range 10000 {
+		next, err := rank.Between(last, "")
+		if err != nil {
+			t.Fatalf("append %d: %v", i, err)
+		}
+		if next <= last {
+			t.Fatalf("append %d: %q not after %q", i, next, last)
+		}
+		last = next
+	}
+	if len(last) > 6 {
+		t.Errorf("key after 10000 appends is %d chars (%q), want at most 6", len(last), last)
+	}
+}
+
+func TestBetween_PrependKeepsKeysShort(t *testing.T) {
+	first := ""
+	for i := range 10000 {
+		next, err := rank.Between("", first)
+		if err != nil {
+			t.Fatalf("prepend %d: %v", i, err)
+		}
+		if first != "" && next >= first {
+			t.Fatalf("prepend %d: %q not before %q", i, next, first)
+		}
+		first = next
+	}
+	if len(first) > 6 {
+		t.Errorf("key after 10000 prepends is %d chars (%q), want at most 6", len(first), first)
+	}
+}
+
+func TestBetween_RandomInsertionsStaySorted(t *testing.T) {
+	rng := rand.New(rand.NewSource(42))
+	keys := []string{}
+	for i := range 2000 {
+		at := rng.Intn(len(keys) + 1)
+		lower, upper := "", ""
+		if at > 0 {
+			lower = keys[at-1]
+		}
+		if at < len(keys) {
+			upper = keys[at]
+		}
+		key, err := rank.Between(lower, upper)
+		if err != nil {
+			t.Fatalf("insert %d at %d between %q and %q: %v", i, at, lower, upper, err)
+		}
+		if (lower != "" && key <= lower) || (upper != "" && key >= upper) {
+			t.Fatalf("insert %d: %q not strictly between %q and %q", i, key, lower, upper)
+		}
+		keys = append(keys, "")
+		copy(keys[at+1:], keys[at:])
+		keys[at] = key
+	}
+	if !sort.StringsAreSorted(keys) {
+		t.Fatal("keys are not sorted after random insertions")
+	}
+}
+
+func TestBetween_RepeatedInsertAtSamePositionGrowsSlowly(t *testing.T) {
+	lower, upper := "a0", "a1"
+	for i := range 200 {
+		key, err := rank.Between(lower, upper)
+		if err != nil {
+			t.Fatalf("iteration %d: %v", i, err)
+		}
+		upper = key
+	}
+	if len(upper) > 150 {
+		t.Errorf("key length %d after 200 same-slot inserts is unreasonably long", len(upper))
+	}
+}
