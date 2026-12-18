@@ -38,7 +38,7 @@ blanc cares about the category, not the key:
 - `active` is work in progress.
 - `closed` is finished work.
 
-Counts, `blanc item reopen` and the colors in the interactive view all go by category. A custom status in the `closed` category counts as finished, just like `done`. Built-in statuses cannot be removed. A custom status cannot be removed while any item uses it.
+Counts, `blanc item reopen` and the colors in the interactive view all go by category, except that `blocked` and `in-review` have colors of their own. A custom status in the `closed` category counts as finished, just like `done`. Built-in statuses cannot be removed. A custom status cannot be removed while any item uses it.
 
 A status key is lower-case letters, digits and dashes, starts with a letter and is at most 32 characters.
 
