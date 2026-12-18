@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 
@@ -35,16 +36,39 @@ type Store struct {
 
 func Factory(dirs xdg.Dirs) store.Factory {
 	return func(ctx context.Context, opts store.Options, log *slog.Logger) (app.Store, error) {
-		path := opts.Get(OptionPath, filepath.Join(dirs.DataHome(), "blanc", defaultFileName))
+		path, err := dirs.ExpandHome(opts.Get(OptionPath, filepath.Join(dirs.DataHome(), "blanc", defaultFileName)))
+		if err != nil {
+			log.Error("resolve database path failed", "component", "sqlite", "error", err)
+			return nil, fmt.Errorf("resolve database path: %w", err)
+		}
 		return Open(ctx, path, log)
 	}
 }
 
 func Open(ctx context.Context, path string, log *slog.Logger) (*Store, error) {
-	log = log.With("component", "sqlite", "path", path)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		log.Error("resolve database path failed", "component", "sqlite", "path", path, "error", err)
+		return nil, fmt.Errorf("resolve database path %s: %w", path, err)
+	}
+	log = log.With("component", "sqlite", "path", abs)
+	dir := filepath.Dir(abs)
+	created := missingDirs(dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		log.Error("create data directory failed", "error", err)
+		removeDirs(created, log)
 		return nil, fmt.Errorf("create data directory: %w", err)
 	}
+	s, err := open(ctx, abs, log)
+	if err != nil {
+		log.Error("open database failed", "error", err)
+		removeDirs(created, log)
+		return nil, err
+	}
+	return s, nil
+}
+
+func open(ctx context.Context, path string, log *slog.Logger) (*Store, error) {
 	db, err := sql.Open("sqlite", dsn(path))
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
@@ -85,8 +109,16 @@ func dsn(path string) string {
 	q.Add("_pragma", "synchronous(NORMAL)")
 	q.Add("_pragma", "foreign_keys(1)")
 	q.Set("_txlock", "immediate")
-	u := url.URL{Scheme: "file", Path: path, RawQuery: q.Encode()}
+	u := url.URL{Scheme: "file", Path: uriPath(path), RawQuery: q.Encode()}
 	return u.String()
+}
+
+func uriPath(abs string) string {
+	path := filepath.ToSlash(abs)
+	if !strings.HasPrefix(path, "/") {
+		return "/" + path
+	}
+	return path
 }
 
 func pruneChanges(ctx context.Context, db *sql.DB, log *slog.Logger) error {

@@ -18,7 +18,7 @@ The database is one file, `~/.local/share/blanc/blanc.db`. Several blanc process
 path = "~/notes/blanc.db"
 ```
 
-A leading `~/` is your home directory.
+A leading `~/` is your home directory, and a relative path is relative to the directory blanc runs in.
 
 For one command, use `blanc --store-opt path=/tmp/test.db list ls`.
 
