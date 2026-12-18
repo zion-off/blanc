@@ -8,7 +8,8 @@ import (
 )
 
 func TestValidateListName(t *testing.T) {
-	existing := []domain.ListSummary{{List: domain.List{ID: 1, Name: "Work"}}}
+	active := []domain.ListSummary{{List: domain.List{ID: 1, Name: "Work"}}}
+	archived := []domain.ListSummary{{List: domain.List{ID: 2, Name: "Garden", Archived: true}}}
 	cases := []struct {
 		name    string
 		input   string
@@ -22,10 +23,11 @@ func TestValidateListName(t *testing.T) {
 		{"duplicate", "Work", true},
 		{"duplicate ignoring case", "wORK", true},
 		{"duplicate with padding", "  work ", true},
+		{"archived duplicate", "garden", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := validateListName(tc.input, existing)
+			err := validateListName(tc.input, active, archived)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("validateListName(%q) error = %v, wantErr %v", tc.input, err, tc.wantErr)
 			}
@@ -149,4 +151,24 @@ func TestNewList_FailedCreateReportsTheError(t *testing.T) {
 	h.typeText("Garden")
 	h.keys("enter")
 	h.requireText("backend refused")
+}
+
+func TestNewList_RejectsTheNameOfAnArchivedList(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("Z")
+	h.keys("n")
+	h.typeText("work")
+	h.keys("enter")
+	if !h.m.ov.field.active {
+		t.Fatal("a name taken by an archived list must keep the field open")
+	}
+	for _, call := range be.calls {
+		if strings.HasPrefix(call, "create-list") {
+			t.Fatalf("the store was asked to create a duplicate list: %v", be.calls)
+		}
+	}
+	if !strings.Contains(h.screen(), `archived list "Work" already exists`) {
+		t.Fatalf("the rejection must name the archived list:\n%s", h.screen())
+	}
 }
