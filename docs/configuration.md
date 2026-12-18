@@ -46,7 +46,7 @@ timeout = "5s"
 | --- | --- | --- |
 | `backend` | Backend name. The default is `sqlite`. | `BLANC_BACKEND` |
 | `log_level` | `debug`, `info`, `warn` or `error`. The default is `info`. | `BLANC_LOG_LEVEL` |
-| `log_file` | Log file path. The default is `~/.local/state/blanc/blanc.log`. | `BLANC_LOG_FILE` |
+| `log_file` | Log file path. A leading `~/` is your home directory. The default is `~/.local/state/blanc/blanc.log`. | `BLANC_LOG_FILE` |
 | `theme` | `auto`, `light` or `dark`. | `BLANC_THEME` |
 | `corners` | `square` or `rounded`. Rounded corners use the curved box-drawing characters. | `BLANC_CORNERS` |
 
@@ -58,7 +58,7 @@ A project file may set the backend, store options, keys, colors and views. It ca
 
 ## Store options
 
-`[store.NAME]` holds options for the backend called NAME. For SQLite, `path` is the database file. Options can also come from `BLANC_STORE_KEY` or `--store-opt KEY=VALUE`. Options whose name contains `password`, `secret`, `token` or `key` are masked by `blanc config show`.
+`[store.NAME]` holds options for the backend called NAME. For SQLite, `path` is the database file. For every backend, a leading `~/` in `path` is your home directory. Options can also come from `BLANC_STORE_KEY` or `--store-opt KEY=VALUE`. Options whose name contains `password`, `secret`, `token` or `key` are masked by `blanc config show`.
 
 A backend that is not built in runs as an external program. Three options are read by blanc itself and are not passed on:
 

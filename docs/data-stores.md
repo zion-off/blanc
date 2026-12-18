@@ -18,6 +18,8 @@ The database is one file, `~/.local/share/blanc/blanc.db`. Several blanc process
 path = "~/notes/blanc.db"
 ```
 
+A leading `~/` is your home directory.
+
 For one command, use `blanc --store-opt path=/tmp/test.db list ls`.
 
 ## Other stores

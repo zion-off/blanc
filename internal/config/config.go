@@ -93,11 +93,18 @@ func Load(src Sources) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	if err := expandStorePath(options, src.Dirs); err != nil {
+		return Config{}, err
+	}
+	logFile, err := resolveLogFile(first(env[EnvLogFile], merged.logFile), src.Dirs)
+	if err != nil {
+		return Config{}, err
+	}
 	return Config{
 		Backend:  backend,
 		Store:    options,
 		LogLevel: level,
-		LogFile:  first(env[EnvLogFile], merged.logFile, filepath.Join(src.Dirs.StateHome(), "blanc", "blanc.log")),
+		LogFile:  logFile,
 		Theme:    theme,
 		Corners:  corners,
 		Colors:   merged.colors,
