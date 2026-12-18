@@ -91,6 +91,13 @@ func (t *theme) panelLines(title string, body []string, cw int, surface color.Co
 	return append(lines, blank)
 }
 
+func (t *theme) halfPadRow(fill, surface color.Color, block string, width int) string {
+	if t.noColor() {
+		return t.paint(nil, surface, 0, spaces(width))
+	}
+	return t.paint(fill, surface, 0, strings.Repeat(block, width))
+}
+
 func modalBox(t *theme, title string, body []string, cw int) string {
 	return strings.Join(t.boxLines(title, body, cw), "\n")
 }

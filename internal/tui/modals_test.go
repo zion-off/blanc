@@ -292,7 +292,7 @@ func TestHelpModal_ShowsEachKeyAsItsOwnChip(t *testing.T) {
 			t.Errorf("help lacks %q:\n%s", want, view)
 		}
 	}
-	if strings.Contains(view, " / ") {
+	if strings.Contains(view, "l / right") {
 		t.Errorf("keys must not be joined with slashes:\n%s", view)
 	}
 }
@@ -336,5 +336,112 @@ func TestHelpModal_KeepsItsBorderWithoutColor(t *testing.T) {
 	m := newHelpModal(th, km.helpSections(), 10, 120)
 	if !strings.Contains(ansi.Strip(m.view()), "│") {
 		t.Fatalf("without color the border is the only edge:\n%s", ansi.Strip(m.view()))
+	}
+}
+
+func helpWithSearch(width int) *helpModal {
+	th := newTheme(themeDark, nil, cornersSquare)
+	return newHelpModal(th, []helpSection{
+		{title: "General", entries: []helpEntry{{keys: "q / ctrl+c", desc: "Quit"}, {keys: "?", desc: "Show this help"}}},
+		{title: "Items", entries: []helpEntry{{keys: "x / space", desc: "Toggle done"}, {keys: "dd", desc: "Delete the item"}}},
+	}, 20, width)
+}
+
+func typeInto(m *helpModal, text string) {
+	for _, r := range text {
+		m.update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+}
+
+func TestHelpModal_SearchFiltersByKeyDescriptionAndSection(t *testing.T) {
+	m := helpWithSearch(120)
+	height := lineCount(m.view())
+	m.update(keyMsg("/"))
+	typeInto(m, "CTRL")
+	view := ansi.Strip(m.view())
+	if !strings.Contains(view, "Quit") || strings.Contains(view, "Toggle done") || strings.Contains(view, "Items") {
+		t.Fatalf("searching a key must keep only its entries:\n%s", view)
+	}
+	if lineCount(m.view()) != height {
+		t.Errorf("the dialog height changed from %d to %d while searching", height, lineCount(m.view()))
+	}
+
+	m.update(keyMsg("ctrl+u"))
+	typeInto(m, "delete")
+	if view := ansi.Strip(m.view()); !strings.Contains(view, "Delete the item") || strings.Contains(view, "Quit") {
+		t.Fatalf("searching a description must filter it:\n%s", view)
+	}
+
+	m.update(keyMsg("ctrl+u"))
+	typeInto(m, "general")
+	if view := ansi.Strip(m.view()); !strings.Contains(view, "Show this help") || strings.Contains(view, "Toggle done") {
+		t.Fatalf("a section title keeps all of its entries:\n%s", view)
+	}
+
+	m.update(keyMsg("ctrl+u"))
+	typeInto(m, "zzz")
+	if view := ansi.Strip(m.view()); !strings.Contains(view, "No shortcuts match “zzz”.") {
+		t.Fatalf("an empty result must say so:\n%s", view)
+	}
+}
+
+func TestHelpModal_SearchKeysDoNotActAsCommandsWhileTyping(t *testing.T) {
+	m := helpWithSearch(120)
+	m.update(keyMsg("/"))
+	for _, k := range []string{"q", "j", "?", "g"} {
+		if _, done := m.update(keyMsg(k)); done {
+			t.Fatalf("%q closed the dialog while typing", k)
+		}
+	}
+	if got := string(m.query); got != "qj?g" {
+		t.Errorf("query = %q", got)
+	}
+	m.update(keyMsg("backspace"))
+	if got := string(m.query); got != "qj?" {
+		t.Errorf("backspace left %q", got)
+	}
+}
+
+func TestHelpModal_EscapeUnwindsSearchBeforeClosing(t *testing.T) {
+	m := helpWithSearch(120)
+	m.update(keyMsg("/"))
+	typeInto(m, "quit")
+	m.update(keyMsg("enter"))
+	if m.typing || string(m.query) != "quit" {
+		t.Fatalf("enter must keep the filter, typing=%v query=%q", m.typing, string(m.query))
+	}
+	if _, done := m.update(keyMsg("esc")); done || len(m.query) != 0 {
+		t.Fatalf("first esc must clear the filter, query=%q", string(m.query))
+	}
+	if _, done := m.update(keyMsg("esc")); !done {
+		t.Fatal("esc with no filter closes the dialog")
+	}
+
+	m = helpWithSearch(120)
+	m.update(keyMsg("/"))
+	typeInto(m, "x")
+	if _, done := m.update(keyMsg("esc")); done || m.typing || len(m.query) != 0 {
+		t.Fatal("esc while typing must clear the search and keep the dialog open")
+	}
+}
+
+func TestHelpModal_ClickingTheSearchRowStartsTyping(t *testing.T) {
+	m := helpWithSearch(120)
+	m.update(modalMouse{x: 3, y: helpSearchRow, kind: mousePress})
+	if !m.typing {
+		t.Fatal("clicking the search row must start typing")
+	}
+}
+
+func TestHelpModal_SearchFieldHasHalfRowPaddingAboveAndBelow(t *testing.T) {
+	m := helpWithSearch(120)
+	lines := splitLines(ansi.Strip(m.view()))
+	first := helpSearchRow + boxInsetY
+	top, field, bottom := lines[first], lines[first+1], lines[first+2]
+	if !strings.Contains(top, strings.Repeat(lowerHalfBlock, m.contentW)) || !strings.Contains(bottom, strings.Repeat(upperHalfBlock, m.contentW)) {
+		t.Fatalf("the field needs half block rows around it:\n%s\n%s\n%s", top, field, bottom)
+	}
+	if !strings.Contains(field, "  / Search shortcuts") {
+		t.Errorf("the field text must be inset: %q", field)
 	}
 }

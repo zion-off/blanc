@@ -10,18 +10,25 @@ import (
 type helpModal struct {
 	th       *theme
 	surface  color.Color
+	sections []helpSection
+	keyW     int
 	lines    []string
 	rows     int
 	vp       viewport
 	contentW int
+	query    []rune
+	typing   bool
 }
 
 const (
-	helpKeyGap   = 1
-	helpDescGap  = 3
-	helpMouse    = "Mouse: click, double-click to edit, drag to reorder or move, wheel to scroll."
-	helpUnbound  = "(unbound)"
-	helpMinWidth = 30
+	helpKeyGap    = 1
+	helpDescGap   = 3
+	helpMouse     = "Mouse: click, double-click to edit, drag to reorder or move, wheel to scroll."
+	helpUnbound   = "(unbound)"
+	helpMinWidth  = 30
+	helpSearchRow = 2
+	helpSearchPad = 2
+	helpListInset = 4
 )
 
 func helpSurface(th *theme) color.Color {
@@ -32,36 +39,69 @@ func helpSurface(th *theme) color.Color {
 }
 
 func newHelpModal(th *theme, sections []helpSection, maxRows, maxWidth int) *helpModal {
-	surface := helpSurface(th)
-	keyW := 0
+	m := &helpModal{th: th, surface: helpSurface(th), sections: sections}
 	for _, s := range sections {
 		for _, e := range s.entries {
-			keyW = max(keyW, keyChipsWidth(e.keys))
+			m.keyW = max(m.keyW, keyChipsWidth(e.keys))
 		}
 	}
 	natural := textWidth(helpMouse)
 	for _, s := range sections {
 		for _, e := range s.entries {
-			natural = max(natural, keyW+helpDescGap+textWidth(e.desc))
+			natural = max(natural, m.keyW+helpDescGap+textWidth(e.desc))
 		}
 	}
-	contentW := clamp(natural, min(natural, helpMinWidth), max(helpMinWidth, maxWidth-boxChromeW))
+	m.contentW = clamp(natural, min(natural, helpMinWidth), max(helpMinWidth, maxWidth-boxChromeW))
+	m.lines = m.render("")
+	m.rows = clamp(len(m.lines), 1, max(1, maxRows-helpListInset))
+	return m
+}
+
+func (m *helpModal) render(query string) []string {
+	th, surface := m.th, m.surface
 	var lines []string
-	for i, s := range sections {
-		if i > 0 {
+	for _, s := range m.sections {
+		entries := matchingEntries(s, query)
+		if len(entries) == 0 {
+			continue
+		}
+		if len(lines) > 0 {
 			lines = append(lines, "")
 		}
 		lines = append(lines, th.paint(th.accentText, surface, attrBold, s.title))
-		for _, e := range s.entries {
+		for _, e := range entries {
 			var l ln
 			paintKeyChips(&l, th, surface, e.keys)
-			l.pad(th, surface, keyW-l.w+helpDescGap)
-			l.put(th, th.text, surface, 0, truncate(e.desc, max(1, contentW-l.w)))
+			l.pad(th, surface, m.keyW-l.w+helpDescGap)
+			l.put(th, th.text, surface, 0, truncate(e.desc, max(1, m.contentW-l.w)))
 			lines = append(lines, l.String())
 		}
 	}
-	lines = append(lines, "", th.paint(th.dim, surface, 0, truncate(helpMouse, contentW)))
-	return &helpModal{th: th, surface: surface, lines: lines, rows: clamp(len(lines), 1, max(1, maxRows)), contentW: contentW}
+	if query != "" {
+		if len(lines) == 0 {
+			lines = append(lines, th.paint(th.dim, surface, 0, truncate("No shortcuts match “"+query+"”.", m.contentW)))
+		}
+		return lines
+	}
+	return append(lines, "", th.paint(th.dim, surface, 0, truncate(helpMouse, m.contentW)))
+}
+
+func matchingEntries(s helpSection, query string) []helpEntry {
+	if query == "" || strings.Contains(strings.ToLower(s.title), query) {
+		return s.entries
+	}
+	var out []helpEntry
+	for _, e := range s.entries {
+		if strings.Contains(strings.ToLower(e.keys), query) || strings.Contains(strings.ToLower(e.desc), query) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (m *helpModal) search() {
+	m.lines = m.render(strings.ToLower(strings.TrimSpace(string(m.query))))
+	m.vp.offset = 0
 }
 
 func splitKeys(keys string) []string { return strings.Split(keys, " / ") }
@@ -98,43 +138,117 @@ func paintKeyChips(l *ln, th *theme, surface color.Color, keys string) {
 func (m *helpModal) update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "j", "down":
-			m.vp.scroll(1, m.rows, len(m.lines))
-		case "k", "up":
-			m.vp.scroll(-1, m.rows, len(m.lines))
-		case "ctrl+d", "pgdown":
-			m.vp.scroll(m.rows/2, m.rows, len(m.lines))
-		case "ctrl+u", "pgup":
-			m.vp.scroll(-m.rows/2, m.rows, len(m.lines))
-		case "g", "home":
-			m.vp.offset = 0
-		case "G", "end":
-			m.vp.scroll(len(m.lines), m.rows, len(m.lines))
-		case "q", "?", "enter":
-			return nil, true
-		default:
-			return nil, isCancelKey(msg)
+		if m.typing {
+			m.typeKey(msg)
+			return nil, false
 		}
+		return m.browseKey(msg)
 	case modalMouse:
-		switch msg.kind {
-		case mouseWheelUp:
+		switch {
+		case msg.kind == mouseWheelUp:
 			m.vp.scroll(-wheelStep, m.rows, len(m.lines))
-		case mouseWheelDown:
+		case msg.kind == mouseWheelDown:
 			m.vp.scroll(wheelStep, m.rows, len(m.lines))
+		case msg.kind == mousePress && msg.y >= helpSearchRow && msg.y < helpSearchRow+3:
+			m.typing = true
 		}
 	}
 	return nil, false
 }
 
+func (m *helpModal) browseKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	switch msg.String() {
+	case "/":
+		m.typing = true
+	case "j", "down":
+		m.vp.scroll(1, m.rows, len(m.lines))
+	case "k", "up":
+		m.vp.scroll(-1, m.rows, len(m.lines))
+	case "ctrl+d", "pgdown":
+		m.vp.scroll(m.rows/2, m.rows, len(m.lines))
+	case "ctrl+u", "pgup":
+		m.vp.scroll(-m.rows/2, m.rows, len(m.lines))
+	case "g", "home":
+		m.vp.offset = 0
+	case "G", "end":
+		m.vp.scroll(len(m.lines), m.rows, len(m.lines))
+	case "esc":
+		if len(m.query) == 0 {
+			return nil, true
+		}
+		m.query = nil
+		m.search()
+	case "q", "?", "enter", "ctrl+c":
+		return nil, true
+	}
+	return nil, false
+}
+
+func (m *helpModal) typeKey(msg tea.KeyPressMsg) {
+	switch msg.String() {
+	case "enter":
+		m.typing = false
+	case "esc", "ctrl+c":
+		m.typing = false
+		if len(m.query) > 0 {
+			m.query = nil
+			m.search()
+		}
+	case "backspace":
+		if len(m.query) > 0 {
+			m.query = m.query[:len(m.query)-1]
+			m.search()
+		}
+	case "ctrl+u":
+		m.query = nil
+		m.search()
+	default:
+		if msg.Text != "" {
+			m.query = append(m.query, []rune(msg.Text)...)
+			m.search()
+		}
+	}
+}
+
+func (m *helpModal) searchRows() []string {
+	th := m.th
+	field := th.card
+	var l ln
+	l.pad(th, field, helpSearchPad)
+	l.put(th, th.accentText, field, attrBold, "/")
+	switch {
+	case len(m.query) == 0 && !m.typing:
+		l.put(th, th.dim, field, 0, " Search shortcuts")
+	default:
+		l.put(th, th.text, field, 0, " "+string(m.query))
+		if m.typing {
+			l.put(th, th.accentText, field, 0, "▏")
+		}
+	}
+	l.fillTo(th, field, m.contentW)
+	return []string{
+		th.halfPadRow(field, m.surface, lowerHalfBlock, m.contentW),
+		l.String(),
+		th.halfPadRow(field, m.surface, upperHalfBlock, m.contentW),
+	}
+}
+
 func (m *helpModal) view() string {
 	end := min(len(m.lines), m.vp.offset+m.rows)
-	body := append([]string(nil), m.lines[m.vp.offset:end]...)
+	list := append([]string(nil), m.lines[m.vp.offset:end]...)
+	for len(list) < m.rows {
+		list = append(list, "")
+	}
+	body := append(m.searchRows(), "")
+	body = append(body, list...)
 	title := "Keyboard shortcuts"
-	if len(m.lines) > m.rows {
-		title += "  ·  j/k to scroll, esc to close"
-	} else {
-		title += "  ·  esc to close"
+	switch {
+	case m.typing:
+		title += "  ·  enter to keep, esc to clear"
+	case len(m.lines) > m.rows:
+		title += "  ·  / to search, j/k to scroll, esc to close"
+	default:
+		title += "  ·  / to search, esc to close"
 	}
 	if m.th.noColor() {
 		return modalBox(m.th, title, body, m.contentW)

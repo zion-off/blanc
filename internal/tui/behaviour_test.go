@@ -303,7 +303,8 @@ func TestOverrides_ChangeBehaviourAndHelp(t *testing.T) {
 	if be.statusOf("one") != domain.StatusDone {
 		t.Fatal("overridden key t must toggle")
 	}
-	h.keys("?")
+	h.keys("?", "/")
+	h.typeText("toggle")
 	line := h.line(h.rowOf("Toggle done"))
 	if !strings.Contains(line, "t ") || strings.Contains(line, "x / space") {
 		t.Fatalf("help must list the effective keys, got %q", line)

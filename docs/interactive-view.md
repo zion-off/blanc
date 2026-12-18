@@ -42,7 +42,7 @@ Click the status of a row, or press `s`, to open a small popover beside it. It l
 
 ## Keys
 
-Keys follow Vim. Many accept a count (`3j`) and some are sequences (`dd`). Run `blanc keys` for the complete list, including any keys you rebound. Press `?` inside the view for the same list.
+Keys follow Vim. Many accept a count (`3j`) and some are sequences (`dd`). Run `blanc keys` for the complete list, including any keys you rebound. Press `?` inside the view for the same list, and `/` in it to search by key or description.
 
 | Keys | Action |
 | --- | --- |
