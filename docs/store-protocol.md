@@ -16,7 +16,7 @@ The messages are JSON-RPC 2.0. This document is the whole contract; the Go refer
 `blanc --backend NAME` (or `backend = "NAME"` in `config.toml`, or `BLANC_BACKEND=NAME`) selects a backend. Built-in names (`sqlite`) win. Any other name is resolved to a program:
 
 1. `store.NAME.command` in `config.toml` (or `--store-opt command=PATH`, or `BLANC_STORE_COMMAND`) names the program. A bare name is looked up on `PATH`.
-2. Otherwise `blanc-store-NAME` is looked up on `PATH`.
+2. Otherwise `blanc-store-NAME` is looked up on `PATH`. NAME must then be a bare name: a name that contains `/` or `\` or is `.` or `..` is rejected as invalid, so it can never point at a program by path.
 
 The program is started with no arguments, the host's environment and working directory, and its standard input and output connected to blanc. Every other store option (`[store.NAME]` keys, `BLANC_STORE_<KEY>`, `--store-opt key=value`) is delivered in the `initialize` request, never in arguments or environment variables, so secrets do not show in the process list. The options `command`, `max_restarts` and `request_timeout` are consumed by blanc itself (see [Restarts and timeouts](#restarts-cancellation-and-timeouts)) and are not forwarded.
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -286,6 +287,31 @@ func TestResolver(t *testing.T) {
 	_, err = resolve("x", store.Options{"command": "nope"})
 	if err == nil || !strings.Contains(err.Error(), `command "nope"`) || !strings.Contains(err.Error(), "store.x.command") {
 		t.Errorf("bad command option: got %v", err)
+	}
+}
+
+func TestResolver_RejectsBackendNamesThatAreNotBareNames(t *testing.T) {
+	var looked []string
+	resolve := external.Resolver(func(name string) (string, error) {
+		looked = append(looked, name)
+		return "/usr/bin/" + name, nil
+	})
+
+	for _, backend := range []string{`x/payload`, `x\payload`, `/tmp/payload`, `../payload`, `.`, `..`} {
+		f, err := resolve(backend, store.Options{})
+		if f != nil || !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "not a bare name") {
+			t.Errorf("%s: factory %v, err %v; want an Invalid error saying it is not a bare name", backend, f != nil, err)
+		}
+	}
+	if len(looked) != 0 {
+		t.Errorf("looked up %q; a rejected name must never reach the program lookup", looked)
+	}
+
+	if f, err := resolve("pg", store.Options{}); err != nil || f == nil || !slices.Equal(looked, []string{"blanc-store-pg"}) {
+		t.Errorf("bare name: factory %v, err %v, looked up %q", f != nil, err, looked)
+	}
+	if f, err := resolve("x/y", store.Options{"command": "mycmd"}); err != nil || f == nil {
+		t.Errorf("explicit command keeps any backend label: %v", err)
 	}
 }
 

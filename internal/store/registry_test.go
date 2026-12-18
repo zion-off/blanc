@@ -90,3 +90,30 @@ func TestOptions_Get(t *testing.T) {
 		t.Error("Get must fall back for missing and empty values")
 	}
 }
+
+func TestRegistry_UnresolvedBackendIsLogged(t *testing.T) {
+	var logged strings.Builder
+	log := slog.New(slog.NewTextHandler(&logged, nil))
+	r := store.NewRegistry()
+	r.Fallback(func(string, store.Options) (store.Factory, error) { return nil, domain.Invalid("not on PATH") })
+
+	if _, err := r.Open(context.Background(), "remote", nil, log); err == nil {
+		t.Fatal("open succeeded without a factory")
+	}
+	if out := logged.String(); !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "backend=remote") || !strings.Contains(out, `error="not on PATH"`) {
+		t.Errorf("log = %q, want an error naming the backend and the cause", out)
+	}
+}
+
+func TestIsBareName(t *testing.T) {
+	for _, name := range []string{"sqlite", "pg", "my-store", "v1.2", "...", ".hidden"} {
+		if !store.IsBareName(name) {
+			t.Errorf("IsBareName(%q) = false, want true", name)
+		}
+	}
+	for _, name := range []string{"", ".", "..", "x/payload", `x\payload`, "/abs", "../up", "./here"} {
+		if store.IsBareName(name) {
+			t.Errorf("IsBareName(%q) = true, want false", name)
+		}
+	}
+}
