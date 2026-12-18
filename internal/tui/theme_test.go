@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 
 	tokens "github.com/zion-off/blanc/internal/theme"
 )
@@ -242,5 +243,21 @@ func TestNoColor_InactiveSelectionIsMarked(t *testing.T) {
 	h.keys("l")
 	if !strings.Contains(h.screen(), "› w1") && !strings.Contains(h.screen(), "›w1") {
 		t.Fatalf("the selected row of an unfocused card needs a marker:\n%s", h.screen())
+	}
+}
+
+func TestNoColor_HoveredLightsAreDistinguishable(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.send(tea.ColorProfileMsg{Profile: colorprofile.ASCII})
+	h.hoverHeader(1)
+	seen := map[string]hitKind{}
+	for _, kind := range []hitKind{hitCardArchive, hitCardHide, hitCardMaximize} {
+		r := h.regionOf(kind, forList(1))
+		h.hoverAt(r.x, r.y)
+		drawn := ansi.Cut(h.line(r.y), r.x, r.x+1)
+		if other, dup := seen[drawn]; dup {
+			t.Fatalf("hovered lights %d and %d both draw %q without color", other, kind, drawn)
+		}
+		seen[drawn] = kind
 	}
 }
