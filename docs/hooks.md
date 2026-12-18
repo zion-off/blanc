@@ -66,6 +66,7 @@ The JSON on standard input has the keys `event`, `time`, and one of `list`, `ite
 
 - A hook runs in the process that made the change. A change made with `blanc item done 12` runs its hooks in that command. A change made in the interactive view runs them there. A hook does not run because *another* process changed the data.
 - Hooks are delivered at most once and in no guaranteed order.
+- At most eight hooks run at the same time; the rest wait for a free slot and still run, and a hook's timeout starts when it starts running, not while it waits. When blanc is interrupted, for example with Ctrl-C, the hooks that are still waiting are skipped and logged, and the running ones finish or time out as usual.
 - A hook that fails or times out is logged, and nothing else happens. It never blocks or fails the command that caused it. A timed-out hook is killed with its whole process group.
 - Hooks do not run inside other hooks. `BLANC_IN_HOOK` is set, and a blanc command started by a hook does not trigger hooks again.
 

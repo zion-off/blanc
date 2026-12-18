@@ -79,5 +79,5 @@ func (o Opener) hookRunner(ctx context.Context, cfg config.Config, log *slog.Log
 		executor = hooks.ShellExecutor{}
 	}
 	log.DebugContext(ctx, "hooks enabled", "hooks", len(cfg.Hooks))
-	return hooks.NewRunner(cfg.Hooks, executor, log)
+	return hooks.NewRunner(cfg.Hooks, executor, log, hooks.WithInterrupt(ctx.Done()))
 }
