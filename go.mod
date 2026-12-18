@@ -3,6 +3,7 @@ module github.com/zion-off/blanc
 go 1.26.5
 
 require (
+	github.com/BurntSushi/toml v1.6.0
 	github.com/fsnotify/fsnotify v1.10.1
 	github.com/spf13/pflag v1.1.0
 	modernc.org/sqlite v1.64.0
