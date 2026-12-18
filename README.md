@@ -1,122 +1,148 @@
 # blanc
 
-A to-do list manager with a mouse-and-Vim terminal UI and a scriptable CLI, both built on the same core.
+A control pane for people and agents who share the work.
+
+blanc keeps work in lists that people and agents read and change together. People use the interactive view, a terminal UI where each list is a card and both the mouse and Vim keys work. Agents and scripts use the command line, which prints JSON and can stream every change as it happens. Hooks run your own commands when something changes, so blanc can start an agent when you assign it a task and tell you when the agent is done. Everyone works from the same lists, and the interactive view shows each change the moment it is made.
+
+blanc has no AI built in and doesn't call a model. Anything that can run a shell command can plug into it. That includes coding agents such as Claude Code and Codex, and it includes a five-line shell script.
+
+## The interactive view
+
+Run `blanc` with no command to open the interactive view. Every list is a card, and every item is a row with its title, assignee and status. Here one agent's task is waiting for review and another agent's is in progress.
 
 ```
-blanc                 open the interactive view
-blanc list add Work   use the CLI
+Backlog 0/3     Home 1/2           ＋ New list     Archived (0)    2 of 2 shown  Show all  Hide all
+
+
+● ● ●  1 Backlog                                   ● ● ●  2 Home
+
+Fix the flaky login test  @claude   In review      Book flights                            To do
+Write release notes  @sam               To do      Renew passport                           Done
+Bump the Go toolchain  @codex     In progress
+
+
+＋ Add item                                        ＋ Add item
 ```
+
+The bar across the top has a chip for each list with its done and total count, and clicking a chip shows or hides that card. The mouse works the way it does in a graphical program. You can click a row to select it, double-click it to edit the title, drag it to reorder the list, or drag it onto another card to move it there. The keys follow Vim, and many of them take a count, as in `5j`. `x` finishes an item, `s` changes its status, `A` assigns it and `?` lists every key. `z` maximizes a card and opens an inspector beside it with the selected item's status, assignee, last update and notes.
+
+The view shows changes from every process as they happen, without polling. When an agent runs `blanc item set-status` in another terminal, the row changes on screen. Each terminal can show its own set of lists. `blanc --lists Backlog` shows one list, `blanc --max Backlog` opens with that card maximized, and a `[view.NAME]` table in your config saves a set of lists for `blanc --view NAME`. Two terminals can show different views of the same lists at once.
+
+Changes made in the view run your hooks like any other change. Assigning an item to `claude` with `A` starts the agent through the dispatch hook in the [Hooks](#hooks) section. `blanc keys` prints every action with its keys, and the `[keys]` table in your config rebinds them.
+
+## Handing a task to an agent
+
+Each item also has notes, and an assignee is a free-form name, so `claude` works as well as `sam`. Here a person adds a status for work that is waiting on review and gives a task to an agent.
+
+```sh
+blanc list add Backlog
+blanc status add in-review --name "In review" --category active
+blanc item add Backlog "Fix the flaky login test" --assignee claude
+```
+
+The agent asks for the work assigned to it and updates the item as it goes. Every command that prints data accepts `--json`, and `add` prints the new id when its output goes to a pipe, so the agent never has to read a formatted table.
+
+```sh
+blanc item ls Backlog --assignee claude --status todo --json
+blanc item set-status 1 in-progress
+blanc item edit 1 --notes "Opened PR #41"
+blanc item set-status 1 in-review
+```
+
+The person sees the item change on its card each time the agent runs one of these commands.
+
+## Hooks
+
+A hook runs a shell command after a matching event, such as an item getting a new status or a list being archived. Hooks are how blanc reaches the rest of your tools. They live in your user config file, and each one names an event, an optional status and the command to run. This one sends a desktop notification when an item is ready for review.
+
+```toml
+# ~/.config/blanc/config.toml
+[[hook]]
+event = "item.status_changed"
+status = "in-review"
+run = "notify-send 'Ready for review' \"$BLANC_ITEM_TITLE\""
+```
+
+The command receives the event as JSON on standard input, with the whole item, list or status in it. The ids, the title and the status are also set in `BLANC_*` environment variables. Globs such as `item.*` match several events, and [Hooks](docs/hooks.md) lists every event.
+
+A hook can also hand work to an agent. These two hooks run a script whenever an item is created or updated.
+
+```toml
+[[hook]]
+event = "item.created"
+run = "blanc-dispatch"
+
+[[hook]]
+event = "item.updated"
+run = "blanc-dispatch"
+```
+
+```sh
+#!/bin/sh
+# blanc-dispatch: start an agent on new work assigned to claude
+set -e
+event=$(cat)
+[ "$(printf '%s' "$event" | jq -r .item.assignee)" = claude ] || exit 0
+[ "$(printf '%s' "$event" | jq -r .item.status)" = todo ] || exit 0
+id=$(printf '%s' "$event" | jq -r .item.id)
+blanc item set-status "$id" in-progress
+nohup env -u BLANC_IN_HOOK run-agent "$id" >/dev/null 2>&1 &
+```
+
+`run-agent` stands for however you start your agent, for example a script that runs Claude Code with a prompt that tells it to read the item with `blanc item show`. The script marks the item `in-progress` before it starts the agent, so later changes to the item don't start a second one.
+
+The agent runs in the background because a `blanc` command waits for its hooks to finish before it exits, and blanc kills a hook after its timeout, which is 10 seconds by default.
+
+blanc doesn't run hooks for `blanc` commands started from inside a hook, so a hook can't trigger itself in a loop. It recognizes those commands by the `BLANC_IN_HOOK` variable, and the agent would inherit it. `env -u BLANC_IN_HOOK` clears the variable, so the agent's move to `in-review` still sends the notification above. The status check at the top of the script keeps the agent's own changes from starting it again.
+
+## Watching changes
+
+A hook runs in the process that made the change, using that user's config file. A change made by any other process doesn't run your hooks. To follow every change, use `blanc watch`.
+
+`blanc watch --json` prints one line per change, for every list or for the one you name. Each line says what changed and where, as in `{"entity":"item","op":"updated","list_id":1,"ref":"1"}`, and the program then reads the current state with `blanc item show 1 --json`. An agent that keeps this stream open can start on a task as soon as anyone assigns it.
+
+## Several processes at once
+
+One store serves any number of processes at the same time, such as a person's interactive view in one terminal and a few agents in others. The interactive view listens for changes to the lists on screen and reloads them without polling.
+
+If two processes change the same item at once, neither undoes the other. blanc rereads the item and applies its own change again. If the item keeps changing, the command stops with a conflict error and leaves the item as it was.
+
+Output and exit statuses stay the same from run to run, because a program is reading them. When output goes to a pipe, tables are tab-separated with no header and a stable column order. Exit status 0 means success, 1 means failure, 2 means a usage error and 130 means the command was cancelled. A command that would ask for confirmation, such as `list rm`, exits with status 2 instead of waiting when standard input isn't a terminal, and `--yes` skips the question.
+
+blanc has no accounts or permissions. Anyone who can open the store can change any list, and an assignee is a name that says who should do the work.
+
+## Extending blanc
+
+blanc ships five statuses (`todo`, `in-progress`, `blocked`, `done` and `cancelled`), and `blanc status add` creates more, such as `in-review` or `needs-human`. Each status belongs to the category `open`, `active` or `closed`, and the category decides what counts as finished.
+
+SQLite is the built-in store. Any other store is a separate program, written in any language, that speaks JSON-RPC over standard input and output, so blanc never has to be rebuilt to use it. `blanc --backend NAME` runs `blanc-store-NAME` from `PATH`, and `blanc-store-check` tests your program against the same contract suite as the built-in store. A short SSH wrapper lets blanc use a store that runs on another machine, so a laptop and a server can work from the same lists.
+
+The code is a small core with adapters around it. The command line and the interactive view are two front ends on the same use cases, so they can't disagree about a rule. A third front end, such as an HTTP API or a tool server that agents call directly, would reuse those use cases and keep their validation, ordering, hooks and change feed. blanc doesn't include one yet. Anything that implements `app.EventSink` receives every event after it is saved. The hook runner is one such sink, and an audit log or a webhook sender would be another. Front ends and sinks are Go code inside this repository, because blanc's packages are internal.
+
+Settings come from four places, and the first one that sets a value is used: flags, `BLANC_*` environment variables, the project file and your user file. A project file, `.blanc/config.toml`, lets a repository use its own database, key bindings and views. It can't define hooks or name a program by path, so cloning a repository doesn't let it run code through blanc. `blanc config show` prints the resolved settings.
 
 ## Install
 
-```
-make install          # ~/.local/bin/blanc, blanc-store-sqlite and man page; PREFIX=/usr/local to change
+blanc builds from source with Go 1.26 or newer and `make`. It runs on Linux and macOS.
+
+```sh
+make install    # blanc, blanc-store-sqlite and blanc-store-check in ~/.local/bin, and the man page
 man blanc
 ```
 
-## Concepts
+Set `PREFIX=/usr/local` to install somewhere else.
 
-- **Lists** are independent to-do lists. Each has a unique name (case-insensitive, not only digits) and an optional assignee. Anywhere a command takes `LIST`, an id or a name works.
-- **Items** belong to one list and have a title, notes, a status and an optional assignee. Order is stored as a fractional index, so moving an item rewrites only that item.
-- **Statuses** are built in (`todo`, `in-progress`, `blocked`, `done`, `cancelled`) and can be extended with `blanc status add KEY --category open|active|closed`. The category decides what counts as finished.
+## Documentation
 
-## CLI
+The documentation is published at [zion-off.github.io/blanc](https://zion-off.github.io/blanc/), built from the [`docs/`](docs/) folder.
 
-`blanc --help` lists every command. Output is aligned columns on a terminal and tab-separated when piped. `--json` is available on every command that prints data. `item add LIST -` reads one title per line from stdin. `blanc watch [LIST]` streams changes, one per line. `blanc item mv ID --list LIST` moves an item to another list, and `blanc item ls LIST -S TEXT` searches titles and notes.
-
-Exit status: 0 success, 1 failure, 2 usage error, 130 cancelled.
-
-## Interactive view
-
-Each list is a card in a grid. The lists bar at the top has one chip per list with its done/total count; click a chip to show or hide that list, `＋ New list` adds one, the `Archived (N)` chip opens the archived lists, and Show all / Hide all act on every list. `z` maximizes the focused card, which then fills the screen with an inspector pane for the selected item; `Esc` or `z` restores the grid.
-
-```
-blanc                          all lists, or view.default if configured
-blanc -l Work,Home             only these lists
-blanc --max Work               start with Work maximized
-blanc --view work              a named view from the config
-```
-
-Mouse: click, double-click to edit, hover highlights, wheel scroll, drag an item to reorder it (the card scrolls when dragging at its edge), drag an item onto another card to move it there, drag a card header to reorder cards, click a status to change it. Keys: `h`/`l` previous and next card, `1`-`9` jump to a card, `j`/`k` select an item, `x` toggle done, `s` status, `a`/`o`/`O` add, `e` edit, `N` multi-line notes, `J`/`K` reorder, `m` move to another list, `/` search the card, `c` hide a card and `u` undo, `v` choose lists, `H`/`L` move the card, `n` new list, `r` rename, `@` assign the list, `X` delete the list, `?` help. Counts and sequences work (`5j`, `gg`, `dd`). `blanc keys` lists every action with its effective keys.
-
-The view updates live when another process (a script, another terminal) changes the data. It listens only to the lists on screen and does not poll. Two terminals can run different views at once; focus, selection and maximize state belong to each terminal. The terminal title shows the view.
-
-## Configuration
-
-Precedence: flags, then `BLANC_*` environment variables, then `.blanc/config.toml` found by walking up from the current directory, then `~/.config/blanc/config.toml`. `blanc config show` prints the resolved result.
-
-```toml
-backend = "sqlite"
-log_level = "info"
-theme = "auto"
-corners = "square"
-
-[view.default]
-lists = "all"
-
-[view.work]
-lists = ["Work", "Home"]
-maximized = "Work"
-
-[colors.dark]
-accent = "#2f6fdd"
-
-[store.sqlite]
-path = "~/notes/blanc.db"
-
-[keys]
-toggle-done = ["x", "space"]
-
-[[hook]]
-event = "item.status_changed"
-status = "done"
-run = "notify-send 'Done' \"$BLANC_ITEM_TITLE\""
-timeout = "5s"
-```
-
-Hooks run a shell command after a matching event, with the event as JSON on stdin and `BLANC_EVENT`, `BLANC_LIST_ID`, `BLANC_ITEM_ID`, `BLANC_ITEM_TITLE`, `BLANC_ITEM_STATUS` in the environment. Events: `list.created|updated|deleted|archived|unarchived`, `item.created|updated|status_changed|moved|deleted`, `status.created|deleted`; globs such as `item.*` work. Hooks do not run inside other hooks.
-
-A project file may set the backend, the options of the built-in SQLite store, keys, views, corners and colors. It cannot define hooks or `log_file`, it cannot configure any other backend, and its backend must be a bare name found on `PATH`, so a cloned repository cannot run its own code or change the address, options or program you configured for an external backend. It can still select any backend found on `PATH`, and `BLANC_STORE_*` variables and `--store-opt` flags go to whichever backend is selected, so keep a secret meant for one backend in that backend's `[store.NAME]` table in your user config. Ignored settings are reported on stderr.
-
-`theme` is `auto` (follow the terminal background), `light` or `dark`; `BLANC_THEME` overrides it. `corners` is `rounded` or `square` (`BLANC_CORNERS`). `[colors.dark]` and `[colors.light]` override individual colors by token (`bg`, `card`, `line`, `text`, `dim`, `faint`, `accent`, `accent_text`, `hover`, `fill`, `sel_inactive`, `open`, `prog`, `review`, `blocked`, `closed`) with `#rgb`, `#rrggbb` or `#rrggbbaa`; `NO_COLOR` disables color. A view with `lists = "all"` follows lists created elsewhere; a view with explicit names does not. Bare `blanc` opens `view.default` if it exists.
-
-Logs go to `$XDG_STATE_HOME/blanc/blanc.log` (default `~/.local/state/blanc/blanc.log`).
-
-## Data stores
-
-SQLite is built in and is the default. Any other store is a separate program speaking a JSON-RPC protocol over stdio; there is nothing to recompile.
-
-```
-blanc --backend postgres ...     # runs `blanc-store-postgres` from PATH
-```
-
-or `[store.postgres] command = "/path/to/program"` in the user config. Store options (`[store.NAME]`, `BLANC_STORE_<KEY>`, `--store-opt KEY=VALUE`) are sent to the program in the handshake, never on its command line. Options consumed by blanc itself and not sent to the program: `command`, `request_timeout` (default 30s, `0` disables) and `max_restarts` (default 5, `0` disables). A backend that crashes is restarted with backoff; in-flight writes fail with a clear error and are never retried, reads are retried once, and the interface reloads through a resync.
-
-The protocol is specified in [docs/store-protocol.md](docs/store-protocol.md). `cmd/blanc-store-sqlite` is the reference implementation, and `blanc-store-check COMMAND` runs the conformance suite against any backend program, whatever language it is written in.
-
-## Layout
-
-```
-cmd/blanc                 composition root of the CLI and TUI
-cmd/blanc-store-sqlite    reference out-of-process store
-internal/domain           entities, validation, events (no I/O)
-internal/rank             fractional indexing
-internal/app              use cases and the ports they depend on
-internal/store            backend registry; sqlite adapter; external adapter and its protocol
-internal/hooks            event hooks
-internal/config           layered configuration
-internal/cli, internal/tui  the two front ends
-```
-
-A new backend implements the repository interfaces in `internal/app/ports.go` and passes `storetest.Run` (in-tree) or `blanc-store-check` (external program).
+- [Quick start](docs/quick-start.md) walks through the commands you will use most.
+- [Command line](docs/command-line.md) lists every command, option and exit status.
+- [Interactive view](docs/interactive-view.md) covers the mouse, the keys and saved views.
+- [Hooks](docs/hooks.md) lists every event and what a hook command receives.
+- [Data stores](docs/data-stores.md) and the [Store protocol](docs/store-protocol.md) explain how to use another store or write one.
+- [Extending blanc](docs/extending.md) and [Architecture](docs/architecture.md) are for working on blanc itself.
 
 ## Development
 
-```
-make test      # go test -race ./...
-make vet       # gofmt and go vet
-make man-lint
-make portability   # vet for macOS and Windows
-```
-
-Linux and macOS are the supported platforms. The code compiles and vets for Windows (hooks then run through `cmd /C`), but the tests have not been run there.
+`make test` runs the tests with the race detector. [Contributing](docs/contributing.md) lists the other targets and the rules the code follows. The code compiles for Windows, where hooks run through `cmd /C`, but the tests have only been run on Linux and macOS.
