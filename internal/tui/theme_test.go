@@ -66,22 +66,22 @@ func toRGBA(c color.Color) tokens.RGBA {
 	return tokens.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 255}
 }
 
-func TestCorners_RoundedAndSquareGlyphsInCardsChipsAndPopovers(t *testing.T) {
+func TestCorners_RoundedAndSquareGlyphsInChipsAndDialogs(t *testing.T) {
 	cases := []struct {
-		corners        string
-		want, rejected []string
+		corners      string
+		chip, dialog []string
+		rejected     []string
 	}{
-		{cornersRounded, []string{"╭", "╮", "╰", "╯", "◖", "◗"}, []string{"┌", "┐", "└", "┘"}},
-		{cornersSquare, []string{"┌", "┐", "└", "┘"}, []string{"╭", "╮", "╰", "╯", "◖", "◗"}},
+		{cornersRounded, []string{"◖", "◗"}, []string{"╭", "╮", "╰", "╯"}, []string{"┌", "┐", "└", "┘"}},
+		{cornersSquare, nil, []string{"┌", "┐", "└", "┘"}, []string{"╭", "╮", "╰", "╯", "◖", "◗"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.corners, func(t *testing.T) {
 			h := newHarnessWith(t, threeLists(), harnessOpts{corners: tc.corners})
-			h.keys("s")
 			screen := h.screen()
-			for _, g := range tc.want {
+			for _, g := range tc.chip {
 				if !strings.Contains(screen, g) {
-					t.Errorf("missing %q", g)
+					t.Errorf("chips lack %q", g)
 				}
 			}
 			for _, g := range tc.rejected {
@@ -89,10 +89,10 @@ func TestCorners_RoundedAndSquareGlyphsInCardsChipsAndPopovers(t *testing.T) {
 					t.Errorf("unexpected %q", g)
 				}
 			}
-			h.keys("esc", "e")
-			for _, g := range tc.want[:4] {
+			h.keys("e")
+			for _, g := range tc.dialog {
 				if !strings.Contains(h.screen(), g) {
-					t.Errorf("modal lacks %q", g)
+					t.Errorf("dialog lacks %q", g)
 				}
 			}
 		})

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -11,13 +12,14 @@ import (
 const (
 	popoverMinWidth = 30
 	popoverMaxKeys  = 8
+	popoverPadX     = 2
+	popoverPadY     = 1
 )
 
 type statusPopover struct {
 	th       *theme
 	listID   int64
 	itemID   int64
-	title    string
 	current  string
 	statuses []domain.Status
 	cursor   int
@@ -27,7 +29,7 @@ type statusPopover struct {
 }
 
 func newStatusPopover(th *theme, listID int64, item domain.Item, statuses []domain.Status, anchor rect) *statusPopover {
-	p := &statusPopover{th: th, listID: listID, itemID: item.ID, title: item.Title, current: item.Status, statuses: statuses, hover: noHover, anchor: anchor}
+	p := &statusPopover{th: th, listID: listID, itemID: item.ID, current: item.Status, statuses: statuses, hover: noHover, anchor: anchor}
 	for i, s := range statuses {
 		if s.Key == item.Status {
 			p.cursor = i
@@ -41,12 +43,12 @@ func (p *statusPopover) optionCount() int { return len(p.statuses) + 1 }
 func (p *statusPopover) width() int {
 	w := popoverMinWidth
 	for _, s := range p.statuses {
-		w = max(w, textWidth(s.Name)+8)
+		w = max(w, textWidth(s.Name)+4+2*popoverPadX)
 	}
 	return w
 }
 
-func (p *statusPopover) height() int { return 1 + 1 + len(p.statuses) + 1 + 1 + 1 }
+func (p *statusPopover) height() int { return popoverPadY + len(p.statuses) + 1 + 1 + popoverPadY }
 
 func (p *statusPopover) place(screenW, screenH int) {
 	w, h := p.width(), p.height()
@@ -60,11 +62,11 @@ func (p *statusPopover) place(screenW, screenH int) {
 }
 
 func (p *statusPopover) optionRect(i int) rect {
-	y := p.box.y + 2 + i
+	y := p.box.y + popoverPadY + i
 	if i == len(p.statuses) {
 		y++
 	}
-	return rect{p.box.x + 1, y, p.box.w - 2, 1}
+	return rect{p.box.x, y, p.box.w, 1}
 }
 
 func (p *statusPopover) emit(hits *hitMap) {
@@ -105,20 +107,31 @@ func (p *statusPopover) key(msg tea.KeyPressMsg) (popoverResult, int) {
 
 func (p *statusPopover) lines() []string {
 	t := p.th
-	cw := p.box.w - 4
+	surface := p.surface()
+	cw := p.box.w - 2*popoverPadX
+	edge := t.paint(nil, surface, 0, spaces(popoverPadX))
 	row := func(content string) string {
-		side := t.paint(t.accent, t.card, 0, t.corners.v)
-		return side + t.cardPad(1) + content + t.cardPad(cw-textWidth(content)) + t.cardPad(1) + side
+		return edge + content + t.paint(nil, surface, 0, spaces(cw-textWidth(content))) + edge
 	}
-	out := []string{t.paint(t.accent, t.card, 0, t.corners.top(p.box.w))}
-	out = append(out, row(t.onCard(t.dim, 0, fit("Status · "+p.title, cw))))
+	blank := t.paint(nil, surface, 0, spaces(p.box.w))
+	out := make([]string, 0, p.height())
+	for range popoverPadY {
+		out = append(out, blank)
+	}
 	for i, s := range p.statuses {
 		out = append(out, row(p.option(i, s, cw)))
 	}
-	out = append(out, row(t.onCard(t.line, 0, repeat("─", cw))))
+	out = append(out, row(t.paint(t.line, surface, 0, repeat("─", cw))))
 	out = append(out, row(p.newStatusRow(cw)))
-	return append(out, t.paint(t.accent, t.card, 0, t.corners.bottom(p.box.w)))
+	for range popoverPadY {
+		out = append(out, blank)
+	}
+	return out
 }
+
+func (p *statusPopover) surface() color.Color { return p.th.fillOnCard }
+
+func (p *statusPopover) hoverFill() color.Color { return p.th.glow(p.surface()) }
 
 func repeat(s string, n int) string {
 	var b []byte
@@ -130,14 +143,14 @@ func repeat(s string, n int) string {
 
 func (p *statusPopover) option(i int, s domain.Status, cw int) string {
 	t := p.th
-	bg, fg, a := t.card, t.statusColor(s), attr(0)
+	bg, fg, a := p.surface(), t.statusColor(s), attr(0)
 	switch {
 	case i == p.cursor && !t.noColor():
 		bg, fg = t.accent, t.onAccent
 	case i == p.cursor:
 		a = attrReverse
 	case i == p.hover:
-		bg = t.hover
+		bg = p.hoverFill()
 	}
 	mark := "  "
 	if s.Key == p.current {
@@ -162,14 +175,14 @@ func (p *statusPopover) option(i int, s domain.Status, cw int) string {
 func (p *statusPopover) newStatusRow(cw int) string {
 	t := p.th
 	i := len(p.statuses)
-	bg, fg, a := t.card, t.text, attr(0)
+	bg, fg, a := p.surface(), t.text, attr(0)
 	switch {
 	case i == p.cursor && !t.noColor():
 		bg, fg = t.accent, t.onAccent
 	case i == p.cursor:
 		a = attrReverse
 	case i == p.hover:
-		bg = t.hover
+		bg = p.hoverFill()
 	}
 	var l ln
 	l.put(t, fg, bg, a, "  ＋ New status…")

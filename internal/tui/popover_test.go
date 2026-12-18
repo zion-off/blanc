@@ -15,12 +15,14 @@ func TestPopover_SOpensAnchoredToTheSelectedRow(t *testing.T) {
 	if p == nil {
 		t.Fatal("popover not open")
 	}
-	h.requireText("Status · w1")
 	h.requireText("New status…")
+	if h.contains("Status · ") {
+		t.Fatal("the popover must not repeat a heading")
+	}
 	for _, name := range []string{"To do", "In progress", "Blocked", "Done", "Cancelled"} {
 		h.requireText(name)
 	}
-	row := h.rowOf("Status · w1")
+	row := h.rowOf("New status…")
 	if row < 1 {
 		t.Fatalf("popover on row %d", row)
 	}
