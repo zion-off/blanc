@@ -10,11 +10,17 @@ import (
 )
 
 const (
-	archivedWidth    = 56
-	archivedMaxRows  = 12
-	archivedFirstRow = 2
-	restoreLabel     = " Restore "
-	deleteLabel      = " Delete "
+	archivedWidth      = 56
+	archivedMinWidth   = 24
+	archivedMarginX    = 2
+	archivedNameMin    = 10
+	archivedMaxRows    = 12
+	archivedChromeH    = 8
+	archivedFirstRow   = 2
+	restoreLabel       = " Restore "
+	deleteLabel        = " Delete "
+	archivedHints      = "enter restore  ·  d delete  ·  esc close"
+	archivedHintsShort = "enter restore · d delete · esc"
 )
 
 type archivedHost interface {
@@ -32,20 +38,28 @@ const (
 )
 
 type archivedModal struct {
-	th      *theme
-	host    archivedHost
-	maxRows int
-	cursor  int
-	hover   int
-	button  archivedButton
-	vp      viewport
+	th     *theme
+	host   archivedHost
+	size   func() (w, h int)
+	cursor int
+	hover  int
+	button archivedButton
+	vp     viewport
 }
 
-func newArchivedModal(th *theme, host archivedHost, maxRows int) *archivedModal {
-	return &archivedModal{th: th, host: host, maxRows: clamp(maxRows, 1, archivedMaxRows), hover: noHover}
+func newArchivedModal(th *theme, host archivedHost, size func() (w, h int)) *archivedModal {
+	return &archivedModal{th: th, host: host, size: size, hover: noHover}
 }
 
-func (m *archivedModal) rows() int { return min(len(m.host.archived()), m.maxRows) }
+func (m *archivedModal) width() int {
+	w, _ := m.size()
+	return clamp(w-boxChromeW-archivedMarginX, archivedMinWidth, archivedWidth)
+}
+
+func (m *archivedModal) rows() int {
+	_, h := m.size()
+	return min(len(m.host.archived()), clamp(h-archivedChromeH, 1, archivedMaxRows))
+}
 
 func (m *archivedModal) sync() []domain.ListSummary {
 	lists := m.host.archived()
@@ -88,7 +102,7 @@ func (m *archivedModal) key(msg tea.KeyPressMsg, lists []domain.ListSummary) (te
 }
 
 func (m *archivedModal) buttonAt(x int) archivedButton {
-	deleteStart := archivedWidth - 1 - textWidth(deleteLabel)
+	deleteStart := m.width() - 1 - textWidth(deleteLabel)
 	restoreStart := deleteStart - 1 - textWidth(restoreLabel)
 	switch {
 	case x >= deleteStart && x < deleteStart+textWidth(deleteLabel):
@@ -137,12 +151,19 @@ func (m *archivedModal) view() string {
 	if len(lists) == 0 {
 		body = append(body, t.onCard(t.dim, 0, "No archived lists."))
 	}
-	hints := "enter restore  ·  d delete  ·  esc close"
-	if len(lists) == 0 {
-		hints = "esc close"
+	cw := m.width()
+	body = append(body, "", t.onCard(t.dim, 0, fit(m.hints(len(lists) == 0, cw), cw)))
+	return modalBox(t, fmt.Sprintf("Archived lists   %d", len(lists)), body, cw)
+}
+
+func (m *archivedModal) hints(empty bool, cw int) string {
+	switch {
+	case empty:
+		return "esc close"
+	case textWidth(archivedHints) > cw:
+		return archivedHintsShort
 	}
-	body = append(body, "", t.onCard(t.dim, 0, hints))
-	return modalBox(t, fmt.Sprintf("Archived lists   %d", len(lists)), body, archivedWidth)
+	return archivedHints
 }
 
 func (m *archivedModal) row(list domain.ListSummary, idx int) string {
@@ -157,16 +178,21 @@ func (m *archivedModal) row(list domain.ListSummary, idx int) string {
 	case idx == m.hover:
 		bg = t.hover
 	}
-	meta := itemCount(list.Total())
+	cw := m.width()
+	meta := "  " + itemCount(list.Total())
 	buttonsW := textWidth(restoreLabel) + 1 + textWidth(deleteLabel)
+	nameW := cw - buttonsW - textWidth(meta) - 4
+	if nameW < archivedNameMin {
+		meta, nameW = "", cw-buttonsW-4
+	}
 	var l ln
-	l.put(t, fg, bg, a, " "+fit(list.Name, archivedWidth-buttonsW-textWidth(meta)-6))
-	l.put(t, metaFg, bg, 0, "  "+meta)
-	l.pad(t, bg, archivedWidth-1-buttonsW-l.w)
+	l.put(t, fg, bg, a, " "+fit(list.Name, nameW))
+	l.put(t, metaFg, bg, 0, meta)
+	l.pad(t, bg, cw-1-buttonsW-l.w)
 	m.paintButton(&l, restoreLabel, idx, buttonRestore, bg, fg, a)
 	l.pad(t, bg, 1)
 	m.paintButton(&l, deleteLabel, idx, buttonDelete, bg, fg, a)
-	l.fillTo(t, bg, archivedWidth)
+	l.fillTo(t, bg, cw)
 	return l.String()
 }
 
