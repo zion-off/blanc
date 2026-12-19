@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
@@ -72,6 +73,22 @@ func addTicket(h checkedHarness) {
 	if h.m.ov.editor.active() || h.item("w1").Meta["ticket"] != "ENG-1" {
 		h.t.Fatalf("the ticket was not saved:\n%s", h.screen())
 	}
+}
+
+func archiveHomeAndOpenArchived(h checkedHarness) {
+	h.keys("l")
+	h.pressAsync("Z")
+	h.awaitAll(reloadAfterSave, is[jobGraceMsg])
+	h.keys("V")
+}
+
+func archivedRow(h checkedHarness, name string) (string, bool) {
+	for _, line := range splitLines(h.screen()) {
+		if strings.Contains(line, name) && strings.Contains(line, itemCount(1)) {
+			return line, true
+		}
+	}
+	return "", false
 }
 
 func ticketMarked(h checkedHarness) bool {
@@ -168,6 +185,36 @@ var changesWithoutADialog = []markedChange{
 			return !has
 		},
 		shown: func(h checkedHarness) bool { return !h.contains("ticket") },
+	},
+	{
+		name:   "archive a list",
+		start:  noStart,
+		change: func(h checkedHarness) { h.pressAsync("Z") },
+		marked: func(h checkedHarness) bool { return h.contains("Work " + pendingGlyph) },
+		saved:  func(h checkedHarness) bool { return h.list("Work").Archived },
+		shown:  func(h checkedHarness) bool { return !h.hasRegion(hitCardHeader, forList(h.list("Work").ID)) },
+	},
+	{
+		name:   "the archive button on a card",
+		start:  noStart,
+		change: func(h checkedHarness) { h.clickAsync(hitCardArchive, forList(h.list("Work").ID)) },
+		marked: func(h checkedHarness) bool { return h.contains("Work " + pendingGlyph) },
+		saved:  func(h checkedHarness) bool { return h.list("Work").Archived },
+		shown:  func(h checkedHarness) bool { return !h.hasRegion(hitCardHeader, forList(h.list("Work").ID)) },
+	},
+	{
+		name:   "restore a list",
+		start:  archiveHomeAndOpenArchived,
+		change: func(h checkedHarness) { h.pressAsync("enter") },
+		marked: func(h checkedHarness) bool {
+			line, ok := archivedRow(h, "Home")
+			return ok && strings.Contains(line, pendingGlyph) && !strings.Contains(line, strings.TrimSpace(restoreLabel))
+		},
+		saved: func(h checkedHarness) bool { return !h.list("Home").Archived },
+		shown: func(h checkedHarness) bool {
+			_, listed := archivedRow(h, "Home")
+			return !listed
+		},
 	},
 }
 
@@ -382,4 +429,73 @@ func TestMarks_AMetadataMarkDimsTheEntryWithAnEllipsisInPlaceOfItsRemoveButton(t
 		t.Errorf("the %s button is still there:\n%s", metaRemoveGlyph, h.screen())
 	}
 	fadedOnCard(t, h, "ticket", "ENG-1")
+}
+
+func TestMarks_AListMarkDimsTheCardHeaderWithAnEllipsisAfterTheName(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("Sprint", "a1")
+	be.lists[0].Assignee = "claude"
+	h := newHarnessWith(t, be, harnessOpts{})
+	h.showMark(listMark(1))
+	h.requireText("1 Sprint " + pendingGlyph + " @claude")
+	r := h.regionOf(hitCardAssignee, forList(1))
+	if got := ansi.Cut(h.line(r.y), r.x, r.x+r.w); got != "@claude" {
+		t.Errorf("the assignee's click area covers %q, want %q", got, "@claude")
+	}
+	header := h.rowOf("@claude")
+	onHeader := func(text string) string { return h.foregroundOnRow(header, text) }
+	fadedWithDimMark(t, h.m.th, onHeader, headerLightDot, "1 ", "Sprint", "@claude")
+}
+
+func TestMarks_AnArchivedListMarkTakesThePlaceOfItsButtons(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("Sprint", "a1")
+	retro := be.seedList("Q3 retro", "r1")
+	be.seedList("Old", "o1")
+	be.lists[1].Archived, be.lists[2].Archived = true, true
+	h := newHarnessWith(t, be, harnessOpts{})
+	h.keys("V")
+	h.showMark(listMark(retro.ID))
+	column := func(name, text string) int {
+		for _, l := range h.dialogLines() {
+			if i := strings.Index(l, text); i >= 0 && strings.Contains(l, name) {
+				return ansi.StringWidth(l[:i])
+			}
+		}
+		return -1
+	}
+	if got, want := column("Q3 retro", pendingGlyph), column("Old", "Restore"); got != want || column("Q3 retro", "Restore") >= 0 || column("Q3 retro", "Delete") >= 0 {
+		t.Errorf("%s at column %d, want %d in place of the Restore and Delete buttons:\n%s", pendingGlyph, got, want, strings.Join(h.dialogLines(), "\n"))
+	}
+	fadedOnAccent(t, h, "Q3 retro  ")
+	calls := len(be.calls)
+	for _, press := range []func(){
+		func() { h.keys("enter") },
+		func() { h.keys("d") },
+		func() { h.clickArchivedModal(0, buttonRestore) },
+		func() { h.clickArchivedModal(0, buttonDelete) },
+	} {
+		press()
+		if _, archived := h.m.ov.modals.top().(*archivedModal); !archived {
+			t.Fatalf("a list that is still restoring opened another dialog:\n%s", h.screen())
+		}
+	}
+	if got := be.calls[calls:]; slices.ContainsFunc(got, func(c string) bool {
+		return strings.HasPrefix(c, "archive-list") || strings.HasPrefix(c, "delete-list")
+	}) {
+		t.Errorf("a list that is still restoring was changed again: %v", got)
+	}
+}
+
+func TestMarks_AListMarkKeepsALongNameInsideTheCard(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("A list whose name is long enough to fill the whole header", "a1")
+	be.seedList("Inbox", "b1")
+	h := newHarnessWith(t, be, harnessOpts{width: 100, height: 12})
+	h.showMark(listMark(1))
+	r := h.regionOf(hitCardHeader, forList(1))
+	header := strings.TrimRight(ansi.Cut(h.line(r.y), r.x, r.x+r.w), " ")
+	if !strings.HasSuffix(header, " "+pendingGlyph) || ansi.StringWidth(header) > r.w-cardPadX {
+		t.Errorf("header = %q, want it to end with %q within %d columns", header, " "+pendingGlyph, r.w-cardPadX)
+	}
 }

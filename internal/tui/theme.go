@@ -277,6 +277,12 @@ func (t *theme) pending(surface color.Color) (color.Color, attr) {
 
 type painter func(fg color.Color, a attr, s string)
 
+func (p painter) pad(n int) {
+	if n > 0 {
+		p(nil, 0, spaces(n))
+	}
+}
+
 type savingMark bool
 
 func (m savingMark) painter(l *ln, t *theme, bg color.Color) painter {

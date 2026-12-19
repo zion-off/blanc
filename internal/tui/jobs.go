@@ -33,7 +33,7 @@ func newJob(owner saveOwner) *job {
 
 func (j *job) cancel() { j.stopOnce.Do(func() { close(j.stop) }) }
 
-func (j *job) finish(err error) (errorShown bool) { return j.owner != nil && j.owner.finished(j, err) }
+func (j *job) finish(err error) (errorShown bool) { return j.owner.finished(j, err) }
 
 func (j *job) grace() { j.owner.graced(j) }
 

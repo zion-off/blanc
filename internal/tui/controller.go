@@ -353,7 +353,7 @@ func (c *controller) archive(a action) tea.Cmd {
 		return c.notify("No list focused.", true)
 	}
 	c.log.Info("archiving list", "list_id", cd.list.ID)
-	return c.ops.archiveList(cd.list.ID, cd.list.Name)
+	return c.marking(listMark(cd.list.ID)).archiveList(cd.list.ID, cd.list.Name)
 }
 
 func (c *controller) openArchived() {
@@ -366,7 +366,11 @@ func (h archivedLists) archived() []domain.ListSummary { return h.c.ws.archived 
 
 func (h archivedLists) restore(list domain.ListSummary) tea.Cmd {
 	h.c.log.Info("restoring list", "list_id", list.ID)
-	return h.c.ops.unarchiveList(list.ID, list.Name)
+	return h.c.marking(listMark(list.ID)).unarchiveList(list.ID, list.Name)
+}
+
+func (h archivedLists) marked(list domain.ListSummary) bool {
+	return h.c.ws.marks.shown(listMark(list.ID))
 }
 
 func (h archivedLists) remove(list domain.ListSummary) { h.c.confirmDeleteList(list) }

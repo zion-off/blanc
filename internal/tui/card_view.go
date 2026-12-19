@@ -166,6 +166,7 @@ func (v *cardView) headerHovered() bool {
 type headerLayout struct {
 	num, name, who string
 	chip           bool
+	mark           savingMark
 	nameX, whoX    int
 }
 
@@ -182,6 +183,11 @@ func (v *cardView) layoutHeader() headerLayout {
 	num := itoa(v.number) + " "
 	x := cardPadX + v.lightsWidth() + headerLightsGap
 	avail := v.panelWidth() - cardPadX - x - textWidth(num)
+	mark, gap := savingMark(v.marks.shown(listMark(list.ID))), 0
+	if mark {
+		gap = pendingGap
+		avail -= gap
+	}
 	name, shown := fitHeader(list.Name, who, avail)
 	chip := who != "" && list.Assignee != "" && v.hasActions(list.Assignee) && (v.headerHovered() || v.focused)
 	if chip {
@@ -192,7 +198,7 @@ func (v *cardView) layoutHeader() headerLayout {
 		}
 	}
 	nameX := x + textWidth(num)
-	return headerLayout{num: num, name: name, who: shown, chip: chip, nameX: nameX, whoX: nameX + textWidth(name) + 1}
+	return headerLayout{num: num, name: name, who: shown, chip: chip, mark: mark, nameX: nameX, whoX: nameX + textWidth(name) + gap + 1}
 }
 
 func (v *cardView) headerLine() string {
@@ -200,19 +206,23 @@ func (v *cardView) headerLine() string {
 	list := v.c.list
 	bg := v.headerBackground()
 	l := v.innerOn(bg, func(l *ln, cw int) {
-		v.paintLights(l, bg)
-		l.pad(t, bg, headerLightsGap)
 		hl := v.layoutHeader()
-		l.put(t, t.dim, bg, 0, hl.num)
-		l.put(t, v.nameColor(), bg, attrBold, hl.name)
+		put := hl.mark.painter(l, t, bg)
+		v.paintLights(put)
+		l.pad(t, bg, headerLightsGap)
+		put(t.dim, 0, hl.num)
+		put(v.nameColor(), attrBold, hl.name)
+		if hl.mark {
+			l.putPending(t, bg, " "+pendingGlyph)
+		}
 		if hl.who != "" {
 			fg, a := t.hoverText(t.dim, v.hover.kind == hitCardAssignee && v.hover.list == list.ID)
-			l.put(t, fg, bg, 0, " ")
-			l.put(t, fg, bg, a, hl.who)
+			put(fg, 0, " ")
+			put(fg, a, hl.who)
 			if hl.chip {
 				chipFg, chipAttr := t.hoverText(t.dim, v.hover.kind == hitCardActions && v.hover.list == list.ID)
-				l.put(t, chipFg, bg, 0, " ")
-				l.put(t, chipFg, bg, chipAttr, actionsGlyph)
+				put(chipFg, 0, " ")
+				put(chipFg, chipAttr, actionsGlyph)
 			}
 		}
 	})
@@ -235,12 +245,12 @@ func (v *cardView) lights() []headerLight {
 
 func (v *cardView) lightsWidth() int { return (len(v.lights())-1)*headerLightPitch + 1 }
 
-func (v *cardView) paintLights(l *ln, surface color.Color) {
+func (v *cardView) paintLights(put painter) {
 	t := v.t
 	lit := v.focused || v.headerHovered()
 	for i, light := range v.lights() {
 		if i > 0 {
-			l.pad(t, surface, headerLightPitch-1)
+			put.pad(headerLightPitch - 1)
 		}
 		hovered := v.hover.kind == light.kind && v.hover.list == v.c.list.ID
 		fg, a, glyph := t.faint, attr(0), headerLightDot
@@ -253,7 +263,7 @@ func (v *cardView) paintLights(l *ln, surface color.Color) {
 				a, glyph = attrReverse, light.glyph
 			}
 		}
-		l.put(t, fg, surface, a, glyph)
+		put(fg, a, glyph)
 	}
 }
 

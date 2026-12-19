@@ -27,6 +27,7 @@ type archivedHost interface {
 	archived() []domain.ListSummary
 	restore(list domain.ListSummary) tea.Cmd
 	remove(list domain.ListSummary)
+	marked(list domain.ListSummary) bool
 }
 
 type archivedButton int
@@ -93,9 +94,13 @@ func (m *archivedModal) key(msg tea.KeyPressMsg, lists []domain.ListSummary) (te
 	case "k", "up":
 		m.cursor = clamp(m.cursor-1, 0, len(lists)-1)
 	case "enter", "u":
-		return m.host.restore(lists[m.cursor]), false
+		if !m.host.marked(lists[m.cursor]) {
+			return m.host.restore(lists[m.cursor]), false
+		}
 	case "d", "x", "X":
-		m.host.remove(lists[m.cursor])
+		if !m.host.marked(lists[m.cursor]) {
+			m.host.remove(lists[m.cursor])
+		}
 	}
 	m.vp.reveal(m.cursor, m.rows(), len(lists))
 	return nil, false
@@ -127,7 +132,10 @@ func (m *archivedModal) mouse(msg modalMouse, lists []domain.ListSummary) (tea.C
 	if msg.y < archivedFirstRow || msg.y >= archivedFirstRow+m.rows() || idx >= len(lists) {
 		return nil, false
 	}
-	m.hover, m.button = idx, m.buttonAt(msg.x)
+	m.hover = idx
+	if !m.host.marked(lists[idx]) {
+		m.button = m.buttonAt(msg.x)
+	}
 	if msg.kind != mousePress {
 		return nil, false
 	}
@@ -185,10 +193,17 @@ func (m *archivedModal) row(list domain.ListSummary, idx int) string {
 	if nameW < archivedNameMin {
 		meta, nameW = "", cw-buttonsW-4
 	}
+	mark := savingMark(m.host.marked(list))
 	var l ln
-	l.put(t, fg, bg, a, " "+fit(list.Name, nameW))
-	l.put(t, metaFg, bg, 0, meta)
+	put := mark.painter(&l, t, bg)
+	put(fg, a, " "+fit(list.Name, nameW))
+	put(metaFg, 0, meta)
 	l.pad(t, bg, cw-1-buttonsW-l.w)
+	if mark {
+		l.putPending(t, bg, " "+pendingGlyph)
+		l.fillTo(t, bg, cw)
+		return l.String()
+	}
 	m.paintButton(&l, restoreLabel, idx, buttonRestore, bg, fg, a)
 	l.pad(t, bg, 1)
 	m.paintButton(&l, deleteLabel, idx, buttonDelete, bg, fg, a)

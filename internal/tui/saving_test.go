@@ -499,7 +499,7 @@ func TestOperations_LogAFailedSaveAtTheLevelOfItsCause(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var logs syncBuffer
 			log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-			ops := &operations{ctx: context.Background(), checkLimit: checkLimit(0), log: log, inflight: &inflight{}}
+			ops := &operations{ctx: context.Background(), checkLimit: checkLimit(0), log: log, inflight: &inflight{}, owner: unowned{}}
 			ops.run("edit title", reloadPlan{}, func(context.Context) (outcome, error) { return outcome{}, tc.err })()
 			if !strings.Contains(logs.String(), tc.line) {
 				t.Errorf("log = %q, want %s", logs.String(), tc.line)

@@ -59,7 +59,7 @@ func TestDeadlines_ASaveGetsTheLongestCheckTimeoutOnTopOfItsOwn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			be := threeLists()
 			items := deadlineItems{ItemService: itemAdapter{be}, left: make(chan time.Duration, 1)}
-			ops := &operations{ctx: context.Background(), items: items, statuses: statusAdapter{be}, checkLimit: checkLimit(tc.limit), log: discardLog(), inflight: &inflight{}}
+			ops := &operations{ctx: context.Background(), items: items, statuses: statusAdapter{be}, checkLimit: checkLimit(tc.limit), log: discardLog(), inflight: &inflight{}, owner: unowned{}}
 			loads := &loader{ctx: context.Background(), items: items, log: discardLog()}
 			go tc.start(ops, loads, be.lists[0].ID, be.items[0].ID)()
 			select {

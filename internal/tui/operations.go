@@ -56,9 +56,6 @@ func (o *operations) runChecked(op string, checkedSaves int, p reloadPlan, fn fu
 		o.log.Debug("operation done", "op", op, "took", time.Since(started), "unchecked", len(unchecked))
 		return opResultMsg{job: j, plan: p, selectItem: out.selectItem, selectList: out.selectList, toast: out.toast, unchecked: unchecked}
 	})
-	if j.owner == nil {
-		return wait
-	}
 	return tea.Batch(wait, j.owner.started(j))
 }
 
