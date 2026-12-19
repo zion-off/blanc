@@ -31,6 +31,8 @@ type fileConfig struct {
 	Store    map[string]map[string]any    `toml:"store"`
 	Keys     map[string]any               `toml:"keys"`
 	Hooks    []fileHook                   `toml:"hook"`
+	Plugins  any                          `toml:"plugins"`
+	Plugin   any                          `toml:"plugin"`
 }
 
 func readLayer(src Sources, path string) (layer, error) {
@@ -97,6 +99,8 @@ func (f fileConfig) toLayer() (layer, error) {
 		store:    store,
 		keys:     keys,
 		hooks:    hooks,
+		plugins:  f.Plugins,
+		plugin:   f.Plugin,
 	}, nil
 }
 

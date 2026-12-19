@@ -21,6 +21,8 @@ type layer struct {
 	store    map[string]map[string]string
 	keys     map[string][]string
 	hooks    []Hook
+	plugins  any
+	plugin   any
 }
 
 func (base layer) overlay(top layer) layer {
@@ -71,6 +73,10 @@ func (l layer) restrictedForProject(path string, builtinStores []string) (layer,
 	if l.logFile != "" {
 		warnings = append(warnings, fmt.Sprintf("%s: ignored log_file; it is only read from the user config", path))
 		l.logFile = ""
+	}
+	if l.plugins != nil || l.plugin != nil {
+		warnings = append(warnings, fmt.Sprintf("%s: ignored plugins; plugins run programs and are only read from the user config", path))
+		l.plugins, l.plugin = nil, nil
 	}
 	for _, backend := range slices.Sorted(maps.Keys(l.store)) {
 		if !slices.Contains(builtinStores, backend) {
