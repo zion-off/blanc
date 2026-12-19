@@ -38,7 +38,7 @@ Hooks run a command when something changes. A hook can start an agent when you a
 
 ## Extending blanc
 
-Lists live in SQLite by default, and any other store is a program you can write in any language. The interactive view and the command line share one core, so a new front end gets the same rules and hooks. A [plugin](/plugin-protocol) connects assignees to something outside blanc, such as a Claude Code session, without a change to blanc. Read [Data stores](/data-stores) to use another store, or [Extending blanc](/extending) to add a command, a front end or an event sink.
+Lists live in SQLite by default, and any other store is a program you can write in any language. The interactive view and the command line share one core, so a new front end gets the same rules and hooks. A [plugin](/plugins) connects assignees to something outside blanc, such as a Claude Code session, without a change to blanc. Read [Data stores](/data-stores) to use another store, or [Extending blanc](/extending) to add a command, a front end or an event sink.
 
 ## Get started
 

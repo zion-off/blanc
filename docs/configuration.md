@@ -132,7 +132,7 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 | `command` | The name or path of the program, without arguments. The default is `blanc-plugin-NAME` found on `PATH`. |
 | `timeout` | How long an event or an action may take, such as `1m`. The default is `30s`. |
 
-Any other key is an error that names the file and the key. A plugin reads its own settings from its own configuration. Plugins are only read from the user file. See [Plugin protocol](/plugin-protocol).
+Any other key is an error that names the file and the key. A plugin reads its own settings from its own configuration. Plugins are only read from the user file. See [Plugins](/plugins).
 
 ## Files
 
