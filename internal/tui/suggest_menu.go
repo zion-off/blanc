@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
 )
 
 const (
@@ -42,21 +43,40 @@ func newSuggestionMenu(th *theme, typed string) *suggestionMenu {
 
 func (m *suggestionMenu) rows() int { return min(len(m.all), m.maxRows) }
 
-func (m *suggestionMenu) offer(all []app.Suggestion) {
+func (m *suggestionMenu) update(all []app.Suggestion) {
+	kept := m.selectedAssignee()
 	m.all = all
-	m.refilter()
+	m.matches = app.MatchSuggestions(m.all, m.typed)
+	m.selected = m.indexOf(kept)
+	m.keepInView()
 }
 
 func (m *suggestionMenu) filter(text string) {
 	if text != m.typed {
 		m.typed = text
-		m.refilter()
+		m.matches = app.MatchSuggestions(m.all, m.typed)
+		m.selected, m.vp = noSelection, viewport{}
 	}
 }
 
-func (m *suggestionMenu) refilter() {
-	m.matches = app.MatchSuggestions(m.all, m.typed)
-	m.selected, m.vp = noSelection, viewport{}
+func (m *suggestionMenu) selectedAssignee() string {
+	if m.selected == noSelection {
+		return ""
+	}
+	return m.matches[m.selected].Assignee
+}
+
+func (m *suggestionMenu) indexOf(assignee string) int {
+	if assignee == "" {
+		return noSelection
+	}
+	key := domain.FoldCase(assignee)
+	for i, s := range m.matches {
+		if domain.FoldCase(s.Assignee) == key {
+			return i
+		}
+	}
+	return noSelection
 }
 
 func (m *suggestionMenu) limit(rows int) {
@@ -64,6 +84,10 @@ func (m *suggestionMenu) limit(rows int) {
 	if m.rows() == 0 {
 		m.selected = noSelection
 	}
+	m.keepInView()
+}
+
+func (m *suggestionMenu) keepInView() {
 	m.vp.clamp(m.rows(), len(m.matches))
 	if m.selected != noSelection {
 		m.vp.reveal(m.selected, m.rows(), len(m.matches))

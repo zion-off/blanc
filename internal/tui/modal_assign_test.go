@@ -21,7 +21,7 @@ func assignDialog(current string, suggestions []app.Suggestion) (*assignModal, *
 		got.value, got.called = v, true
 		return nil
 	})
-	m.menu.offer(suggestions)
+	m.menu.update(suggestions)
 	return m, got
 }
 
