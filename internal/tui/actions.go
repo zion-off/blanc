@@ -26,16 +26,19 @@ type actionsMsg struct {
 }
 
 type pendingActions struct {
-	result <-chan actionsMsg
+	reportFeed
+	answer actionsMsg
 	cancel context.CancelFunc
 }
 
 func (p *pendingActions) wait(picker *pickerModal) tea.Cmd {
-	return func() tea.Msg {
-		answer := <-p.result
-		p.cancel()
-		return lateActionsMsg{actionsMsg: answer, picker: picker}
-	}
+	return p.until(
+		func(r app.Report) tea.Msg { return pickerProgressMsg{pending: p, picker: picker, text: r.Text} },
+		func() tea.Msg {
+			p.cancel()
+			return lateActionsMsg{actionsMsg: p.answer, picker: picker}
+		},
+	)
 }
 
 func (p *pendingActions) stop() { p.cancel() }
@@ -48,6 +51,12 @@ type actionsLoadingMsg struct {
 type lateActionsMsg struct {
 	actionsMsg
 	picker *pickerModal
+}
+
+type pickerProgressMsg struct {
+	pending *pendingActions
+	picker  *pickerModal
+	text    string
 }
 
 type actionDoneMsg struct {
@@ -68,17 +77,20 @@ func (r *actionRunner) list(subject app.Subject, noun, name string) tea.Cmd {
 	req := actionsRequest{subject: subject, noun: noun, name: name}
 	return func() tea.Msg {
 		ctx, cancel := context.WithCancel(r.menus)
-		result := make(chan actionsMsg, 1)
-		go func() { result <- r.fetch(ctx, req) }()
+		pending := &pendingActions{reportFeed: newReportFeed(), cancel: cancel}
+		go func() {
+			pending.answer = r.fetch(app.WithProgress(ctx, pending.progress.Report), req)
+			close(pending.done)
+		}()
 		grace := time.NewTimer(app.LoadingGrace)
 		defer grace.Stop()
 		select {
-		case answer := <-result:
+		case <-pending.done:
 			cancel()
-			return answer
+			return pending.answer
 		case <-grace.C:
 			r.log.Debug("actions still loading; opening the picker", "subject", noun)
-			return actionsLoadingMsg{actionsRequest: req, pending: &pendingActions{result: result, cancel: cancel}}
+			return actionsLoadingMsg{actionsRequest: req, pending: pending}
 		}
 	}
 }
@@ -158,6 +170,15 @@ func (c *controller) fillLoadingActions(msg lateActionsMsg) tea.Cmd {
 	}
 	msg.picker.fill(actionOptions(msg.actions), 0, c.actionPicked(msg.actionsMsg))
 	return nil
+}
+
+func (c *controller) showPickerProgress(msg pickerProgressMsg) tea.Cmd {
+	if !c.ov.modals.has(msg.picker) {
+		c.log.Debug("actions progress dropped; the picker is closed")
+		return nil
+	}
+	msg.picker.showLoadingReport(msg.text)
+	return msg.pending.wait(msg.picker)
 }
 
 func (c *controller) actionsNotice(msg actionsMsg) (tea.Cmd, bool) {

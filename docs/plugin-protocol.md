@@ -77,6 +77,8 @@ Print each report on its own line and flush standard output after it. Shell `ech
 
 blanc logs every report at debug level, with the plugin, the verb and the action. It drops a report whose value is not one line of text and logs a warning that shows the value.
 
+blanc shows the newest report where someone waits for the call. In the interactive view, the "Loading…" row of the assignee menu ends with the newest report of a plugin that is still answering, after the plugin's name (`Loading… claude: Looking up sessions`). The "Loading…" row of the actions menu ends with the newest report of the plugin it asked (`Loading… Checking session abc`). The reports of `describe` and `event` only go to the log, because nobody waits for those calls.
+
 ### Suggestions
 
 - `id` becomes the assignee `NAME:id`. The result has to satisfy the assignee rules: one line, at most 100 characters in total, no leading or trailing space. blanc drops and logs any suggestion that does not.

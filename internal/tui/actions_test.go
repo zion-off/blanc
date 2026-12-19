@@ -28,6 +28,7 @@ type fakeActions struct {
 	offered   []app.Action
 	listErr   error
 	listGate  chan struct{}
+	progress  []app.Report
 	cancelled int
 	message   string
 	runErr    error
@@ -45,8 +46,11 @@ func (f *fakeActions) Actions(ctx context.Context, subject app.Subject) ([]app.A
 	f.subjects = append(f.subjects, subject)
 	_, f.bounded = ctx.Deadline()
 	f.listCtx = ctx
-	gate := f.listGate
+	gate, progress := f.listGate, f.progress
 	f.mu.Unlock()
+	for _, r := range progress {
+		app.ReportProgress(ctx, r)
+	}
 	if gate != nil {
 		select {
 		case <-gate:
@@ -595,5 +599,20 @@ func TestActions_ALoadingPickerIsNotOpenedOverAnotherDialog(t *testing.T) {
 	}
 	if !be.actions.cancelledWithin(time.Second) {
 		t.Fatal("the listing nobody waits for was not cancelled")
+	}
+}
+
+func TestActions_AReportForAClosedPickerIsDropped(t *testing.T) {
+	h := newHarness(t, slowActions(openAction), nil)
+	var out bytes.Buffer
+	h.m.ctl.log = slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	h.pressForLoadingPicker("p")
+	picker := h.m.ov.modals.top().(*pickerModal)
+	h.keys("esc")
+	if _, next := h.m.Update(pickerProgressMsg{pending: &pendingActions{}, picker: picker, text: "Checking session abc"}); next != nil {
+		t.Fatal("the closed picker still waits for reports")
+	}
+	if h.m.ov.modals.open() || !strings.Contains(out.String(), `msg="actions progress dropped; the picker is closed"`) {
+		t.Fatalf("open %t, log %q", h.m.ov.modals.open(), out.String())
 	}
 }

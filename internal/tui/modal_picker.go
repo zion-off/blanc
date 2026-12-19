@@ -22,16 +22,17 @@ type pickerOption struct {
 
 type pickerModal struct {
 	closeHook
-	th      *theme
-	title   string
-	options []pickerOption
-	loading bool
-	cursor  int
-	hover   int
-	maxRows int
-	glyphs  bool
-	vp      viewport
-	onPick  func(index int) tea.Cmd
+	th            *theme
+	title         string
+	options       []pickerOption
+	loading       bool
+	loadingReport string
+	cursor        int
+	hover         int
+	maxRows       int
+	glyphs        bool
+	vp            viewport
+	onPick        func(index int) tea.Cmd
 }
 
 func newPickerModal(th *theme, title string, options []pickerOption, cursor int, onPick func(int) tea.Cmd) *pickerModal {
@@ -50,6 +51,8 @@ func (m *pickerModal) fill(options []pickerOption, cursor int, onPick func(int) 
 	m.glyphs = slices.ContainsFunc(options, func(o pickerOption) bool { return o.glyph != "" })
 	m.vp.reveal(m.cursor, m.rows(), len(options))
 }
+
+func (m *pickerModal) showLoadingReport(report string) { m.loadingReport = report }
 
 func (m *pickerModal) resize(_, termH int) {
 	m.maxRows = clamp(termH-boxChromeH, 1, pickerMaxRows)
@@ -125,7 +128,7 @@ func (m *pickerModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 
 func (m *pickerModal) view() string {
 	if m.loading {
-		return modalBox(m.th, m.title, []string{paintLoading(m.th, m.th.card, pickerPadX, pickerContentWidth)}, pickerContentWidth)
+		return modalBox(m.th, m.title, []string{paintLoading(m.th, m.th.card, pickerPadX, pickerContentWidth, m.loadingReport)}, pickerContentWidth)
 	}
 	body := make([]string, 0, m.rows())
 	for i := range m.rows() {

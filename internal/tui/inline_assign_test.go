@@ -223,7 +223,7 @@ func TestInlineAssign_AClickAfterTheRowsMovedPointsInsteadOfPicking(t *testing.T
 	h := inlineAssign(t, []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
 	r := h.regionOf(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 1 })
 	h.hoverAt(r.x+2, r.y)
-	h.inlineMenu().update([]app.Suggestion{{Assignee: "claude:abc"}, {Assignee: "alex"}, {Assignee: "sam"}}, false)
+	h.inlineMenu().update(app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "claude:abc"}, {Assignee: "alex"}, {Assignee: "sam"}}})
 	h.m.refresh()
 	h.click(r.x+2, r.y)
 	if got := h.be.items[0].Assignee; got != "" || !h.editorOpen() {
@@ -240,7 +240,7 @@ func TestInlineAssign_ASuggestionThatGrewUnderAStillPointerIsNotPicked(t *testin
 	last := h.regionOf(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 1 })
 	below := last.y + 1
 	h.hoverAt(last.x+2, below)
-	h.inlineMenu().update([]app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}, {Assignee: "zoe"}, {Assignee: "max"}}, false)
+	h.inlineMenu().update(app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}, {Assignee: "zoe"}, {Assignee: "max"}}})
 	h.m.refresh()
 	if !h.hasRegion(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 2 }) {
 		t.Fatalf("the menu did not grow under the pointer:\n%s", h.screen())
@@ -255,7 +255,7 @@ func TestInlineAssign_ARowThatKeepsItsAssigneeIsPickedAtOnce(t *testing.T) {
 	h := inlineAssign(t, []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
 	r := h.regionOf(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 1 })
 	h.hoverAt(r.x+2, r.y)
-	h.inlineMenu().update([]app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}, {Assignee: "zoe"}}, false)
+	h.inlineMenu().update(app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}, {Assignee: "zoe"}}})
 	h.m.refresh()
 	h.click(r.x+2, r.y)
 	if got := h.be.items[0].Assignee; got != "sam" {

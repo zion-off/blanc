@@ -43,6 +43,7 @@ type suggestionMenu struct {
 	all      []app.Suggestion
 	matches  []app.Suggestion
 	loading  bool
+	progress string
 	typed    string
 	selected int
 	maxRows  int
@@ -71,12 +72,12 @@ func (m *suggestionMenu) visibleMatches() int {
 	return clamp(len(m.matches)-m.vp.offset, 0, m.matchRows())
 }
 
-func (m *suggestionMenu) update(all []app.Suggestion, loading bool) {
+func (m *suggestionMenu) update(u app.SuggestionUpdate) {
 	kept := m.selectedAssignee()
-	if loading != m.loading || !slices.Equal(all, m.all) {
+	if u.Loading != m.loading || !slices.Equal(u.All, m.all) {
 		m.version++
 	}
-	m.all, m.loading = all, loading
+	m.all, m.loading, m.progress = u.All, u.Loading, sourcedProgress(u.Progress)
 	m.matches = app.MatchSuggestions(m.all, m.typed)
 	m.selected = m.indexOf(kept)
 	m.keepInView()
@@ -217,7 +218,7 @@ func (m *suggestionMenu) lines(width, hover int) []string {
 		case i < visible:
 			rows[i] = m.row(m.vp.offset+i, width-bar, hover)
 		case i == visible && m.loading:
-			rows[i] = paintLoading(m.th, m.surface(), m.padX, width-bar)
+			rows[i] = paintLoading(m.th, m.surface(), m.padX, width-bar, m.progress)
 		case i == 0 && !m.loading:
 			rows[i] = m.th.paint(m.th.dim, m.surface(), 0, fit(spaces(m.padX)+"No matches", width))
 		default:
@@ -228,6 +229,13 @@ func (m *suggestionMenu) lines(width, hover int) []string {
 		}
 	}
 	return rows
+}
+
+func sourcedProgress(r app.Report) string {
+	if r.Text == "" {
+		return ""
+	}
+	return r.String()
 }
 
 func (m *suggestionMenu) scrollbarCell(row int) string {

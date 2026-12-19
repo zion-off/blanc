@@ -51,6 +51,6 @@ func (s *suggester) deliver(msg suggestionsMsg) tea.Cmd {
 		s.log.Debug("assignee suggestions dropped; the menu is closed", "count", len(msg.update.All), "loading", msg.update.Loading, "took", time.Since(feed.started))
 		return nil
 	}
-	feed.to.update(msg.update.All, msg.update.Loading)
+	feed.to.update(msg.update)
 	return feed.next
 }

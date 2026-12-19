@@ -7,8 +7,8 @@ import (
 
 const noHover = -1
 
-func paintLoading(t *theme, surface color.Color, padX, width int) string {
-	return t.paint(t.dim, surface, 0, fit(spaces(padX)+"Loading…", width))
+func paintLoading(t *theme, surface color.Color, padX, width int, progress string) string {
+	return t.paint(t.dim, surface, 0, fit(spaces(padX)+strings.TrimSpace("Loading… "+progress), width))
 }
 
 type span struct{ start, end int }

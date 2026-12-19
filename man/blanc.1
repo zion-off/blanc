@@ -615,6 +615,7 @@ Changing the status of an item opens a status popover beside it, where a new sta
 The popover stays beside its row when the view is resized and closes when the row leaves the screen.
 The assignee of an item or list, in its dialog or in the inspector, comes with a menu of the assignees already in use and those offered by plugins, narrowed as you type.
 Suggestions from plugins appear as they arrive, and a Loading row ends the menu until every source has answered.
+While a plugin is still answering, the row ends with its newest progress report.
 If a different suggestion has moved under the pointer since the pointer last moved, a click only highlights it, and the next click chooses it.
 The same goes for a dialog button that may have moved.
 .PP
@@ -645,7 +646,7 @@ A plugin can offer actions on the items and lists assigned to it.
 .B p
 lists the actions for the selected item, and
 .B P
-those for the focused list; the menu shows a Loading row until a slow plugin answers, and an action runs in the background and shows its result at the bottom of the window.
+those for the focused list; the menu shows a Loading row with the plugin's newest progress report until a slow plugin answers, and an action runs in the background and shows its result at the bottom of the window.
 .PP
 The view follows changes made by other processes without polling.
 A view that shows all lists listens to every list.
