@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/zion-off/blanc/internal/bootstrap"
 	"github.com/zion-off/blanc/internal/cli"
 	"github.com/zion-off/blanc/internal/config"
+	"github.com/zion-off/blanc/internal/plugindist"
 	"github.com/zion-off/blanc/internal/xdg"
 )
 
@@ -27,7 +29,8 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	opener := newOpener(xdg.System(), os.Stderr)
+	dirs := xdg.System()
+	opener := newOpener(dirs, os.Stderr)
 	deps := cli.Deps{
 		Env:      systemEnv(),
 		Opener:   opener,
@@ -37,6 +40,8 @@ func run() int {
 		TUI:      tuiLauncher{},
 		Registry: cli.DefaultRegistry(),
 		Version:  version,
+
+		PluginRepo: pluginRepo(dirs),
 	}
 	return cli.Run(ctx, deps, os.Args[1:])
 }
@@ -50,6 +55,13 @@ func newOpener(dirs xdg.Dirs, stderr io.Writer) cli.ConfigOpener {
 			StateDir: filepath.Join(dirs.StateHome(), "blanc"),
 		},
 		Stderr: stderr,
+	}
+}
+
+func pluginRepo(dirs xdg.Dirs) cli.PluginRepoFactory {
+	originsPath := filepath.Join(dirs.StateHome(), "blanc", "plugin-sources.json")
+	return func(env cli.Env, log *slog.Logger) cli.PluginRepo {
+		return plugindist.NewRepo(plugindist.EndpointFrom(env.Getenv), originsPath, log)
 	}
 }
 
@@ -68,5 +80,6 @@ func systemEnv() cli.Env {
 		StdoutTTY: term.IsTerminal(int(os.Stdout.Fd())),
 		StderrTTY: term.IsTerminal(int(os.Stderr.Fd())),
 		Getenv:    os.Getenv,
+		Home:      os.UserHomeDir,
 	}
 }

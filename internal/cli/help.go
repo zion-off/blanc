@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/zion-off/blanc/internal/config"
+	"github.com/zion-off/blanc/internal/plugindist"
 )
 
 const rootNotes = `  LIST is a list id or a list name.
@@ -30,6 +31,7 @@ const rootExamples = `  blanc list add Work
   blanc item mv 12 --list Home
   blanc item ls Work --search report
   blanc watch Work
+  blanc plugins
   blanc --lists Work,Home --max Work
   blanc --view work`
 
@@ -41,6 +43,9 @@ func environmentLines() [][2]string {
 		{config.EnvLogFile, "log file (default ~/.local/state/blanc/blanc.log)"},
 		{config.EnvTheme, "interactive view theme: auto, light or dark (default auto)"},
 		{config.EnvCorners, "corners of chips, buttons and dialogs: rounded or square (default square)"},
+		{envPrefix, "where 'blanc plugins' installs programs: PREFIX/bin (default ~/.local)"},
+		{plugindist.EnvAPIURL, "GitHub API address that 'blanc plugins' reads releases from (default https://api.github.com)"},
+		{plugindist.EnvToken, "sent to the GitHub API by 'blanc plugins' to raise its rate limit"},
 		{"NO_COLOR", "disable color"},
 		{"PATH", "where 'blanc-store-<name>' backends and 'blanc-plugin-<name>' plugins are looked up"},
 		{"XDG_CONFIG_HOME", "config in $XDG_CONFIG_HOME/blanc/config.toml (default ~/.config)"},
