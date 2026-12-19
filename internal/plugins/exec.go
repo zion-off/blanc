@@ -25,17 +25,24 @@ type result struct {
 	streamsHeld bool
 }
 
+type invocation struct {
+	path  string
+	args  []string
+	stdin []byte
+	env   []string
+}
+
 type executor interface {
-	execute(ctx context.Context, path string, args []string, stdin []byte, env []string) (result, error)
+	execute(ctx context.Context, inv invocation) (result, error)
 }
 
 type processExecutor struct{}
 
-func (processExecutor) execute(ctx context.Context, path string, args []string, stdin []byte, env []string) (result, error) {
-	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = append(os.Environ(), env...)
-	if stdin != nil {
-		cmd.Stdin = bytes.NewReader(stdin)
+func (processExecutor) execute(ctx context.Context, inv invocation) (result, error) {
+	cmd := exec.CommandContext(ctx, inv.path, inv.args...)
+	cmd.Env = append(os.Environ(), inv.env...)
+	if inv.stdin != nil {
+		cmd.Stdin = bytes.NewReader(inv.stdin)
 	}
 	stdout, stderr := proc.NewBuffer(stdoutLimit), proc.NewBuffer(stderrLimit)
 	cmd.Stdout, cmd.Stderr = stdout, stderr

@@ -16,7 +16,7 @@ func (d Described) Supported() bool { return d.ProtocolVersion == ProtocolVersio
 func Describe(ctx context.Context, path string, env []string) (Described, error) {
 	ctx, cancel := context.WithTimeout(ctx, describeTimeout)
 	defer cancel()
-	res, err := processExecutor{}.execute(ctx, path, []string{"describe"}, nil, env)
+	res, err := processExecutor{}.execute(ctx, invocation{path: path, args: []string{"describe"}, env: env})
 	switch {
 	case ctx.Err() != nil:
 		return Described{}, fmt.Errorf("describe: %w", ctx.Err())

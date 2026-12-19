@@ -267,7 +267,7 @@ func TestProcessExecutor_BoundsStandardOutputAndError(t *testing.T) {
 	testsupport.RequirePOSIX(t)
 	dir := t.TempDir()
 	path := writeScript(t, dir, "blanc-plugin-loud", "head -c 2000000 /dev/zero; head -c 100000 /dev/zero >&2\n")
-	res, err := processExecutor{}.execute(context.Background(), path, nil, nil, nil)
+	res, err := processExecutor{}.execute(context.Background(), invocation{path: path})
 	if err != nil {
 		t.Fatal(err)
 	}

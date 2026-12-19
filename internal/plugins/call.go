@@ -73,7 +73,7 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	}
 	callCtx, cancel := context.WithDeadline(ctx, since.Add(x.limit))
 	defer cancel()
-	res, err := p.exec.execute(callCtx, p.path, x.args(), stdin, p.env)
+	res, err := p.exec.execute(callCtx, invocation{path: p.path, args: x.args(), stdin: stdin, env: p.env})
 	attrs = append(attrs, "limit", x.limit, "duration", time.Since(started), "exit_code", res.exitCode)
 	if stderr := strings.TrimSpace(res.stderr); stderr != "" {
 		attrs = append(attrs, "stderr", stderr)
