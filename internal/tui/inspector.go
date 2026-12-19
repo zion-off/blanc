@@ -56,7 +56,7 @@ func metadataRows(meta domain.Meta) []inspectorRow {
 
 func (v *cardView) inspectorLines(n int) []string {
 	t := v.t
-	width := inspectorWide - 1
+	width := v.inspectorW - 1
 	cw := width - 4
 	var rows []string
 	statusRow := -1
