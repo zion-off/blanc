@@ -58,6 +58,8 @@ const (
 	actBack
 	actTab
 	actJumpCard
+	actItemActions
+	actListActions
 )
 
 type action struct {

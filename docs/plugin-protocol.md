@@ -110,7 +110,7 @@ The deadline is 2 s. blanc caches the answer in its state directory, keyed by th
 
 ### Actions
 
-`actions` is asked only of the plugin that owns the record's assignee, with a deadline of 300 ms that includes describing the plugin when its answer is not cached; a plugin not described in time offers nothing this time. An action whose `id`, `label` or `input.prompt` is empty or more than one line is dropped and logged. An `input` makes the front end ask for text first and pass it to `run`. `run` is asynchronous, so the front end keeps working. It is bounded by `timeout`. The `message` in the result is shown to the user as a notice, and a failure is shown as the first line of standard error, or as the timeout or exit status when the plugin wrote none. Actions from the plugin appear prefixed with its name.
+`actions` is asked only of the plugin that owns the record's assignee, with a deadline of 300 ms that includes describing the plugin when its answer is not cached; a plugin not described in time offers nothing this time. An action whose `id`, `label` or `input.prompt` is empty or more than one line is dropped and logged. An `input` makes the front end ask for text first and pass it to `run`. `run` is asynchronous, so the front end keeps working. It is bounded by `timeout`. The first line of the `message` in the result is shown to the user as a notice, and a failure is shown as the first line of standard error, or as the timeout or exit status when the plugin wrote none. Actions from the plugin appear prefixed with its name.
 
 ## Authors
 

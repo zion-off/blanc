@@ -39,4 +39,6 @@ const (
 	nameShowArchived  = "show-archived"
 	nameFilter        = "filter"
 	nameClearFilter   = "clear-filter"
+	nameItemActions   = "actions"
+	nameListActions   = "list-actions"
 )

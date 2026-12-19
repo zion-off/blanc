@@ -482,6 +482,12 @@ prints every action with its keys, and the
 .B [keys]
 table of the config file rebinds them.
 .PP
+A plugin can offer actions on the items and lists assigned to it.
+.B p
+lists the actions for the selected item, and
+.B P
+those for the focused list; an action runs in the background and shows its result at the bottom of the window.
+.PP
 The view follows changes made by other processes without polling.
 A view that shows all lists listens to every list.
 A view with an explicit set of lists listens to those lists only, so the chips of hidden lists show no counts.

@@ -42,6 +42,7 @@ var actionSpecs = []actionSpec{
 	{actDeleteList, nameDeleteList, groupCards, "Delete the focused list", []string{"X"}},
 	{actArchiveList, nameArchiveList, groupCards, "Archive the focused list", []string{"Z"}},
 	{actShowArchived, nameShowArchived, groupCards, "Show the archived lists", []string{"V"}},
+	{actListActions, nameListActions, groupCards, "Run a plugin action on the focused list", []string{"P"}},
 
 	{actDown, nameMoveDown, groupItems, "Select the next item (count: 5j)", []string{"j", "down"}},
 	{actUp, nameMoveUp, groupItems, "Select the previous item (count: 5k)", []string{"k", "up"}},
@@ -62,6 +63,7 @@ var actionSpecs = []actionSpec{
 	{actMoveUp, nameMoveItemUp, groupItems, "Move the item up (count: 3K)", []string{"K"}},
 	{actStatus, nameStatusPicker, groupItems, "Change the status or add a new one", []string{"s"}},
 	{actMoveToList, nameMoveToList, groupItems, "Move the item to another list", []string{"m"}},
+	{actItemActions, nameItemActions, groupItems, "Run a plugin action on the item", []string{"p"}},
 	{actFilter, nameFilter, groupItems, "Search the focused list", []string{"/"}},
 	{actClearFilter, nameClearFilter, groupItems, "Clear the search, or restore a maximized card", []string{"esc"}},
 }
