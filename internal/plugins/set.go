@@ -58,6 +58,15 @@ func (s *Set) found() []*plugin {
 	return found
 }
 
+func (s *Set) owner(assignee string) *plugin {
+	for _, p := range s.found() {
+		if _, ok := p.owns(assignee); ok {
+			return p
+		}
+	}
+	return nil
+}
+
 func callEnv(name string, settings []string) []string {
 	return append(slices.Clone(settings), envAuthor+"=plugin:"+name, hooks.EnvInHook+"=1")
 }
