@@ -2,7 +2,6 @@ package plugins
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"time"
 )
@@ -36,8 +35,8 @@ func (p *plugin) status(ctx context.Context) Status {
 	}
 	d := p.description(ctx)
 	st.Version, st.ProtocolVersion, st.Subscribe = d.version, d.protocolVersion, d.subscribe
-	if !d.supported() {
-		st.Problem = fmt.Sprintf("protocol version %d is not supported", d.protocolVersion)
+	if err := d.unsupported(); err != nil {
+		st.Problem = err.Error()
 	}
 	return st
 }

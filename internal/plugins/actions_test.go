@@ -3,6 +3,7 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -174,6 +175,35 @@ func TestRun_RefusesWhenThePluginDoesNotOwnTheSubject(t *testing.T) {
 	}
 }
 
+func TestActions_FailForAPluginOfAnotherProtocolVersion(t *testing.T) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"describe": stdout(`{"protocol_version":3}`)}})
+	set, _ := testSet(exec, Spec{Name: "claude"})
+	got, err := NewActions(set).Actions(context.Background(), owned("claude:abc"))
+	if err == nil || err.Error() != "claude: protocol version 3 is not supported" || got != nil {
+		t.Errorf("Actions = %+v, %v", got, err)
+	}
+	if verbs := exec.verbs("/p/blanc-plugin-claude"); strings.Join(verbs, ",") != "describe" {
+		t.Errorf("calls = %q", verbs)
+	}
+}
+
+func TestActions_FailWithTheCancellationWhileThePluginIsDescribed(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {
+		"describe": func(context.Context, []byte) (fakeReply, error) {
+			<-release
+			return fakeReply{}, nil
+		},
+	}})
+	set, _ := testSet(exec, Spec{Name: "claude"})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := NewActions(set).Actions(ctx, owned("claude:abc")); !errors.Is(err, context.Canceled) {
+		t.Errorf("error = %v, want the cancellation", err)
+	}
+}
+
 func TestRun_RefusesAPluginOfAnotherProtocolVersion(t *testing.T) {
 	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"describe": stdout(`{"protocol_version":3}`)}})
 	set, _ := testSet(exec, Spec{Name: "claude"})
@@ -199,8 +229,8 @@ func TestActions_DeadlineIncludesDescribe(t *testing.T) {
 	actions := NewActions(set)
 	started := time.Now()
 	got, err := actions.Actions(context.Background(), owned("claude:abc"))
-	if elapsed := time.Since(started); err != nil || got != nil || elapsed > shortMenu+150*time.Millisecond {
-		t.Errorf("Actions = %+v, %v after %v; a pending describe must not hold the menu past %v", got, err, elapsed, shortMenu)
+	if elapsed := time.Since(started); err == nil || err.Error() != "claude: not yet described" || got != nil || elapsed > shortMenu+150*time.Millisecond {
+		t.Errorf("Actions = %+v, %v after %v; a pending describe must fail the menu with the reason by %v", got, err, elapsed, shortMenu)
 	}
 	if lines := logs.calls("actions"); len(lines) != 1 || !strings.Contains(lines[0], `outcome="skipped: not yet described"`) {
 		t.Errorf("log = %q", lines)

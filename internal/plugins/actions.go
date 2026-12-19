@@ -38,8 +38,11 @@ func (a *Actions) Offers(assignee string) bool { return a.set.owner(assignee) !=
 func (a *Actions) Actions(ctx context.Context, subject app.Subject) ([]app.Action, error) {
 	started := time.Now()
 	p := a.set.owner(subject.Assignee())
-	if p == nil || !p.menuReady(ctx, "actions", started) {
+	if p == nil {
 		return nil, nil
+	}
+	if err := p.menuDescribed(ctx, "actions", started); err != nil {
+		return nil, fmt.Errorf("%s: %w", p.spec.Name, err)
 	}
 	var actions []app.Action
 	err := p.call(ctx, exchange{
@@ -98,8 +101,8 @@ func (a *Actions) Run(ctx context.Context, subject app.Subject, action app.Actio
 	if p == nil || p.spec.Name != action.Source {
 		return "", fmt.Errorf("%s: does not own the assignee %q", action.Source, subject.Assignee())
 	}
-	if d := p.description(ctx); !d.supported() {
-		return "", fmt.Errorf("%s: protocol version %d is not supported", p.spec.Name, d.protocolVersion)
+	if err := p.description(ctx).unsupported(); err != nil {
+		return "", fmt.Errorf("%s: %w", p.spec.Name, err)
 	}
 	in := runInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject)}
 	if action.Input != nil {
