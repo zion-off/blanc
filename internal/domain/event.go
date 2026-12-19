@@ -34,4 +34,6 @@ type Event struct {
 	Status         *Status
 	PreviousStatus string
 	PreviousListID int64
+	PreviousList   *List
+	PreviousItem   *Item
 }

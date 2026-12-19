@@ -3,9 +3,11 @@ package app_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -140,6 +142,60 @@ func TestEvents_MoveToListCarriesPreviousList(t *testing.T) {
 	svc.Items.MoveToList(ctx, item.ID, to.ID, domain.PlaceBottom())
 	if len(sink.events) != 1 || sink.events[0].Name != domain.EventItemMoved || sink.events[0].PreviousListID != from.ID || sink.events[0].Item.ListID != to.ID {
 		t.Errorf("events = %+v", sink.events)
+	}
+}
+
+func TestEvents_ChangesCarryTheRecordAsItWas(t *testing.T) {
+	ctx := context.Background()
+	svc, sink := newObservedServices(t)
+	list, _ := svc.Lists.Create(ctx, "Work", "")
+	other, _ := svc.Lists.Create(ctx, "Other", "")
+	item, _ := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "b"}, domain.PlaceBottom())
+	for _, e := range sink.events {
+		if e.PreviousItem != nil || e.PreviousList != nil {
+			t.Errorf("%s carries a previous record: %+v", e.Name, e)
+		}
+	}
+	sink.reset()
+
+	assignee := "ci:build"
+	svc.Items.Update(ctx, item.ID, domain.ItemPatch{Assignee: &assignee})
+	svc.Items.Toggle(ctx, item.ID)
+	svc.Items.Move(ctx, item.ID, domain.PlaceBottom())
+	svc.Items.MoveToList(ctx, item.ID, other.ID, domain.PlaceBottom())
+	name := "Renamed"
+	svc.Lists.Update(ctx, list.ID, domain.ListPatch{Name: &name})
+	svc.Lists.SetArchived(ctx, list.ID, true)
+
+	type previous struct {
+		event, assignee, status string
+		listID                  int64
+	}
+	want := []previous{
+		{domain.EventItemUpdated, "", domain.StatusTodo, list.ID},
+		{domain.EventItemUpdated, assignee, domain.StatusTodo, list.ID},
+		{domain.EventItemStatusChanged, assignee, domain.StatusTodo, list.ID},
+		{domain.EventItemMoved, assignee, domain.StatusDone, list.ID},
+		{domain.EventItemMoved, assignee, domain.StatusDone, list.ID},
+	}
+	var gotItems []previous
+	var gotLists []string
+	for _, e := range sink.events {
+		switch {
+		case e.PreviousItem != nil:
+			gotItems = append(gotItems, previous{e.Name, e.PreviousItem.Assignee, e.PreviousItem.Status, e.PreviousItem.ListID})
+		case e.PreviousList != nil:
+			gotLists = append(gotLists, fmt.Sprintf("%s archived=%v", e.PreviousList.Name, e.PreviousList.Archived))
+		default:
+			t.Errorf("%s carries no previous record", e.Name)
+		}
+	}
+	if !slices.Equal(gotItems, want) {
+		t.Errorf("previous items = %+v, want %+v", gotItems, want)
+	}
+	if want := []string{"Work archived=false", "Renamed archived=false"}; !slices.Equal(gotLists, want) {
+		t.Errorf("previous lists = %v, want %v", gotLists, want)
 	}
 }
 

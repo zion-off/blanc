@@ -110,7 +110,7 @@ func (s *Items) Update(ctx context.Context, id int64, patch domain.ItemPatch) (d
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "update item", err, "item_id", id)
 	}
-	s.updated(ctx, before.Status, item, metaAttrs(patch.Meta)...)
+	s.updated(ctx, before, item, metaAttrs(patch.Meta)...)
 	return item, nil
 }
 
@@ -129,7 +129,7 @@ func (s *Items) Toggle(ctx context.Context, id int64) (domain.Item, error) {
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "toggle item", err, "item_id", id)
 	}
-	s.updated(ctx, before.Status, item)
+	s.updated(ctx, before, item)
 	return item, nil
 }
 
@@ -152,11 +152,11 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 	return before, after, err
 }
 
-func (s *Items) updated(ctx context.Context, previous string, item domain.Item, attrs ...any) {
-	s.log.With(attrs...).InfoContext(ctx, "item updated", "item_id", item.ID, "list_id", item.ListID, "status_from", previous, "status_to", item.Status)
-	s.rec.Publish(ctx, domain.Event{Name: domain.EventItemUpdated, Item: &item, PreviousStatus: previous})
-	if previous != item.Status {
-		s.rec.Publish(ctx, domain.Event{Name: domain.EventItemStatusChanged, Item: &item, PreviousStatus: previous})
+func (s *Items) updated(ctx context.Context, before, item domain.Item, attrs ...any) {
+	s.log.With(attrs...).InfoContext(ctx, "item updated", "item_id", item.ID, "list_id", item.ListID, "status_from", before.Status, "status_to", item.Status)
+	s.rec.Publish(ctx, domain.Event{Name: domain.EventItemUpdated, Item: &item, PreviousItem: &before, PreviousStatus: before.Status})
+	if before.Status != item.Status {
+		s.rec.Publish(ctx, domain.Event{Name: domain.EventItemStatusChanged, Item: &item, PreviousItem: &before, PreviousStatus: before.Status})
 	}
 }
 
@@ -215,10 +215,10 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 	case after.UpdatedAt.Equal(before.UpdatedAt):
 	case after.ListID != before.ListID:
 		s.log.InfoContext(ctx, "item moved to another list", "item_id", id, "list_from", before.ListID, "list_to", after.ListID, "rank", after.Rank)
-		s.rec.Publish(ctx, domain.Event{Name: domain.EventItemMoved, Item: &after, PreviousListID: before.ListID})
+		s.rec.Publish(ctx, domain.Event{Name: domain.EventItemMoved, Item: &after, PreviousItem: &before, PreviousListID: before.ListID})
 	default:
 		s.log.InfoContext(ctx, "item moved", "item_id", id, "list_id", after.ListID, "rank_from", before.Rank, "rank_to", after.Rank, "placement", at.Kind, "anchor_id", at.AnchorID)
-		s.rec.Publish(ctx, domain.Event{Name: domain.EventItemMoved, Item: &after})
+		s.rec.Publish(ctx, domain.Event{Name: domain.EventItemMoved, Item: &after, PreviousItem: &before})
 	}
 	return after, nil
 }
