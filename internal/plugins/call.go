@@ -16,6 +16,7 @@ type exchange struct {
 	action string
 	input  any
 	limit  time.Duration
+	since  time.Time
 	decode func(stdout []byte) ([]any, error)
 	attrs  []any
 }
@@ -57,9 +58,13 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 			return fmt.Errorf("%s: %w", p.spec.Name, err)
 		}
 	}
-	callCtx, cancel := context.WithTimeout(ctx, x.limit)
-	defer cancel()
 	started := time.Now()
+	since := x.since
+	if since.IsZero() {
+		since = started
+	}
+	callCtx, cancel := context.WithDeadline(ctx, since.Add(x.limit))
+	defer cancel()
 	res, err := p.exec.execute(callCtx, p.path, x.args(), stdin, p.env)
 	attrs = append(attrs, "duration", time.Since(started), "exit_code", res.exitCode)
 	if stderr := strings.TrimSpace(res.stderr); stderr != "" {

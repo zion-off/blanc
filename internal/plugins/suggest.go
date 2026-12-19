@@ -1,0 +1,117 @@
+package plugins
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+const menuDeadline = 300 * time.Millisecond
+
+type suggestInput struct {
+	ProtocolVersion int            `json:"protocol_version"`
+	Subject         subjectPayload `json:"subject"`
+	Query           string         `json:"query"`
+}
+
+type offer struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Detail string `json:"detail"`
+}
+
+type Suggester struct{ set *Set }
+
+func NewSuggester(set *Set) *Suggester { return &Suggester{set: set} }
+
+func (s *Suggester) Suggest(ctx context.Context, subject app.Subject, query string) []app.Suggestion {
+	started := time.Now()
+	found := s.set.found()
+	offered := make([][]app.Suggestion, len(found))
+	var wg sync.WaitGroup
+	for i, p := range found {
+		wg.Go(func() { offered[i] = p.suggest(ctx, subject, query, started) })
+	}
+	wg.Wait()
+	return slices.Concat(offered...)
+}
+
+func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string, started time.Time) []app.Suggestion {
+	if !p.menuReady(ctx, "suggest", started) {
+		return nil
+	}
+	var kept []app.Suggestion
+	err := p.call(ctx, exchange{
+		verb:  "suggest",
+		limit: menuDeadline,
+		since: started,
+		input: suggestInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject), Query: query},
+		decode: func(stdout []byte) ([]any, error) {
+			var out struct {
+				Suggestions []offer `json:"suggestions"`
+			}
+			if err := decodeJSON(stdout, &out); err != nil {
+				return nil, err
+			}
+			var dropped []string
+			for _, o := range out.Suggestions {
+				s, problem := p.suggestion(o)
+				if problem != "" {
+					dropped = append(dropped, problem)
+					continue
+				}
+				kept = append(kept, s)
+			}
+			return countAttrs("suggestions", len(kept), dropped), nil
+		},
+	})
+	if err != nil {
+		return nil
+	}
+	return kept
+}
+
+func (p *plugin) menuReady(ctx context.Context, verb string, started time.Time) bool {
+	d, err := p.descriptionBy(ctx, started.Add(menuDeadline))
+	if err != nil {
+		outcome := "skipped: " + err.Error()
+		if ctx.Err() != nil {
+			outcome = "cancelled"
+		}
+		p.log.InfoContext(ctx, "plugin call skipped", "plugin", p.spec.Name, "verb", verb, "duration", time.Since(started), "outcome", outcome)
+		return false
+	}
+	return d.supported()
+}
+
+func (p *plugin) suggestion(o offer) (app.Suggestion, string) {
+	if o.ID == "" {
+		return app.Suggestion{}, "empty id"
+	}
+	assignee := p.spec.Name + ":" + o.ID
+	parsed, err := domain.ParseAssignee(assignee)
+	switch {
+	case err != nil:
+		return app.Suggestion{}, err.Error()
+	case parsed != assignee:
+		return app.Suggestion{}, "assignee must not start or end with a space"
+	}
+	label := o.Label
+	if label == "" {
+		label = o.ID
+	}
+	return app.Suggestion{Assignee: assignee, Label: label, Detail: o.Detail}, ""
+}
+
+func countAttrs(name string, kept int, dropped []string) []any {
+	attrs := []any{name, kept}
+	if n := len(dropped); n > 0 {
+		slices.Sort(dropped)
+		attrs = append(attrs, "dropped", n, "dropped_reasons", slices.Compact(dropped))
+	}
+	return attrs
+}
