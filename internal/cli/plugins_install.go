@@ -64,9 +64,6 @@ func (c pluginCatalog) requestsFor(refs []plugindist.Ref) ([]installRequest, err
 	var requests []installRequest
 	seen := map[string]plugindist.Ref{}
 	for _, ref := range refs {
-		if !ref.Official() {
-			return nil, usagef("'%s': installing from a GitHub path is not supported", plugindist.SourceName(ref.Repo))
-		}
 		request, err := c.requestFor(ref)
 		if err != nil {
 			return nil, err
@@ -101,11 +98,60 @@ func (c pluginCatalog) requestFor(ref plugindist.Ref) (installRequest, error) {
 
 func (c pluginCatalog) entryFor(ref plugindist.Ref) (plugindist.Entry, error) {
 	entries := c.byRepo[ref.Repo]
+	switch {
+	case ref.Name != "":
+		return c.entryNamed(entries, ref)
+	case ref.Folder != "":
+		entries = slices.DeleteFunc(slices.Clone(entries), func(e plugindist.Entry) bool { return e.Dir != ref.Folder })
+		if len(entries) == 0 {
+			return plugindist.Entry{}, usagef("%s publishes no plugin in the folder '%s'", plugindist.SourceName(ref.Repo), ref.Folder)
+		}
+	}
+	if len(entries) != 1 {
+		return plugindist.Entry{}, usagef("%s publishes several plugins (%s); name the folder of one, such as %s/%s", plugindist.SourceName(ref.Repo), describeFolders(entries), plugindist.SourceName(ref.Repo), entries[0].Dir)
+	}
+	return entries[0], nil
+}
+
+func (c pluginCatalog) entryNamed(entries []plugindist.Entry, ref plugindist.Ref) (plugindist.Entry, error) {
 	i := slices.IndexFunc(entries, func(e plugindist.Entry) bool { return e.Name == ref.Name })
 	if i < 0 {
 		return plugindist.Entry{}, usagef("unknown plugin '%s'; run 'blanc plugins' to list the available plugins", ref.Name)
 	}
 	return entries[i], nil
+}
+
+func describeFolders(entries []plugindist.Entry) string {
+	parts := make([]string, len(entries))
+	for i, e := range entries {
+		parts[i] = e.Name + " in " + e.Dir
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (c pluginCatalog) switchSources(requests []installRequest, replace bool) ([]installRequest, error) {
+	switched := slices.Clone(requests)
+	for i, r := range switched {
+		current := c.origins[r.entry.Name]
+		if !r.entry.Installed || current == r.entry.Source {
+			continue
+		}
+		if !replace {
+			return nil, fmt.Errorf("plugin '%s' is installed from %s; pass --replace to install it from %s instead", r.entry.Name, plugindist.SourceName(current), plugindist.SourceName(r.entry.Source))
+		}
+		switched[i].force = true
+	}
+	return switched, nil
+}
+
+func (c pluginCatalog) untrusted(requests []installRequest) map[string][]string {
+	untrusted := map[string][]string{}
+	for _, r := range requests {
+		if r.entry.Source != "" && c.origins[r.entry.Name] != r.entry.Source {
+			untrusted[r.entry.Source] = append(untrusted[r.entry.Source], r.release.Name+" "+r.release.Version)
+		}
+	}
+	return untrusted
 }
 
 func (c pluginCatalog) updateRequests(args []string) ([]installRequest, error) {
@@ -185,6 +231,9 @@ func (i pluginInstaller) run(ctx context.Context, notify func(format string, arg
 			return results, fmt.Errorf("install %s %s: %w", r.release.Name, r.release.Version, err)
 		}
 		results = append(results, pluginResult{Name: r.release.Name, Version: r.release.Version, Previous: r.entry.InstalledVersion, Action: actionOf(r), Source: source, Path: path})
+		if err := i.repo.Remember(r.release.Name, r.entry.Source); err != nil {
+			return results, fmt.Errorf("the plugin %s was installed but its source could not be recorded: %w", r.release.Name, err)
+		}
 	}
 	return results, nil
 }

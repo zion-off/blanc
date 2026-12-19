@@ -34,6 +34,7 @@ const rootExamples = `  blanc list add Work
   blanc plugins
   blanc plugins install claude
   blanc plugins install claude@v0.1.0
+  blanc plugins install zion-off/blanc-plugin-acme
   blanc plugins update
   blanc plugins disable claude
   blanc --lists Work,Home --max Work

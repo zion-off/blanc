@@ -379,6 +379,32 @@ or
 .BR claude@v0.1.0 ,
 always installs exactly that release over what is there, which also downgrades.
 .IP
+Instead of NAME, a GitHub path installs from another repository:
+.I OWNER/REPO
+for a repository that publishes one plugin, and
+.I OWNER/REPO/FOLDER
+for the plugin in a folder of the repository, which may be several directories deep.
+A plugin is published as a release whose tag is the folder followed by
+.BI /v X.Y.Z
+(or just
+.BI v X.Y.Z
+for a plugin at the top of the repository) and whose assets are
+.BI blanc\-plugin\- name _ X.Y.Z _ os _ arch .tar.gz
+and
+.BR checksums.txt .
+The checksums catch a damaged download, and do not prove who published it.
+A plugin from another repository runs as you, with access to your store settings, so blanc asks before it installs one from a repository it has not installed that plugin from before, and refuses to ask when standard input is not a terminal unless
+.B \-\-yes
+is given.
+blanc records where each such plugin came from in
+.IR $XDG_STATE_HOME/blanc/plugin\-sources.json ,
+and
+.B plugins update
+follows that record.
+A plugin installed from one source is not replaced from another unless
+.B \-\-replace
+is given.
+.IP
 Each plugin is then enabled: its name is added to
 .B plugins
 in the user configuration file, which is created when it does not exist.
@@ -398,6 +424,12 @@ Install under
 Do not add the plugins to
 .BR plugins .
 .TP
+.B \-\-replace
+Replace a plugin that was installed from another source, or that has no recorded source.
+.TP
+.BR \-y ", " \-\-yes
+Do not ask before installing from another repository.
+.TP
 .B \-\-json
 Print what was done as JSON: name, version, previous version, action, source, whether the plugin is enabled, whether this command enabled it, and path.
 The action is installed, updated, reinstalled or unchanged.
@@ -405,7 +437,7 @@ The action is installed, updated, reinstalled or unchanged.
 .TP
 .B plugins update
 .RI [ NAME ]...
-Reinstall the installed plugins from their latest release.
+Reinstall the installed plugins from their latest release, from the source each one was installed from.
 Without NAME every installed plugin is updated.
 A plugin is always replaced, even when it is already at the latest release or is a newer or local build.
 A plugin that is not installed is left alone; naming one is an error.
@@ -786,6 +818,11 @@ The default is
 A plugin program installed by
 .BR "blanc plugins install" .
 .TP
+.I $XDG_STATE_HOME/blanc/plugin\-sources.json
+The repository each plugin was installed from, when it is not the blanc repository.
+The default is
+.IR ~/.local/state/blanc/plugin\-sources.json .
+.TP
 .I $XDG_STATE_HOME/blanc/plugins.json
 What each plugin answered to
 .BR describe ,
@@ -1004,13 +1041,14 @@ blanc watch Work
 .RE
 .fi
 .PP
-See which plugins are available, install and enable one, install a version, and update the installed ones:
+See which plugins are available, install and enable one, install a version or one from another repository, and update the installed ones:
 .PP
 .nf
 .RS
 blanc plugins
 blanc plugins install claude
 blanc plugins install claude@v0.1.0
+blanc plugins install zion\-off/blanc\-plugin\-acme
 blanc plugins update
 blanc plugins disable claude
 .RE
