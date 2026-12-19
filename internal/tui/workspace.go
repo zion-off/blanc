@@ -19,6 +19,7 @@ type workspace struct {
 	shown       []int64
 	focus       int64
 	maxed       int64
+	split       inspectorSplit
 	follow      bool
 	seen        map[int64]bool
 	undo        []hideRecord
@@ -318,6 +319,13 @@ func (w *workspace) arrange(area rect, reveal bool) {
 	w.scrollY = clampScroll(w.scrollY, w.grid.contentH, area.h)
 	w.chipReveal = w.chipReveal || w.revealFocus
 	w.revealFocus = false
+}
+
+func (w *workspace) inspectorWidth(cardW int) int {
+	if w.maxed == 0 {
+		return 0
+	}
+	return w.split.widthFor(cardW)
 }
 
 func (w *workspace) cellFor(id int64) (rect, bool) {

@@ -33,13 +33,6 @@ type lateHit struct {
 	target hitTarget
 }
 
-func inspectorWidthFor(cardW int, maxed bool) int {
-	if maxed && cardW >= inspectorMin {
-		return inspectorWide
-	}
-	return 0
-}
-
 func (v *cardView) panelWidth() int { return v.rect.w - v.inspectorW }
 
 func (v *cardView) hasInspector() bool { return v.inspectorW > 0 }

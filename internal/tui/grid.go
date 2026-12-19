@@ -13,7 +13,8 @@ const (
 	gridGapX      = 2
 	gridGapY      = 1
 	inspectorWide = 36
-	inspectorMin  = 76
+	listMinWidth  = 40
+	inspectorMin  = listMinWidth + inspectorWide
 )
 
 type gridSpec struct {
