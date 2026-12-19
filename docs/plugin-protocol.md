@@ -133,7 +133,7 @@ A plugin changes metadata with the `blanc` command: `blanc item edit 12 --meta c
 Besides the environment blanc itself had, a plugin is started with:
 
 - `BLANC_AUTHOR=plugin:NAME`.
-- The settings in effect for this process, as `BLANC_*` variables (the backend, and its options), so a `blanc` command the plugin runs uses the same store, even if the parent was started with `--backend d1`. This includes a store token, for example the one of the D1 backend, so the variables are visible to anything running as the same user. A plugin is a program the user registered in their own config, and blanc exports only the settings the child `blanc` needs.
+- The settings in effect for this process, as `BLANC_*` variables (the backend, and its options), so a `blanc` command the plugin runs uses the same store, even if the parent was started with `--backend d1`. This includes a store token, for example the one of the D1 backend, so the variables are visible to anything running as the same user. A plugin is a program the user registered in their own config, and blanc exports only the settings the child `blanc` needs. The `path` option is exported as an absolute path, because a relative one would be read from wherever the plugin runs. An option whose name is not lowercase letters, digits and `_` cannot be named in a variable: it is not exported, blanc logs a warning, and it reaches a child `blanc` only from the config file.
 - `BLANC_IN_HOOK=1`, so that a `blanc` command started by a plugin does not run hooks again.
 - `BLANC_BIN`, the path of the running `blanc` executable.
 

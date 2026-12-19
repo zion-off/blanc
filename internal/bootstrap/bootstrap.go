@@ -4,12 +4,19 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/config"
+	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/hooks"
+	"github.com/zion-off/blanc/internal/plugins"
 	"github.com/zion-off/blanc/internal/store"
 	"github.com/zion-off/blanc/internal/store/external"
 	"github.com/zion-off/blanc/internal/store/sqlite"
@@ -28,20 +35,26 @@ type Opener struct {
 	Clock        app.Clock
 	HookExecutor hooks.Executor
 	Getenv       func(string) string
+	StateDir     string
 }
 
 type Session struct {
 	Services *app.Services
 	store    app.Store
 	hooks    *hooks.Runner
+	router   *plugins.Router
+	plugins  *plugins.Set
 }
 
 func (s *Session) Close() error {
-	var hookErr error
+	var hookErr, pluginErr error
 	if s.hooks != nil {
 		hookErr = s.hooks.Close()
 	}
-	return errors.Join(hookErr, s.store.Close())
+	if s.router != nil {
+		pluginErr = errors.Join(s.router.Close(), s.plugins.Close())
+	}
+	return errors.Join(hookErr, pluginErr, s.store.Close())
 }
 
 func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (*Session, error) {
@@ -54,12 +67,59 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 	}
 	session := &Session{store: st}
 	opts := []app.Option{app.WithAuthor(cfg.Author)}
+	var sinks eventSinks
 	if runner := o.hookRunner(ctx, cfg, log); runner != nil {
 		session.hooks = runner
-		opts = append(opts, app.WithEventSink(runner))
+		sinks = append(sinks, runner)
+	}
+	if len(cfg.Plugins) > 0 {
+		set := o.pluginSet(cfg, log)
+		session.plugins = set
+		session.router = plugins.NewRouter(set, plugins.WithInterrupt(ctx.Done()))
+		sinks = append(sinks, session.router)
+		opts = append(opts, app.WithSuggestionSource(plugins.NewSuggester(set)), app.WithActionProvider(plugins.NewActions(set)))
+	}
+	if len(sinks) > 0 {
+		opts = append(opts, app.WithEventSink(sinks))
 	}
 	session.Services = app.NewServices(st, o.Clock, log, opts...)
 	return session, nil
+}
+
+func (o Opener) pluginSet(cfg config.Config, log *slog.Logger) *plugins.Set {
+	bin, err := os.Executable()
+	if err != nil {
+		log.Warn("plugins get no BLANC_BIN: running executable not found", "component", "plugins", "error", err)
+	}
+	return plugins.NewSet(cfg.Plugins, plugins.Settings{Env: pluginEnv(cfg, bin, log), StateDir: o.StateDir}, log)
+}
+
+var exportableStoreOption = regexp.MustCompile(`^[a-z0-9_]+$`)
+
+func pluginEnv(cfg config.Config, bin string, log *slog.Logger) []string {
+	env := []string{config.EnvBackend + "=" + cfg.Backend, plugins.EnvBin + "=" + bin}
+	for _, key := range slices.Sorted(maps.Keys(cfg.Store)) {
+		if !exportableStoreOption.MatchString(key) {
+			log.Warn("store option not passed to plugins: its name is not lowercase letters, digits and _", "component", "plugins", "key", key)
+			continue
+		}
+		value := cfg.Store[key]
+		if key == "path" && value != "" {
+			if abs, err := filepath.Abs(value); err == nil {
+				value = abs
+			}
+		}
+		env = append(env, config.EnvStorePrefix+strings.ToUpper(key)+"="+value)
+	}
+	return env
+}
+
+type eventSinks []app.EventSink
+
+func (s eventSinks) Publish(ctx context.Context, event domain.Event) {
+	for _, sink := range s {
+		sink.Publish(ctx, event)
+	}
 }
 
 func (o Opener) hookRunner(ctx context.Context, cfg config.Config, log *slog.Logger) *hooks.Runner {
