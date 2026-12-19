@@ -9,7 +9,7 @@ MODULE  := github.com/zion-off/blanc
 LDFLAGS := -X main.version=$(VERSION) -X $(MODULE)/internal/store/external.ClientVersion=$(VERSION)
 BINS    := blanc blanc-store-sqlite blanc-store-check
 
-.PHONY: build package test vet portability man-lint install uninstall clean
+.PHONY: build package test vet portability man-lint shellcheck test-install install uninstall clean
 
 build:
 	@mkdir -p $(BINDIR)
@@ -35,6 +35,12 @@ portability:
 
 man-lint:
 	{ groff -man -ww -z man/blanc.1 2>&1 || echo "groff exited with status $$?"; } | (! grep .)
+
+shellcheck:
+	shellcheck install.sh scripts/test-install.sh
+
+test-install:
+	sh scripts/test-install.sh
 
 install: build
 	install -d $(PREFIX)/bin $(PREFIX)/share/man/man1
