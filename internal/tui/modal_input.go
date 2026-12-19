@@ -27,26 +27,29 @@ type inputSpec struct {
 }
 
 type inputModal struct {
-	th      *theme
-	spec    inputSpec
-	input   textinput.Model
-	errText string
-	bar     *buttonBar
-	submit  func(string) tea.Cmd
-	width   int
+	th     *theme
+	spec   inputSpec
+	input  textinput.Model
+	save   *saveState
+	bar    *buttonBar
+	submit func(save *saveState, value string) tea.Cmd
+	width  int
 }
 
-func newInputModal(th *theme, spec inputSpec, submit func(string) tea.Cmd) *inputModal {
+func newInputModal(th *theme, spec inputSpec, submit func(save *saveState, value string) tea.Cmd) *inputModal {
 	input := newLineInput(th, spec.initial)
 	input.CharLimit = inputCharLimit
 	input.Focus()
+	save := &saveState{}
 	m := &inputModal{
-		th: th, spec: spec, input: input,
-		bar: newButtonBar(th, "OK", "Cancel"), submit: submit,
+		th: th, spec: spec, input: input, save: save,
+		bar: newButtonBar(th, save.showing, "OK", "Cancel"), submit: submit,
 	}
 	m.setWidth(inputContentWidth)
 	return m
 }
+
+func (m *inputModal) saving() *saveState { return m.save }
 
 func newLineInput(th *theme, initial string) textinput.Model {
 	input := textinput.New()
@@ -71,20 +74,14 @@ func (m *inputModal) update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		switch {
-		case msg.String() == "enter":
-			return m.accept()
 		case isCancelKey(msg):
 			return nil, true
+		case msg.String() == "enter":
+			return m.accept()
 		}
-		m.errText = ""
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return cmd, false
+		return m.edit(msg), false
 	case tea.PasteMsg:
-		m.errText = ""
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return cmd, false
+		return m.edit(msg), false
 	case modalMouse:
 		m.bar.hover = noHover
 		if msg.y != inputButtonRow {
@@ -104,26 +101,24 @@ func (m *inputModal) update(msg tea.Msg) (tea.Cmd, bool) {
 	return nil, false
 }
 
+func (m *inputModal) edit(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	return cmd
+}
+
 func (m *inputModal) accept() (tea.Cmd, bool) {
 	value := strings.TrimSpace(m.input.Value())
 	if value == "" && !m.spec.allowEmpty {
-		m.errText = "This cannot be empty."
+		m.save.reject("This cannot be empty.")
 		return nil, false
 	}
-	return m.submit(value), true
+	return m.save.submit(func() tea.Cmd { return m.submit(m.save, value) })
 }
 
 func (m *inputModal) view() string {
-	body := append(m.field(false), m.note(), "", m.bar.render())
+	body := append(m.field(false), m.save.noteLine(m.th, m.spec.hint, m.width), "", m.bar.render())
 	return modalBox(m.th, m.spec.title, body, m.width)
-}
-
-func (m *inputModal) note() string {
-	text, fg := m.spec.hint, m.th.dim
-	if m.errText != "" {
-		text, fg = m.errText, m.th.blocked
-	}
-	return m.th.onCard(fg, 0, fit(text, m.width))
 }
 
 func (m *inputModal) field(attached bool) []string {
@@ -133,7 +128,11 @@ func (m *inputModal) field(attached bool) []string {
 	for range inputFieldPadRows {
 		rows = append(rows, m.halfPadRow(fill, lowerHalfBlock))
 	}
-	rows = append(rows, edge+m.input.View()+edge)
+	input := m.input
+	if m.save.busy() {
+		input.Blur()
+	}
+	rows = append(rows, edge+input.View()+edge)
 	for range inputFieldPadRows {
 		if attached {
 			rows = append(rows, m.th.paint(nil, fill, 0, spaces(m.width)))

@@ -2,11 +2,15 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -438,12 +442,14 @@ func (s *fakeSub) lastScope() domain.ChangeScope {
 }
 
 type harness struct {
-	t     *testing.T
-	m     *model
-	be    *fakeBackend
-	sub   *fakeSub
-	clock time.Time
-	late  chan tea.Msg
+	t         *testing.T
+	m         *model
+	be        *fakeBackend
+	sub       *fakeSub
+	clock     time.Time
+	late      chan tea.Msg
+	held      []tea.Msg
+	submitted time.Time
 }
 
 const (
@@ -533,6 +539,51 @@ func newCheckedHarness(t *testing.T, o harnessOpts) checkedHarness {
 	return checkedHarness{harness: h, checker: checker, svc: svc}
 }
 
+func (h checkedHarness) item(title string) domain.Item {
+	h.t.Helper()
+	ctx := context.Background()
+	lists, err := h.svc.Lists.All(ctx)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	for _, l := range lists {
+		items, err := h.svc.Items.ByList(ctx, l.ID, domain.ItemFilter{})
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		for _, it := range items {
+			if it.Title == title {
+				return it
+			}
+		}
+	}
+	return domain.Item{}
+}
+
+func (h checkedHarness) list(name string) domain.List {
+	h.t.Helper()
+	list, err := h.svc.Lists.Find(context.Background(), name)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		h.t.Fatal(err)
+	}
+	return list
+}
+
+func (h checkedHarness) holdChecks() (release func()) {
+	release = h.checker.Hold()
+	h.t.Cleanup(release)
+	return release
+}
+
+func (h checkedHarness) submitHeld(submit ...string) (release func()) {
+	h.t.Helper()
+	release = h.holdChecks()
+	for _, key := range submit {
+		h.pressAsync(key)
+	}
+	return release
+}
+
 func (h checkedHarness) submitAnswered(answer app.Verdict, submit ...string) {
 	h.t.Helper()
 	h.checker.Answer(answer)
@@ -542,9 +593,73 @@ func (h checkedHarness) submitAnswered(answer app.Verdict, submit ...string) {
 	h.awaitResult()
 }
 
+func (h *harness) awaitGrace() {
+	h.t.Helper()
+	h.await(is[jobGraceMsg])
+	if waited := time.Since(h.submitted); waited < app.LoadingGrace {
+		h.t.Errorf("the save showed as pending %v after the submit, before the %v grace", waited, app.LoadingGrace)
+	}
+}
+
+func (h *harness) awaitShows(text func() string, want string) {
+	h.t.Helper()
+	if text() == want {
+		return
+	}
+	defer func() {
+		if got := text(); got != want {
+			h.t.Errorf("shows %q, want %q", got, want)
+		}
+	}()
+	h.await(func(tea.Msg) bool { return text() == want })
+}
+
+func (h *harness) settleFor(d time.Duration) {
+	h.t.Helper()
+	deadline := time.After(time.Until(h.submitted.Add(d)))
+	for {
+		select {
+		case msg := <-h.late:
+			if time.Since(h.submitted) >= app.LoadingGrace {
+				h.held = append(h.held, msg)
+				return
+			}
+			h.apply(msg)
+		case <-deadline:
+			return
+		}
+	}
+}
+
+func (h *harness) apply(msg tea.Msg) {
+	_, cmd := h.m.Update(msg)
+	h.async(cmd)
+}
+
 func (h *harness) awaitResult() {
 	h.t.Helper()
 	h.await(is[opResultMsg])
+}
+
+func (h *harness) dialogLines() []string {
+	h.t.Helper()
+	top := h.m.ov.modals.top()
+	if top == nil {
+		h.t.Fatalf("no dialog is open:\n%s", h.screen())
+	}
+	return splitLines(ansiStrip(top.view()))
+}
+
+func (h *harness) aboveButtons() string {
+	h.t.Helper()
+	lines := h.dialogLines()
+	for i, line := range lines {
+		if strings.Contains(line, "Cancel") && i >= 2 {
+			return strings.TrimSpace(lines[i-2])
+		}
+	}
+	h.t.Fatalf("the dialog has no buttons:\n%s", strings.Join(lines, "\n"))
+	return ""
 }
 
 func newHarnessOn(t *testing.T, svc Services, o harnessOpts) *harness {
@@ -622,13 +737,18 @@ func (h *harness) async(cmd tea.Cmd) {
 
 func (h *harness) await(wanted func(tea.Msg) bool) {
 	h.t.Helper()
+	for len(h.held) > 0 {
+		msg := h.held[0]
+		h.held = h.held[1:]
+		if h.apply(msg); wanted(msg) {
+			return
+		}
+	}
 	timeout := time.After(awaitWithin)
 	for {
 		select {
 		case msg := <-h.late:
-			_, cmd := h.m.Update(msg)
-			h.async(cmd)
-			if wanted(msg) {
+			if h.apply(msg); wanted(msg) {
 				return
 			}
 		case <-timeout:
@@ -644,6 +764,7 @@ func is[T tea.Msg](msg tea.Msg) bool {
 
 func (h *harness) pressAsync(key string) {
 	h.t.Helper()
+	h.submitted = time.Now()
 	_, cmd := h.m.Update(keyMsg(key))
 	h.async(cmd)
 }
@@ -818,4 +939,78 @@ func (h *harness) notice() string {
 	h.t.Helper()
 	lines := splitLines(h.screen())
 	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+var sgr = regexp.MustCompile(`\x1b\[([0-9;]*)m`)
+
+const (
+	sgrForeground  = "38"
+	sgrBackground  = "48"
+	sgrTrueColor   = "2"
+	sgrReverse     = "7"
+	trueColorParts = 4
+	paletteParts   = 2
+)
+
+func sgrAttributes(params string) []string {
+	var attrs []string
+	parts := strings.Split(params, ";")
+	for i := 0; i < len(parts); i++ {
+		if (parts[i] == sgrForeground || parts[i] == sgrBackground) && i+1 < len(parts) {
+			if parts[i+1] == sgrTrueColor {
+				i += trueColorParts
+			} else {
+				i += paletteParts
+			}
+			continue
+		}
+		attrs = append(attrs, parts[i])
+	}
+	return attrs
+}
+
+func showsCursor(frame string) bool {
+	for _, m := range sgr.FindAllStringSubmatch(frame, -1) {
+		if slices.Contains(sgrAttributes(m[1]), sgrReverse) {
+			return true
+		}
+	}
+	return false
+}
+
+func foregroundOf(params string) string {
+	_, fg, ok := strings.Cut(";"+params, ";"+sgrForeground+";"+sgrTrueColor+";")
+	if !ok {
+		return ""
+	}
+	parts := strings.SplitN(fg, ";", trueColorParts)
+	return strings.Join(parts[:trueColorParts-1], ";")
+}
+
+func lastForeground(raw string) string {
+	fg := ""
+	for _, m := range sgr.FindAllStringSubmatch(raw, -1) {
+		if code := foregroundOf(m[1]); code != "" {
+			fg = code
+		}
+	}
+	return fg
+}
+
+func (h *harness) prefixBefore(raw, where, text string) string {
+	h.t.Helper()
+	end := strings.Index(raw, text)
+	if end < 0 {
+		h.t.Fatalf("%s does not show %q", where, text)
+	}
+	return raw[:end]
+}
+
+func foreground(th *theme, c color.Color) string {
+	return foregroundOf(sgr.FindStringSubmatch(th.paint(c, nil, 0, "x"))[1])
+}
+
+func (h *harness) foregroundAt(text string) string {
+	h.t.Helper()
+	return lastForeground(h.prefixBefore(h.m.frame, "the frame", text))
 }

@@ -65,12 +65,12 @@ func newModel(d appDeps) *model {
 	}
 	m.ov = &overlays{modals: &modalStack{}, field: newNewListField(th)}
 	m.loads = &loader{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log}
-	ops := &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, checkLimit: d.services.CheckLimit, log: d.log}
+	ops := &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, checkLimit: d.services.CheckLimit, log: d.log, inflight: &inflight{}}
 	m.ctl = &controller{
 		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
 		ops:     ops,
 		suggest: &suggester{menus: d.menus, assignees: d.services.Assignees, log: d.log},
-		actions: &actionRunner{runs: d.ctx, menus: d.menus, actions: d.services.Actions, log: d.log, inflight: &ops.inflight},
+		actions: &actionRunner{runs: d.ctx, menus: d.menus, actions: d.services.Actions, log: d.log, inflight: ops.inflight},
 		size:    func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,
 	}
 	m.ov.editor = newInlineEditor(th, m.ctl.ops, workspaceItems{m.ws}, m.ctl.suggest, d.log)
@@ -120,6 +120,10 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		return m.ctl.applyLoaded(msg)
 	case opResultMsg:
 		return m.ctl.applyResult(msg)
+	case jobGraceMsg:
+		msg.job.grace()
+	case jobReportMsg:
+		return msg.job.owner.reported(msg.job)
 	case suggestionsMsg:
 		return m.ctl.suggest.deliver(msg)
 	case actionsLoadingMsg:

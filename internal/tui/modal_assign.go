@@ -25,7 +25,7 @@ func newAssignModal(th *theme, title, current string, submit func(string) tea.Cm
 	menu := newSuggestionMenu(th, current)
 	menu.padX = inputFieldPad
 	m := &assignModal{
-		prompt: newInputModal(th, inputSpec{title: title, initial: current, allowEmpty: true}, submit),
+		prompt: newInputModal(th, inputSpec{title: title, initial: current, allowEmpty: true}, func(_ *saveState, value string) tea.Cmd { return submit(value) }),
 		menu:   menu,
 		log:    log,
 	}
@@ -63,7 +63,7 @@ func (m *assignModal) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		m.menu.filter(value)
 		return nil, false
 	case menuPick:
-		return m.prompt.submit(value), true
+		return m.prompt.submit(m.prompt.save, value), true
 	}
 	return m.edit(msg)
 }
@@ -111,7 +111,7 @@ func (m *assignModal) menuMouse(msg modalMouse, row int) (tea.Cmd, bool) {
 	default:
 		assignee, picked := m.menu.pickAt(idx)
 		if picked {
-			return m.prompt.submit(assignee), true
+			return m.prompt.submit(m.prompt.save, assignee), true
 		}
 		m.menu.refusePick(m.log, idx)
 	}

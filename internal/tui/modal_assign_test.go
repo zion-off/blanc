@@ -230,7 +230,7 @@ func TestAssignModal_OKButtonMovesBelowTheMenu(t *testing.T) {
 }
 
 func plainAssignView(th *theme, current string, termW, termH int) string {
-	plain := newInputModal(th, inputSpec{title: "Assign item", initial: current, allowEmpty: true}, func(string) tea.Cmd { return nil })
+	plain := newInputModal(th, inputSpec{title: "Assign item", initial: current, allowEmpty: true}, func(*saveState, string) tea.Cmd { return nil })
 	plain.resize(termW, termH)
 	body := append(plain.field(false), "", plain.bar.render())
 	return modalBox(th, plain.spec.title, body, plain.width)
