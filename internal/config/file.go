@@ -20,6 +20,7 @@ type fileHook struct {
 }
 
 type fileConfig struct {
+	User     string                       `toml:"user"`
 	Backend  string                       `toml:"backend"`
 	LogLevel string                       `toml:"log_level"`
 	LogFile  string                       `toml:"log_file"`
@@ -52,6 +53,9 @@ func readLayer(src Sources, path string) (layer, error) {
 }
 
 func (f fileConfig) toLayer() (layer, error) {
+	if err := validateUser(f.User); err != nil {
+		return layer{}, err
+	}
 	keys, err := parseKeys(f.Keys)
 	if err != nil {
 		return layer{}, err
@@ -82,6 +86,7 @@ func (f fileConfig) toLayer() (layer, error) {
 	}
 	return layer{
 		present:  true,
+		user:     f.User,
 		backend:  f.Backend,
 		logLevel: f.LogLevel,
 		logFile:  f.LogFile,
@@ -93,6 +98,16 @@ func (f fileConfig) toLayer() (layer, error) {
 		keys:     keys,
 		hooks:    hooks,
 	}, nil
+}
+
+func validateUser(name string) error {
+	if name == "" {
+		return nil
+	}
+	if _, err := domain.ParseAuthor(name); err != nil {
+		return fmt.Errorf("user: %w", err)
+	}
+	return nil
 }
 
 func parseKeys(raw map[string]any) (map[string][]string, error) {

@@ -28,6 +28,7 @@ type viewView struct {
 }
 
 type configView struct {
+	User        string                       `json:"user"`
 	Backend     string                       `json:"backend"`
 	Store       map[string]string            `json:"store"`
 	LogLevel    string                       `json:"log_level"`
@@ -44,6 +45,7 @@ type configView struct {
 
 func newConfigView(cfg config.Config) configView {
 	return configView{
+		User:        cfg.User.String(),
 		Backend:     cfg.Backend,
 		Store:       maskedOptions(cfg.Store),
 		LogLevel:    strings.ToLower(cfg.LogLevel.String()),
@@ -107,7 +109,7 @@ func nonNilKeys(keys map[string][]string) map[string][]string {
 }
 
 func (v configView) fields() []render.Field {
-	fields := []render.Field{{Name: "Backend", Value: v.Backend}}
+	fields := []render.Field{{Name: "User", Value: v.User}, {Name: "Backend", Value: v.Backend}}
 	for _, key := range sortedKeys(v.Store) {
 		fields = append(fields, render.Field{Name: "Store " + key, Value: v.Store[key]})
 	}

@@ -19,6 +19,7 @@ blanc works without any configuration. Settings come from four places. When the 
 ## An example
 
 ```toml
+user = "zion"
 backend = "sqlite"
 log_level = "info"
 theme = "auto"
@@ -44,6 +45,7 @@ timeout = "5s"
 
 | Key | Values | Environment |
 | --- | --- | --- |
+| `user` | Your name, recorded as the author of the changes you make and shown wherever an author is. The default is `user`. The interactive view always uses it, and so does a command without `--author`. Only the user file can set it. | |
 | `backend` | Backend name. The default is `sqlite`. | `BLANC_BACKEND` |
 | `log_level` | `debug`, `info`, `warn` or `error`. The default is `info`. | `BLANC_LOG_LEVEL` |
 | `log_file` | Log file path. A leading `~/` is your home directory. The default is `~/.local/state/blanc/blanc.log`. | `BLANC_LOG_FILE` |
@@ -54,7 +56,7 @@ timeout = "5s"
 
 A project file lets a repository carry its own settings, for example a different database for one project. It is read after the user file, so it wins over it.
 
-A project file may set the backend, the options of the built-in SQLite store, keys, colors and views. It cannot define hooks or `log_file`, and its `backend` must be a bare name without a path separator. It cannot configure any other backend: a `[store.NAME]` table for a backend that is not built in is ignored, so a repository cannot change the address, options or program you configured for an external backend. A file that arrives with a repository must not be able to run its own programs or rewrite your settings for an external backend, so those settings are ignored with a warning on standard error.
+A project file may set the backend, the options of the built-in SQLite store, keys, colors and views. It cannot define hooks, `log_file` or `user`, and its `backend` must be a bare name without a path separator. It cannot configure any other backend: a `[store.NAME]` table for a backend that is not built in is ignored, so a repository cannot change the address, options or program you configured for an external backend. A file that arrives with a repository must not be able to run its own programs or rewrite your settings for an external backend, so those settings are ignored with a warning on standard error.
 
 A project file can still select any backend whose program is found on `PATH`, including one you have not configured. `BLANC_STORE_*` variables and `--store-opt` flags go to whichever backend is selected, including one a project file selects, so keep a secret meant for one backend in that backend's `[store.NAME]` table in the user file.
 
