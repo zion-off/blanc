@@ -73,7 +73,7 @@ func newModel(d appDeps) *model {
 		actions: &actionRunner{runs: d.ctx, menus: d.menus, actions: d.services.Actions, log: d.log, inflight: ops.inflight},
 		size:    func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,
 	}
-	m.ov.editor = newInlineEditor(th, m.ctl.ops, workspaceItems{m.ws}, m.ctl.suggest, d.log)
+	m.ov.editor = newInlineEditor(th, func(owner saveOwner) itemSaves { return ops.by(owner) }, workspaceItems{m.ws}, m.ctl.suggest, d.log)
 	m.ptr = &pointer{c: m.ctl, hits: m.hits, ws: m.ws, ov: m.ov, drag: m.drag, hover: &m.hover, clicks: newClickTracker(d.now), lights: newClickTracker(d.now)}
 	m.scr = &screen{th: th, ws: m.ws, ov: m.ov, keys: d.keys, hits: m.hits, toast: m.toast, drag: m.drag, now: d.now, log: d.log, offers: d.services.Actions.Offers}
 	m.refresh()

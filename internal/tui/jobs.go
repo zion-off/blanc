@@ -11,7 +11,6 @@ import (
 
 type job struct {
 	reportFeed
-	op       string
 	owner    saveOwner
 	stop     chan struct{}
 	stopOnce sync.Once
@@ -28,8 +27,8 @@ type jobReportMsg struct {
 	to  reporter
 }
 
-func newJob(op string, owner saveOwner) *job {
-	return &job{reportFeed: newReportFeed(), op: op, owner: owner, stop: make(chan struct{})}
+func newJob(owner saveOwner) *job {
+	return &job{reportFeed: newReportFeed(), owner: owner, stop: make(chan struct{})}
 }
 
 func (j *job) cancel() { j.stopOnce.Do(func() { close(j.stop) }) }

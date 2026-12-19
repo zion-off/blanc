@@ -105,6 +105,8 @@ func (s *pendingSave) settle(j *job) bool {
 	return true
 }
 
+func (s *pendingSave) forget() { s.job = nil }
+
 func (s *pendingSave) cancel() {
 	if s.job != nil {
 		s.job.cancel()
@@ -179,6 +181,18 @@ func (s *saveState) line(th *theme) (string, color.Color) {
 		return s.failure(), th.blocked
 	}
 	return s.progress(), th.dim
+}
+
+func (s *saveState) rows(th *theme, width int) ([]string, color.Color) {
+	line, fg := s.line(th)
+	var refused *app.RefusedError
+	switch {
+	case line == "":
+		return nil, nil
+	case s.err != nil && !errors.As(s.err, &refused):
+		return wrapText(line, width), fg
+	}
+	return []string{fit(line, width)}, fg
 }
 
 func (s *saveState) note(th *theme, hint string) (string, color.Color) {

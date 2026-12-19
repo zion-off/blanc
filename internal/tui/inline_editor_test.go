@@ -13,7 +13,16 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-type recordedSaves struct{ calls []string }
+type recordedSaves struct {
+	calls []string
+	owner saveOwner
+	job   *job
+}
+
+func (r *recordedSaves) by(owner saveOwner) itemSaves {
+	r.owner = owner
+	return r
+}
 
 func (r *recordedSaves) setTitle(_, id int64, v string) tea.Cmd {
 	return r.record("title", id, v)
@@ -37,7 +46,8 @@ func (r *recordedSaves) unsetMeta(_, id int64, key string) tea.Cmd {
 
 func (r *recordedSaves) record(what string, id int64, v string) tea.Cmd {
 	r.calls = append(r.calls, fmt.Sprintf("%s %d %q", what, id, v))
-	return nil
+	r.job = newJob(r.owner)
+	return r.owner.started(r.job)
 }
 
 type fixedSource struct{ it domain.Item }
@@ -53,8 +63,10 @@ type editorRig struct {
 func newEditorRig(t *testing.T, it domain.Item) *editorRig {
 	saves := &recordedSaves{}
 	th := newTheme(themeDark, nil, cornersSquare)
-	return &editorRig{t: t, saves: saves, ed: newInlineEditor(th, saves, fixedSource{it}, &suggester{menus: context.Background(), assignees: &fakeAssignees{}, log: discardLog()}, discardLog())}
+	return &editorRig{t: t, saves: saves, ed: newInlineEditor(th, saves.by, fixedSource{it}, &suggester{menus: context.Background(), assignees: &fakeAssignees{}, log: discardLog()}, discardLog())}
 }
+
+func (r *editorRig) finish(err error) bool { return r.saves.job.finish(err) }
 
 func (r *editorRig) begin(kind fieldKind, key string) {
 	r.ed.begin(editRequest{target: editTarget{1, 7}, kind: kind, key: key})
@@ -92,10 +104,10 @@ func TestInlineEditor_EnterSavesAChangedSingleLineField(t *testing.T) {
 	r.typeText("  sam ")
 	r.keys("enter")
 	r.wantCalls(`assignee 7 "sam"`)
-	if s, _ := r.ed.at(editTarget{1, 7}); s == nil || s.phase != phaseSaving {
+	if s, _ := r.ed.at(editTarget{1, 7}); s == nil || !s.save.busy() {
 		t.Fatalf("the editor must wait for the result, session = %+v", s)
 	}
-	r.ed.accept(opAssignItem)
+	r.finish(nil)
 	if r.ed.active() {
 		t.Fatal("a saved edit must close the editor")
 	}
@@ -148,41 +160,56 @@ func TestInlineEditor_RejectedSaveKeepsTheTextAndShowsTheError(t *testing.T) {
 	r.begin(fieldTitle, "")
 	r.typeText("!")
 	r.keys("enter")
-	if !r.ed.reject(opEditTitle, errors.New("title is bad")) {
+	if !r.finish(errors.New("title is bad")) {
 		t.Fatal("the editor must claim the failure of its own save")
 	}
 	s, ok := r.ed.at(editTarget{1, 7})
-	if !ok || s.err != "title is bad" || s.phase != phaseEditing || s.widget.value() != "Write docs!" {
+	if !ok || s.save.failure() != "title is bad" || s.save.busy() || s.widget.value() != "Write docs!" {
 		t.Fatalf("session = %+v", s)
+	}
+	r.keys("right")
+	if s.save.failure() != "" {
+		t.Errorf("the refusal %q stayed after typing", s.save.failure())
 	}
 	r.keys("enter")
 	r.wantCalls(`title 7 "Write docs!"`, `title 7 "Write docs!"`)
 }
 
-func TestInlineEditor_IgnoresResultsOfOtherOperations(t *testing.T) {
+func TestInlineEditor_ASaveThatOutlivesItsEditorIsNoLongerItsOwn(t *testing.T) {
 	r := newEditorRig(t, sampleItem())
 	r.begin(fieldTitle, "")
 	r.typeText("!")
 	r.keys("enter")
-	if r.ed.reject(opEditNotes, errors.New("x")) {
-		t.Fatal("an unrelated failure must not be claimed")
+	r.ed.beginFrame()
+	r.ed.endFrame()
+	r.begin(fieldNotes, "")
+	if r.finish(errors.New("disk full")) {
+		t.Error("the closed editor claimed the error of its save, so nobody would see it")
 	}
-	r.ed.accept(opEditNotes)
-	if !r.ed.active() {
-		t.Fatal("an unrelated success must not close the editor")
+	if r.finish(nil); !r.ed.active() {
+		t.Error("the save of a closed editor closed the editor that replaced it")
 	}
 }
 
-func TestInlineEditor_KeysAreIgnoredWhileSaving(t *testing.T) {
+func TestInlineEditor_TakesNoKeysWhileSavingExceptEscWhichCancels(t *testing.T) {
 	r := newEditorRig(t, sampleItem())
 	r.begin(fieldTitle, "")
 	r.typeText("!")
 	r.keys("enter")
 	r.typeText("zzz")
-	r.keys("esc", "enter")
+	r.keys("enter")
 	r.wantCalls(`title 7 "Write docs!"`)
-	if !r.ed.active() {
-		t.Fatal("esc while saving must not close the editor")
+	if s, _ := r.ed.at(editTarget{1, 7}); s == nil || s.widget.value() != "Write docs!" {
+		t.Fatalf("typing changed the field while it saved: %+v", s)
+	}
+	r.keys("esc")
+	if r.ed.active() {
+		t.Fatal("esc while saving must close the editor")
+	}
+	select {
+	case <-r.saves.job.stop:
+	default:
+		t.Error("esc while saving did not stop the save's checks")
 	}
 }
 
@@ -221,7 +248,7 @@ func TestInlineEditor_InvalidNewKeyStaysAtTheKeyStepWithTheDomainMessage(t *test
 	r.keys("enter")
 	s, _ := r.ed.at(editTarget{1, 7})
 	want := domain.ValidateMetaKey("Bad Key").Error()
-	if s.kind != fieldMetaKey || s.err != want || want == "" {
+	if s.kind != fieldMetaKey || s.save.failure() != want || want == "" {
 		t.Fatalf("session = %+v, want error %q", s, want)
 	}
 }
@@ -255,7 +282,7 @@ func TestInlineEditor_CtrlDRemovesAnExistingKeyOnly(t *testing.T) {
 	r.begin(fieldMetaValue, "branch")
 	r.keys("ctrl+d")
 	r.wantCalls(`unmeta branch 7 ""`)
-	r.ed.accept(opUnsetMeta)
+	r.finish(nil)
 	if r.ed.active() {
 		t.Fatal("a removed key must close the editor")
 	}

@@ -39,7 +39,7 @@ func (o *operations) run(op string, p reloadPlan, fn func(ctx context.Context) (
 }
 
 func (o *operations) runChecked(op string, checkedSaves int, p reloadPlan, fn func(ctx context.Context) (outcome, error)) tea.Cmd {
-	j := newJob(op, o.owner)
+	j := newJob(o.owner)
 	wait := o.inflight.start(o.log, op, func() tea.Msg {
 		defer close(j.done)
 		ctx, cancel := context.WithTimeout(o.ctx, serviceTimeout+time.Duration(checkedSaves)*o.checkLimit())

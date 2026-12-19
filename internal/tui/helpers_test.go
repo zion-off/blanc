@@ -664,10 +664,27 @@ func (h *harness) aboveButtons() string {
 
 func (h *harness) requireBreathingRoom(text string) {
 	h.t.Helper()
-	lines := h.dialogLines()
+	h.requireBreathingRoomIn(h.dialogLines(), text)
+}
+
+func (h *harness) inspectorLines() []string {
+	h.t.Helper()
+	r := h.regionOf(hitInspectorEditor, nil)
+	lines := splitLines(h.screen())
+	for i, line := range lines {
+		lines[i] = ansi.Cut(line, r.x, r.x+r.w)
+	}
+	return lines
+}
+
+func (h *harness) requireBreathingRoomIn(lines []string, text string) {
+	h.t.Helper()
 	for i, line := range lines {
 		if !strings.Contains(line, text) {
 			continue
+		}
+		if i == 0 || i == len(lines)-1 {
+			h.t.Fatalf("%q is on the edge of the dialog, with no row on one side:\n%s", text, strings.Join(lines, "\n"))
 		}
 		if above := strings.Trim(lines[i-1], " "+upperHalfBlock); above != "" {
 			h.t.Errorf("%q sits right under %q:\n%s", text, above, strings.Join(lines, "\n"))

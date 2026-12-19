@@ -170,8 +170,8 @@ func (p *inspectorPane) editor(it domain.Item, label string) {
 		})
 		p.hit(row, indent, p.contentW()-indent, editor)
 	}
-	p.errorRows(b.err, indent)
 	p.suggestions(it, indent)
+	p.noteRows(b.notes, b.noteFg, indent)
 	p.reveal(start+b.cursor, len(p.rows)-1)
 }
 
@@ -188,16 +188,18 @@ func (p *inspectorPane) suggestions(it domain.Item, indent int) {
 	}
 }
 
-func (p *inspectorPane) errorRows(message string, indent int) {
-	if message == "" {
+func (p *inspectorPane) noteRows(lines []string, fg color.Color, indent int) {
+	if len(lines) == 0 {
 		return
 	}
-	for _, line := range wrapText(message, p.contentW()-indent) {
+	p.blank()
+	for _, line := range lines {
 		p.row(func(l *ln) {
 			l.pad(p.t, p.t.card, indent)
-			l.put(p.t, p.t.blocked, p.t.card, 0, line)
+			l.put(p.t, fg, p.t.card, 0, line)
 		})
 	}
+	p.blank()
 }
 
 func (p *inspectorPane) reveal(from, to int) { p.revealFrom, p.revealTo = from, to }
