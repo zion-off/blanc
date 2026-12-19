@@ -22,6 +22,7 @@ type options struct {
 	author      domain.Author
 	suggestions SuggestionSource
 	actions     ActionProvider
+	checker     ChangeChecker
 }
 
 func WithEventSink(sink EventSink) Option {
@@ -40,8 +41,12 @@ func WithActionProvider(provider ActionProvider) Option {
 	return func(o *options) { o.actions = provider }
 }
 
+func WithChangeChecker(checker ChangeChecker) Option {
+	return func(o *options) { o.checker = checker }
+}
+
 func resolveOptions(opts []Option) options {
-	o := options{sink: discardSink{}, suggestions: noSuggestions{}, actions: noActions{}}
+	o := options{sink: discardSink{}, suggestions: noSuggestions{}, actions: noActions{}, checker: noChecks{}}
 	for _, apply := range opts {
 		apply(&o)
 	}
@@ -49,24 +54,36 @@ func resolveOptions(opts []Option) options {
 }
 
 type Recorder struct {
-	clock  Clock
-	author domain.Author
-	sink   EventSink
+	clock   Clock
+	author  domain.Author
+	sink    EventSink
+	checker ChangeChecker
 }
 
 func NewRecorder(clock Clock, author domain.Author, sink EventSink) Recorder {
 	if author.IsZero() {
 		author = domain.UserAuthor
 	}
-	return Recorder{clock: clock, author: author, sink: sink}
+	return Recorder{clock: clock, author: author, sink: sink, checker: noChecks{}}
+}
+
+func (r Recorder) checkedBy(checker ChangeChecker) Recorder {
+	r.checker = checker
+	return r
 }
 
 func (r Recorder) Now() time.Time { return r.clock.Now() }
 
 func (r Recorder) Author() domain.Author { return r.author }
 
+func (r Recorder) begin() *recording { return &recording{rec: r} }
+
 func (r Recorder) Publish(ctx context.Context, e domain.Event) {
+	r.sink.Publish(ctx, r.stamp(e))
+}
+
+func (r Recorder) stamp(e domain.Event) domain.Event {
 	e.At = r.clock.Now()
 	e.Author = r.author
-	r.sink.Publish(ctx, e)
+	return e
 }

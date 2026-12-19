@@ -1,0 +1,339 @@
+package app_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/testsupport"
+)
+
+type checked struct {
+	svc     *app.Services
+	checker *testsupport.Checker
+	sink    *captured
+}
+
+type checkedRace struct {
+	*racer
+	checker *testsupport.Checker
+	itemFixture
+}
+
+func newCheckedRace(t *testing.T, opts ...app.Option) checkedRace {
+	t.Helper()
+	checker := &testsupport.Checker{}
+	r := newRacer(t, append(opts, app.WithChangeChecker(checker))...)
+	return checkedRace{racer: r, checker: checker, itemFixture: newItemFixture(t, r.svc)}
+}
+
+func newChecked(t *testing.T, opts ...app.Option) checked {
+	t.Helper()
+	checker := &testsupport.Checker{}
+	svc, sink := newObservedServices(t, append(opts, app.WithChangeChecker(checker))...)
+	return checked{svc: svc, checker: checker, sink: sink}
+}
+
+func snapshot(t *testing.T, svc *app.Services) string {
+	t.Helper()
+	ctx := context.Background()
+	lists, err := svc.Lists.All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statuses, err := svc.Statuses.All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "%+v\n", statuses)
+	for _, l := range lists {
+		items, err := svc.Items.ByList(ctx, l.ID, domain.ItemFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&b, "%+v\n%+v\n", l, items)
+	}
+	return b.String()
+}
+
+func eventNames(events []domain.Event) []string {
+	names := make([]string, len(events))
+	for i, e := range events {
+		names[i] = e.Name
+	}
+	return names
+}
+
+var refusal = app.Refusal{Source: "claude", Reason: "Session abc has ended"}
+
+func refusedByClaude(_ *testing.T, c *testsupport.Checker) context.Context {
+	c.Answer(app.Verdict{Refusals: []app.Refusal{refusal}})
+	return context.Background()
+}
+
+func cancelledWhileChecking(_ *testing.T, c *testsupport.Checker) context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	c.During(func(context.Context) { cancel() })
+	return ctx
+}
+
+func TestChecks_TheAnswerDecidesWhetherTheChangeIsSaved(t *testing.T) {
+	cases := []struct {
+		name     string
+		arrange  func(t *testing.T, c *testsupport.Checker) context.Context
+		saved    bool
+		err      string
+		refusals []app.Refusal
+	}{
+		{
+			name:    "accepted",
+			arrange: func(*testing.T, *testsupport.Checker) context.Context { return context.Background() },
+			saved:   true,
+		},
+		{
+			name:     "refused",
+			arrange:  refusedByClaude,
+			err:      "claude refused: Session abc has ended",
+			refusals: []app.Refusal{refusal},
+		},
+		{
+			name: "refused by two plugins",
+			arrange: func(_ *testing.T, c *testsupport.Checker) context.Context {
+				c.Answer(app.Verdict{Refusals: []app.Refusal{refusal, {Source: "ci", Reason: "Checks are running"}}})
+				return context.Background()
+			},
+			err:      "claude refused: Session abc has ended; ci refused: Checks are running",
+			refusals: []app.Refusal{refusal, {Source: "ci", Reason: "Checks are running"}},
+		},
+		{
+			name:    "cancelled while checking",
+			arrange: cancelledWhileChecking,
+			err:     "context canceled",
+		},
+		{
+			name: "past the caller's deadline while checking",
+			arrange: func(t *testing.T, c *testsupport.Checker) context.Context {
+				ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+				t.Cleanup(cancel)
+				t.Cleanup(c.Hold())
+				return ctx
+			},
+			err: "context deadline exceeded",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			sink := &captured{}
+			r := newCheckedRace(t, app.WithEventSink(sink))
+			item := r.first
+			sink.reset()
+			before := len(r.checker.Asked())
+			var writes int
+			r.hooks.set(func(h *hooks) {
+				h.itemWrite = func(domain.Item) error {
+					writes++
+					return nil
+				}
+			})
+			title := "New"
+			_, err := r.svc.Items.Update(tc.arrange(t, r.checker), item.ID, domain.ItemPatch{Title: &title})
+
+			if got := errorText(err); got != tc.err {
+				t.Errorf("error = %q, want %q", got, tc.err)
+			}
+			var refused *app.RefusedError
+			if errors.As(err, &refused); !slices.Equal(refusedBy(refused), tc.refusals) {
+				t.Errorf("refusals = %+v, want %+v", refusedBy(refused), tc.refusals)
+			}
+			stored, _ := r.other.Items.Get(context.Background(), item.ID)
+			if saved := stored.Title == title; saved != tc.saved || (writes > 0) != tc.saved {
+				t.Errorf("saved = %v after %d writes, want saved %v and a write only for a saved change", saved, writes, tc.saved)
+			}
+			if published := len(sink.names()) > 0; published != tc.saved {
+				t.Errorf("published %v, want events only for a saved change", sink.names())
+			}
+			if asked := len(r.checker.Asked()) - before; asked != 1 {
+				t.Errorf("asked %d times, want once", asked)
+			}
+		})
+	}
+}
+
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func refusedBy(err *app.RefusedError) []app.Refusal {
+	if err == nil {
+		return nil
+	}
+	return err.Refusals
+}
+
+type itemFixture struct {
+	work  domain.List
+	first domain.Item
+}
+
+func newItemFixture(t *testing.T, svc *app.Services) itemFixture {
+	t.Helper()
+	work, _ := svc.Lists.Create(context.Background(), "Work", "")
+	return itemFixture{work: work, first: addItems(t, svc, work.ID, "first")[0]}
+}
+
+func addNew(ctx context.Context, svc *app.Services, f itemFixture) error {
+	_, err := svc.Items.Add(ctx, f.work.ID, domain.ItemDraft{Title: "new"}, domain.PlaceTop())
+	return err
+}
+
+func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) {
+	cases := []struct {
+		name    string
+		change  func(ctx context.Context, svc *app.Services, f itemFixture) error
+		events  []string
+		inspect func(t *testing.T, f itemFixture, e domain.Event)
+	}{
+		{
+			name:   "add",
+			change: addNew,
+			events: []string{domain.EventItemCreated},
+			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+				if e.Item.ID != 0 || e.Item.Rank != "" || e.Item.Title != "new" || e.Item.ListID != f.work.ID {
+					t.Errorf("item = %+v, want the new item with no id and no rank", e.Item)
+				}
+			},
+		},
+		{
+			name: "update",
+			change: func(ctx context.Context, svc *app.Services, f itemFixture) error {
+				title := "renamed"
+				_, err := svc.Items.Update(ctx, f.first.ID, domain.ItemPatch{Title: &title})
+				return err
+			},
+			events: []string{domain.EventItemUpdated},
+			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+				if e.Item.Title != "renamed" || e.PreviousItem.Title != "first" {
+					t.Errorf("item = %+v, before = %+v", e.Item, e.PreviousItem)
+				}
+			},
+		},
+		{
+			name: "toggle",
+			change: func(ctx context.Context, svc *app.Services, f itemFixture) error {
+				_, err := svc.Items.Toggle(ctx, f.first.ID)
+				return err
+			},
+			events: []string{domain.EventItemUpdated, domain.EventItemStatusChanged},
+			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+				if e.Item.Status != domain.StatusDone || e.PreviousStatus != domain.StatusTodo {
+					t.Errorf("item = %+v, previous status %q", e.Item, e.PreviousStatus)
+				}
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			accepted := newChecked(t, app.WithAuthor(author(t, "claude:abc")))
+			f := newItemFixture(t, accepted.svc)
+			before := len(accepted.checker.Asked())
+			if err := tc.change(ctx, accepted.svc, f); err != nil {
+				t.Fatal(err)
+			}
+			asked := accepted.checker.Asked()[before:]
+			if len(asked) != 1 || !slices.Equal(eventNames(asked[0]), tc.events) {
+				t.Fatalf("asked %d times, last about %v; want once about %v", len(asked), asked, tc.events)
+			}
+			for _, e := range asked[0] {
+				if e.Author != author(t, "claude:abc") || e.At.IsZero() {
+					t.Errorf("%s by %q at %v; want the change's author and time", e.Name, e.Author, e.At)
+				}
+			}
+			tc.inspect(t, f, asked[0][0])
+
+			refused := newChecked(t)
+			f = newItemFixture(t, refused.svc)
+			refused.checker.Answer(app.Verdict{Refusals: []app.Refusal{refusal}})
+			refused.sink.reset()
+			was := snapshot(t, refused.svc)
+			err := tc.change(ctx, refused.svc, f)
+			var refusedErr *app.RefusedError
+			if !errors.As(err, &refusedErr) {
+				t.Errorf("error = %v, want the refusal", err)
+			}
+			if now := snapshot(t, refused.svc); now != was {
+				t.Errorf("a refused change was saved:\nbefore %s\nafter  %s", was, now)
+			}
+			if names := refused.sink.names(); len(names) != 0 {
+				t.Errorf("a refused change published %v", names)
+			}
+		})
+	}
+}
+
+func TestChecks_ASaveThatRacesAnotherIsCheckedAgainstTheRecordItReads(t *testing.T) {
+	ctx := context.Background()
+	r := newCheckedRace(t)
+	it := r.first
+	r.hooks.set(func(h *hooks) {
+		h.itemRead = once(func() {
+			if _, err := r.other.Items.Toggle(ctx, it.ID); err != nil {
+				t.Error(err)
+			}
+		})
+	})
+	asked := len(r.checker.Asked())
+	title := "retitled"
+	if _, err := r.svc.Items.Update(ctx, it.ID, domain.ItemPatch{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	checks := r.checker.Asked()[asked:]
+	if len(checks) != 2 {
+		t.Fatalf("checked %d times, want twice: once before the conflict and again after", len(checks))
+	}
+	if first, again := checks[0][0].PreviousItem.Status, checks[1][0].PreviousItem.Status; first != domain.StatusTodo || again != domain.StatusDone {
+		t.Errorf("checked against status %q, then %q; want the record re-read after the conflict", first, again)
+	}
+}
+
+func TestChecks_AddingAndMovingAreCheckedBeforeTheListIsLocked(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(ctx context.Context, svc *app.Services, f itemFixture) error
+	}{
+		{"add", addNew},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newChecked(t)
+			f := newItemFixture(t, c.svc)
+			var nesting atomic.Bool
+			var nested error
+			c.checker.During(func(ctx context.Context) {
+				if !nesting.CompareAndSwap(false, true) {
+					return
+				}
+				ctx, cancel := context.WithTimeout(ctx, time.Second)
+				defer cancel()
+				_, nested = c.svc.Items.Add(ctx, f.work.ID, domain.ItemDraft{Title: "while checking"}, domain.PlaceBottom())
+			})
+			if err := tc.change(context.Background(), c.svc, f); err != nil {
+				t.Fatal(err)
+			}
+			if !nesting.Load() || nested != nil {
+				t.Errorf("nested save ran %v, failed with %v; a save to the same list during the check must not wait for the list's lock", nesting.Load(), nested)
+			}
+		})
+	}
+}
