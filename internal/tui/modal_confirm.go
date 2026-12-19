@@ -4,6 +4,12 @@ import tea "charm.land/bubbletea/v2"
 
 const confirmContentWidth = 44
 
+type confirmSpec struct {
+	title   string
+	message string
+	confirm string
+}
+
 type confirmModal struct {
 	th        *theme
 	title     string
@@ -13,11 +19,11 @@ type confirmModal struct {
 	onConfirm func() tea.Cmd
 }
 
-func newConfirmModal(th *theme, title, message, confirmLabel string, onConfirm func() tea.Cmd) *confirmModal {
-	lines := wrapText(message, confirmContentWidth)
+func newConfirmModal(th *theme, spec confirmSpec, onConfirm func() tea.Cmd) *confirmModal {
+	lines := wrapText(spec.message, confirmContentWidth)
 	return &confirmModal{
-		th: th, title: title, message: lines,
-		bar:       newButtonBar(th, never, confirmLabel, "Cancel"),
+		th: th, title: spec.title, message: lines,
+		bar:       newButtonBar(th, never, spec.confirm, "Cancel"),
 		buttonRow: 2 + len(lines) + 1,
 		onConfirm: onConfirm,
 	}
