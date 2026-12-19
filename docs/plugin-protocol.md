@@ -1,0 +1,150 @@
+---
+title: Plugin protocol
+summary: How blanc talks to a plugin program.
+section: developing
+order: 4
+---
+
+# blanc plugin protocol (version 1, draft)
+
+A *plugin* is a program that teaches blanc about something outside it, such as a Claude Code session. A plugin **owns a namespace of assignees**. blanc asks it which assignees exist, tells it when an item or list assigned to one of them changes, and offers its actions in menus. The plugin decides what each of those means.
+
+blanc knows nothing about what an assignee is. A plugin knows nothing about how blanc stores, orders, filters or draws anything. A plugin changes items the way any agent does, by running the `blanc` command, so the protocol has no calls back into blanc.
+
+## Enabling a plugin
+
+```toml
+plugins = ["claude"]
+
+[plugin.claude]
+command = "blanc-plugin-claude"
+timeout = "30s"
+```
+
+A name is resolved to a program the way a store is: `plugin.NAME.command` if set, otherwise `blanc-plugin-NAME` on `PATH`. A name is lowercase letters, digits and `-`, starts with a letter, and is not `user` or `plugin`. `command` and `timeout` are the only keys under `[plugin.NAME]`. The blanc config registers a plugin and nothing more: a plugin that has settings of its own reads them from its own configuration, and a plugin decides for itself which events it wants (see `describe`).
+
+Plugins come from the user config file, environment and flags only. A project `.blanc/config.toml` cannot enable one or set its command, because a repository must not be able to run programs on your machine.
+
+## The namespace
+
+The plugin `claude` owns every assignee of the form `claude:ID`. The text before the first `:` is the owner's name. An assignee with no `:` belongs to no plugin.
+
+The plugin never writes or parses the prefix:
+
+- In suggestions it returns only the `id` (`abc`). blanc stores `claude:abc`.
+- In events, actions and menus it is handed `assignee_id`, the id it owns without the prefix (`abc`). The records it is sent keep the full assignee (`claude:abc`).
+
+A plugin therefore cannot offer an assignee in another plugin's namespace.
+
+## Calls
+
+blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit or a timeout is a failure: it is logged, and never fails or blocks the command that caused it.
+
+Every call's JSON has `protocol_version` (`1`), except `describe`, which has no input.
+
+| Verb | When blanc runs it | Standard input | Standard output |
+| --- | --- | --- | --- |
+| `describe` | blanc needs to know what the plugin is and which events it wants, and the cached answer is missing or out of date. | nothing | `{protocol_version?, version?, subscribe?: [event name]}` |
+| `suggest` | The user opens the assignee menu. Asked of every plugin. | `{subject, query}` | `{suggestions: [{id, label?, detail?}]}` |
+| `event` | An item or list changes and the plugin owns the assignee before or after. | `Event` | nothing |
+| `actions` | The user opens the actions menu on something the plugin owns. | `{subject}` | `{actions: [{id, label, input?: {prompt, default?}}]}` |
+| `run ACTION` | The user picks one of the plugin's actions. | `{subject, input?}` | `{message?}` |
+
+```
+Item     {id, list_id, title, notes, status, assignee, rank, meta, created_by, updated_by, created_at, updated_at}
+List     {id, name, assignee, archived, meta, created_by, updated_by, created_at, updated_at}
+Subject  {kind: "item", item: Item, assignee_id} | {kind: "list", list: List, assignee_id}
+```
+
+`assignee_id` is the id the plugin owns on that record, or empty. `query` is the text typed so far; a plugin may use it or ignore it, because blanc filters the merged suggestions again as the user types.
+
+### Suggestions
+
+- `id` becomes the assignee `NAME:id`. The result has to satisfy the assignee rules: one line, at most 100 characters in total, no leading or trailing space. blanc drops and logs any suggestion that does not.
+- `label` is what the menu shows (default: `id`). `detail` is a short line beside it, such as `idle · ~/workspace/blanc`.
+- An id has to stay meaningful after the thing behind it is gone, because an assignment outlives it.
+- Suggestions from all plugins are merged. blanc de-duplicates, orders and filters them. Front ends draw them: the TUI as a typeahead menu, the CLI for completion.
+- The deadline is 300 ms. A plugin that is late or fails adds nothing and is logged.
+
+### Events
+
+The payload has the keys of a [hook](/hooks) payload, plus:
+
+```
+{"event":"item.updated","time":"2026-03-04T05:06:07Z","author":"user",
+ "item":{"id":12,"list_id":1,"title":"Write the report","assignee":"claude:abc", ...},
+ "before":{"item":{"id":12,"list_id":1,"title":"Write the report","assignee":"", ...}},
+ "changed":["assignee"],
+ "assignee_id":"abc","before_assignee_id":"",
+ "protocol_version":1}
+```
+
+- `before` holds the item or list as it was, for updates, status changes and moves. It is absent for created and deleted events.
+- `changed` lists the fields that differ: `title`, `notes`, `status`, `assignee`, `list_id`, `rank`, `name`, `archived`, `meta`. The plugin does not compare the records itself.
+- `assignee_id` and `before_assignee_id` are the ids the plugin owns on the new and old record, or empty. Assigning to the plugin is `before_assignee_id == ""` with `assignee_id != ""`. Reassigning away from it is the reverse. Both are empty in an event the plugin receives only because it subscribed.
+- There is no separate event for assigning. It is an `item.updated` or `list.updated` with `assignee` in `changed`.
+
+blanc sends an event to the plugin that owns the assignee on the new record and to the one that owns it on the old record. It also sends an event whose name the plugin has subscribed to, whoever owns the record. Only the assignee of the record itself counts: a change to an item is not sent to the owner of the item's list. A plugin that wants the changes of a list it owns subscribes to `list.updated` and `item.created`, and reads the rest with the `blanc` command. Anything that wants every event, such as a notifier, is a [hook](/hooks).
+
+### Describing the plugin
+
+`describe` is how a plugin says what it is. Every field is optional:
+
+```
+{"protocol_version":1,"version":"0.3.1","subscribe":["list.updated","item.created"]}
+```
+
+- `protocol_version` is the version of this protocol that the plugin implements, `1` when absent. A plugin that asks for a version blanc does not speak is not run: blanc logs it and `blanc config show` reports it.
+- `version` is the plugin's own version, a free-form single line. blanc shows it in `blanc config show` and puts it in the log line of every call. It is for people, and blanc does not compare it with anything.
+- `subscribe` lists the event names the plugin wants. A plugin that exits `0` with no output, or does not know the verb, subscribes to nothing and receives only the events for records it owns.
+
+blanc caches the answer in its state directory, keyed by the path, size and modification time of the plugin executable, and asks again only when the executable changes, so a command that changes an item does not pay for an extra process. A failed or late `describe` is logged and counts as an empty answer. `blanc config show` lists the version and the subscriptions of each registered plugin.
+
+### Actions
+
+`actions` is asked only of the plugin that owns the record's assignee, with a deadline of 300 ms. An `input` makes the front end ask for text first and pass it to `run`. `run` is asynchronous, so the front end keeps working. It is bounded by `timeout`. The `message` in the result is shown to the user as a notice, and a failure is shown as the first line of standard error. Actions from the plugin appear prefixed with its name.
+
+## Authors
+
+Every change has an *author*: a single-line label, at most 100 characters.
+
+- The `blanc` command takes `--author NAME`, or `BLANC_AUTHOR` in the environment, and otherwise uses the `user` name from the user config file, which is `user` when none is set. The flag wins over the variable.
+- The interactive view always uses the `user` name from the config. Changes made by a person are therefore authored by that name, and never by an assignee or a plugin.
+- An agent that runs `blanc item edit 12 --status in-progress` should pass its own identity as the author, which is the assignee value for its session, such as `--author claude:abc`.
+- blanc starts every plugin with `BLANC_AUTHOR=plugin:NAME`, so the `blanc` commands a plugin runs are authored by the plugin.
+
+The author is in the event, in the hook payload (`author`), and in the log. It is a label, not a credential: any process can claim any author.
+
+## Metadata
+
+Items and lists carry a `meta` map of string keys to string values, which is where a plugin keeps data that belongs to a record, such as the id of a session or the address of a pull request. A plugin prefixes its keys with its own name (`claude.session`), so keys of different plugins never clash. blanc does not enforce the prefix. A key is 1 to 64 characters of lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit. A value is a single line of at most 1024 characters, and a record has at most 32 keys. Users can read and edit every key in the inspector of the interactive view.
+
+A plugin changes metadata with the `blanc` command: `blanc item edit 12 --meta claude.session=abc`, and `--unset-meta claude.session` to remove a key. Each key is set or removed on its own, so two writers that change different keys do not overwrite each other.
+
+## The environment of a call
+
+Besides the environment blanc itself had, a plugin is started with:
+
+- `BLANC_AUTHOR=plugin:NAME`.
+- The settings in effect for this process, as `BLANC_*` variables (the backend, and its options), so a `blanc` command the plugin runs uses the same store, even if the parent was started with `--backend d1`. This includes a store token, for example the one of the D1 backend, so the variables are visible to anything running as the same user. A plugin is a program the user registered in their own config, and blanc exports only the settings the child `blanc` needs.
+- `BLANC_IN_HOOK=1`, so that a `blanc` command started by a plugin does not run hooks again.
+- `BLANC_BIN`, the path of the running `blanc` executable.
+
+## Example
+
+A plugin that lists two fixed assignees and prints each assignment, in shell:
+
+```sh
+#!/bin/sh
+case "$1" in
+suggest)
+  echo '{"suggestions":[{"id":"build","label":"Build bot"},{"id":"docs"}]}'
+  ;;
+event)
+  jq -r 'select(.assignee_id != "" and ((.event | endswith(".created")) or (.changed | index("assignee"))))
+    | "assigned to \(.assignee_id): \(.item.title // .list.name)"' >&2
+  ;;
+esac
+```
+
+Saved as `blanc-plugin-ci` on `PATH` and enabled with `plugins = ["ci"]`, it adds `ci:build` and `ci:docs` to the assignee menu and logs a line when an item or list is assigned to either.
