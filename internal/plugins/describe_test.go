@@ -48,10 +48,10 @@ func answering(stdout string) func(context.Context) (fakeReply, error) {
 }
 
 func TestDescribe_ParsesTheAnswerAndCachesItForTheNextProcess(t *testing.T) {
-	f := newDescribeFixture(t, answering(`{"protocol_version":1,"version":"0.3.1","subscribe":["list.updated","item.exploded","item.created"]}`))
+	f := newDescribeFixture(t, answering(`{"protocol_version":1,"version":"0.3.1","subscribe":["list.updated","item.exploded","item.created"],"check":["item.updated","item.vanished","status.created"]}`))
 	p, logs := f.plugin(t)
 	d := p.description(context.Background())
-	if !d.supported() || d.version != "0.3.1" || !slices.Equal(d.subscribe, []string{"list.updated", "item.created"}) {
+	if !d.supported() || d.version != "0.3.1" || !slices.Equal(d.subscribe, []string{"list.updated", "item.created"}) || !slices.Equal(d.check, []string{"item.updated", "status.created"}) {
 		t.Errorf("description = %+v", d)
 	}
 	if lines := logs.lines("plugin called"); len(lines) != 1 || !strings.Contains(lines[0], "verb=describe") || !strings.Contains(lines[0], "version=0.3.1") {
@@ -60,12 +60,15 @@ func TestDescribe_ParsesTheAnswerAndCachesItForTheNextProcess(t *testing.T) {
 	if !strings.Contains(logs.String(), `msg="plugin subscription ignored: unknown event" component=plugins plugin=ci event=item.exploded`) {
 		t.Errorf("unknown event not logged:\n%s", logs)
 	}
+	if !strings.Contains(logs.String(), `msg="plugin check ignored: unknown event" component=plugins plugin=ci event=item.vanished`) {
+		t.Errorf("unknown checked event not logged:\n%s", logs)
+	}
 	if _, err := os.Stat(filepath.Join(f.state, "plugins.json")); err != nil {
 		t.Fatalf("no cache file: %v", err)
 	}
 
 	next, _ := f.plugin(t)
-	if d := next.description(context.Background()); d.version != "0.3.1" || len(d.subscribe) != 2 {
+	if d := next.description(context.Background()); d.version != "0.3.1" || len(d.subscribe) != 2 || len(d.check) != 2 {
 		t.Errorf("cached description = %+v", d)
 	}
 	if got := f.describes(); got != 1 {
