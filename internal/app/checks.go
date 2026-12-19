@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -61,6 +62,8 @@ func reportFailedCheck(ctx context.Context, f FailedCheck) {
 type noChecks struct{}
 
 func (noChecks) Check(context.Context, []domain.Event) Verdict { return Verdict{} }
+
+func noCheckLimit() time.Duration { return 0 }
 
 type recording struct {
 	rec      Recorder

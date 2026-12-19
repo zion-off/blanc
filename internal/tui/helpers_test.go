@@ -30,9 +30,12 @@ type fakeBackend struct {
 	failWith error
 	calls    []string
 
-	assignees fakeAssignees
-	actions   fakeActions
+	assignees  fakeAssignees
+	actions    fakeActions
+	checkLimit time.Duration
 }
+
+func checkLimit(d time.Duration) func() time.Duration { return func() time.Duration { return d } }
 
 func newFakeBackend() *fakeBackend {
 	return &fakeBackend{statuses: domain.BuiltinStatuses()}
@@ -390,7 +393,7 @@ func (a statusAdapter) Add(_ context.Context, key, name string, category domain.
 }
 
 func (f *fakeBackend) services() Services {
-	return Services{Lists: listAdapter{f}, Items: itemAdapter{f}, Statuses: statusAdapter{f}, Assignees: &f.assignees, Actions: &f.actions}
+	return Services{Lists: listAdapter{f}, Items: itemAdapter{f}, Statuses: statusAdapter{f}, Assignees: &f.assignees, Actions: &f.actions, CheckLimit: checkLimit(f.checkLimit)}
 }
 
 type fakeSub struct {

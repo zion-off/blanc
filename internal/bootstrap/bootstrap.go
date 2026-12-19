@@ -77,10 +77,12 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 		session.plugins = set
 		session.router = plugins.NewRouter(set, plugins.WithInterrupt(ctx.Done()))
 		sinks = append(sinks, session.router)
+		checker := plugins.NewChecker(set)
 		opts = append(opts,
 			app.WithSuggestionSource(plugins.NewSuggester(set)),
 			app.WithActionProvider(plugins.NewActions(set)),
-			app.WithChangeChecker(plugins.NewChecker(set)),
+			app.WithChangeChecker(checker),
+			app.WithCheckLimit(checker.Limit),
 		)
 	}
 	if len(sinks) > 0 {

@@ -65,7 +65,7 @@ func newModel(d appDeps) *model {
 	}
 	m.ov = &overlays{modals: &modalStack{}, field: newNewListField(th)}
 	m.loads = &loader{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log}
-	ops := &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log}
+	ops := &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, checkLimit: d.services.CheckLimit, log: d.log}
 	m.ctl = &controller{
 		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
 		ops:     ops,

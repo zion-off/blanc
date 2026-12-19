@@ -18,17 +18,22 @@ type outcome struct {
 }
 
 type operations struct {
-	ctx      context.Context
-	lists    ListService
-	items    ItemService
-	statuses StatusService
-	log      *slog.Logger
-	inflight inflight
+	ctx        context.Context
+	lists      ListService
+	items      ItemService
+	statuses   StatusService
+	checkLimit func() time.Duration
+	log        *slog.Logger
+	inflight   inflight
 }
 
 func (o *operations) run(op string, p reloadPlan, fn func(ctx context.Context) (outcome, error)) tea.Cmd {
+	return o.runChecked(op, 1, p, fn)
+}
+
+func (o *operations) runChecked(op string, checkedSaves int, p reloadPlan, fn func(ctx context.Context) (outcome, error)) tea.Cmd {
 	return o.inflight.start(o.log, op, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(o.ctx, serviceTimeout)
+		ctx, cancel := context.WithTimeout(o.ctx, serviceTimeout+time.Duration(checkedSaves)*o.checkLimit())
 		defer cancel()
 		started := time.Now()
 		out, err := fn(ctx)
@@ -127,7 +132,7 @@ func (o *operations) moveToList(from, to, itemID int64, at domain.Placement, lis
 
 func (o *operations) addStatusAndApply(listID, itemID int64, name string, category domain.Category) tea.Cmd {
 	p := reloadPlan{statuses: true, summaries: true, items: map[int64]bool{allShownLists: true}}
-	return o.run("add status", p, func(ctx context.Context) (outcome, error) {
+	return o.runChecked("add status", 2, p, func(ctx context.Context) (outcome, error) {
 		key := slugify(name)
 		if _, err := o.statuses.Add(ctx, key, name, category); err != nil && !errors.Is(err, domain.ErrAlreadyExists) {
 			return outcome{}, err

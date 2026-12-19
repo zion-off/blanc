@@ -53,6 +53,10 @@ Press `A` to set the assignee of the selected item, or `@` for the focused list.
 
 A [plugin](/plugins) can offer actions on the items and lists assigned to it, such as opening the session behind an assignee. Press `p` on an item, or `P` on a list, to see them. If the plugin takes a moment, the menu opens with "Loading…", followed by the plugin's newest progress report, and fills when its answer arrives. Each is named after its plugin, as in `claude: Open session`. An action that needs text asks for it first. An action runs in the background while you keep using the view. While it runs, a notice at the bottom of the window says "Running “Open session”…" and stays up however long the action takes. Each progress report from the plugin replaces that text, after the action's label, as in `Open session: Sending the brief`. A notice that appears in the meantime shows for its usual 4 seconds, and then the running notice comes back. When the action ends, its result takes the place of the running notice.
 
+### Saving
+
+A save gives up after 10 seconds. When a [plugin](/plugins) checks changes before they are saved, a save waits up to 10 seconds plus the longest `check_timeout` among the plugins that check, so the store keeps its 10 seconds however long the check takes. Adding a status from the status menu saves twice, the status and then the item, so its deadline allows for two checks.
+
 ## Mouse
 
 | Action | Result |
