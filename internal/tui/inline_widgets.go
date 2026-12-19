@@ -6,6 +6,7 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -43,7 +44,8 @@ func (w *lineWidget) cursorRow() int { return 0 }
 
 func (w *lineWidget) view(width, _ int) []string {
 	w.input.SetWidth(max(1, width-1))
-	row := w.input.View()
+	w.input.SetCursor(w.input.Position())
+	row := ansi.Truncate(w.input.View(), width, "")
 	return []string{row + w.th.paint(nil, w.th.fillOnCard, 0, spaces(width-textWidth(row)))}
 }
 

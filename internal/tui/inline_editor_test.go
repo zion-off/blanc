@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -308,5 +309,30 @@ func TestInlineEditor_NotesBlockNeverExceedsTheRowsOffered(t *testing.T) {
 	b := r.ed.block(20, 6)
 	if len(b.lines) > 6 || b.cursor >= len(b.lines) {
 		t.Fatalf("block has %d rows with the cursor on %d, want at most 6", len(b.lines), b.cursor)
+	}
+}
+
+func TestLineWidget_NeverDrawsWiderThanItsWidth(t *testing.T) {
+	th := newTheme(themeDark, nil, cornersRounded)
+	long := "claude:ea9e625f-c713-4048-9ef3-09452373c0e3"
+	for _, width := range []int{12, 20, 30, 44, 60} {
+		w, _ := newLineWidget(th, long, "")
+		rows := w.view(width, 1)
+		if got := textWidth(rows[0]); got != width {
+			t.Errorf("width %d: the editor row is %d columns wide", width, got)
+		}
+	}
+}
+
+func TestLineWidget_KeepsTheCursorEndVisibleWhenTheValueIsLonger(t *testing.T) {
+	th := newTheme(themeDark, nil, cornersRounded)
+	long := "claude:ea9e625f-c713-4048-9ef3-09452373c0e3"
+	w, _ := newLineWidget(th, long, "")
+	row := ansi.Strip(w.view(20, 1)[0])
+	if !strings.Contains(row, "0e3") {
+		t.Errorf("the end of the value is not visible: %q", row)
+	}
+	if strings.Contains(row, "claude:") {
+		t.Errorf("the field shows the whole value instead of scrolling it: %q", row)
 	}
 }
