@@ -63,6 +63,11 @@ func editPlugins(path string, change func(current []string) (next, changed []str
 	if err != nil {
 		return PluginEdit{}, err
 	}
+	unlock, err := lockDirectory(filepath.Dir(target))
+	if err != nil {
+		return PluginEdit{}, fmt.Errorf("lock the directory of config %s: %w", path, err)
+	}
+	defer unlock()
 	return rewriteConfig(path, target, change)
 }
 

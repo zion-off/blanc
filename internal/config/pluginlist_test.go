@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/zion-off/blanc/internal/config"
@@ -157,5 +158,31 @@ func TestEditPlugins_RefusesADanglingSymlinkInsteadOfReplacingIt(t *testing.T) {
 	}
 	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
 		t.Errorf("the link was replaced: %v, %v", info, err)
+	}
+}
+
+func TestEditPlugins_ConcurrentEditsKeepEveryName(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "blanc", "config.toml")
+	names := []string{"a", "b", "c", "d", "e", "f", "g", "h"}
+	var wg sync.WaitGroup
+	for _, name := range names {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := config.EnablePlugins(path, []string{name}); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	data, _ := os.ReadFile(path)
+	for _, name := range names {
+		if !strings.Contains(string(data), `"`+name+`"`) {
+			t.Errorf("%s was lost: %s", name, data)
+		}
+	}
+	entries, _ := os.ReadDir(filepath.Dir(path))
+	if len(entries) != 1 {
+		t.Errorf("directory holds %d entries, want only config.toml", len(entries))
 	}
 }
