@@ -10,6 +10,7 @@ import (
 
 type layer struct {
 	present  bool
+	user     string
 	backend  string
 	logLevel string
 	logFile  string
@@ -25,6 +26,7 @@ type layer struct {
 func (base layer) overlay(top layer) layer {
 	merged := layer{
 		present:  base.present || top.present,
+		user:     first(top.user, base.user),
 		backend:  first(top.backend, base.backend),
 		logLevel: first(top.logLevel, base.logLevel),
 		logFile:  first(top.logFile, base.logFile),
@@ -54,6 +56,10 @@ func (base layer) overlay(top layer) layer {
 
 func (l layer) restrictedForProject(path string, builtinStores []string) (layer, []string) {
 	var warnings []string
+	if l.user != "" {
+		warnings = append(warnings, fmt.Sprintf("%s: ignored user; your name is only read from the user config", path))
+		l.user = ""
+	}
 	if l.backend != "" && !store.IsBareName(l.backend) {
 		warnings = append(warnings, fmt.Sprintf("%s: ignored backend %q; backend names must resolve on PATH and only the user config may set commands", path, l.backend))
 		l.backend = ""

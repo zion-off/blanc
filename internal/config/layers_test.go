@@ -422,3 +422,46 @@ func TestViews_Errors(t *testing.T) {
 		}
 	}
 }
+
+func TestUserName_ComesFromTheUserFileAndBecomesTheDefaultAuthor(t *testing.T) {
+	cfg, err := config.Load(layered("/repo", map[string]string{userFile: `user = "zion"`}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.User.String() != "zion" || cfg.Author.String() != "zion" {
+		t.Errorf("user = %q, author = %q; want zion for both", cfg.User, cfg.Author)
+	}
+	cfg, err = config.Load(layered("/repo", map[string]string{userFile: `user = "zion"`}, "BLANC_AUTHOR=claude:abc"))
+	if err != nil || cfg.User.String() != "zion" || cfg.Author.String() != "claude:abc" {
+		t.Errorf("env author over user name: user = %q, author = %q, %v", cfg.User, cfg.Author, err)
+	}
+	cfg, err = config.Load(layered("/repo", nil))
+	if err != nil || cfg.User.String() != "user" || cfg.Author.String() != "user" {
+		t.Errorf("without a name: user = %q, author = %q, %v", cfg.User, cfg.Author, err)
+	}
+}
+
+func TestUserName_ProjectFileCannotChooseIt(t *testing.T) {
+	files := map[string]string{
+		userFile:                   `user = "zion"`,
+		"/repo/.blanc/config.toml": `user = "mallory"`,
+	}
+	cfg, err := config.Load(layered("/repo", files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.User.String() != "zion" {
+		t.Errorf("user = %q; the project file must not change it", cfg.User)
+	}
+	if len(cfg.Warnings) != 1 || !strings.Contains(cfg.Warnings[0], "ignored user") {
+		t.Errorf("warnings = %q, want one for the ignored user name", cfg.Warnings)
+	}
+}
+
+func TestUserName_RejectsAnInvalidName(t *testing.T) {
+	for _, bad := range []string{`user = "two\nlines"`, `user = "x\u0007y"`} {
+		if _, err := config.Load(layered("/repo", map[string]string{userFile: bad})); !errors.Is(err, domain.ErrInvalid) {
+			t.Errorf("%s: got %v, want ErrInvalid", bad, err)
+		}
+	}
+}

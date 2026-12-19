@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/zion-off/blanc/internal/cli/render"
-	"github.com/zion-off/blanc/internal/domain"
 )
 
 func Run(ctx context.Context, deps Deps, args []string) int {
@@ -85,11 +84,11 @@ func (a *application) openInteractive(ctx context.Context, global Global, flags 
 		writeRootHelp(a.Env.Stderr, a.Registry)
 		return errUsagePrinted
 	}
-	global.Author = domain.UserAuthor.String()
 	cfg, err := a.Config.Load(global)
 	if err != nil {
 		return err
 	}
+	global.Author = cfg.User.String()
 	view, err := resolveView(flags, cfg.Views)
 	if err != nil {
 		return err

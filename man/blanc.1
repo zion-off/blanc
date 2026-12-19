@@ -334,7 +334,7 @@ Print one JSON object per line.
 .SS Settings
 .TP
 .B config show
-Print the resolved configuration without opening the store: backend, store options, log level, log file, theme, corners, color overrides, views, the config files that were read, the number and events of the hooks, and key overrides.
+Print the resolved configuration without opening the store: user name, backend, store options, log level, log file, theme, corners, color overrides, views, the config files that were read, the number and events of the hooks, and key overrides.
 The values of store options whose name contains password, secret, token or key are masked.
 Hook commands are not printed.
 Warnings about ignored settings go to standard error.
@@ -387,8 +387,10 @@ These options are accepted by every command.
 .TP
 .BI \-\-author " NAME"
 Record the changes made by this command as made by NAME, for the creator and last author stored on items and lists and for the author in events and hook payloads.
-The default is user.
-The interactive view always records its changes as user.
+The default is the
+.B user
+name of the config file, or user when there is none.
+The interactive view always records its changes as that name.
 .TP
 .BI \-\-backend " NAME"
 Data store backend.
@@ -490,7 +492,9 @@ Cancelled with Ctrl+C, or a confirmation was declined.
 .TP
 .B BLANC_AUTHOR
 Author recorded for the changes made by a command.
-The default is user.
+The default is the
+.B user
+name of the config file, or user when there is none.
 The
 .B \-\-author
 option wins over it.
@@ -547,8 +551,10 @@ The default is
 .I .blanc/config.toml
 Project configuration.
 It is found by walking up from the current directory and is read after the user file, so it wins over it.
-A project file cannot define hooks or
-.BR log_file ,
+A project file cannot define hooks,
+.B log_file
+or
+.BR user ,
 and it cannot configure a backend that is not built in; its backend must be a bare name without a path separator.
 Such settings are ignored with a warning, because a file that arrives with a repository must not be able to run its own programs or change the address, options or program configured for an external backend.
 A project file can still select any backend found on

@@ -1,7 +1,9 @@
 package cli_test
 
 import (
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -249,5 +251,43 @@ func withEnviron(sources func(config.Overrides) config.Sources, extra ...string)
 		src := sources(o)
 		src.Environ = append(src.Environ, extra...)
 		return src
+	}
+}
+
+func writeUserConfig(t *testing.T, h *harness, body string) {
+	t.Helper()
+	dir := filepath.Join(h.home, "config", "blanc")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConfiguredUserNameIsTheDefaultAuthorAndTheInteractiveAuthor(t *testing.T) {
+	h := newHarness(t)
+	writeUserConfig(t, h, `user = "zion"`)
+	h.must("list", "add", "Work")
+	var added, flagged map[string]any
+	if err := json.Unmarshal([]byte(h.must("item", "add", "Work", "a", "--json")), &added); err != nil {
+		t.Fatal(err)
+	}
+	if added["created_by"] != "zion" {
+		t.Errorf("created_by = %v, want zion", added["created_by"])
+	}
+	if err := json.Unmarshal([]byte(h.must("--author", "claude:abc", "item", "add", "Work", "b", "--json")), &flagged); err != nil {
+		t.Fatal(err)
+	}
+	if flagged["created_by"] != "claude:abc" {
+		t.Errorf("created_by = %v, want claude:abc", flagged["created_by"])
+	}
+
+	h = newHarness(t).terminal()
+	writeUserConfig(t, h, `user = "zion"`)
+	h.opener.Sources = withEnviron(h.opener.Sources, "BLANC_AUTHOR=claude:abc")
+	h.must("--author", "mark:7")
+	if got := h.tui.runtime.Config.Author.String(); got != "zion" {
+		t.Errorf("interactive author = %q, want zion", got)
 	}
 }

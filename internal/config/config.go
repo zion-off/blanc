@@ -31,6 +31,7 @@ const (
 type Hook = hooks.Spec
 
 type Config struct {
+	User     domain.Author
 	Author   domain.Author
 	Backend  string
 	Store    map[string]string
@@ -83,7 +84,11 @@ func Load(src Sources) (Config, error) {
 	merged := user.overlay(project)
 	env := parseEnv(src.Environ)
 
-	author, err := domain.ParseAuthor(first(src.Overrides.Author, env[EnvAuthor], domain.UserAuthor.String()))
+	person, err := domain.ParseAuthor(first(merged.user, domain.UserAuthor.String()))
+	if err != nil {
+		return Config{}, err
+	}
+	author, err := domain.ParseAuthor(first(src.Overrides.Author, env[EnvAuthor], person.String()))
 	if err != nil {
 		return Config{}, err
 	}
@@ -112,6 +117,7 @@ func Load(src Sources) (Config, error) {
 		return Config{}, err
 	}
 	return Config{
+		User:     person,
 		Author:   author,
 		Backend:  backend,
 		Store:    options,
