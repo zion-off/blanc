@@ -65,7 +65,7 @@ func (l *List) Apply(p ListPatch, by Author, now time.Time) error {
 		next.Name = name
 	}
 	if p.Assignee != nil {
-		assignee, err := singleLine("assignee", *p.Assignee, MaxAssigneeLen, false)
+		assignee, err := ParseAssignee(*p.Assignee)
 		if err != nil {
 			return err
 		}

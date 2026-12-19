@@ -31,6 +31,19 @@ func TestIsDigits(t *testing.T) {
 	}
 }
 
+func TestParseAssignee(t *testing.T) {
+	for raw, want := range map[string]string{"": "", "  claude:abc ": "claude:abc", strings.Repeat("a", 100): strings.Repeat("a", 100)} {
+		if got, err := domain.ParseAssignee(raw); err != nil || got != want {
+			t.Errorf("ParseAssignee(%q) = %q, %v; want %q", raw, got, err, want)
+		}
+	}
+	for _, raw := range []string{"a\nb", "a\rb", strings.Repeat("é", 101)} {
+		if _, err := domain.ParseAssignee(raw); !errors.Is(err, domain.ErrInvalid) {
+			t.Errorf("ParseAssignee(%q) = %v, want invalid", raw, err)
+		}
+	}
+}
+
 func TestListApply_IsAtomic(t *testing.T) {
 	l, _ := domain.NewList("Work", "sam", domain.UserAuthor, now)
 	badName, goodAssignee := "", "alex"

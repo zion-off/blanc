@@ -83,7 +83,7 @@ func (it *Item) Apply(p ItemPatch, by Author, now time.Time) error {
 		next.Status = status
 	}
 	if p.Assignee != nil {
-		assignee, err := singleLine("assignee", *p.Assignee, MaxAssigneeLen, false)
+		assignee, err := ParseAssignee(*p.Assignee)
 		if err != nil {
 			return err
 		}
