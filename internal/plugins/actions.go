@@ -42,7 +42,7 @@ func (a *Actions) Actions(ctx context.Context, subject app.Subject) ([]app.Actio
 		return nil, nil
 	}
 	if err := p.menuDescribed(ctx, "actions", started); err != nil {
-		return nil, fmt.Errorf("%s: %w", p.spec.Name, err)
+		return nil, p.named(err)
 	}
 	var actions []app.Action
 	err := p.call(ctx, exchange{
@@ -71,7 +71,7 @@ func (a *Actions) Actions(ctx context.Context, subject app.Subject) ([]app.Actio
 		},
 	})
 	if err != nil {
-		return nil, err
+		return nil, p.named(err)
 	}
 	return actions, nil
 }
@@ -102,7 +102,7 @@ func (a *Actions) Run(ctx context.Context, subject app.Subject, action app.Actio
 		return "", fmt.Errorf("%s: does not own the assignee %q", action.Source, subject.Assignee())
 	}
 	if err := p.description(ctx).unsupported(); err != nil {
-		return "", fmt.Errorf("%s: %w", p.spec.Name, err)
+		return "", p.named(err)
 	}
 	in := runInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject)}
 	if action.Input != nil {
@@ -126,5 +126,8 @@ func (a *Actions) Run(ctx context.Context, subject app.Subject, action app.Actio
 			return nil, nil
 		},
 	})
-	return message, err
+	if err != nil {
+		return "", p.named(err)
+	}
+	return message, nil
 }

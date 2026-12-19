@@ -60,7 +60,7 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	attrs = append(attrs, x.attrs...)
 	if !p.calls.begin() {
 		p.log.InfoContext(ctx, "plugin call skipped", append(attrs, "outcome", outcomeClosed)...)
-		return fmt.Errorf("%s: %w", p.spec.Name, errClosed)
+		return errClosed
 	}
 	defer p.calls.end()
 	var stdin []byte
@@ -68,7 +68,7 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 		var err error
 		if stdin, err = json.Marshal(x.input); err != nil {
 			p.log.ErrorContext(ctx, "plugin call failed", append(attrs, "outcome", outcomeFailed, "error", err)...)
-			return fmt.Errorf("%s: %w", p.spec.Name, err)
+			return err
 		}
 	}
 	started := time.Now()
@@ -91,12 +91,12 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	if err != nil {
 		outcome, reason := failureOf(ctx, callCtx, x.limit, res, err)
 		p.log.Log(ctx, failureLevel(outcome), "plugin call failed", append(attrs, "outcome", outcome)...)
-		return p.failure(res, reason)
+		return errors.New(failureReason(res, reason))
 	}
 	if out.cut {
 		reason := fmt.Sprintf("output exceeds %d MiB", stdoutLimit>>20)
 		p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", outcomeInvalidOutput, "error", reason)...)
-		return fmt.Errorf("%s: %s", p.spec.Name, reason)
+		return errors.New(reason)
 	}
 	if x.decode != nil {
 		var counts []any
@@ -106,7 +106,7 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 		if decodeErr != nil {
 			reason := describeOutputError(decodeErr)
 			p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", outcomeInvalidOutput, "error", reason)...)
-			return fmt.Errorf("%s: %s", p.spec.Name, reason)
+			return errors.New(reason)
 		}
 		attrs = append(attrs, counts...)
 	}
@@ -148,11 +148,13 @@ func (p *plugin) relay(ctx context.Context) func(string) {
 	return func(text string) { app.ReportProgress(ctx, app.Report{Source: p.spec.Name, Text: text}) }
 }
 
-func (p *plugin) failure(res result, reason string) error {
+func (p *plugin) named(err error) error { return fmt.Errorf("%s: %w", p.spec.Name, err) }
+
+func failureReason(res result, reason string) string {
 	if line := firstLine(res.stderr); line != "" {
-		return fmt.Errorf("%s: %s", p.spec.Name, line)
+		return line
 	}
-	return fmt.Errorf("%s: %s", p.spec.Name, reason)
+	return reason
 }
 
 func firstLine(text string) string {

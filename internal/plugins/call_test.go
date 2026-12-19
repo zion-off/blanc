@@ -88,8 +88,8 @@ func TestCall_FailureIsTheFirstLineOfStandardErrorOrTheExitStatus(t *testing.T) 
 	cases := []struct {
 		name, stderr, want string
 	}{
-		{"stderr", "\n  no such ticket  \nsecond line\n", "ci: no such ticket"},
-		{"silent", "", "ci: exited with status 3"},
+		{"stderr", "\n  no such ticket  \nsecond line\n", "no such ticket"},
+		{"silent", "", "exited with status 3"},
 	}
 	for _, tc := range cases {
 		exec := &fakeExecutor{reply: func(context.Context, string, []string, []byte) (fakeReply, error) {
@@ -127,7 +127,7 @@ func TestCall_InvalidOutputIsAFailureThatDoesNotLogTheOutput(t *testing.T) {
 		var v map[string]string
 		return nil, json.Unmarshal(out, &v)
 	}})
-	if err == nil || !strings.HasPrefix(err.Error(), "ci: output is not valid JSON") {
+	if err == nil || !strings.HasPrefix(err.Error(), "output is not valid JSON") {
 		t.Errorf("error = %v", err)
 	}
 	if lines := logs.lines("plugin call failed"); len(lines) != 1 || !strings.Contains(lines[0], `outcome="invalid output"`) || strings.Contains(logs.String(), "oops") {
@@ -171,7 +171,7 @@ func TestProcessExecutor_TimeoutKillsTheProcessGroup(t *testing.T) {
 	if elapsed := time.Since(started); elapsed > time.Second {
 		t.Errorf("a 100ms call took %v; the sleep outlived the plugin", elapsed)
 	}
-	if err == nil || err.Error() != "slow: timed out after 100ms" {
+	if err == nil || err.Error() != "timed out after 100ms" {
 		t.Errorf("error = %v", err)
 	}
 	if lines := logs.lines("plugin call failed"); len(lines) != 1 || !strings.Contains(lines[0], `outcome="timed out"`) || !strings.Contains(lines[0], "limit=100ms") {
@@ -255,7 +255,7 @@ func TestProcessExecutor_AKilledPluginReportsTheSignal(t *testing.T) {
 	log, logs := newLog()
 	p := newSet([]Spec{{Name: "ci"}}, Settings{}, log, processExecutor{}, func(string) (string, error) { return path, nil }).plugins[0]
 	err := p.call(context.Background(), exchange{verb: "run", action: "x", limit: 5 * time.Second})
-	if err == nil || err.Error() != "ci: signal: killed" {
+	if err == nil || err.Error() != "signal: killed" {
 		t.Errorf("error = %v, want the signal rather than an exit status of -1", err)
 	}
 	if lines := logs.lines("plugin call failed"); len(lines) != 1 || !strings.Contains(lines[0], "outcome=failed") || !strings.Contains(lines[0], "exit_code=-1") {
@@ -289,7 +289,7 @@ func TestCall_OutputOverTheLimitIsAFailure(t *testing.T) {
 		decoded = true
 		return nil, nil
 	}})
-	if err == nil || err.Error() != "ci: output exceeds 1 MiB" || decoded {
+	if err == nil || err.Error() != "output exceeds 1 MiB" || decoded {
 		t.Errorf("error = %v, decoded %v", err, decoded)
 	}
 	if lines := logs.lines("plugin call failed"); len(lines) != 1 || !strings.Contains(lines[0], `outcome="invalid output"`) || !strings.Contains(lines[0], `error="output exceeds 1 MiB"`) {
@@ -306,7 +306,7 @@ func TestCall_CancelledCallerIsNotATimeout(t *testing.T) {
 	p := newSet([]Spec{{Name: "ci"}}, Settings{}, log, exec, foundAt("/p")).plugins[0]
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := p.call(ctx, exchange{verb: "suggest", limit: time.Hour}); err == nil || err.Error() != "ci: cancelled" {
+	if err := p.call(ctx, exchange{verb: "suggest", limit: time.Hour}); err == nil || err.Error() != "cancelled" {
 		t.Errorf("error = %v", err)
 	}
 	if lines := logs.calls("suggest"); len(lines) != 1 || !strings.Contains(lines[0], "outcome=cancelled") || !strings.Contains(lines[0], "level=INFO") {
@@ -323,7 +323,7 @@ func TestCall_TheCallersDeadlineIsATimeoutLoggedAsAWarning(t *testing.T) {
 	p := newSet([]Spec{{Name: "ci"}}, Settings{}, log, exec, foundAt("/p")).plugins[0]
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if err := p.call(ctx, exchange{verb: "suggest", limit: time.Hour}); err == nil || err.Error() != "ci: timed out at the caller's deadline" {
+	if err := p.call(ctx, exchange{verb: "suggest", limit: time.Hour}); err == nil || err.Error() != "timed out at the caller's deadline" {
 		t.Errorf("error = %v", err)
 	}
 	if lines := logs.calls("suggest"); len(lines) != 1 || !strings.Contains(lines[0], `outcome="timed out"`) || !strings.Contains(lines[0], "level=WARN") {
