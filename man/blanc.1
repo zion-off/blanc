@@ -361,6 +361,66 @@ then
 Print JSON.
 .RE
 .TP
+.BI "plugins install " NAME[@VERSION] ...
+Install the latest release of each plugin as the program
+.BI blanc\-plugin\- name
+in
+.IR PREFIX /bin.
+The download is checked against the checksums published with the release before anything is written, and the program replaces an installed one only when it is complete.
+.IP
+.I NAME
+and
+.IB NAME @latest
+install the latest release, and leave a plugin alone that is already at it.
+.IB NAME @ VERSION ,
+such as
+.B claude@0.1.0
+or
+.BR claude@v0.1.0 ,
+always installs exactly that release over what is there, which also downgrades.
+.IP
+Each plugin is then enabled: its name is added to
+.B plugins
+in the user configuration file, which is created when it does not exist.
+Only that line changes.
+If the line cannot be edited safely, for example because the list contains a comment, the plugins stay installed and the command fails with a message.
+An unknown name or version is a usage error and stops the command before anything is installed.
+Warns when the program is not the first of its name on
+.BR PATH .
+On a terminal it prints one line for each plugin; otherwise it prints the names of the plugins that changed or were enabled.
+.RS
+.TP
+.BI \-\-prefix " DIR"
+Install under
+.IR DIR /bin.
+.TP
+.B \-\-no\-enable
+Do not add the plugins to
+.BR plugins .
+.TP
+.B \-\-json
+Print what was done as JSON: name, version, previous version, action, source, whether the plugin is enabled, whether this command enabled it, and path.
+The action is installed, updated, reinstalled or unchanged.
+.RE
+.TP
+.B plugins update
+.RI [ NAME ]...
+Reinstall the installed plugins from their latest release.
+Without NAME every installed plugin is updated.
+A plugin is always replaced, even when it is already at the latest release or is a newer or local build.
+A plugin that is not installed is left alone; naming one is an error.
+It takes names only, and does not change
+.BR plugins .
+.RS
+.TP
+.BI \-\-prefix " DIR"
+Update the programs in
+.IR DIR /bin.
+.TP
+.B \-\-json
+Print what was done as JSON.
+.RE
+.TP
 .BI "plugins enable " NAME ...
 Add each plugin to
 .B plugins
@@ -722,6 +782,10 @@ Log file.
 The default is
 .IR ~/.local/state/blanc/blanc.log .
 .TP
+.I ~/.local/bin/blanc\-plugin\-name
+A plugin program installed by
+.BR "blanc plugins install" .
+.TP
 .I $XDG_STATE_HOME/blanc/plugins.json
 What each plugin answered to
 .BR describe ,
@@ -940,11 +1004,14 @@ blanc watch Work
 .RE
 .fi
 .PP
-List the plugins and stop using one:
+See which plugins are available, install and enable one, install a version, and update the installed ones:
 .PP
 .nf
 .RS
 blanc plugins
+blanc plugins install claude
+blanc plugins install claude@v0.1.0
+blanc plugins update
 blanc plugins disable claude
 .RE
 .fi
