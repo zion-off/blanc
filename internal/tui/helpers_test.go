@@ -997,6 +997,13 @@ func forList(id int64) func(hitTarget) bool { return func(t hitTarget) bool { re
 
 func forItem(id int64) func(hitTarget) bool { return func(t hitTarget) bool { return t.item == id } }
 
+func (h *harness) clickAsync(kind hitKind, match func(hitTarget) bool) {
+	h.t.Helper()
+	r := h.regionOf(kind, match)
+	x := r.x + r.w/2
+	h.sendAsync(tea.MouseClickMsg{X: x, Y: r.y, Button: tea.MouseLeft}, tea.MouseReleaseMsg{X: x, Y: r.y, Button: tea.MouseLeft})
+}
+
 func (h *harness) clickRegion(kind hitKind, match func(hitTarget) bool) {
 	h.t.Helper()
 	r := h.regionOf(kind, match)
