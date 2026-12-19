@@ -13,6 +13,7 @@ type ChangeChecker interface {
 
 type Verdict struct {
 	Refusals []Refusal
+	Failures []FailedCheck
 }
 
 type Refusal struct {
@@ -21,6 +22,15 @@ type Refusal struct {
 }
 
 func (r Refusal) String() string { return r.Source + " refused: " + r.Reason }
+
+type FailedCheck struct {
+	Source string
+	Reason string
+}
+
+func (f FailedCheck) String() string { return "saved without " + f.Check() }
+
+func (f FailedCheck) Check() string { return f.Source + "'s check: " + f.Reason }
 
 type RefusedError struct {
 	Refusals []Refusal
@@ -36,12 +46,25 @@ func (e *RefusedError) Lines() []string {
 	return lines
 }
 
+type failedChecksKey struct{}
+
+func WithFailedChecks(ctx context.Context, to func(FailedCheck)) context.Context {
+	return context.WithValue(ctx, failedChecksKey{}, to)
+}
+
+func reportFailedCheck(ctx context.Context, f FailedCheck) {
+	if to, ok := ctx.Value(failedChecksKey{}).(func(FailedCheck)); ok {
+		to(f)
+	}
+}
+
 type noChecks struct{}
 
 func (noChecks) Check(context.Context, []domain.Event) Verdict { return Verdict{} }
 
 type recording struct {
-	rec Recorder
+	rec      Recorder
+	failures []FailedCheck
 }
 
 func (c *recording) check(ctx context.Context, events ...domain.Event) error {
@@ -56,11 +79,15 @@ func (c *recording) check(ctx context.Context, events ...domain.Event) error {
 	if len(verdict.Refusals) > 0 {
 		return &RefusedError{Refusals: verdict.Refusals}
 	}
+	c.failures = verdict.Failures
 	return nil
 }
 
 func (c *recording) publish(ctx context.Context, events ...domain.Event) {
 	for _, e := range events {
 		c.rec.Publish(ctx, e)
+	}
+	for _, f := range c.failures {
+		reportFailedCheck(ctx, f)
 	}
 }
