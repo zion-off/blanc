@@ -307,7 +307,24 @@ func TestCall_CancelledCallerIsNotATimeout(t *testing.T) {
 	if err := p.call(ctx, exchange{verb: "suggest", limit: time.Hour}); err == nil || err.Error() != "ci: cancelled" {
 		t.Errorf("error = %v", err)
 	}
-	if !strings.Contains(logs.String(), "outcome=cancelled") {
-		t.Errorf("log = %s", logs)
+	if lines := logs.calls("suggest"); len(lines) != 1 || !strings.Contains(lines[0], "outcome=cancelled") || !strings.Contains(lines[0], "level=INFO") {
+		t.Errorf("log = %q, want the cancelled call at info level, below the warning a failure gets", lines)
+	}
+}
+
+func TestCall_TheCallersDeadlineIsATimeoutLoggedAsAWarning(t *testing.T) {
+	exec := &fakeExecutor{reply: func(ctx context.Context, _ string, _ []string, _ []byte) (result, error) {
+		<-ctx.Done()
+		return result{exitCode: -1}, errors.New("signal: killed")
+	}}
+	log, logs := newLog()
+	p := newSet([]Spec{{Name: "ci"}}, Settings{}, log, exec, foundAt("/p")).plugins[0]
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if err := p.call(ctx, exchange{verb: "suggest", limit: time.Hour}); err == nil || err.Error() != "ci: timed out at the caller's deadline" {
+		t.Errorf("error = %v", err)
+	}
+	if lines := logs.calls("suggest"); len(lines) != 1 || !strings.Contains(lines[0], `outcome="timed out"`) || !strings.Contains(lines[0], "level=WARN") {
+		t.Errorf("log = %q, want a timeout at warn level, not a cancel", lines)
 	}
 }

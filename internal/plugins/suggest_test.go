@@ -244,6 +244,42 @@ func TestSuggester_CancellingTheContextEndsTheCallsAndClosesTheStream(t *testing
 	}
 }
 
+func TestSuggester_ADescribeTheCallerCancelledIsLoggedAsCancelled(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	exec := replying(map[string]verbReplies{"blanc-plugin-slow": {"describe": func(context.Context, []byte) (result, error) {
+		<-release
+		return result{}, nil
+	}}})
+	set, logs := testSet(exec, Spec{Name: "slow"})
+	ctx, cancel := context.WithCancel(context.Background())
+	offers := NewSuggester(set).Suggest(ctx, app.ItemSubject(domain.Item{}), "")
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	receive(t, offers)
+	lines := logs.lines("plugin call skipped")
+	if len(lines) != 1 || !strings.Contains(lines[0], "outcome=cancelled") || !strings.Contains(lines[0], "level=INFO") {
+		t.Errorf("log = %q, want the cancelled wait for describe logged as cancelled at info", lines)
+	}
+}
+
+func TestSuggester_ADescribeCutShortByTheCallersDeadlineIsNotACancel(t *testing.T) {
+	release := make(chan struct{})
+	defer close(release)
+	exec := replying(map[string]verbReplies{"blanc-plugin-slow": {"describe": func(context.Context, []byte) (result, error) {
+		<-release
+		return result{}, nil
+	}}})
+	set, logs := testSet(exec, Spec{Name: "slow"})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	receive(t, NewSuggester(set).Suggest(ctx, app.ItemSubject(domain.Item{}), ""))
+	lines := logs.lines("plugin call skipped")
+	if len(lines) != 1 || strings.Contains(lines[0], "outcome=cancelled") || !strings.Contains(lines[0], "deadline exceeded") {
+		t.Errorf("log = %q, want the caller's deadline and not a cancel", lines)
+	}
+}
+
 func TestSuggester_SkipsAPluginOfAnotherProtocolVersion(t *testing.T) {
 	exec := replying(map[string]verbReplies{"blanc-plugin-new": {
 		"describe": stdout(`{"protocol_version":2}`),

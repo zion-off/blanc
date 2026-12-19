@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -82,8 +83,8 @@ func (p *plugin) menuReady(ctx context.Context, verb string, started time.Time) 
 	d, err := p.descriptionBy(ctx, started.Add(p.spec.MenuTimeout()))
 	if err != nil {
 		outcome := "skipped: " + err.Error()
-		if ctx.Err() != nil {
-			outcome = "cancelled"
+		if errors.Is(ctx.Err(), context.Canceled) {
+			outcome = outcomeCancelled
 		}
 		p.log.InfoContext(ctx, "plugin call skipped", "plugin", p.spec.Name, "verb", verb, "duration", time.Since(started), "outcome", outcome)
 		return false
