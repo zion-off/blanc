@@ -26,3 +26,10 @@ type Subject struct {
 	List       *Record `json:"list"`
 	AssigneeID string  `json:"assignee_id"`
 }
+
+func (s Subject) Record() (string, *Record) {
+	if s.Item != nil {
+		return "item", s.Item
+	}
+	return "list", s.List
+}
