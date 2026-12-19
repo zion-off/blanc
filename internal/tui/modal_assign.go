@@ -38,7 +38,7 @@ func (m *assignModal) resize(termW, termH int) {
 	m.menu.limit(termH - assignBaseHeight)
 }
 
-func (m *assignModal) saving() *saveState { return m.prompt.save }
+func (m *assignModal) saving() saveGuard { return m.prompt.save }
 
 func (m *assignModal) buttonRow() int {
 	return assignMenuFirstRow + m.menu.rows() + m.prompt.save.noteRows()

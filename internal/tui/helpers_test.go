@@ -603,15 +603,15 @@ func (h *harness) awaitGrace() {
 
 func (h *harness) awaitShows(text func() string, want string) {
 	h.t.Helper()
-	if text() == want {
+	if shows(text(), want) {
 		return
 	}
 	defer func() {
-		if got := text(); got != want {
+		if got := text(); !shows(got, want) {
 			h.t.Errorf("shows %q, want %q", got, want)
 		}
 	}()
-	h.await(func(tea.Msg) bool { return text() == want })
+	h.await(func(tea.Msg) bool { return shows(text(), want) })
 }
 
 func (h *harness) settleFor(d time.Duration) {

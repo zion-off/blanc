@@ -382,16 +382,19 @@ func (b *barView) paintAdd(l *ln, f barFit) {
 			open, closer = "(", ")"
 		}
 		l.put(t, t.accentText, t.bg, attrBold, open)
+		inner := b.addWidth(f) - 2
 		body := ln{}
-		if before == "" && after == "" {
+		switch progress := b.field.progress(); {
+		case progress != "":
+			body.put(t, t.dim, t.card, 0, fit(before+after+progressGap+progress, inner-1))
+		case before == "" && after == "":
 			body.put(t, t.dim, t.card, 0, "List name")
 			body.put(t, t.accentText, t.card, 0, "▏")
-		} else {
+		default:
 			body.put(t, t.text, t.card, 0, before)
 			body.put(t, t.accentText, t.card, 0, "▏")
 			body.put(t, t.text, t.card, 0, after)
 		}
-		inner := b.addWidth(f) - 2
 		if body.w > inner {
 			cut := ansi.TruncateLeft(body.String(), body.w-inner, "")
 			l.write(cut)

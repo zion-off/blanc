@@ -59,7 +59,7 @@ func TestConfirmModal_Keys(t *testing.T) {
 func TestPickerModal_KeysAndBounds(t *testing.T) {
 	picked := -1
 	opts := []pickerOption{{label: "a"}, {label: "b"}, {label: "c"}}
-	m := newPickerModal(newTheme(themeDark, nil, cornersRounded), "T", opts, 0, func(i int) tea.Cmd { picked = i; return nil })
+	m := newPickerModal(newTheme(themeDark, nil, cornersRounded), "T", opts, 0, func(_ *noticeSave, i int) tea.Cmd { picked = i; return nil })
 	m.update(keyMsg("k"))
 	if m.cursor != 0 {
 		t.Error("cursor must not go above the first row")
@@ -101,7 +101,7 @@ func TestPickerModal_WhileLoadingOnlyClosesAndThenFills(t *testing.T) {
 	}
 	picked, stale := -1, 0
 	filled := newLoadingPickerModal(newTheme(themeDark, nil, cornersRounded), "T", func() { stale++ })
-	filled.fill([]pickerOption{{label: "a"}, {label: "b"}}, 0, func(i int) tea.Cmd { picked = i; return nil })
+	filled.fill([]pickerOption{{label: "a"}, {label: "b"}}, 0, func(_ *noticeSave, i int) tea.Cmd { picked = i; return nil })
 	stack.push(filled)
 	stack.cancelTop()
 	if stale != 0 {
@@ -116,7 +116,7 @@ func TestPickerModal_WhileLoadingOnlyClosesAndThenFills(t *testing.T) {
 	if _, done := filled.update(keyMsg("enter")); !done || picked != 1 {
 		t.Fatalf("enter on the filled picker: picked %d, done %t", picked, done)
 	}
-	filled.fill([]pickerOption{{label: "a", glyph: "●"}, {label: "b"}}, 1, func(int) tea.Cmd { return nil })
+	filled.fill([]pickerOption{{label: "a", glyph: "●"}, {label: "b"}}, 1, func(*noticeSave, int) tea.Cmd { return nil })
 	if !filled.glyphs || filled.cursor != 1 {
 		t.Fatalf("refilled picker: glyph column %t, cursor %d", filled.glyphs, filled.cursor)
 	}
@@ -127,7 +127,7 @@ func TestPickerModal_ScrollsWhenLong(t *testing.T) {
 	for i := range opts {
 		opts[i] = pickerOption{label: "row"}
 	}
-	m := newPickerModal(newTheme(themeDark, nil, cornersRounded), "T", opts, 25, func(int) tea.Cmd { return nil })
+	m := newPickerModal(newTheme(themeDark, nil, cornersRounded), "T", opts, 25, func(*noticeSave, int) tea.Cmd { return nil })
 	if m.vp.offset == 0 {
 		t.Error("starting on a far row should scroll it into view")
 	}

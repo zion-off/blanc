@@ -123,7 +123,7 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 	case jobGraceMsg:
 		msg.job.grace()
 	case jobReportMsg:
-		return msg.job.owner.reported(msg.job)
+		return msg.to.reported(msg.job)
 	case suggestionsMsg:
 		return m.ctl.suggest.deliver(msg)
 	case actionsLoadingMsg:
@@ -220,12 +220,15 @@ func (m *model) popoverKey(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *model) fieldKey(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "enter":
-		return m.ctl.submitNewList()
-	case "esc", "ctrl+c":
-		m.ctl.cancelNewList()
+	if !m.ov.field.admits(msg) {
 		return nil
+	}
+	switch {
+	case isCancelKey(msg):
+		m.ov.field.close()
+		return nil
+	case msg.String() == "enter":
+		return m.ctl.submitNewList()
 	}
 	return m.ov.field.update(msg)
 }
@@ -236,8 +239,10 @@ func (m *model) onPaste(msg tea.PasteMsg) tea.Cmd {
 		return m.ov.modals.update(msg)
 	case m.ov.editor.active():
 		return m.ov.editor.paste(msg)
-	case m.ov.field.active:
+	case m.ov.field.active && m.ov.field.admits(msg):
 		return m.ov.field.update(msg)
+	case m.ov.field.active:
+		return nil
 	}
 	if cd := m.ws.focused(); cd != nil && cd.filtering {
 		return m.ctl.filterPaste(cd, msg)

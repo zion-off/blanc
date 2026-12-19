@@ -228,8 +228,8 @@ func actionOptions(actions []app.Action) []pickerOption {
 	return options
 }
 
-func (c *controller) actionPicked(msg actionsMsg) func(int) tea.Cmd {
-	return func(idx int) tea.Cmd { return c.startAction(msg.subject, msg.actions[idx]) }
+func (c *controller) actionPicked(msg actionsMsg) func(*noticeSave, int) tea.Cmd {
+	return func(_ *noticeSave, idx int) tea.Cmd { return c.startAction(msg.subject, msg.actions[idx]) }
 }
 
 func actionsTitle(name string) string { return "Actions for “" + truncate(name, 20) + "”" }

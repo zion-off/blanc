@@ -18,6 +18,7 @@ const (
 type newListField struct {
 	active bool
 	input  textinput.Model
+	save   *noticeSave
 }
 
 func newNewListField(th *theme) *newListField {
@@ -30,9 +31,15 @@ func newNewListField(th *theme) *newListField {
 
 func (f *newListField) open() tea.Cmd {
 	f.active = true
+	f.save = &noticeSave{}
+	f.save.whenSaved(f.close)
 	f.input.SetValue("")
 	return f.input.Focus()
 }
+
+func (f *newListField) admits(msg tea.Msg) bool { return admitted(f.save, msg, f.close) }
+
+func (f *newListField) progress() string { return f.save.progress() }
 
 func (f *newListField) close() {
 	f.active = false

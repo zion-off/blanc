@@ -35,7 +35,7 @@ func newConfirmModal(th *theme, spec confirmSpec, log *slog.Logger, onConfirm fu
 	return m
 }
 
-func (m *confirmModal) saving() *saveState { return m.save }
+func (m *confirmModal) saving() saveGuard { return m.save }
 
 func (m *confirmModal) buttonRow() int {
 	return 2 + len(m.message) + m.save.noteRows()
