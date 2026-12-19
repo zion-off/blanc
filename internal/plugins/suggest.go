@@ -45,7 +45,7 @@ func (s *Suggester) Suggest(ctx context.Context, subject app.Subject, query stri
 
 func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string) []app.Suggestion {
 	started := time.Now()
-	if !p.menuReady(ctx, "suggest", started) {
+	if p.menuDescribed(ctx, "suggest", started) != nil {
 		return nil
 	}
 	var kept []app.Suggestion
@@ -80,7 +80,7 @@ func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string)
 	return kept
 }
 
-func (p *plugin) menuReady(ctx context.Context, verb string, started time.Time) bool {
+func (p *plugin) menuDescribed(ctx context.Context, verb string, started time.Time) error {
 	d, err := p.descriptionBy(ctx, started.Add(p.spec.MenuTimeout()))
 	if err != nil {
 		outcome := "skipped: " + err.Error()
@@ -88,9 +88,9 @@ func (p *plugin) menuReady(ctx context.Context, verb string, started time.Time) 
 			outcome = outcomeCancelled
 		}
 		p.log.InfoContext(ctx, "plugin call skipped", "plugin", p.spec.Name, "verb", verb, "duration", time.Since(started), "outcome", outcome)
-		return false
+		return err
 	}
-	return d.supported()
+	return d.unsupported()
 }
 
 func (p *plugin) suggestion(o offeredSuggestion) (app.Suggestion, string) {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,6 +32,13 @@ type description struct {
 }
 
 func (d description) supported() bool { return d.protocolVersion == ProtocolVersion }
+
+func (d description) unsupported() error {
+	if d.supported() {
+		return nil
+	}
+	return fmt.Errorf("protocol version %d is not supported", d.protocolVersion)
+}
 
 func (d description) subscribes(event string) bool { return slices.Contains(d.subscribe, event) }
 
