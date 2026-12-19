@@ -22,13 +22,16 @@ type fakeAssignees struct {
 	bounded  bool
 }
 
-func (f *fakeAssignees) Suggest(ctx context.Context, subject app.Subject, query string) ([]app.Suggestion, error) {
+func (f *fakeAssignees) Suggest(ctx context.Context, subject app.Subject, query string) <-chan app.SuggestionUpdate {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	_, f.bounded = ctx.Deadline()
 	f.subjects = append(f.subjects, subject)
 	f.queries = append(f.queries, query)
-	return f.offered, f.err
+	updates := make(chan app.SuggestionUpdate, 1)
+	updates <- app.SuggestionUpdate{All: f.offered, Err: f.err}
+	close(updates)
+	return updates
 }
 
 func (f *fakeAssignees) offer(s []app.Suggestion) {
@@ -222,14 +225,11 @@ func TestAssign_FailedSuggestionsStillAssignTheTypedText(t *testing.T) {
 	}
 }
 
-func TestSuggester_LogsAFailure(t *testing.T) {
-	log, out := logCapture()
-	s := &suggester{menus: context.Background(), assignees: &fakeAssignees{err: errors.New("store unavailable")}, log: log}
-	if msg := s.load(app.Subject{}, nil, nil)(); msg != nil {
-		t.Fatalf("a failed load delivered %#v", msg)
-	}
-	if strings.Count(out.String(), "level=WARN msg=\"assignee suggestions unavailable\"") != 1 || !strings.Contains(out.String(), "store unavailable") {
-		t.Fatalf("the failure is not logged once at warn level: %q", out.String())
+func TestSuggester_AStoreFailureStillDeliversWhatArrived(t *testing.T) {
+	s := &suggester{menus: context.Background(), assignees: &fakeAssignees{offered: testSuggestions[:1], err: errors.New("store unavailable")}, log: discardLog()}
+	msg, ok := s.load(app.Subject{}, nil, nil)().(suggestionsMsg)
+	if !ok || len(msg.all) != 1 || msg.all[0] != testSuggestions[0] {
+		t.Fatalf("load = %#v, want the suggestions that arrived before the failure", msg)
 	}
 }
 

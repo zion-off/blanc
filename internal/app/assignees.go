@@ -61,20 +61,29 @@ func NewAssignees(lists allLists, items itemsByList, source SuggestionSource, re
 	return &Assignees{lists: lists, items: items, source: source, log: componentLogger(log, "assignees", rec)}
 }
 
-func (s *Assignees) Suggest(ctx context.Context, subject Subject, query string) ([]Suggestion, error) {
-	offers := s.source.Suggest(ctx, subject, query)
-	known, err := s.known(ctx)
-	var received []Offer
-	for o := range offers {
-		received = append(received, o)
+func (s *Assignees) Suggest(ctx context.Context, subject Subject, query string) <-chan SuggestionUpdate {
+	updates := make(chan SuggestionUpdate)
+	stream := &suggestionStream{
+		offers: s.source.Suggest(ctx, subject, query),
+		known:  s.readKnown(ctx),
+		out:    updates,
+		log:    s.log,
+		stats:  streamStats{started: time.Now()},
 	}
-	fromSource := inPluginOrder(received)
-	if err != nil {
-		return nil, failed(ctx, s.log, "suggest assignees", err)
-	}
-	merged := mergeSuggestions(fromSource, known)
-	s.log.DebugContext(ctx, "assignees suggested", "known", len(known), "offered", len(fromSource), "merged", len(merged))
-	return merged, nil
+	go stream.run(ctx)
+	return updates
+}
+
+func (s *Assignees) readKnown(ctx context.Context) <-chan knownAnswer {
+	answer := make(chan knownAnswer, 1)
+	go func() {
+		names, err := s.known(ctx)
+		if err != nil && ctx.Err() == nil {
+			err = failed(ctx, s.log, "suggest assignees", err)
+		}
+		answer <- knownAnswer{names: names, err: err}
+	}()
+	return answer
 }
 
 func (s *Assignees) known(ctx context.Context) ([]string, error) {
@@ -106,7 +115,7 @@ func (s *Assignees) known(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
-func inPluginOrder(offers []Offer) []Suggestion {
+func inSourceOrder(offers []Offer) []Suggestion {
 	ordered := slices.SortedFunc(slices.Values(offers), func(a, b Offer) int { return cmp.Compare(a.Position, b.Position) })
 	var all []Suggestion
 	for _, o := range ordered {

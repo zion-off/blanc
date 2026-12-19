@@ -32,7 +32,7 @@ type StatusService interface {
 }
 
 type AssigneeService interface {
-	Suggest(ctx context.Context, subject app.Subject, query string) ([]app.Suggestion, error)
+	Suggest(ctx context.Context, subject app.Subject, query string) <-chan app.SuggestionUpdate
 }
 
 type Services struct {

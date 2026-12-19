@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,6 +32,83 @@ func (f *fakeSource) Suggest(_ context.Context, subject app.Subject, query strin
 	return offers
 }
 
+type chanSource chan app.Offer
+
+func (c chanSource) Suggest(context.Context, app.Subject, string) <-chan app.Offer { return c }
+
+type stamped struct {
+	app.SuggestionUpdate
+	at time.Duration
+}
+
+func receiveUpdates(t *testing.T, updates <-chan app.SuggestionUpdate) []stamped {
+	t.Helper()
+	started := time.Now()
+	var got []stamped
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case u, ok := <-updates:
+			if !ok {
+				return got
+			}
+			got = append(got, stamped{SuggestionUpdate: u, at: time.Since(started)})
+		case <-timeout:
+			t.Fatalf("the updates never closed; received %+v", got)
+		}
+	}
+}
+
+func nextUpdate(t *testing.T, updates <-chan app.SuggestionUpdate) app.SuggestionUpdate {
+	t.Helper()
+	select {
+	case u := <-updates:
+		return u
+	case <-time.After(10 * time.Second):
+		t.Fatal("no update arrived")
+		return app.SuggestionUpdate{}
+	}
+}
+
+func finalUpdate(t *testing.T, updates <-chan app.SuggestionUpdate) app.SuggestionUpdate {
+	t.Helper()
+	got := receiveUpdates(t, updates)
+	if len(got) == 0 {
+		t.Fatal("the stream closed without an update")
+	}
+	last := got[len(got)-1]
+	if last.Loading {
+		t.Fatalf("the last update is still loading: %+v", last)
+	}
+	return last.SuggestionUpdate
+}
+
+func storeWith(assignees ...string) (allListsFunc, byListFunc) {
+	lists := allListsFunc(func(context.Context) ([]domain.List, error) { return []domain.List{{ID: 1}}, nil })
+	items := byListFunc(func(context.Context, int64, domain.ItemFilter) ([]domain.Item, error) {
+		found := make([]domain.Item, len(assignees))
+		for i, a := range assignees {
+			found[i] = domain.Item{Assignee: a}
+		}
+		return found, nil
+	})
+	return lists, items
+}
+
+func newTestAssignees(lists allListsFunc, items byListFunc, source app.SuggestionSource, log *slog.Logger) *app.Assignees {
+	return app.NewAssignees(lists, items, source, app.NewRecorder(app.SystemClock{}, domain.UserAuthor, nil), log)
+}
+
+func discardLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+func offerOf(source string, position int, assignees ...string) app.Offer {
+	o := app.Offer{Source: source, Position: position}
+	for _, a := range assignees {
+		o.Suggestions = append(o.Suggestions, app.Suggestion{Assignee: a})
+	}
+	return o
+}
+
 func assigneesOf(suggestions []app.Suggestion) []string {
 	names := make([]string, len(suggestions))
 	for i, s := range suggestions {
@@ -51,9 +130,10 @@ func TestAssignees_MergesTheSourceWithTheAssigneesInTheStore(t *testing.T) {
 	svc.Items.Add(ctx, home.ID, domain.ItemDraft{Title: "b", Assignee: "alex"}, domain.PlaceBottom())
 	svc.Items.Add(ctx, home.ID, domain.ItemDraft{Title: "c", Assignee: "zoe"}, domain.PlaceBottom())
 
-	got, err := svc.Assignees.Suggest(ctx, app.ItemSubject(item), "s")
-	if err != nil {
-		t.Fatal(err)
+	final := finalUpdate(t, svc.Assignees.Suggest(ctx, app.ItemSubject(item), "s"))
+	got := final.All
+	if final.Err != nil {
+		t.Fatal(final.Err)
 	}
 	if want := []string{"ci:build", "Sam", "alex", "zoe"}; !slices.Equal(assigneesOf(got), want) {
 		t.Errorf("suggestions = %v, want the source's first in plugin order, then the store's sorted and without case duplicates: %v", assigneesOf(got), want)
@@ -72,9 +152,9 @@ func TestAssignees_WithoutASourceSuggestsTheStoresAssignees(t *testing.T) {
 	list, _ := svc.Lists.Create(ctx, "Work", "")
 	svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a", Assignee: "sam"}, domain.PlaceBottom())
 
-	got, err := svc.Assignees.Suggest(ctx, app.ListSubject(list), "")
-	if err != nil || !slices.Equal(assigneesOf(got), []string{"sam"}) {
-		t.Errorf("suggestions = %+v, %v", got, err)
+	final := finalUpdate(t, svc.Assignees.Suggest(ctx, app.ListSubject(list), ""))
+	if final.Err != nil || !slices.Equal(assigneesOf(final.All), []string{"sam"}) {
+		t.Errorf("final update = %+v", final)
 	}
 }
 
@@ -135,14 +215,9 @@ func TestAssignees_ReadsTheListsConcurrently(t *testing.T) {
 		<-release
 		return []domain.Item{{Assignee: fmt.Sprintf("owner-%d", listID)}}, nil
 	})
-	rec := app.NewRecorder(app.SystemClock{}, domain.UserAuthor, nil)
-	assignees := app.NewAssignees(allListsFunc(func(context.Context) ([]domain.List, error) { return all, nil }), items, &fakeSource{}, rec, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	assignees := newTestAssignees(allListsFunc(func(context.Context) ([]domain.List, error) { return all, nil }), items, &fakeSource{}, discardLog())
 
-	done := make(chan []app.Suggestion, 1)
-	go func() {
-		got, _ := assignees.Suggest(context.Background(), app.Subject{}, "")
-		done <- got
-	}()
+	updates := assignees.Suggest(context.Background(), app.Subject{}, "")
 	timeout := time.After(5 * time.Second)
 	for range lists {
 		select {
@@ -153,7 +228,7 @@ func TestAssignees_ReadsTheListsConcurrently(t *testing.T) {
 	}
 	close(release)
 	want := []string{"owner-1", "owner-2", "owner-3", "owner-4"}
-	if got := assigneesOf(<-done); !slices.Equal(got, want) {
+	if got := assigneesOf(finalUpdate(t, updates).All); !slices.Equal(got, want) {
 		t.Errorf("suggestions = %v, want %v", got, want)
 	}
 }
@@ -167,18 +242,16 @@ func TestAssignees_TheStoreReadHasItsOwnDeadline(t *testing.T) {
 		}
 		return nil, nil
 	})
-	rec := app.NewRecorder(app.SystemClock{}, domain.UserAuthor, nil)
-	assignees := app.NewAssignees(lists, byListFunc(nil), &fakeSource{}, rec, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if _, err := assignees.Suggest(context.Background(), app.Subject{}, ""); err != nil {
-		t.Fatal(err)
+	assignees := newTestAssignees(lists, byListFunc(nil), &fakeSource{}, discardLog())
+	if final := finalUpdate(t, assignees.Suggest(context.Background(), app.Subject{}, "")); final.Err != nil {
+		t.Fatal(final.Err)
 	}
 	if left <= 9*time.Second || left > 10*time.Second {
 		t.Errorf("the store read had %v left, want its own 10s", left)
 	}
 }
 
-func TestAssignees_AFailedListReadFailsTheSuggestions(t *testing.T) {
-	ctx := context.Background()
+func TestAssignees_AStoreFailureEndsInTheLastUpdateAndKeepsThePluginRows(t *testing.T) {
 	lists := allListsFunc(func(context.Context) ([]domain.List, error) { return []domain.List{{ID: 1}, {ID: 2}}, nil })
 	items := byListFunc(func(_ context.Context, listID int64, _ domain.ItemFilter) ([]domain.Item, error) {
 		if listID == 2 {
@@ -186,9 +259,135 @@ func TestAssignees_AFailedListReadFailsTheSuggestions(t *testing.T) {
 		}
 		return nil, nil
 	})
-	rec := app.NewRecorder(app.SystemClock{}, domain.UserAuthor, nil)
-	assignees := app.NewAssignees(lists, items, &fakeSource{}, rec, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if got, err := assignees.Suggest(ctx, app.Subject{}, ""); err == nil {
-		t.Errorf("Suggest = %v, nil; want the read error", got)
+	logs := &lockedBuffer{}
+	source := &fakeSource{offers: []app.Offer{offerOf("ci", 0, "ci:build")}}
+	assignees := newTestAssignees(lists, items, source, slog.New(slog.NewTextHandler(logs, nil)))
+	if final := finalUpdate(t, assignees.Suggest(context.Background(), app.Subject{}, "")); final.Err == nil || final.Loading || !slices.Equal(assigneesOf(final.All), []string{"ci:build"}) {
+		t.Errorf("final update = %+v, want the plugin's rows and the read error", final)
+	}
+	if !strings.Contains(logs.String(), `level=ERROR msg="suggest assignees failed"`) || !strings.Contains(logs.String(), "backend exited") {
+		t.Errorf("the store failure is not logged: %s", logs)
+	}
+}
+
+func TestAssignees_AStoreFailureIsReportedOnlyOnTheLastUpdate(t *testing.T) {
+	lists := allListsFunc(func(context.Context) ([]domain.List, error) { return nil, errors.New("backend exited") })
+	source := chanSource(make(chan app.Offer, 1))
+	assignees := newTestAssignees(lists, byListFunc(nil), source, discardLog())
+	updates := assignees.Suggest(context.Background(), app.Subject{}, "")
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		source <- offerOf("ci", 0, "ci:build")
+		close(source)
+	}()
+	got := receiveUpdates(t, updates)
+	if len(got) < 2 {
+		t.Fatalf("updates = %+v, want a loading update before the plugin answers", got)
+	}
+	for _, u := range got[:len(got)-1] {
+		if u.Err != nil {
+			t.Errorf("update %+v carries the error before the last one", u)
+		}
+	}
+	if last := got[len(got)-1]; last.Err == nil || last.Loading || !slices.Equal(assigneesOf(last.All), []string{"ci:build"}) {
+		t.Errorf("last update = %+v, want the plugin's rows and the read error", last)
+	}
+}
+
+func TestAssignees_CancellingWaitsForTheStoreReadAndLogsNoError(t *testing.T) {
+	reading := make(chan struct{})
+	release := make(chan struct{})
+	lists := allListsFunc(func(ctx context.Context) ([]domain.List, error) {
+		close(reading)
+		<-ctx.Done()
+		<-release
+		return nil, ctx.Err()
+	})
+	logs := &lockedBuffer{}
+	assignees := newTestAssignees(lists, byListFunc(nil), &fakeSource{}, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	ctx, cancel := context.WithCancel(context.Background())
+	updates := assignees.Suggest(ctx, app.Subject{}, "")
+	select {
+	case <-reading:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the store read never started")
+	}
+	cancel()
+	time.Sleep(50 * time.Millisecond)
+	select {
+	case u, ok := <-updates:
+		t.Fatalf("the stream sent %+v (open %t) while the store read was still running", u, ok)
+	default:
+	}
+	close(release)
+	receiveUpdates(t, updates)
+	if strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), `msg="assignee suggestions cancelled"`) {
+		t.Errorf("log = %s, want the cancel at debug level and no error for the read it cut short", logs)
+	}
+}
+
+func TestAssignees_EachArrivalUpdatesTheWholeListInPluginOrder(t *testing.T) {
+	lists, items := storeWith("sam")
+	source := chanSource(make(chan app.Offer, 2))
+	logs := &lockedBuffer{}
+	assignees := newTestAssignees(lists, items, source, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	updates := assignees.Suggest(context.Background(), app.Subject{}, "")
+	source <- offerOf("fast", 1, "fast:b")
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		source <- offerOf("slow", 0, "slow:a")
+		close(source)
+	}()
+	got := receiveUpdates(t, updates)
+	sawFast := false
+	for _, u := range got[:len(got)-1] {
+		if !u.Loading {
+			t.Errorf("update %+v before the last one is not loading", u)
+		}
+		sawFast = sawFast || slices.Equal(assigneesOf(u.All), []string{"fast:b", "sam"})
+	}
+	if !sawFast {
+		t.Errorf("updates = %+v, want the fast source's rows before the slow one answers", got)
+	}
+	last := got[len(got)-1]
+	if want := []string{"slow:a", "fast:b", "sam"}; last.Loading || last.Err != nil || !slices.Equal(assigneesOf(last.All), want) {
+		t.Errorf("last update = %+v, want %v in plugin order without loading", last, want)
+	}
+	line := ""
+	for _, l := range strings.Split(logs.String(), "\n") {
+		if strings.Contains(l, `msg="assignee suggestions streamed"`) {
+			line = l
+		}
+	}
+	for _, want := range []string{"offered=2", "merged=3", "updates=" + strconv.Itoa(len(got)), "first_update=", "took="} {
+		if !strings.Contains(line, want) {
+			t.Errorf("stream log lacks %q: %q", want, line)
+		}
+	}
+}
+
+func TestAssignees_CancellingClosesTheStreamOnceItsSourcesHaveEnded(t *testing.T) {
+	lists, items := storeWith("sam")
+	source := chanSource(make(chan app.Offer))
+	logs := &lockedBuffer{}
+	assignees := newTestAssignees(lists, items, source, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	ctx, cancel := context.WithCancel(context.Background())
+	updates := assignees.Suggest(ctx, app.Subject{}, "")
+	if first := nextUpdate(t, updates); !first.Loading {
+		t.Fatalf("first update = %+v, want loading while the source is silent", first)
+	}
+	cancel()
+	time.Sleep(50 * time.Millisecond)
+	select {
+	case u, ok := <-updates:
+		t.Fatalf("the stream sent %+v (open %t) while its source was still running", u, ok)
+	default:
+	}
+	close(source)
+	if got := receiveUpdates(t, updates); len(got) != 0 {
+		t.Errorf("updates after the cancel = %+v", got)
+	}
+	if !strings.Contains(logs.String(), `msg="assignee suggestions cancelled"`) || strings.Contains(logs.String(), "level=ERROR") {
+		t.Errorf("log = %s, want the cancel at debug level and no error", logs)
 	}
 }

@@ -78,6 +78,23 @@ func (s pluginSession) received(t *testing.T) string {
 
 func noEnv(string) string { return "" }
 
+func lastUpdate(t *testing.T, updates <-chan app.SuggestionUpdate) app.SuggestionUpdate {
+	t.Helper()
+	var last app.SuggestionUpdate
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case u, ok := <-updates:
+			if !ok {
+				return last
+			}
+			last = u
+		case <-timeout:
+			t.Fatal("the suggestion stream never closed")
+		}
+	}
+}
+
 func TestSession_PluginsReceiveEventsSuggestAndOfferActions(t *testing.T) {
 	s := openWithPlugin(t, context.Background(), noEnv)
 	ctx := context.Background()
@@ -90,9 +107,9 @@ func TestSession_PluginsReceiveEventsSuggestAndOfferActions(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	suggestions, err := s.Services.Assignees.Suggest(ctx, app.ItemSubject(item), "")
-	if err != nil || len(suggestions) == 0 || suggestions[0] != (app.Suggestion{Assignee: "ci:build", Label: "Build bot"}) {
-		t.Errorf("suggestions = %+v, %v", suggestions, err)
+	final := lastUpdate(t, s.Services.Assignees.Suggest(ctx, app.ItemSubject(item), ""))
+	if final.Err != nil || final.Loading || len(final.All) == 0 || final.All[0] != (app.Suggestion{Assignee: "ci:build", Label: "Build bot"}) {
+		t.Errorf("final update = %+v", final)
 	}
 	actions, err := s.Services.Actions.Actions(ctx, app.ItemSubject(item))
 	if err != nil || len(actions) != 1 || actions[0] != (app.Action{Source: "ci", ID: "open", Label: "Open"}) {
@@ -179,9 +196,8 @@ esac
 	ctx, closeMenu := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer closeMenu()
 	started := time.Now()
-	suggestions, err := s.Services.Assignees.Suggest(ctx, app.ItemSubject(domain.Item{}), "")
-	if err != nil || len(suggestions) != 0 {
-		t.Errorf("suggestions = %+v, %v; a plugin still being described when the menu closes adds nothing", suggestions, err)
+	if last := lastUpdate(t, s.Services.Assignees.Suggest(ctx, app.ItemSubject(domain.Item{}), "")); len(last.All) != 0 {
+		t.Errorf("last update = %+v; a plugin still being described when the menu closes adds nothing", last)
 	}
 	if elapsed := time.Since(started); elapsed > 500*time.Millisecond {
 		t.Errorf("Suggest waited %v for describe after the menu closed at 200ms", elapsed)
