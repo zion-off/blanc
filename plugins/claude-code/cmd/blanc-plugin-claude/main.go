@@ -8,23 +8,26 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/zion-off/blanc/plugins/claude-code/internal/verb"
+	"github.com/zion-off/blanc/plugins/claude-code/internal/config"
 )
 
 var version = "dev"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	env := config.Environment{Getenv: os.Getenv, Home: os.UserHomeDir}
+	code := run(ctx, env, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
 }
 
-func run(ctx context.Context, args []string, in io.Reader, out, errOut io.Writer) int {
+func run(ctx context.Context, env config.Environment, args []string, in io.Reader, out, errOut io.Writer) int {
 	log := slog.New(slog.NewJSONHandler(errOut, &slog.HandlerOptions{Level: slog.LevelInfo}))
-	router := verb.NewRouter(log, map[string]verb.Verb{
-		"describe": verb.NewDescribe(version),
-	})
+	router, err := newRouter(log, env)
+	if err != nil {
+		log.Error("plugin could not start", "error", err)
+		return 1
+	}
 	if err := router.Dispatch(ctx, args, in, out); err != nil {
 		log.Error("call failed", "args", args, "error", err)
 		return 1
