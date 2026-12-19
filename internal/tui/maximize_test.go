@@ -55,6 +55,15 @@ func TestMaximize_InspectorShowsTheSelectedItem(t *testing.T) {
 	h.requireText("No notes")
 }
 
+func TestMaximize_InspectorStatusHasNoDropdownArrow(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.keys("z")
+	row := h.line(h.rowOf("STATUS"))
+	if strings.Contains(row, "▾") {
+		t.Fatalf("status row has a dropdown arrow: %q", row)
+	}
+}
+
 func TestMaximize_InspectorHiddenOnNarrowTerminals(t *testing.T) {
 	h := newHarnessWith(t, threeLists(), harnessOpts{width: 70, height: 24})
 	h.keys("z")

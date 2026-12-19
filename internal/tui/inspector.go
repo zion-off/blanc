@@ -91,7 +91,7 @@ func (v *cardView) inspectorLines(n int) []string {
 		statusRow = len(rows)
 		hovered := v.hover.kind == hitInspectorStatus && v.hover.list == v.c.list.ID
 		sfg, sa := t.hoverText(t.statusColor(st), hovered)
-		kv("status", func(l *ln) { l.put(t, sfg, t.card, sa, fit(st.Name+" ▾", cw-inspectorLabelW)) })
+		kv("status", func(l *ln) { l.put(t, sfg, t.card, sa, fit(st.Name, cw-inspectorLabelW)) })
 		who := "unassigned"
 		if it.Assignee != "" {
 			who = "@" + it.Assignee
