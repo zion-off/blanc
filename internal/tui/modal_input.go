@@ -11,6 +11,7 @@ import (
 
 const (
 	inputContentWidth = 40
+	inputCharLimit    = 500
 	lowerHalfBlock    = "▄"
 	upperHalfBlock    = "▀"
 	inputFieldPad     = 2
@@ -31,12 +32,8 @@ type inputModal struct {
 }
 
 func newInputModal(th *theme, title, hintText, initial string, allowEmpty bool, submit func(string) tea.Cmd) *inputModal {
-	input := textinput.New()
-	input.Prompt = ""
-	styleInputOn(&input, th, th.fillOnCard)
-	input.CharLimit = 500
-	input.SetValue(initial)
-	input.CursorEnd()
+	input := newLineInput(th, initial)
+	input.CharLimit = inputCharLimit
 	input.Focus()
 	m := &inputModal{
 		th: th, title: title, hintText: hintText, input: input, allowEmpty: allowEmpty,
@@ -44,6 +41,15 @@ func newInputModal(th *theme, title, hintText, initial string, allowEmpty bool, 
 	}
 	m.setWidth(inputContentWidth)
 	return m
+}
+
+func newLineInput(th *theme, initial string) textinput.Model {
+	input := textinput.New()
+	input.Prompt = ""
+	styleInputOn(&input, th, th.fillOnCard)
+	input.SetValue(initial)
+	input.CursorEnd()
+	return input
 }
 
 func (m *inputModal) resize(termW, _ int) { m.setWidth(dialogWidth(termW, inputContentWidth)) }
