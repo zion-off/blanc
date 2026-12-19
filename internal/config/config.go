@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/zion-off/blanc/internal/domain"
@@ -71,7 +70,7 @@ func System(overrides Overrides) Sources {
 }
 
 func Load(src Sources) (Config, error) {
-	userPath := filepath.Join(src.Dirs.ConfigHome(), "blanc", "config.toml")
+	userPath := UserPath(src.Dirs)
 	user, err := readLayer(src, userPath)
 	if err != nil {
 		return Config{}, err
