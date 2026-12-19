@@ -54,7 +54,7 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	}
 	attrs = append(attrs, x.attrs...)
 	if !p.calls.begin() {
-		p.log.InfoContext(ctx, "plugin call skipped", append(attrs, "outcome", "closed")...)
+		p.log.InfoContext(ctx, "plugin call skipped", append(attrs, "outcome", outcomeClosed)...)
 		return fmt.Errorf("%s: %w", p.spec.Name, errClosed)
 	}
 	defer p.calls.end()
@@ -62,7 +62,7 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	if x.input != nil {
 		var err error
 		if stdin, err = json.Marshal(x.input); err != nil {
-			p.log.ErrorContext(ctx, "plugin call failed", append(attrs, "outcome", "failed", "error", err)...)
+			p.log.ErrorContext(ctx, "plugin call failed", append(attrs, "outcome", outcomeFailed, "error", err)...)
 			return fmt.Errorf("%s: %w", p.spec.Name, err)
 		}
 	}
@@ -83,19 +83,19 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	}
 	if err != nil {
 		outcome, reason := failureOf(ctx, callCtx, x.limit, res, err)
-		p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", outcome)...)
+		p.log.Log(ctx, failureLevel(outcome), "plugin call failed", append(attrs, "outcome", outcome)...)
 		return p.failure(res, reason)
 	}
 	if res.truncated {
 		reason := fmt.Sprintf("output exceeds %d MiB", stdoutLimit>>20)
-		p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", "invalid output", "error", reason)...)
+		p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", outcomeInvalidOutput, "error", reason)...)
 		return fmt.Errorf("%s: %s", p.spec.Name, reason)
 	}
 	if x.decode != nil {
 		counts, err := x.decode(res.stdout)
 		if err != nil {
 			reason := describeOutputError(err)
-			p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", "invalid output", "error", reason)...)
+			p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", outcomeInvalidOutput, "error", reason)...)
 			return fmt.Errorf("%s: %s", p.spec.Name, reason)
 		}
 		attrs = append(attrs, counts...)
@@ -104,17 +104,34 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	return nil
 }
 
+const (
+	outcomeCancelled     = "cancelled"
+	outcomeTimedOut      = "timed out"
+	outcomeFailed        = "failed"
+	outcomeInvalidOutput = "invalid output"
+	outcomeClosed        = "closed"
+)
+
+func failureLevel(outcome string) slog.Level {
+	if outcome == outcomeCancelled {
+		return slog.LevelInfo
+	}
+	return slog.LevelWarn
+}
+
 func failureOf(ctx, callCtx context.Context, limit time.Duration, res result, err error) (outcome, reason string) {
 	var exit interface{ ExitCode() int }
 	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		return outcomeCancelled, outcomeCancelled
 	case ctx.Err() != nil:
-		return "cancelled", "cancelled"
+		return outcomeTimedOut, "timed out at the caller's deadline"
 	case errors.Is(callCtx.Err(), context.DeadlineExceeded):
-		return "timed out", "timed out after " + limit.String()
+		return outcomeTimedOut, "timed out after " + limit.String()
 	case errors.As(err, &exit) && res.exitCode >= 0:
-		return "failed", fmt.Sprintf("exited with status %d", res.exitCode)
+		return outcomeFailed, fmt.Sprintf("exited with status %d", res.exitCode)
 	}
-	return "failed", err.Error()
+	return outcomeFailed, err.Error()
 }
 
 func (p *plugin) failure(res result, reason string) error {
