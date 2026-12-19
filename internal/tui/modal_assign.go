@@ -14,6 +14,7 @@ const (
 )
 
 type assignModal struct {
+	closeHook
 	prompt      *inputModal
 	menu        *suggestionMenu
 	seenButtons int

@@ -25,6 +25,18 @@ type resizable interface {
 	resize(termW, termH int)
 }
 
+type closable interface {
+	closed()
+}
+
+type closeHook func()
+
+func (h closeHook) closed() {
+	if h != nil {
+		h()
+	}
+}
+
 type windowCentered interface {
 	centeredOnWindow()
 }
@@ -90,14 +102,17 @@ func (s *modalStack) remove(target modal) {
 	for i, m := range s.stack {
 		if m == target {
 			s.stack = append(s.stack[:i], s.stack[i+1:]...)
+			if c, ok := m.(closable); ok {
+				c.closed()
+			}
 			return
 		}
 	}
 }
 
 func (s *modalStack) cancelTop() {
-	if len(s.stack) > 0 {
-		s.stack = s.stack[:len(s.stack)-1]
+	if top := s.top(); top != nil {
+		s.remove(top)
 	}
 }
 

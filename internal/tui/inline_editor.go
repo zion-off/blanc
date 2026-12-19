@@ -79,6 +79,7 @@ type editSession struct {
 	err     string
 	widget  fieldWidget
 	menu    *suggestionMenu
+	stop    func()
 }
 
 type inlineEditor struct {
@@ -143,7 +144,9 @@ func (e *inlineEditor) offerSuggestions(s *editSession, it domain.Item) tea.Cmd 
 		return nil
 	}
 	s.menu = newSuggestionMenu(e.th, s.initial)
-	return e.suggest.load(app.ItemSubject(it), s.menu, func() bool { return e.s == s })
+	read, stop := e.suggest.load(app.ItemSubject(it), s.menu)
+	s.stop = stop
+	return read
 }
 
 func initialValue(it domain.Item, req editRequest) string {
@@ -171,7 +174,12 @@ func (e *inlineEditor) mount(s *editSession, text string) tea.Cmd {
 	return cmd
 }
 
-func (e *inlineEditor) close() { e.s = nil }
+func (e *inlineEditor) close() {
+	if e.s != nil && e.s.stop != nil {
+		e.s.stop()
+	}
+	e.s = nil
+}
 
 func (e *inlineEditor) cancel(why string) {
 	if e.s == nil {

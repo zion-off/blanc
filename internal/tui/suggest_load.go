@@ -10,10 +10,23 @@ import (
 	"github.com/zion-off/blanc/internal/app"
 )
 
+type suggestionFeed struct {
+	ctx     context.Context
+	to      *suggestionMenu
+	updates <-chan app.SuggestionUpdate
+	stop    context.CancelFunc
+	started time.Time
+}
+
+func (f *suggestionFeed) next() tea.Msg {
+	update, ok := <-f.updates
+	return suggestionsMsg{feed: f, update: update, closed: !ok}
+}
+
 type suggestionsMsg struct {
-	to   *suggestionMenu
-	live func() bool
-	all  []app.Suggestion
+	feed   *suggestionFeed
+	update app.SuggestionUpdate
+	closed bool
 }
 
 type suggester struct {
@@ -22,22 +35,22 @@ type suggester struct {
 	log       *slog.Logger
 }
 
-func (s *suggester) load(subject app.Subject, to *suggestionMenu, live func() bool) tea.Cmd {
-	return func() tea.Msg {
-		started := time.Now()
-		var last app.SuggestionUpdate
-		for update := range s.assignees.Suggest(s.menus, subject, "") {
-			last = update
-		}
-		s.log.Debug("assignee suggestions loaded", "count", len(last.All), "took", time.Since(started))
-		return suggestionsMsg{to: to, live: live, all: last.All}
-	}
+func (s *suggester) load(subject app.Subject, to *suggestionMenu) (tea.Cmd, func()) {
+	ctx, stop := context.WithCancel(s.menus)
+	feed := &suggestionFeed{ctx: ctx, to: to, updates: s.assignees.Suggest(ctx, subject, ""), stop: stop, started: time.Now()}
+	return feed.next, stop
 }
 
-func (s *suggester) deliver(msg suggestionsMsg) {
-	if !msg.live() {
-		s.log.Debug("assignee suggestions dropped; the field is closed", "count", len(msg.all))
-		return
+func (s *suggester) deliver(msg suggestionsMsg) tea.Cmd {
+	feed := msg.feed
+	switch {
+	case msg.closed:
+		feed.stop()
+		return nil
+	case feed.ctx.Err() != nil:
+		s.log.Debug("assignee suggestions dropped; the menu is closed", "count", len(msg.update.All), "loading", msg.update.Loading, "took", time.Since(feed.started))
+		return nil
 	}
-	msg.to.update(msg.all, false)
+	feed.to.update(msg.update.All, msg.update.Loading)
+	return feed.next
 }
