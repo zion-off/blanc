@@ -114,10 +114,18 @@ Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is
 | Command | Description |
 | --- | --- |
 | `plugins` | List the plugins published in the releases of the blanc repository on GitHub, and those installed from other repositories, with the installed version, the latest release for your system, whether the plugin is enabled and where it came from. The columns are name, installed, latest, enabled, status and source. |
+| `plugins install NAME[@VERSION]...` | Install the latest release of each plugin as `blanc-plugin-NAME` in `PREFIX/bin`, then enable it. `NAME` and `NAME@latest` leave a plugin alone that is already at its latest release. `NAME@VERSION`, such as `claude@0.1.0` or `claude@v0.1.0`, always installs exactly that release, which also downgrades. |
+| `plugins update [NAME]...` | Reinstall the installed plugins from their latest release. Without a name, every installed plugin. A plugin is always replaced, even when it is already at the latest release or is a newer or local build. It does not enable or disable anything. |
 | `plugins enable NAME...` | Add each plugin to `plugins` in your user configuration file, creating the file if needed. Only that line changes, and comments elsewhere are kept. |
 | `plugins disable NAME...` | Remove each plugin from `plugins`. The program stays installed. |
 
-`--prefix DIR` chooses where installed programs are looked for, `DIR/bin`. The default is `$BLANC_PREFIX`, then `~/.local`. `enable` and `disable` edit only the `plugins` line of the user configuration file. When that line cannot be edited safely, for example because the list holds a comment, the command changes nothing and says to edit it by hand. See [Plugins](/plugins).
+`install` takes these options besides `--prefix` and `--json`:
+
+| Option | Description |
+| --- | --- |
+| `--no-enable` | Install without adding the plugin to `plugins`. |
+
+`--prefix DIR` chooses where the programs are, `DIR/bin`. The default is `$BLANC_PREFIX`, then `~/.local`. Every download is checked against the checksums published with its release before anything is written. An unknown name or version stops the command before anything is installed. `enable` and `disable` edit only the `plugins` line of the user configuration file. When that line cannot be edited safely, for example because the list holds a comment, the command changes nothing and says to edit it by hand. See [Plugins](/plugins).
 
 ## Settings
 
@@ -174,6 +182,8 @@ blanc item done 12
 blanc watch Work
 
 blanc plugins
+blanc plugins install claude
+blanc plugins update
 blanc plugins disable claude
 
 blanc --store-opt path=/tmp/test.db list ls

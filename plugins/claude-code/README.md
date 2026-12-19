@@ -5,6 +5,12 @@ A [blanc](../../README.md) plugin that assigns items and lists to running Claude
 ## Install
 
 ```sh
+blanc plugins install claude
+```
+
+This installs the latest release. To build the plugin from this directory instead:
+
+```sh
 make install
 ```
 
