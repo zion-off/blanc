@@ -1,0 +1,174 @@
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      directory:
+        description: Directory of the component, holding its VERSION file and Makefile
+        type: string
+        required: true
+      tag-prefix:
+        description: Prefix the version gets to form the release tag
+        type: string
+        required: true
+      title:
+        description: Name shown in the title of the release
+        type: string
+        required: true
+      checks:
+        description: Make targets that must pass before anything is built
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      publish: ${{ steps.plan.outputs.publish }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decide whether this version needs a release
+        id: plan
+        env:
+          DIRECTORY: ${{ inputs.directory }}
+          TAG_PREFIX: ${{ inputs.tag-prefix }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "::error::Releases are made from $DEFAULT_BRANCH, not from $GITHUB_REF"
+            exit 1
+          fi
+          version="$(tr -d '[:space:]' < "$DIRECTORY/VERSION")"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error file=$DIRECTORY/VERSION::'$version' is not a semantic version"
+            exit 1
+          fi
+          tag="${TAG_PREFIX}${version}"
+          existing="$(git ls-remote --tags origin "refs/tags/$tag")"
+          if [[ -n "$existing" ]]; then
+            echo "Tag $tag already exists, nothing to release"
+            publish=false
+          else
+            echo "Tag $tag does not exist, releasing version $version from $GITHUB_SHA"
+            publish=true
+          fi
+          prerelease=false
+          if [[ "$version" == *-* ]]; then
+            prerelease=true
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "publish=$publish"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: plan
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: ${{ inputs.directory }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ inputs.directory }}/go.mod
+      - name: Run the checks
+        env:
+          CHECKS: ${{ inputs.checks }}
+        run: |
+          echo "Running checks before releasing ${{ needs.plan.outputs.tag }}: $CHECKS"
+          make $CHECKS
+
+  build:
+    needs: [plan, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+    defaults:
+      run:
+        working-directory: ${{ inputs.directory }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ inputs.directory }}/go.mod
+      - name: Package
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          echo "Packaging version $VERSION for $GOOS/$GOARCH"
+          make package VERSION="$VERSION" GOOS="$GOOS" GOARCH="$GOARCH"
+          ls -l dist/*.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: archive-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: ${{ inputs.directory }}/dist/*.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAG_PREFIX: ${{ inputs.tag-prefix }}
+      TITLE: ${{ inputs.title }}
+      PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          pattern: archive-*
+          merge-multiple: true
+      - name: Checksums
+        working-directory: assets
+        run: |
+          sha256sum *.tar.gz | tee checksums.txt
+      - name: Create the release
+        run: |
+          args=(--target "$GITHUB_SHA" --title "$TITLE $VERSION" --generate-notes)
+          previous="$(git -c versionsort.suffix=- tag --list "${TAG_PREFIX}[0-9]*" --sort=-v:refname | head -n 1)"
+          if [[ -n "$previous" ]]; then
+            echo "Release notes start after $previous"
+            args+=(--notes-start-tag "$previous")
+          else
+            echo "No earlier release with prefix $TAG_PREFIX"
+          fi
+          if [[ "$PRERELEASE" == "true" ]]; then
+            args+=(--prerelease)
+          fi
+          echo "Creating release $TAG with $(ls assets | wc -l) assets"
+          gh release create "$TAG" assets/* "${args[@]}"
