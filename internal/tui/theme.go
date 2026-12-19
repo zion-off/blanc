@@ -173,12 +173,12 @@ func (t *theme) hoverText(fg color.Color, hovered bool) (color.Color, attr) {
 }
 
 type ln struct {
-	sb strings.Builder
-	w  int
+	buf []byte
+	w   int
 }
 
 func (l *ln) put(t *theme, fg, bg color.Color, a attr, s string) {
-	l.sb.WriteString(t.paint(fg, bg, a, s))
+	l.write(t.paint(fg, bg, a, s))
 	l.w += textWidth(s)
 }
 
@@ -192,4 +192,6 @@ func (l *ln) fillTo(t *theme, bg color.Color, width int) {
 	l.pad(t, bg, width-l.w)
 }
 
-func (l *ln) String() string { return l.sb.String() }
+func (l *ln) write(s string) { l.buf = append(l.buf, s...) }
+
+func (l *ln) String() string { return string(l.buf) }

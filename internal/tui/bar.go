@@ -324,7 +324,7 @@ func (b *barView) paintTrack(l *ln, chips []chipPlan, total, trackX, trackW int)
 		b.emit(rect{trackX, 0, mark, 1}, hitTarget{kind: hitChipScroll, index: -1})
 		b.paintScrollMark(l, "‹", -1, mark)
 	}
-	l.sb.WriteString(region)
+	l.write(region)
 	l.w += got
 	l.pad(t, t.bg, trackW-got-mark*(boolInt(left)+boolInt(right)))
 	if right {
@@ -394,11 +394,11 @@ func (b *barView) paintAdd(l *ln, f barFit) {
 		inner := b.addWidth(f) - 2
 		if body.w > inner {
 			cut := ansi.TruncateLeft(body.String(), body.w-inner, "")
-			l.sb.WriteString(cut)
+			l.write(cut)
 			l.w += inner
 		} else {
 			l.put(t, nil, t.card, 0, " ")
-			l.sb.WriteString(body.String())
+			l.write(body.String())
 			l.w += body.w
 			l.pad(t, t.card, inner-body.w-1)
 		}

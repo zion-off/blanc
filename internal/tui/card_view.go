@@ -383,7 +383,7 @@ func (v *cardView) itemLine(idx, pw int) ln {
 
 	var line ln
 	line.pad(t, t.card, cardPadX-1)
-	line.sb.WriteString(region.String())
+	line.write(region.String())
 	line.w += region.w
 	line.pad(t, t.card, cardPadX-1)
 	return line
