@@ -112,7 +112,7 @@ func TestMaximize_InspectorTruncatesAuthorshipAndMetadataAtTheMinimumWidth(t *te
 	width := inspectorMin + 2*gridMarginX
 	h := newHarnessWith(t, be, harnessOpts{width: width, height: 24})
 	h.keys("z")
-	for _, want := range []string{"CREATED BY", "a-very-long-author-…", "…identifier.with.a.long.suffix", "build-number-123456789-and-more"} {
+	for _, want := range []string{"CREATED BY", "a-very-long-author-…", "…dentifier.with.a.long.suffix ×", "build-number-123456789-and-more"} {
 		h.requireText(want)
 	}
 	for y, line := range splitLines(h.screen()) {
@@ -134,6 +134,19 @@ func TestMaximize_InspectorLabelsNeverTouchTheirValues(t *testing.T) {
 	h := newHarnessWith(t, be, harnessOpts{width: inspectorMin + 2*gridMarginX, height: 24})
 	h.keys("z")
 	h.requireText("CREATED BY alex")
+}
+
+func TestMaximize_MetadataKeyLineKeepsAGapBeforeTheRemoveButton(t *testing.T) {
+	be := threeLists()
+	be.items[0].Meta = domain.Meta{"claude.session.identifier.with.a.very.long.name": "7f3a91c2"}
+	for _, width := range []int{inspectorMin + 2*gridMarginX, 120} {
+		h := newHarnessWith(t, be, harnessOpts{width: width, height: 24})
+		h.keys("z")
+		line := h.line(h.rowOf("…"))
+		if !strings.Contains(line, "name ×") {
+			t.Fatalf("width %d: the key text must not touch the remove button: %q", width, line)
+		}
+	}
 }
 
 func TestMaximize_AuthorshipHiddenWithTheInspectorBelowTheMinimumWidth(t *testing.T) {

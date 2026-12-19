@@ -21,7 +21,7 @@ func (v *cardView) editHint() string {
 	}
 	var parts []string
 	for _, p := range []string{
-		pair(actEditTitle, "title"), pair(actEditNotes, "notes"), pair(actStatus, "status"), pair(actAssign, "assign"),
+		pair(actEditTitle, "title"), pair(actEditNotes, "notes"), pair(actStatus, "status"), pair(actAssign, "assign"), pair(actEditMeta, "meta"),
 	} {
 		if p != "" {
 			parts = append(parts, p)
@@ -132,12 +132,22 @@ func (p *inspectorPane) target(kind hitKind, it domain.Item) hitTarget {
 	return hitTarget{kind: kind, list: p.v.c.list.ID, item: it.ID}
 }
 
+func (p *inspectorPane) targetAt(kind hitKind, it domain.Item, index int) hitTarget {
+	t := p.target(kind, it)
+	t.index = index
+	return t
+}
+
 func (p *inspectorPane) editing(it domain.Item, kind fieldKind, key string) bool {
 	return p.v.editor.editing(editTarget{p.v.c.list.ID, it.ID}, kind, key)
 }
 
 func (p *inspectorPane) hovered(kind hitKind) bool {
 	return p.v.hover.kind == kind && p.v.hover.list == p.v.c.list.ID
+}
+
+func (p *inspectorPane) hoveredAt(kind hitKind, index int) bool {
+	return p.hovered(kind) && p.v.hover.index == index
 }
 
 func (p *inspectorPane) editor(it domain.Item, label string) {

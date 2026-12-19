@@ -142,6 +142,8 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		return p.c.openInspectorStatus(t, area)
 	case hitInspectorTitle, hitInspectorAssignee, hitInspectorNotes:
 		return p.c.editFromClick(t)
+	case hitInspectorMeta, hitInspectorMetaRemove, hitInspectorMetaAdd:
+		return p.c.clickMeta(t)
 	case hitInspectorDivider:
 		p.beginInspectorResize(t)
 	case hitAdd:

@@ -29,6 +29,7 @@ const (
 	actAddEnd
 	actEditTitle
 	actEditNotes
+	actEditMeta
 	actDelete
 	actMoveDown
 	actMoveUp
