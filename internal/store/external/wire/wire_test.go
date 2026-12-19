@@ -28,9 +28,27 @@ func roundTrip[T any](t *testing.T, in T) T {
 	return out
 }
 
+func author(t *testing.T, raw string) domain.Author {
+	t.Helper()
+	a, err := domain.ParseAuthor(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
 func TestDTORoundTrips(t *testing.T) {
-	list := domain.List{ID: 4, Name: "Work", Assignee: "sam", Archived: true, CreatedAt: stamp, UpdatedAt: stamp.Add(time.Hour)}
-	item := domain.Item{ID: 9, ListID: 4, Title: "t", Notes: "n\nmulti", Status: "done", Assignee: "a", Rank: "a0V", CreatedAt: stamp, UpdatedAt: stamp}
+	mark, claude := author(t, "mark:7"), author(t, "claude:abc")
+	list := domain.List{
+		ID: 4, Name: "Work", Assignee: "sam", Archived: true,
+		Authorship: domain.Authorship{Meta: domain.Meta{"mark.run": "7"}, CreatedBy: domain.UserAuthor, UpdatedBy: mark},
+		CreatedAt:  stamp, UpdatedAt: stamp.Add(time.Hour),
+	}
+	item := domain.Item{
+		ID: 9, ListID: 4, Title: "t", Notes: "n\nmulti", Status: "done", Assignee: "a", Rank: "a0V",
+		Authorship: domain.Authorship{Meta: domain.Meta{"claude.session": "abc"}, CreatedBy: domain.UserAuthor, UpdatedBy: claude},
+		CreatedAt:  stamp, UpdatedAt: stamp,
+	}
 	status := domain.Status{Key: "k", Name: "K", Category: domain.CategoryActive, Builtin: true, Position: 7}
 	summary := domain.ListSummary{List: list, Open: 1, Active: 2, Closed: 3}
 	change := domain.Change{Entity: domain.EntityItem, Op: domain.OpDeleted, ListID: 4, Ref: "9"}
@@ -63,6 +81,16 @@ func TestDTOUsesSnakeCaseAndRFC3339(t *testing.T) {
 	summary, _ := json.Marshal(wire.SummaryFromDomain(domain.ListSummary{Open: 1}))
 	if !bytes.Contains(summary, []byte(`"open":1`)) || !bytes.Contains(summary, []byte(`"name"`)) {
 		t.Errorf("summary must flatten the list fields: %s", summary)
+	}
+}
+
+func TestDTOEncodesEmptyMetadataAsObject(t *testing.T) {
+	item, _ := json.Marshal(wire.ItemFromDomain(domain.Item{}))
+	list, _ := json.Marshal(wire.ListFromDomain(domain.List{}))
+	for _, raw := range [][]byte{item, list} {
+		if !bytes.Contains(raw, []byte(`"meta":{}`)) {
+			t.Errorf("%s must carry an empty meta object, not null", raw)
+		}
 	}
 }
 
