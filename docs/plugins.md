@@ -1,11 +1,11 @@
 ---
-title: Plugin protocol
+title: Plugins
 summary: How blanc talks to a plugin program.
-section: developing
-order: 4
+section: customizing
+order: 3
 ---
 
-# blanc plugin protocol (version 1, draft)
+# Plugins
 
 A *plugin* is a program that teaches blanc about something outside it, such as a Claude Code session. A plugin **owns a namespace of assignees**. blanc asks it which assignees exist, tells it when an item or list assigned to one of them changes, and offers its actions in menus. The plugin decides what each of those means.
 

@@ -19,7 +19,7 @@ timeout = "5s"
 
 Hooks are defined in the user config file, `~/.config/blanc/config.toml`. A project file cannot define them, because a repository must not be able to run programs on your machine.
 
-A hook sees every change. A program that owns a set of assignees, such as the sessions of an agent, is a [plugin](/plugin-protocol) instead: it receives the changes to the items and lists assigned to them, offers them in the assignee menu and adds its own actions.
+A hook sees every change. A program that owns a set of assignees, such as the sessions of an agent, is a [plugin](/plugins) instead: it receives the changes to the items and lists assigned to them, offers them in the assignee menu and adds its own actions.
 
 ## Fields
 

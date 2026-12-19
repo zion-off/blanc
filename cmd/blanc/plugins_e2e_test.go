@@ -36,7 +36,7 @@ func installPlugin(t *testing.T, dir, name, script string) {
 
 func examplePlugin(t *testing.T) string {
 	t.Helper()
-	page, err := os.ReadFile(filepath.Join("..", "..", "docs", "plugin-protocol.md"))
+	page, err := os.ReadFile(filepath.Join("..", "..", "docs", "plugins.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
