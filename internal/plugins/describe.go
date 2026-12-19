@@ -44,6 +44,10 @@ func (d description) unsupported() error {
 
 func (d description) subscribes(event string) bool { return slices.Contains(d.subscribe, event) }
 
+func (d description) checks(events []string) bool {
+	return slices.ContainsFunc(events, func(event string) bool { return slices.Contains(d.check, event) })
+}
+
 func (p *plugin) ready(ctx context.Context) bool {
 	return p.missing == nil && p.description(ctx).supported()
 }

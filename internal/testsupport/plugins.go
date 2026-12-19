@@ -18,8 +18,8 @@ func InstallPlugin(t testing.TB, dir, name, script string) string {
 const ReportingPlugin = `#!/bin/sh
 wait_for() { while [ ! -e "$RELEASE/$1" ]; do sleep 0.01; done; }
 case "$1" in
-describe) echo '{"progress":"describing"}'; echo '{}' ;;
-suggest|actions|run)
+describe) echo '{"progress":"describing"}'; echo '{"check":["item.updated"]}' ;;
+suggest|actions|run|check)
   echo "{\"progress\":\"$1 one\"}"; wait_for "$1 one"
   echo "{\"progress\":\"$1 two\"}"; wait_for "$1 two"
   case "$1" in

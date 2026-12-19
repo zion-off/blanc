@@ -54,6 +54,10 @@ func TestCalls_PassEachReportToTheListenerWhileThePluginRuns(t *testing.T) {
 			_, err := NewActions(set).Run(ctx, subject, app.Action{Source: "ci", ID: "go", Label: "Go"}, "")
 			return err
 		}},
+		{"check", func(ctx context.Context, set *Set) error {
+			NewChecker(set).Check(ctx, []domain.Event{{Name: domain.EventItemUpdated, Author: domain.UserAuthor, Item: subject.Item, PreviousItem: subject.Item}})
+			return nil
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.verb, func(t *testing.T) {
@@ -61,7 +65,7 @@ func TestCalls_PassEachReportToTheListenerWhileThePluginRuns(t *testing.T) {
 			t.Setenv("RELEASE", release)
 			path := testsupport.InstallPlugin(t, t.TempDir(), "ci", testsupport.ReportingPlugin)
 			log, logs := newLog()
-			set := newSet([]Spec{{Name: "ci", Timeout: 5 * time.Second, MenuLimit: 5 * time.Second}}, Settings{}, log, processExecutor{}, func(string) (string, error) { return path, nil })
+			set := newSet([]Spec{{Name: "ci", Timeout: 5 * time.Second, MenuLimit: 5 * time.Second, CheckLimit: 5 * time.Second}}, Settings{}, log, processExecutor{}, func(string) (string, error) { return path, nil })
 			listener := &releasingListener{dir: release}
 			if err := tc.call(app.WithProgress(context.Background(), listener.hear), set); err != nil {
 				t.Fatalf("%s failed: %v; a report that waits for the plugin to exit never releases it", tc.verb, err)
