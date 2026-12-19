@@ -111,8 +111,12 @@ func (c *controller) revealNewList() tea.Cmd {
 
 func (c *controller) applyResult(msg opResultMsg) tea.Cmd {
 	if msg.err != nil {
+		if c.ov.editor.reject(msg.op, msg.err) {
+			return nil
+		}
 		return c.notify(msg.err.Error(), true)
 	}
+	c.ov.editor.accept(msg.op)
 	if msg.selectList != 0 {
 		c.pendingList = msg.selectList
 	}

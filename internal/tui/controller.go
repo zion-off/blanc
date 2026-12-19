@@ -15,6 +15,7 @@ type overlays struct {
 	modals  *modalStack
 	popover *statusPopover
 	field   *newListField
+	editor  *inlineEditor
 }
 
 type controller struct {

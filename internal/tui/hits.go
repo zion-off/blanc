@@ -44,6 +44,9 @@ const (
 	hitAdd
 	hitFilterClear
 	hitInspectorStatus
+	hitInspectorTitle
+	hitInspectorAssignee
+	hitInspectorEditor
 	hitInspectorDivider
 	hitPopoverOption
 	hitScrollbar

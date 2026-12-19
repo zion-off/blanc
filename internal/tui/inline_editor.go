@@ -101,6 +101,11 @@ func (e *inlineEditor) at(t editTarget) (*editSession, bool) {
 	return e.s, true
 }
 
+func (e *inlineEditor) editing(t editTarget, kind fieldKind, key string) bool {
+	s, ok := e.at(t)
+	return ok && !s.adding && s.kind == kind && s.key == key
+}
+
 func (e *inlineEditor) begin(req editRequest) tea.Cmd {
 	spec, known := fieldSpecs[req.kind]
 	if !known {

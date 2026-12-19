@@ -328,6 +328,14 @@ func (w *workspace) inspectorWidth(cardW int) int {
 	return w.split.widthFor(cardW)
 }
 
+func (w *workspace) inspectorShown(id int64) bool {
+	if w.maxed != id {
+		return false
+	}
+	cell, ok := w.cellFor(id)
+	return ok && w.inspectorWidth(cell.w) > 0
+}
+
 func (w *workspace) cellFor(id int64) (rect, bool) {
 	cards := w.visibleCards()
 	for i, c := range cards {

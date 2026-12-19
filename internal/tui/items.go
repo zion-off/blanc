@@ -99,12 +99,13 @@ func (c *controller) promptNewItem(a action) tea.Cmd {
 }
 
 func (c *controller) promptEditTitle(a action) tea.Cmd {
-	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
-		c.ov.modals.push(newInputModal(c.th, "Edit title", "", it.Title, false, func(title string) tea.Cmd {
-			return c.ops.setTitle(cd.list.ID, it.ID, title)
-		}))
-		return nil
-	})
+	return c.editField(a, fieldTitle, c.titleDialog)
+}
+
+func (c *controller) titleDialog(cd *card, it domain.Item) {
+	c.ov.modals.push(newInputModal(c.th, "Edit title", "", it.Title, false, func(title string) tea.Cmd {
+		return c.ops.setTitle(cd.list.ID, it.ID, title)
+	}))
 }
 
 func (c *controller) promptEditNotes(a action) tea.Cmd {
@@ -125,12 +126,13 @@ func (c *controller) confirmDiscard(editor modal) {
 }
 
 func (c *controller) promptAssign(a action) tea.Cmd {
-	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
-		c.ov.modals.push(newInputModal(c.th, "Assign item", "Assignee (empty to clear)", it.Assignee, true, func(who string) tea.Cmd {
-			return c.ops.setAssignee(cd.list.ID, it.ID, who)
-		}))
-		return nil
-	})
+	return c.editField(a, fieldAssignee, c.assignDialog)
+}
+
+func (c *controller) assignDialog(cd *card, it domain.Item) {
+	c.ov.modals.push(newInputModal(c.th, "Assign item", "Assignee (empty to clear)", it.Assignee, true, func(who string) tea.Cmd {
+		return c.ops.setAssignee(cd.list.ID, it.ID, who)
+	}))
 }
 
 func (c *controller) promptDelete(a action) tea.Cmd {

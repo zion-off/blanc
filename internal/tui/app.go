@@ -69,6 +69,7 @@ func newModel(d appDeps) *model {
 		ops:  &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log},
 		size: func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,
 	}
+	m.ov.editor = newInlineEditor(th, m.ctl.ops, workspaceItems{m.ws}, d.log)
 	m.ptr = &pointer{c: m.ctl, hits: m.hits, ws: m.ws, ov: m.ov, drag: m.drag, hover: &m.hover, clicks: newClickTracker(d.now), lights: newClickTracker(d.now)}
 	m.scr = &screen{th: th, ws: m.ws, ov: m.ov, keys: d.keys, hits: m.hits, toast: m.toast, drag: m.drag, now: d.now, log: d.log}
 	m.refresh()
@@ -159,6 +160,8 @@ func (m *model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.ov.modals.update(msg)
 	case m.ov.popover != nil:
 		return m.popoverKey(msg)
+	case m.ov.editor.active():
+		return m.ov.editor.key(msg)
 	case m.ov.field.active:
 		return m.fieldKey(msg)
 	}
@@ -209,6 +212,8 @@ func (m *model) onPaste(msg tea.PasteMsg) tea.Cmd {
 	switch {
 	case m.ov.modals.open():
 		return m.ov.modals.update(msg)
+	case m.ov.editor.active():
+		return m.ov.editor.paste(msg)
 	case m.ov.field.active:
 		return m.ov.field.update(msg)
 	}
