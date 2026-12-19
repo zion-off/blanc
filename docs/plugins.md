@@ -9,11 +9,12 @@ order: 3
 
 A plugin lets another program take part in your work in blanc. The program owns a group of assignees, such as the Claude Code sessions running on your machine, and acts when work is assigned to one of them.
 
-An enabled plugin changes three things in blanc:
+An enabled plugin changes four things in blanc:
 
 - The assignee menu, opened with `A` on an item or `@` on a list, also offers the plugin's assignees.
 - The plugin receives each change to an item or list that is assigned to one of its assignees, such as a new title or a new status.
 - The plugin can add actions to the menu that `p` opens on an item and `P` opens on a list, and to `blanc item actions` and `blanc list actions` on the command line, where `blanc item run` and `blanc list run` run them.
+- The plugin can check a change before blanc saves it, and refuse it with a reason.
 
 What the plugin does with an assignment or a change is up to the plugin. The names of a plugin's assignees start with the plugin's name, as in `claude:abc`.
 
@@ -90,7 +91,7 @@ blanc runs the program `blanc-plugin-claude` from your `PATH`. The `[plugin.clau
 
 Only the user configuration file can enable a plugin. A configuration file inside a project cannot, so a repository cannot make blanc run a program on your machine.
 
-A plugin that fails or answers too slowly never stops the change you made. blanc writes the failure to its log, and shows the first line of the error when an action you started fails. While a plugin is still answering, its menus show a "Loading…" row, and its suggestions appear as they arrive.
+A plugin that fails or answers too slowly never stops the change you made. A plugin that checks changes can hold a save for up to its `check_timeout`. blanc writes the failure to its log, and shows the first line of the error when an action you started fails. While a plugin is still answering, its menus show a "Loading…" row, and its suggestions appear as they arrive.
 
 ## Available plugins
 

@@ -88,7 +88,7 @@ Add your own statuses, such as `in-review` or `needs-human`. Each one is open, a
 
 Lists live in SQLite by default. Any other store is a separate program, written in any language, that speaks JSON-RPC over standard input and output. `blanc-store-check` runs it through the same tests as the built-in store. With a short SSH wrapper, your laptop can use lists stored on a server.
 
-A plugin connects assignees to something outside blanc, such as a Claude Code session. It is a program in any language. blanc offers its assignees when you assign a task, sends it the changes to the tasks assigned to them, and adds its actions to the menus of those tasks and to the command line. See [Plugins](docs/plugins.md).
+A plugin connects assignees to something outside blanc, such as a Claude Code session. It is a program in any language. blanc offers its assignees when you assign a task, sends it the changes to the tasks assigned to them, and adds its actions to the menus of those tasks and to the command line. The plugin can also refuse a change before blanc saves it. See [Plugins](docs/plugins.md).
 
 The terminal UI and the command line are two front ends on one core. A third, such as a tool server that agents call directly, would get the same rules, hooks and live updates without reimplementing them. [Extending blanc](docs/extending.md) shows how.
 

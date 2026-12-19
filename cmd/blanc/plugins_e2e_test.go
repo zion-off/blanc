@@ -345,3 +345,42 @@ func TestPlugin_RunPrintsEachReportWhileThePluginWorks(t *testing.T) {
 		t.Fatalf("blanc item run = %v, stdout %q", err, stdout.String())
 	}
 }
+
+func TestPlugin_ACheckDecidesWhetherTheCommandSaves(t *testing.T) {
+	cases := []struct {
+		check  string
+		title  string
+		stderr string
+		code   int
+	}{
+		{"accept", "Write the summary", "ci: Looking up session abc\n", 0},
+		{"refuse", "Write the report", "ci: Looking up session abc\nblanc: ci refused: Session abc has ended\n", 1},
+		{"hang", "Write the summary", "ci: Looking up session abc\n", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.check, func(t *testing.T) {
+			s := newSandbox(t)
+			bin := t.TempDir()
+			testsupport.InstallPlugin(t, bin, "ci", testsupport.CheckingPlugin)
+			s.writeUserConfig("plugins = [\"ci\"]\n\n[plugin.ci]\ncheck_timeout = \"500ms\"\n")
+			run := s.withPlugins(bin)
+			run("list", "add", "Work")
+			run("item", "add", "Work", "Write the report")
+			cmd := s.pluginCommand(bin, "item", "edit", "1", "--title", "Write the summary")
+			cmd.Env = append(cmd.Env, "ANSWER_CI="+tc.check)
+			var stderr strings.Builder
+			cmd.Stderr = &stderr
+			started := time.Now()
+			cmd.Run()
+			if code := cmd.ProcessState.ExitCode(); code != tc.code || stderr.String() != tc.stderr {
+				t.Errorf("exit %d with stderr %q, want %d with %q", code, stderr.String(), tc.code, tc.stderr)
+			}
+			if elapsed := time.Since(started); elapsed > 5*time.Second {
+				t.Errorf("the command took %v; the check outlived its check_timeout", elapsed)
+			}
+			if got := run("item", "show", "1", "--json"); !strings.Contains(got, `"title":"`+tc.title+`"`) {
+				t.Errorf("item = %s, want the title %q", got, tc.title)
+			}
+		})
+	}
+}

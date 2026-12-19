@@ -7,7 +7,7 @@ order: 1
 
 # Plugin protocol
 
-A *plugin* is a program that teaches blanc about something outside it, such as a Claude Code session. A plugin **owns a namespace of assignees**. blanc asks it which assignees exist, tells it when an item or list assigned to one of them changes, and offers its actions in menus. The plugin decides what each of those means.
+A *plugin* is a program that teaches blanc about something outside it, such as a Claude Code session. A plugin **owns a namespace of assignees**. blanc asks it which assignees exist, asks it before saving a change it checks, tells it when an item or list assigned to one of them changes, and offers its actions in menus. The plugin decides what each of those means.
 
 blanc knows nothing about what an assignee is. A plugin knows nothing about how blanc stores, orders, filters or draws anything. A plugin changes items the way any agent does, by running the `blanc` command, so the protocol has no calls back into blanc.
 
@@ -20,9 +20,10 @@ plugins = ["claude"]
 command = "blanc-plugin-claude"
 timeout = "30s"
 menu_timeout = "5s"
+check_timeout = "5s"
 ```
 
-A name is resolved to a program the way a store is: `plugin.NAME.command` if set, otherwise `blanc-plugin-NAME` on `PATH`. A name is lowercase letters, digits and `-`, starts with a letter, and is not `user` or `plugin`. `command`, `timeout` and `menu_timeout` are the only keys under `[plugin.NAME]`: `timeout` bounds `event` and `run`, and `menu_timeout` bounds `suggest` and `actions`. The blanc config registers a plugin and nothing more: a plugin that has settings of its own reads them from its own configuration, and a plugin decides for itself which events it wants (see `describe`).
+A name is resolved to a program the way a store is: `plugin.NAME.command` if set, otherwise `blanc-plugin-NAME` on `PATH`. A name is lowercase letters, digits and `-`, starts with a letter, and is not `user` or `plugin`. `command`, `timeout`, `menu_timeout` and `check_timeout` are the only keys under `[plugin.NAME]`. `timeout` bounds `event` and `run`, `menu_timeout` bounds `suggest` and `actions`, and `check_timeout` bounds `check`. The blanc config registers a plugin and nothing more: a plugin that has settings of its own reads them from its own configuration, and a plugin decides for itself which events it wants (see `describe`).
 
 Plugins come from the user config file only. A project `.blanc/config.toml` cannot enable one or set its command, because a repository must not be able to run programs on your machine: blanc ignores its `plugins` list and `[plugin.NAME]` tables with a warning.
 
@@ -39,7 +40,7 @@ A plugin therefore cannot offer an assignee in another plugin's namespace.
 
 ## Calls
 
-blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit, a timeout, or output that is not valid JSON, continues after the result, has a field of the wrong type or exceeds 1 MiB is a failure, and blanc logs it. A failed call never fails or blocks the command that caused it, except in `blanc item actions`, `blanc item run` and the same commands for lists. Those commands wait for the plugin, and when the call fails they exit with status 1 and show the plugin's error.
+blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit, a timeout, or output that is not valid JSON, continues after the result, has a field of the wrong type or exceeds 1 MiB is a failure, and blanc logs it. A failed call never fails or blocks the command that caused it, except in two cases. `blanc item actions`, `blanc item run` and the same commands for lists wait for the plugin, and when the call fails they exit with status 1 and show the plugin's error. A command that saves a change waits for the plugins that check it, up to their `check_timeout`, and a failed check lets the change save.
 
 blanc reads the output until the plugin exits, and stops 100 ms later. A process the plugin leaves running should redirect its standard output and standard error (`cmd >/dev/null 2>&1 &`), or blanc stops reading what it writes. A process that must outlive a call should start its own session (`setsid`): a call that reaches its deadline, or a menu call whose menu is closed or that is still running when blanc quits, is killed with its process group, and a child still holding the output open is killed with it, even when the call itself succeeded.
 
@@ -47,9 +48,10 @@ Every call's JSON has `protocol_version` (`1`), except `describe`, which has no 
 
 | Verb | When blanc runs it | Standard input | Standard output |
 | --- | --- | --- | --- |
-| `describe` | blanc needs to know what the plugin is and which events it wants, and the cached answer is missing or out of date. | nothing | `{protocol_version?, version?, subscribe?: [event name]}` |
+| `describe` | blanc needs to know what the plugin is, which events it wants and which changes it checks, and the cached answer is missing or out of date. | nothing | `{protocol_version?, version?, subscribe?: [event name], check?: [event name]}` |
 | `suggest` | The user opens the assignee menu. Asked of every plugin. | `{subject, query}` | `{suggestions: [{id, label?, detail?}]}` |
 | `event` | An item or list changes and the plugin owns its assignee before or after, or an event the plugin subscribed to happens. | `Event` | nothing |
+| `check` | A change is about to be saved, and the plugin lists one of its event names under `check`. | `Event` | `{refuse?}` |
 | `actions` | The user opens the actions menu on something the plugin owns, or runs `blanc item actions` or `blanc list actions`. | `{subject}` | `{actions: [{id, label, input?: {prompt, default?}}]}` |
 | `run ACTION` | The user picks one of the plugin's actions, or runs `blanc item run` or `blanc list run`. | `{subject, input?}` | `{message?}` |
 
@@ -77,7 +79,7 @@ Print each report on its own line and flush standard output after it. Shell `ech
 
 blanc logs every report at debug level, with the plugin, the verb and the action. It drops a report whose value is not one line of text and logs a warning that shows the value.
 
-blanc shows the newest report where someone waits for the call. In the interactive view, the "Loading…" row of the assignee menu ends with the newest report of a plugin that is still answering, after the plugin's name (`Loading… claude: Looking up sessions`). The "Loading…" row of the actions menu ends with the newest report of the plugin it asked (`Loading… Checking session abc`). The notice that shows while an action runs shows each report after the action's label (`Start session: Sending the brief`), so two actions that run at once stay apart. On the command line, `blanc item actions`, `blanc list actions`, `blanc item run` and `blanc list run` print each report on standard error as it arrives, as one line that starts with the plugin's name (`claude: Looking up session abc`). The reports of `describe` and `event` only go to the log, because nobody waits for those calls.
+blanc shows the newest report where someone waits for the call. In the interactive view, the "Loading…" row of the assignee menu ends with the newest report of a plugin that is still answering, after the plugin's name (`Loading… claude: Looking up sessions`). The "Loading…" row of the actions menu ends with the newest report of the plugin it asked (`Loading… Checking session abc`). The notice that shows while an action runs shows each report after the action's label (`Start session: Sending the brief`), so two actions that run at once stay apart. The interactive view only logs the reports of `check`. On the command line, `blanc item actions`, `blanc list actions`, `blanc item run` and `blanc list run`, and every command that saves a change a plugin checks, print each report on standard error as it arrives, as one line that starts with the plugin's name (`claude: Looking up session abc`). The reports of `describe` and `event` only go to the log, because nobody waits for those calls.
 
 ### Suggestions
 
@@ -114,19 +116,50 @@ A plugin is not told about its own changes. An event whose author is `plugin:NAM
 
 Events are delivered like hooks: after the change is saved, in the process that made the change, at most once, and never blocking the command. A plugin receives its events one at a time, in the order they happened. Each `event` call is bounded by the plugin's `timeout` (30s by default) and is killed with its whole process group, or its whole process tree on Windows, when the time runs out. Closing blanc waits for the events that are running or still queued. When blanc is interrupted, for example with Ctrl-C, the queued ones are skipped and logged.
 
+### Checks
+
+`check` asks a plugin whether a change may be saved. blanc runs it before it saves a change, for each plugin whose `describe` answer lists one of the change's event names under `check`. A check only answers the question and has no side effects. A plugin does its work in `run`, or in `event` after the save.
+
+The input has the keys of the event payload, built from the change as it would be saved:
+
+```json
+{"event":"item.updated","time":"2026-03-04T05:06:07Z","author":"claude:abc",
+ "item":{"id":12,"list_id":1,"title":"Write the report","status":"done", ...},
+ "before":{"item":{"id":12,"list_id":1,"title":"Write the report","status":"in-progress", ...}},
+ "changed":["status"],
+ "assignee_id":"abc","before_assignee_id":"abc",
+ "protocol_version":1}
+```
+
+- A new item or list has `id` `0`.
+- `rank` is empty for `item.created` and `item.moved`, because blanc checks those changes before it picks the rank. For a move, `before` keeps the old rank. The new rank is not known when the check runs.
+- `assignee_id`, `before_assignee_id`, `before` and `changed` mean the same as in an event, and a status event carries `status`.
+- A change is checked once, even when it publishes two events. A status change publishes `item.updated` and `item.status_changed`, so a plugin that lists either name is asked once, and `event` is `item.updated`. A change that publishes no event, such as moving an item to the place it already has, is not checked.
+
+No output, or `{}`, accepts the change. `{"refuse":"Session abc has ended"}` refuses it: blanc saves nothing and shows the reason as `claude refused: Session abc has ended`. The reason is one line of text, and a `refuse` that is empty or longer than one line is invalid output. If the call fails, times out or prints invalid output, blanc logs a warning and saves the change, so a broken plugin cannot block edits.
+
+blanc asks all the plugins that check the change in parallel and collects every refusal. It asks about any record, whoever owns it. A change authored `plugin:NAME` is not checked with the plugin `NAME`. An agent's change to its own item is checked, because refusing such a change is one of the reasons to check.
+
+Each call is bounded by the plugin's `check_timeout` (5 s by default), which includes describing the plugin when its answer is not cached. A plugin that is not described by then is not asked, because blanc does not yet know which events it checks.
+
+A save that conflicts with another save reads the record again and checks the change again, which is safe because a check has no side effects. An accepted check does not promise the save, because another plugin can refuse the change or the store can fail. Two quick changes to the same item are both checked, and the second one is checked against the record that the first one saved.
+
+A check runs only in the blanc process that makes the change, with the plugins in that user's config. A process without the plugin, such as one on another machine that uses the same D1 store, saves without asking. So a check binds only the processes that run the plugin, and the store itself does not enforce it.
+
 ### Describing the plugin
 
 `describe` is how a plugin says what it is. Every field is optional:
 
 ```json
-{"protocol_version":1,"version":"0.3.1","subscribe":["list.updated","item.created"]}
+{"protocol_version":1,"version":"0.3.1","subscribe":["list.updated","item.created"],"check":["item.updated"]}
 ```
 
 - `protocol_version` is the version of this protocol that the plugin implements, `1` when absent. A plugin that asks for a version blanc does not speak is not run: blanc logs it and `blanc config show` reports it.
 - `version` is the plugin's own version, a free-form single line. blanc shows it in `blanc config show` and puts it in the log line of every call. It is for people, and blanc does not compare it with anything.
 - `subscribe` lists the event names the plugin wants. Names are exact: wildcards such as `item.*` are not supported, and an unknown name is ignored. A plugin that exits `0` with no output, or does not know the verb, subscribes to nothing and receives only the events for records it owns.
+- `check` lists the event names of the changes the plugin checks before they are saved (see [Checks](#checks)). Names are exact, and an unknown name is ignored, as in `subscribe`.
 
-The deadline is 2 s. blanc caches the answer in its state directory, keyed by the path, size and modification time of the plugin executable, and asks again only when the executable changes, so a command that changes an item does not pay for an extra process. A failed or late `describe` is logged and counts as an empty answer until the executable changes. It is not cached, so the next blanc process asks again. `blanc config show` lists the version and the subscriptions of each registered plugin.
+The deadline is 2 s. blanc caches the answer in its state directory, keyed by the path, size and modification time of the plugin executable, and asks again only when the executable changes, so a command that changes an item does not pay for an extra process. A failed or late `describe` is logged and counts as an empty answer until the executable changes. It is not cached, so the next blanc process asks again. `blanc config show` lists the version, the subscriptions and the checked events of each registered plugin.
 
 ### Actions
 
