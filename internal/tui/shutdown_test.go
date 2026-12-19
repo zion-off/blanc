@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -86,8 +87,14 @@ type liveProgram struct {
 
 func startProgram(t *testing.T, delay time.Duration) *liveProgram {
 	t.Helper()
+	return startProgramWith(t, delay, func(*Services) {})
+}
+
+func startProgramWith(t *testing.T, delay time.Duration, wire func(*Services)) *liveProgram {
+	t.Helper()
 	be := threeLists()
 	svc := be.services()
+	wire(&svc)
 	gate := newGatedToggle(svc.Items)
 	gate.delay = delay
 	svc.Items = gate
@@ -177,6 +184,42 @@ func TestRun_QuitWaitsForTheOperationInFlight(t *testing.T) {
 	}
 	if got := p.status("w1"); got != domain.StatusDone {
 		t.Errorf("w1 is %q, want done", got)
+	}
+}
+
+type heldActions struct {
+	app.ActionProvider
+	reached chan struct{}
+	stopped chan struct{}
+}
+
+func (h *heldActions) Actions(ctx context.Context, _ app.Subject) ([]app.Action, error) {
+	close(h.reached)
+	<-ctx.Done()
+	close(h.stopped)
+	return nil, ctx.Err()
+}
+
+func TestRun_QuitStopsAMenuStillLoading(t *testing.T) {
+	held := &heldActions{reached: make(chan struct{}), stopped: make(chan struct{})}
+	p := startProgramWith(t, 0, func(svc *Services) {
+		held.ActionProvider = svc.Actions
+		svc.Actions = held
+	})
+	p.press("p")
+	select {
+	case <-held.reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the actions listing never reached the plugin")
+	}
+	p.press("q")
+	if err := p.wait(); err != nil {
+		t.Fatalf("run returned %v", err)
+	}
+	select {
+	case <-held.stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("quitting left the actions listing running")
 	}
 }
 

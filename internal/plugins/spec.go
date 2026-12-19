@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	DefaultTimeout = 30 * time.Second
-	ProgramPrefix  = "blanc-plugin-"
+	DefaultTimeout     = 30 * time.Second
+	DefaultMenuTimeout = 5 * time.Second
+	ProgramPrefix      = "blanc-plugin-"
 )
 
 var (
@@ -19,9 +20,10 @@ var (
 )
 
 type Spec struct {
-	Name    string
-	Command string
-	Timeout time.Duration
+	Name      string
+	Command   string
+	Timeout   time.Duration
+	MenuLimit time.Duration
 }
 
 func ValidateName(name string) error {
@@ -38,8 +40,15 @@ func (s Spec) Validate() error {
 	if err := ValidateName(s.Name); err != nil {
 		return err
 	}
-	if s.Timeout < 0 {
-		return domain.Invalid("plugin.%s: timeout must not be negative", s.Name)
+	if err := s.nonNegative("timeout", s.Timeout); err != nil {
+		return err
+	}
+	return s.nonNegative("menu_timeout", s.MenuLimit)
+}
+
+func (s Spec) nonNegative(key string, d time.Duration) error {
+	if d < 0 {
+		return domain.Invalid("plugin.%s: %s must not be negative", s.Name, key)
 	}
 	return nil
 }
@@ -51,9 +60,13 @@ func (s Spec) Program() string {
 	return ProgramPrefix + s.Name
 }
 
-func (s Spec) CallTimeout() time.Duration {
-	if s.Timeout == 0 {
-		return DefaultTimeout
+func (s Spec) CallTimeout() time.Duration { return orDefault(s.Timeout, DefaultTimeout) }
+
+func (s Spec) MenuTimeout() time.Duration { return orDefault(s.MenuLimit, DefaultMenuTimeout) }
+
+func orDefault(d, fallback time.Duration) time.Duration {
+	if d == 0 {
+		return fallback
 	}
-	return s.Timeout
+	return d
 }

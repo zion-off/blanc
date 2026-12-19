@@ -467,7 +467,7 @@ func newHarnessWith(t *testing.T, be *fakeBackend, o harnessOpts) *harness {
 		svc.Assignees = o.assignees
 	}
 	h.m = newModel(appDeps{
-		ctx: context.Background(), services: svc, sub: h.sub, log: discardLog(),
+		ctx: context.Background(), menus: context.Background(), services: svc, sub: h.sub, log: discardLog(),
 		keys: newKeymap(o.overrides, discardLog()), theme: o.theme, corners: o.corners, colors: o.colors, view: o.view,
 		now: func() time.Time { return h.clock },
 	})

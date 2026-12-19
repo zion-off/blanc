@@ -68,8 +68,9 @@ func run(ctx context.Context, svc Services, log *slog.Logger, opts []Option, pro
 		}
 	}
 
+	menus, closeMenus := context.WithCancel(ctx)
 	model := newModel(appDeps{
-		ctx: ctx, services: svc, sub: sub, log: log, now: time.Now,
+		ctx: ctx, menus: menus, services: svc, sub: sub, log: log, now: time.Now,
 		keys: newKeymap(cfg.keyOverrides, log), theme: cfg.theme,
 		corners: cfg.corners, colors: cfg.colors, view: cfg.view,
 	})
@@ -78,6 +79,7 @@ func run(ctx context.Context, svc Services, log *slog.Logger, opts []Option, pro
 	programOpts = append([]tea.ProgramOption{tea.WithContext(ctx)}, programOpts...)
 	log.Info("tui started", "live_updates", sub != nil)
 	_, err := tea.NewProgram(model, programOpts...).Run()
+	closeMenus()
 	model.ctl.ops.wait()
 	log.Info("tui stopped")
 	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {

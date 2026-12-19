@@ -334,7 +334,7 @@ Print one JSON object per line.
 .SS Settings
 .TP
 .B config show
-Print the resolved configuration without opening the store: user name, backend, store options, log level, log file, theme, corners, color overrides, views, the config files that were read, the number and events of the hooks, key overrides, and each plugin with its path, timeout, version, protocol version and subscriptions.
+Print the resolved configuration without opening the store: user name, backend, store options, log level, log file, theme, corners, color overrides, views, the config files that were read, the number and events of the hooks, key overrides, and each plugin with its path, timeout, menu timeout, version, protocol version and subscriptions.
 A plugin that cannot run, because its program is not found or it asks for a protocol version blanc does not speak, is reported with the reason.
 To learn the version and subscriptions,
 .B config show
@@ -724,7 +724,9 @@ is the name or path of the program, without arguments; the default is
 found on
 .BR PATH .
 .B timeout
-is how long an event or an action may take, a duration such as 1m; the default is 30s.
+is how long an event or running an action may take, a duration such as 1m; the default is 30s.
+.B menu_timeout
+is how long the plugin may take to fill the assignee menu or to list its actions, a duration such as 2s; the default is 5s, and 0s means the default.
 Any other key is an error that names the file and the key.
 A plugin reads its own settings from its own configuration.
 .TP

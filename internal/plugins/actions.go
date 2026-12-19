@@ -44,7 +44,7 @@ func (a *Actions) Actions(ctx context.Context, subject app.Subject) ([]app.Actio
 	var actions []app.Action
 	err := p.call(ctx, exchange{
 		verb:  "actions",
-		limit: menuDeadline,
+		limit: p.spec.MenuTimeout(),
 		since: started,
 		input: actionsInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject)},
 		decode: func(stdout []byte) ([]any, error) {

@@ -6,12 +6,15 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
+
+const shortMenu = 300 * time.Millisecond
 
 type verbReplies map[string]func(ctx context.Context, stdin []byte) (result, error)
 
@@ -122,13 +125,13 @@ func TestSuggester_LateOrFailingPluginAddsNothing(t *testing.T) {
 		}},
 		"blanc-plugin-good": {"suggest": stdout(`{"suggestions":[{"id":"g"}]}`)},
 	})
-	set, logs := testSet(exec, Spec{Name: "late"}, Spec{Name: "broken"}, Spec{Name: "good"})
+	set, logs := testSet(exec, Spec{Name: "late", MenuLimit: 100 * time.Millisecond}, Spec{Name: "broken"}, Spec{Name: "good"})
 	got := NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
 	if len(got) != 1 || got[0].Assignee != "good:g" {
 		t.Errorf("suggestions = %+v", got)
 	}
-	if deadline <= 0 || deadline > menuDeadline {
-		t.Errorf("suggest deadline = %v, want at most %v", deadline, menuDeadline)
+	if deadline <= 0 || deadline > 100*time.Millisecond {
+		t.Errorf("suggest deadline = %v, want at most the plugin's menu_timeout of 100ms", deadline)
 	}
 	if !strings.Contains(logs.String(), `plugin=late verb=suggest`) || !strings.Contains(logs.String(), `outcome="timed out"`) {
 		t.Errorf("log = %s", logs)
@@ -164,12 +167,12 @@ func TestSuggester_DeadlineIncludesDescribe(t *testing.T) {
 		},
 		"blanc-plugin-fast": {"suggest": stdout(`{"suggestions":[{"id":"x"}]}`)},
 	})
-	set, logs := testSet(exec, Spec{Name: "slow"}, Spec{Name: "fast"})
+	set, logs := testSet(exec, Spec{Name: "slow", MenuLimit: shortMenu}, Spec{Name: "fast"})
 	s := NewSuggester(set)
 	started := time.Now()
 	got := s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
-	if elapsed := time.Since(started); elapsed < menuDeadline || elapsed > menuDeadline+150*time.Millisecond {
-		t.Errorf("Suggest took %v, want about %v while a describe is pending", elapsed, menuDeadline)
+	if elapsed := time.Since(started); elapsed < shortMenu || elapsed > shortMenu+150*time.Millisecond {
+		t.Errorf("Suggest took %v, want about %v while a describe is pending", elapsed, shortMenu)
 	}
 	if len(got) != 1 || got[0].Assignee != "fast:x" {
 		t.Errorf("suggestions = %+v", got)
@@ -184,6 +187,27 @@ func TestSuggester_DeadlineIncludesDescribe(t *testing.T) {
 	if len(slow) != 1 || !strings.Contains(slow[0], `msg="plugin call skipped"`) || !strings.Contains(slow[0], `outcome="skipped: not yet described"`) {
 		t.Errorf("slow plugin log = %q", slow)
 	}
+	close(release)
+	got = s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+	if describeDeadline <= time.Second || describeDeadline > describeTimeout {
+		t.Errorf("describe deadline = %v, want its own %v", describeDeadline, describeTimeout)
+	}
+	if len(got) != 2 || got[0].Assignee != "slow:late" {
+		t.Errorf("suggestions after the describe finished = %+v", got)
+	}
+	if verbs := exec.verbs("/p/blanc-plugin-slow"); strings.Join(verbs, ",") != "describe,suggest" {
+		t.Errorf("slow plugin calls = %q", verbs)
+	}
+}
+
+func TestSet_CloseWaitsForADescribeStillRunning(t *testing.T) {
+	release := make(chan struct{})
+	exec := replying(map[string]verbReplies{"blanc-plugin-slow": {"describe": func(context.Context, []byte) (result, error) {
+		<-release
+		return result{}, nil
+	}}})
+	set, _ := testSet(exec, Spec{Name: "slow", MenuLimit: 50 * time.Millisecond})
+	NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
 	closed := make(chan struct{})
 	go func() {
 		set.Close()
@@ -195,17 +219,10 @@ func TestSuggester_DeadlineIncludesDescribe(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 	close(release)
-	<-closed
-	if describeDeadline <= time.Second || describeDeadline > describeTimeout {
-		t.Errorf("describe deadline = %v, want its own %v", describeDeadline, describeTimeout)
-	}
-
-	got = s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
-	if len(got) != 2 || got[0].Assignee != "slow:late" {
-		t.Errorf("suggestions after the describe finished = %+v", got)
-	}
-	if verbs := exec.verbs("/p/blanc-plugin-slow"); strings.Join(verbs, ",") != "describe,suggest" {
-		t.Errorf("slow plugin calls = %q", verbs)
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close never returned after the describe ended")
 	}
 }
 
@@ -222,9 +239,126 @@ func TestSuggester_SuggestGetsOnlyWhatIsLeftOfTheDeadline(t *testing.T) {
 			return result{}, nil
 		},
 	}})
-	set, _ := testSet(exec, Spec{Name: "ci"})
+	set, _ := testSet(exec, Spec{Name: "ci", MenuLimit: shortMenu})
 	NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
-	if left <= 0 || left > menuDeadline-150*time.Millisecond {
-		t.Errorf("suggest had %v left, want what remained of %v after a 200ms describe", left, menuDeadline)
+	if left <= 0 || left > shortMenu-150*time.Millisecond {
+		t.Errorf("suggest had %v left, want what remained of %v after a 200ms describe", left, shortMenu)
+	}
+}
+
+func TestSet_CloseWaitsForAMenuCallStillRunning(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan struct{}, 2)
+	held := func(ctx context.Context, _ []byte) (result, error) {
+		started <- struct{}{}
+		<-release
+		return result{}, nil
+	}
+	exec := replying(map[string]verbReplies{"blanc-plugin-ci": {"suggest": held, "actions": held}})
+	set, _ := testSet(exec, Spec{Name: "ci"})
+	go NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+	go NewActions(set).Actions(context.Background(), owned("ci:abc"))
+	for range 2 {
+		select {
+		case <-started:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the menu calls never started")
+		}
+	}
+	closed := make(chan struct{})
+	go func() {
+		set.Close()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+		t.Fatal("Close returned while a menu call was still running")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case <-closed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close never returned after the menu calls ended")
+	}
+}
+
+func TestSet_CloseRefusesCallsThatStartAfterIt(t *testing.T) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-ci": {"suggest": stdout(`{"suggestions":[{"id":"x"}]}`)}})
+	set, logs := testSet(exec, Spec{Name: "ci"})
+	s := NewSuggester(set)
+	if got := s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), ""); len(got) != 1 {
+		t.Fatalf("suggestions before Close = %+v", got)
+	}
+	set.Close()
+	if got := s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), ""); len(got) != 0 {
+		t.Errorf("suggestions after Close = %+v, want none", got)
+	}
+	if _, err := NewActions(set).Actions(context.Background(), owned("ci:abc")); err == nil || !strings.Contains(err.Error(), "plugins are closed") {
+		t.Errorf("actions after Close: %v", err)
+	}
+	if verbs := exec.verbs("/p/blanc-plugin-ci"); strings.Join(verbs, ",") != "describe,suggest" {
+		t.Errorf("calls = %q, want none after Close", verbs)
+	}
+	if lines := logs.lines("plugin call skipped"); len(lines) != 2 || !strings.Contains(lines[0], "outcome=closed") {
+		t.Errorf("log = %q, want the refused calls logged", lines)
+	}
+}
+
+func TestSet_CloseRefusesADescribeThatStartsAfterIt(t *testing.T) {
+	exec := replying(nil)
+	set, logs := testSet(exec, Spec{Name: "ci"})
+	set.Close()
+	if got := NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), ""); len(got) != 0 {
+		t.Errorf("suggestions after Close = %+v, want none", got)
+	}
+	if calls := exec.recorded(); len(calls) != 0 {
+		t.Errorf("ran %d calls after Close", len(calls))
+	}
+	if lines := logs.lines("plugin call skipped"); len(lines) != 1 || !strings.Contains(lines[0], "verb=describe") || !strings.Contains(lines[0], "outcome=closed") || !strings.Contains(lines[0], "level=INFO") {
+		t.Errorf("log = %q, want the refused describe logged like a refused call", lines)
+	}
+}
+
+func TestSet_CloseNeverRacesALateMenuCall(t *testing.T) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-ci": {"suggest": stdout(`{"suggestions":[{"id":"x"}]}`)}})
+	for range 20 {
+		set, _ := testSet(exec, Spec{Name: "ci"})
+		s := NewSuggester(set)
+		s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Go(func() { s.Suggest(ctx, app.ItemSubject(domain.Item{}), "") })
+		}
+		set.Close()
+		wg.Wait()
+	}
+}
+
+func TestSuggester_EachPluginHasItsOwnMenuTimeout(t *testing.T) {
+	var mu sync.Mutex
+	deadlines := map[string]time.Duration{}
+	capture := func(name string) func(context.Context, []byte) (result, error) {
+		return func(ctx context.Context, _ []byte) (result, error) {
+			d, _ := ctx.Deadline()
+			mu.Lock()
+			deadlines[name] = time.Until(d)
+			mu.Unlock()
+			return result{}, nil
+		}
+	}
+	exec := replying(map[string]verbReplies{
+		"blanc-plugin-quick":   {"suggest": capture("quick")},
+		"blanc-plugin-default": {"suggest": capture("default")},
+	})
+	set, _ := testSet(exec, Spec{Name: "quick", Timeout: time.Minute, MenuLimit: 2 * time.Second}, Spec{Name: "default", Timeout: time.Minute})
+	NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+	if d := deadlines["quick"]; d <= time.Second || d > 2*time.Second {
+		t.Errorf("quick deadline = %v, want its menu_timeout of 2s", d)
+	}
+	if d := deadlines["default"]; d <= DefaultMenuTimeout-time.Second || d > DefaultMenuTimeout {
+		t.Errorf("default deadline = %v, want %v and not the call timeout", d, DefaultMenuTimeout)
 	}
 }

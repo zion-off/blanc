@@ -5,13 +5,17 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"golang.org/x/sync/errgroup"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-const maxConcurrentListReads = 8
+const (
+	maxConcurrentListReads = 8
+	knownAssigneesTimeout  = 10 * time.Second
+)
 
 type Suggestion struct {
 	Assignee string
@@ -60,6 +64,8 @@ func (s *Assignees) Suggest(ctx context.Context, subject Subject, query string) 
 }
 
 func (s *Assignees) known(ctx context.Context) ([]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, knownAssigneesTimeout)
+	defer cancel()
 	lists, err := s.lists.All(ctx)
 	if err != nil {
 		return nil, err

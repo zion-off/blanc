@@ -29,14 +29,16 @@ type fakeActions struct {
 	gate     chan struct{}
 	subjects []app.Subject
 	runs     []actionRun
+	bounded  bool
 }
 
 func (f *fakeActions) Offers(assignee string) bool { return strings.HasPrefix(assignee, "claude:") }
 
-func (f *fakeActions) Actions(_ context.Context, subject app.Subject) ([]app.Action, error) {
+func (f *fakeActions) Actions(ctx context.Context, subject app.Subject) ([]app.Action, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.subjects = append(f.subjects, subject)
+	_, f.bounded = ctx.Deadline()
 	return f.offered, f.listErr
 }
 
@@ -74,6 +76,15 @@ func requireToast(t *testing.T, h *harness, want string, wantErr bool) {
 	text, isErr := h.m.toast.current()
 	if text != want || isErr != wantErr {
 		t.Fatalf("toast = %q (error %t), want %q (error %t)", text, isErr, want, wantErr)
+	}
+}
+
+func TestActions_TheListingIsBoundedOnlyByThePlugin(t *testing.T) {
+	be := withActions(openAction)
+	h := newHarness(t, be, nil)
+	h.keys("p")
+	if be.actions.bounded {
+		t.Fatal("the view put its own deadline on the listing; only the plugin's menu_timeout may bound it")
 	}
 }
 
@@ -272,7 +283,7 @@ func TestActionRunner_NeverLogsTheInput(t *testing.T) {
 		if fail {
 			actions.runErr = errors.New("exit status 1")
 		}
-		r := &actionRunner{ctx: context.Background(), actions: actions, log: log, inflight: &inflight{}}
+		r := &actionRunner{runs: context.Background(), actions: actions, log: log, inflight: &inflight{}}
 		msg := r.run(app.Subject{}, sendNote, "the secret plan")()
 		if done, ok := msg.(actionDoneMsg); !ok || (done.err != nil) != fail {
 			t.Fatalf("run returned %#v", msg)

@@ -153,6 +153,25 @@ func TestAssignees_ReadsTheListsConcurrently(t *testing.T) {
 	}
 }
 
+func TestAssignees_TheStoreReadHasItsOwnDeadline(t *testing.T) {
+	var left time.Duration
+	lists := allListsFunc(func(ctx context.Context) ([]domain.List, error) {
+		d, ok := ctx.Deadline()
+		if ok {
+			left = time.Until(d)
+		}
+		return nil, nil
+	})
+	rec := app.NewRecorder(app.SystemClock{}, domain.UserAuthor, nil)
+	assignees := app.NewAssignees(lists, byListFunc(nil), &fakeSource{}, rec, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if _, err := assignees.Suggest(context.Background(), app.Subject{}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if left <= 9*time.Second || left > 10*time.Second {
+		t.Errorf("the store read had %v left, want its own 10s", left)
+	}
+}
+
 func TestAssignees_AFailedListReadFailsTheSuggestions(t *testing.T) {
 	ctx := context.Background()
 	lists := allListsFunc(func(context.Context) ([]domain.List, error) { return []domain.List{{ID: 1}, {ID: 2}}, nil })

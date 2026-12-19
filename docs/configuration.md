@@ -125,12 +125,13 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 
 `plugins` lists the plugins to run. A plugin is a program that owns a namespace of assignees, such as `claude:abc`. blanc offers its assignees when you assign work, sends it the changes to the items and lists assigned to them, and adds its actions to the menus of those items and lists.
 
-`[plugin.NAME]` takes two keys:
+`[plugin.NAME]` takes three keys:
 
 | Key | Meaning |
 | --- | --- |
 | `command` | The name or path of the program, without arguments. The default is `blanc-plugin-NAME` found on `PATH`. |
-| `timeout` | How long an event or an action may take, such as `1m`. The default is `30s`. |
+| `timeout` | How long an event or running an action may take, such as `1m`. The default is `30s`. |
+| `menu_timeout` | How long the plugin may take to fill the assignee menu or to list its actions, such as `2s`. The default is `5s`; `0s` means the default. |
 
 Any other key is an error that names the file and the key. A plugin reads its own settings from its own configuration. Plugins are only read from the user file. See [Plugins](/plugins).
 

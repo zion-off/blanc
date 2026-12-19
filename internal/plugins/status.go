@@ -11,6 +11,7 @@ type Status struct {
 	Name            string
 	Path            string
 	Timeout         time.Duration
+	MenuTimeout     time.Duration
 	Version         string
 	ProtocolVersion int
 	Subscribe       []string
@@ -28,7 +29,7 @@ func (s *Set) Status(ctx context.Context) []Status {
 }
 
 func (p *plugin) status(ctx context.Context) Status {
-	st := Status{Name: p.spec.Name, Path: p.path, Timeout: p.spec.CallTimeout()}
+	st := Status{Name: p.spec.Name, Path: p.path, Timeout: p.spec.CallTimeout(), MenuTimeout: p.spec.MenuTimeout()}
 	if p.missing != nil {
 		st.Problem = p.missing.Error()
 		return st

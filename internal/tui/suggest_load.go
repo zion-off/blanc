@@ -17,17 +17,15 @@ type suggestionsMsg struct {
 }
 
 type suggester struct {
-	ctx       context.Context
+	menus     context.Context
 	assignees AssigneeService
 	log       *slog.Logger
 }
 
 func (s *suggester) load(subject app.Subject, to *suggestionMenu, live func() bool) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(s.ctx, serviceTimeout)
-		defer cancel()
 		started := time.Now()
-		all, err := s.assignees.Suggest(ctx, subject, "")
+		all, err := s.assignees.Suggest(s.menus, subject, "")
 		if err != nil {
 			s.log.Warn("assignee suggestions unavailable", "error", err, "took", time.Since(started))
 			return nil

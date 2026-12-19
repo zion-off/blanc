@@ -113,7 +113,7 @@ Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is
 
 | Command | Description |
 | --- | --- |
-| `config show` | Print the resolved configuration without opening the store. Each plugin is listed with its path, timeout, version and subscriptions, or the reason it cannot run. Values of store options whose name contains password, secret, token or key are masked, and hook commands are not printed. |
+| `config show` | Print the resolved configuration without opening the store. Each plugin is listed with its path, timeout, menu timeout, version and subscriptions, or the reason it cannot run. Values of store options whose name contains password, secret, token or key are masked, and hook commands are not printed. |
 | `keys` | List every action of the interactive view with its effective keys. |
 
 ## Options for every command

@@ -176,14 +176,15 @@ describe) sleep 0.6; touch "$(dirname "$0")/described" ;;
 suggest) echo '{"suggestions":[{"id":"build"}]}' ;;
 esac
 `)
-	ctx := context.Background()
+	ctx, closeMenu := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer closeMenu()
 	started := time.Now()
 	suggestions, err := s.Services.Assignees.Suggest(ctx, app.ItemSubject(domain.Item{}), "")
 	if err != nil || len(suggestions) != 0 {
-		t.Errorf("suggestions = %+v, %v; a plugin still being described adds nothing", suggestions, err)
+		t.Errorf("suggestions = %+v, %v; a plugin still being described when the menu closes adds nothing", suggestions, err)
 	}
 	if elapsed := time.Since(started); elapsed > 500*time.Millisecond {
-		t.Errorf("Suggest waited %v for describe; the menu deadline is 300ms", elapsed)
+		t.Errorf("Suggest waited %v for describe after the menu closed at 200ms", elapsed)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
