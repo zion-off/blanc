@@ -122,7 +122,7 @@ func (s *screen) areaLines(area rect) []string {
 		origin := rect{area.x + cell.x, area.y + cell.y - s.ws.scrollY, 0, 0}
 		view := &cardView{
 			t: s.th, c: c, rect: cell, number: s.ws.number(c.list.ID), focused: c.list.ID == s.ws.focus,
-			maxed: s.ws.maxed != 0, inspectorW: inspectorWidthFor(cell.w, s.ws.maxed != 0), hover: s.hover, statuses: s.ws.statuses, keys: s.keys, drag: *s.drag, now: s.now(),
+			maxed: s.ws.maxed != 0, inspectorW: s.ws.inspectorWidth(cell.w), hover: s.hover, statuses: s.ws.statuses, keys: s.keys, drag: *s.drag, now: s.now(),
 			emit: s.hits.emitter(origin, clip),
 		}
 		rendered[i] = view.lines()
