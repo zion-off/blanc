@@ -11,12 +11,16 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/testsupport"
 )
 
 const (
 	report  = "claude: Looking up session abc"
 	refused = "claude refused: Session abc has ended"
 )
+
+var refusal = app.Verdict{Refusals: []app.Refusal{{Source: "claude", Reason: "Session abc has ended"}}}
 
 func named(t testing.TB, rows []savingDialog, name string) savingDialog {
 	t.Helper()
@@ -58,10 +62,18 @@ type savingDialog struct {
 
 func modalOpen(h checkedHarness) bool { return h.m.ov.modals.open() }
 
+func openNewItem(h checkedHarness) { h.keys("a"); h.typeText("w3") }
+
+func openNotes(h checkedHarness) { h.keys("N"); h.typeText("a note") }
+
+func openAssignItem(h checkedHarness) { h.keys("A"); h.typeText("sam") }
+
+func openDeleteItem(h checkedHarness) { h.keys("D") }
+
 var savingDialogs = withDefaults(savingDialog{isOpen: modalOpen, label: checkedHarness.aboveButtons, refusal: checkedHarness.aboveButtons}, []savingDialog{
 	{
 		name:   "new item",
-		open:   func(h checkedHarness) { h.keys("a"); h.typeText("w3") },
+		open:   openNewItem,
 		submit: []string{"enter"},
 		typed:  "w3",
 		saved:  func(h checkedHarness) bool { return h.item("w3").ID != 0 },
@@ -80,7 +92,90 @@ var savingDialogs = withDefaults(savingDialog{isOpen: modalOpen, label: checkedH
 		typed:  "Work stuff",
 		saved:  func(h checkedHarness) bool { return h.list("Work stuff").ID != 0 },
 	},
+	{
+		name:   "notes",
+		open:   openNotes,
+		submit: []string{"ctrl+s"},
+		typed:  "a note",
+		saved:  func(h checkedHarness) bool { return h.item("w1").Notes == "a note" },
+	},
+	{
+		name:   "assign item",
+		open:   openAssignItem,
+		submit: []string{"enter"},
+		typed:  "sam",
+		saved:  func(h checkedHarness) bool { return h.item("w1").Assignee == "sam" },
+	},
+	{
+		name:   "assign list",
+		open:   func(h checkedHarness) { h.keys("@"); h.typeText("sam") },
+		submit: []string{"enter"},
+		typed:  "sam",
+		saved:  func(h checkedHarness) bool { return h.list("Work").Assignee == "sam" },
+	},
+	{
+		name:   "delete item",
+		open:   openDeleteItem,
+		submit: []string{"y"},
+		typed:  "Delete “w1”?",
+		saved:  func(h checkedHarness) bool { return h.item("w1").ID == 0 },
+	},
+	{
+		name:   "delete list",
+		open:   func(h checkedHarness) { h.keys("X") },
+		submit: []string{"y"},
+		typed:  "Delete the list “Work”",
+		saved:  func(h checkedHarness) bool { return h.list("Work").ID == 0 },
+	},
 })
+
+func TestSaving_TheLineOfADialogKeepsABlankRowOnEachSide(t *testing.T) {
+	dialogs := []struct {
+		savingDialog
+		confirm string
+	}{
+		{named(t, savingDialogs, "new item"), "OK"},
+		{named(t, savingDialogs, "notes"), "Save"},
+		{named(t, savingDialogs, "assign item"), "OK"},
+		{named(t, savingDialogs, "delete item"), "Delete"},
+	}
+	for _, d := range dialogs {
+		t.Run(d.name, func(t *testing.T) {
+			t.Run("saving", func(t *testing.T) {
+				h := newCheckedHarness(t, harnessOpts{})
+				d.open(h)
+				h.submitHeld(d.submit...)
+				dlg := h.m.th.dialog()
+				h.settleFor(app.LoadingGrace / 2)
+				if got, want := h.buttonColor(d.confirm), foreground(dlg, dlg.onAccent); got != want {
+					t.Errorf("%s color = %s before the grace, want the lit %s", d.confirm, got, want)
+				}
+				h.awaitGrace()
+				h.requireBreathingRoom(savingLabel)
+				if got, want := h.buttonColor(d.confirm), foreground(dlg, dlg.dim); got != want {
+					t.Errorf("%s color = %s while saving, want dim %s", d.confirm, got, want)
+				}
+			})
+			t.Run("refused", func(t *testing.T) {
+				h := newCheckedHarness(t, harnessOpts{})
+				d.open(h)
+				h.submitAnswered(refusal, d.submit...)
+				h.requireBreathingRoom(refused)
+				buttons := h.rowOf("Cancel")
+				h.keys("right")
+				if h.contains(refused) {
+					t.Fatalf("the key left the refusal:\n%s", h.screen())
+				}
+				if moved := h.rowOf("Cancel"); moved != buttons {
+					t.Errorf("the buttons moved from row %d to %d when a key cleared the refusal", buttons, moved)
+				}
+				h.checker.Answer(app.Verdict{})
+				h.clickButton(d.confirm)
+				testsupport.Eventually(t, "a save from a click on "+d.confirm+" drawn below the refusal", func() bool { return d.saved(h) })
+			})
+		})
+	}
+}
 
 func TestSaving_ADialogStaysOpenUntilItsSaveEnds(t *testing.T) {
 	for _, d := range savingDialogs {
@@ -100,9 +195,6 @@ func TestSaving_ADialogStaysOpenUntilItsSaveEnds(t *testing.T) {
 				h := newCheckedHarness(t, harnessOpts{})
 				h.checker.Answer(app.Verdict{}, app.Report{Source: "claude", Text: "Looking up session abc"})
 				d.open(h)
-				if !showsCursor(h.m.frame) {
-					t.Fatal("the open field shows no cursor")
-				}
 				before := len(h.checker.Asked())
 				release := h.submitHeld(d.submit...)
 				h.settleFor(app.LoadingGrace / 2)
@@ -110,9 +202,6 @@ func TestSaving_ADialogStaysOpenUntilItsSaveEnds(t *testing.T) {
 					t.Errorf("%q showed before %v", got, app.LoadingGrace)
 				}
 				h.awaitGrace()
-				if showsCursor(h.m.frame) {
-					t.Error("the field shows its cursor while it takes no input")
-				}
 				h.awaitShows(func() string { return d.label(h) }, savingLabel+" "+report)
 				if got, want := h.foregroundAt(savingLabel), foreground(h.m.th, h.m.th.dim); got != want {
 					t.Errorf("%q is drawn in %s, want the dim %s", savingLabel, got, want)
@@ -191,6 +280,31 @@ func TestButtonBar_DimsOnlyOnceItsSaveShows(t *testing.T) {
 	save.graced(j)
 	if slow := bar.render(); strings.Contains(slow, lit) || !strings.Contains(slow, dim) {
 		t.Errorf("a slow save still offers OK: %q", slow)
+	}
+}
+
+func TestSaving_AFieldHidesItsCursorWhileItSaves(t *testing.T) {
+	cases := []struct {
+		label string
+		savingDialog
+	}{
+		{"text dialog", named(t, savingDialogs, "new item")},
+		{"notes dialog", named(t, savingDialogs, "notes")},
+		{"assign dialog", named(t, savingDialogs, "assign item")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.label, func(t *testing.T) {
+			h := newCheckedHarness(t, harnessOpts{})
+			tc.open(h)
+			if !showsCursor(h.m.frame) {
+				t.Fatalf("the open field shows no cursor:\n%s", h.screen())
+			}
+			h.submitHeld(tc.submit...)
+			h.awaitGrace()
+			if showsCursor(h.m.frame) {
+				t.Error("the field shows its cursor while it takes no input")
+			}
+		})
 	}
 }
 
@@ -320,19 +434,38 @@ func TestSaveState_AReportFromASaveThatEndedDoesNotShowOnTheNext(t *testing.T) {
 	}
 }
 
-func TestInputModal_TypingClearsARefusal(t *testing.T) {
+type savingModal interface {
+	modal
+	saver
+}
+
+func TestSaving_TypingClearsARefusal(t *testing.T) {
 	th := newTheme(themeDark, nil, cornersSquare)
-	m := newInputModal(th, inputSpec{title: "Edit title", initial: "w1"}, func(*saveState, string) tea.Cmd { return nil })
-	save := m.saving()
-	refusedSave(save)
-	if !strings.Contains(ansiStrip(m.view()), refused) {
-		t.Fatalf("the refusal is not shown:\n%s", ansiStrip(m.view()))
+	cases := []struct {
+		name   string
+		dialog func() savingModal
+	}{
+		{"text dialog", func() savingModal {
+			return newInputModal(th, inputSpec{title: "Edit title", initial: "w1"}, func(*saveState, string) tea.Cmd { return nil })
+		}},
+		{"notes dialog", func() savingModal {
+			return newNotesModal(th, "Notes", "", func(*saveState, string) tea.Cmd { return nil }, func(modal) {})
+		}},
 	}
-	stack := &modalStack{}
-	stack.push(m)
-	stack.update(keyMsg("x"))
-	if strings.Contains(ansiStrip(m.view()), refused) {
-		t.Errorf("the refusal stayed after typing:\n%s", ansiStrip(m.view()))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := tc.dialog()
+			refusedSave(m.saving())
+			if !strings.Contains(ansiStrip(m.view()), refused) {
+				t.Fatalf("the refusal is not shown:\n%s", ansiStrip(m.view()))
+			}
+			stack := &modalStack{}
+			stack.push(m)
+			stack.update(keyMsg("x"))
+			if strings.Contains(ansiStrip(m.view()), refused) {
+				t.Errorf("the refusal stayed after typing:\n%s", ansiStrip(m.view()))
+			}
+		})
 	}
 }
 
@@ -348,5 +481,58 @@ func TestJob_StopsWatchingReportsWhenItEnds(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Error("the report watch outlived its job")
+	}
+}
+
+func (h checkedHarness) openAssigneeMenuWithAlex(key string) {
+	h.t.Helper()
+	alex := "alex"
+	if _, err := h.svc.Items.Update(context.Background(), h.item("h1").ID, domain.ItemPatch{Assignee: &alex}); err != nil {
+		h.t.Fatal(err)
+	}
+	h.pressAsync(key)
+	h.await(func(msg tea.Msg) bool { return is[suggestionsMsg](msg) && h.contains("alex") })
+}
+
+func TestSaving_TheAssigneeMenuWaitsWhileItsDialogSaves(t *testing.T) {
+	h := newCheckedHarness(t, harnessOpts{})
+	h.openAssigneeMenuWithAlex("A")
+	before := len(h.checker.Asked())
+	h.keys("down")
+	release := h.submitHeld("enter")
+	h.awaitGrace()
+	if !h.m.ov.modals.open() {
+		t.Fatal("picking a suggestion closed the dialog before its save ended")
+	}
+	h.keys("up", "down", "enter")
+	h.clickDialogText("alex")
+	if asked := len(h.checker.Asked()) - before; asked != 1 {
+		t.Errorf("asked %d times; the menu must not start another save while one runs", asked)
+	}
+	release()
+	h.awaitResult()
+	if h.m.ov.modals.open() || h.item("w1").Assignee != "alex" {
+		t.Errorf("open %v, assignee %q; want the pick saved and the dialog closed", h.m.ov.modals.open(), h.item("w1").Assignee)
+	}
+}
+
+func TestSaving_AConfirmButtonThatMovedUnderAStillPointerIsNotPressed(t *testing.T) {
+	confirmed := 0
+	m := newConfirmModal(newTheme(themeDark, nil, cornersSquare), confirmSpec{title: "Delete item", message: "Delete “w1”?", confirm: "Delete"}, discardLog(), func(*saveState) tea.Cmd {
+		confirmed++
+		return nil
+	})
+	moved := m.buttonRow() + 2
+	m.update(modalMouse{x: 3, y: moved, kind: mouseMotion})
+	refusedSave(m.saving())
+	if m.buttonRow() != moved {
+		t.Fatalf("the buttons are on row %d after the refusal, want %d", m.buttonRow(), moved)
+	}
+	m.view()
+	if m.update(modalMouse{x: 3, y: moved, kind: mousePress}); confirmed != 0 {
+		t.Fatal("a press on buttons that moved under a still pointer confirmed")
+	}
+	if m.update(modalMouse{x: 3, y: moved, kind: mousePress}); confirmed != 1 {
+		t.Errorf("the next press confirmed %d times, want once", confirmed)
 	}
 }

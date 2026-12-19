@@ -8,8 +8,7 @@ import (
 
 func TestNotices_ShowEveryRefusalOnOneLine(t *testing.T) {
 	h := newCheckedHarness(t, harnessOpts{})
-	h.keys("D")
-	h.submitAnswered(app.Verdict{Refusals: []app.Refusal{{Source: "claude", Reason: "Session abc has ended"}, {Source: "ci", Reason: "Checks are running"}}}, "y")
+	h.submitAnswered(app.Verdict{Refusals: []app.Refusal{{Source: "claude", Reason: "Session abc has ended"}, {Source: "ci", Reason: "Checks are running"}}}, "x")
 	if got, want := h.notice(), "claude refused: Session abc has ended · ci refused: Checks are running"; got != want {
 		t.Errorf("notice = %q, want %q", got, want)
 	}

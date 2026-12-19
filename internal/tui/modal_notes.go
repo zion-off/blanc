@@ -12,9 +12,10 @@ import (
 )
 
 const (
+	notesHints        = "ctrl+s save · esc cancel · enter adds a line"
 	notesContentWidth = 62
 	notesRows         = 10
-	notesChromeRows   = boxChromeH + 3
+	notesChromeRows   = boxChromeH + 4
 	notesMinRows      = minScreenHeight - notesChromeRows
 )
 
@@ -23,19 +24,21 @@ type notesModal struct {
 	title      string
 	area       textarea.Model
 	initial    string
+	save       *saveState
 	bar        *buttonBar
-	save       func(string) tea.Cmd
+	submit     func(save *saveState, notes string) tea.Cmd
 	askDiscard func(self modal)
 	width      int
 	rows       int
 }
 
-func newNotesModal(th *theme, title, initial string, save func(string) tea.Cmd, askDiscard func(self modal)) *notesModal {
+func newNotesModal(th *theme, title, initial string, submit func(save *saveState, notes string) tea.Cmd, askDiscard func(self modal)) *notesModal {
 	area := newNotesArea(th, th.card)
 	area.CharLimit = domain.MaxNotesLen
+	save := &saveState{}
 	m := &notesModal{
-		th: th, title: title, area: area, initial: initial,
-		bar: newButtonBar(th, never, "Save", "Cancel"), save: save, askDiscard: askDiscard,
+		th: th, title: title, area: area, initial: initial, save: save,
+		bar: newButtonBar(th, save.showing, "Save", "Cancel"), submit: submit, askDiscard: askDiscard,
 	}
 	m.setSize(notesContentWidth, notesRows)
 	m.area.SetValue(initial)
@@ -55,7 +58,9 @@ func (m *notesModal) setSize(width, rows int) {
 	m.area.SetHeight(rows)
 }
 
-func (m *notesModal) buttonRow() int { return 4 + m.rows }
+func (m *notesModal) saving() *saveState { return m.save }
+
+func (m *notesModal) buttonRow() int { return 5 + m.rows }
 
 func newNotesArea(th *theme, bg color.Color) textarea.Model {
 	area := textarea.New()
@@ -86,23 +91,29 @@ func (m *notesModal) changed() bool { return m.area.Value() != m.initial }
 func (m *notesModal) update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "ctrl+s":
-			return m.save(m.area.Value()), true
-		case "esc", "ctrl+c":
+		switch {
+		case isCancelKey(msg):
 			return m.cancel()
+		case msg.String() == "ctrl+s":
+			return m.commit()
 		}
-		var cmd tea.Cmd
-		m.area, cmd = m.area.Update(msg)
-		return cmd, false
+		return m.edit(msg), false
 	case tea.PasteMsg:
-		var cmd tea.Cmd
-		m.area, cmd = m.area.Update(msg)
-		return cmd, false
+		return m.edit(msg), false
 	case modalMouse:
 		return m.mouse(msg)
 	}
 	return nil, false
+}
+
+func (m *notesModal) edit(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	m.area, cmd = m.area.Update(msg)
+	return cmd
+}
+
+func (m *notesModal) commit() (tea.Cmd, bool) {
+	return m.save.submit(func() tea.Cmd { return m.submit(m.save, m.area.Value()) })
 }
 
 func (m *notesModal) cancel() (tea.Cmd, bool) {
@@ -134,7 +145,7 @@ func (m *notesModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 	if msg.kind == mousePress {
 		switch idx {
 		case 0:
-			return m.save(m.area.Value()), true
+			return m.commit()
 		case 1:
 			return m.cancel()
 		}
@@ -144,11 +155,14 @@ func (m *notesModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 }
 
 func (m *notesModal) view() string {
-	hint := m.th.onCard(m.th.dim, 0, fit("ctrl+s save · esc cancel · enter adds a line", m.width))
-	body := strings.Split(m.area.View(), "\n")
+	area := m.area
+	if m.save.busy() {
+		area.Blur()
+	}
+	body := strings.Split(area.View(), "\n")
 	for len(body) < m.rows {
 		body = append(body, "")
 	}
-	body = append(body[:m.rows], hint, "", m.bar.render())
+	body = append(body[:m.rows], "", m.save.noteLine(m.th, notesHints, m.width), "", m.bar.render())
 	return modalBox(m.th, m.title, body, m.width)
 }
