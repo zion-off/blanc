@@ -6,7 +6,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zion-off/blanc/internal/app"
@@ -225,11 +227,133 @@ func TestAssign_FailedSuggestionsStillAssignTheTypedText(t *testing.T) {
 	}
 }
 
-func TestSuggester_AStoreFailureStillDeliversWhatArrived(t *testing.T) {
+func TestSuggester_AStoreFailureKeepsWhatArrived(t *testing.T) {
 	s := &suggester{menus: context.Background(), assignees: &fakeAssignees{offered: testSuggestions[:1], err: errors.New("store unavailable")}, log: discardLog()}
-	msg, ok := s.load(app.Subject{}, nil, nil)().(suggestionsMsg)
-	if !ok || len(msg.all) != 1 || msg.all[0] != testSuggestions[0] {
-		t.Fatalf("load = %#v, want the suggestions that arrived before the failure", msg)
+	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
+	read, _ := s.load(app.Subject{}, menu)
+	if next := s.deliver(read().(suggestionsMsg)); next == nil {
+		t.Fatal("the feed stopped reading before its stream closed")
+	}
+	if len(menu.all) != 1 || menu.all[0] != testSuggestions[0] {
+		t.Fatalf("menu = %+v, want the suggestions that arrived", menu.all)
+	}
+}
+
+type streamedAssignees struct {
+	updates chan app.SuggestionUpdate
+	mu      sync.Mutex
+	ctx     context.Context
+}
+
+func newStreamedAssignees() *streamedAssignees {
+	return &streamedAssignees{updates: make(chan app.SuggestionUpdate, 4)}
+}
+
+func (s *streamedAssignees) Suggest(ctx context.Context, _ app.Subject, _ string) <-chan app.SuggestionUpdate {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.ctx = ctx
+	return s.updates
+}
+
+func (s *streamedAssignees) cancelled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ctx != nil && s.ctx.Err() != nil
+}
+
+func (h *harness) step(cmd tea.Cmd) tea.Cmd {
+	h.t.Helper()
+	if cmd == nil {
+		h.t.Fatal("nothing left to read")
+	}
+	delivered := make(chan tea.Msg, 1)
+	go func() { delivered <- cmd() }()
+	select {
+	case msg := <-delivered:
+		_, next := h.m.Update(msg)
+		return next
+	case <-time.After(5 * time.Second):
+		h.t.Fatal("the read never delivered")
+		return nil
+	}
+}
+
+func streamedHarness(t *testing.T, keys ...string) (*harness, *streamedAssignees, tea.Cmd) {
+	t.Helper()
+	source := newStreamedAssignees()
+	h := newHarnessWith(t, threeLists(), harnessOpts{assignees: source})
+	h.requireText("w1")
+	h.keys(keys[:len(keys)-1]...)
+	_, read := h.m.Update(keyMsg(keys[len(keys)-1]))
+	if read == nil {
+		t.Fatalf("pressing %v started no suggestion load:\n%s", keys, h.screen())
+	}
+	return h, source, read
+}
+
+func TestAssign_SuggestionsArriveWhileTheSourcesAnswer(t *testing.T) {
+	h, source, read := streamedHarness(t, "A")
+	source.updates <- app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "sam"}}, Loading: true}
+	read = h.step(read)
+	if dialog := assignDialogOf(t, h); dialog.menu.rows() != 2 || !strings.Contains(modalText(h), "Loading…") || !strings.Contains(modalText(h), "sam") {
+		t.Fatalf("dialog while loading:\n%s", modalText(h))
+	}
+	source.updates <- app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "claude:abc", Label: "Write the report"}, {Assignee: "sam"}}}
+	read = h.step(read)
+	if text := modalText(h); strings.Contains(text, "Loading…") || !strings.Contains(text, "Write the report") {
+		t.Fatalf("dialog once loaded:\n%s", text)
+	}
+	close(source.updates)
+	if next := h.step(read); next != nil {
+		t.Fatal("the feed keeps reading a closed stream")
+	}
+	if !source.cancelled() {
+		t.Fatal("the finished feed did not release its context")
+	}
+}
+
+func TestAssign_ClosingTheDialogStopsTheSourcesStillAnswering(t *testing.T) {
+	h, source, read := streamedHarness(t, "A")
+	source.updates <- app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "sam"}}, Loading: true}
+	read = h.step(read)
+	dialog := assignDialogOf(t, h)
+	h.keys("esc")
+	if !source.cancelled() {
+		t.Fatal("closing the dialog did not cancel the sources still answering")
+	}
+	source.updates <- app.SuggestionUpdate{All: testSuggestions}
+	if next := h.step(read); next != nil {
+		t.Fatal("the feed of a closed dialog keeps reading")
+	}
+	if len(dialog.menu.all) != 1 {
+		t.Fatalf("the closed dialog took a late update: %+v", dialog.menu.all)
+	}
+}
+
+func TestAssign_AClickOutsideTheDialogStopsTheSourcesStillAnswering(t *testing.T) {
+	h, source, read := streamedHarness(t, "A")
+	source.updates <- app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "sam"}}, Loading: true}
+	h.step(read)
+	h.click(0, 0)
+	if h.m.ov.modals.open() {
+		t.Fatal("the click outside left the dialog open")
+	}
+	if !source.cancelled() {
+		t.Fatal("closing the dialog with a click outside did not cancel the sources still answering")
+	}
+}
+
+func TestAssign_TheSelectionStaysOnItsAssigneeAsRowsArrive(t *testing.T) {
+	h, source, read := streamedHarness(t, "A")
+	source.updates <- app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}}, Loading: true}
+	read = h.step(read)
+	h.keys("down", "down")
+	source.updates <- app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "claude:abc"}, {Assignee: "alex"}, {Assignee: "sam"}}}
+	h.step(read)
+	h.keys("enter")
+	if got := h.be.items[0].Assignee; got != "sam" {
+		t.Fatalf("assignee = %q, want the suggestion selected before the new row arrived", got)
 	}
 }
 

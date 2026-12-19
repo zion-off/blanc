@@ -209,6 +209,16 @@ func TestInlineAssign_OtherFieldsGetNoMenu(t *testing.T) {
 	}
 }
 
+func TestInlineAssign_ClosingTheFieldStopsTheSourcesStillAnswering(t *testing.T) {
+	h, source, read := streamedHarness(t, "z", "A")
+	source.updates <- app.SuggestionUpdate{All: testSuggestions[:1], Loading: true}
+	h.step(read)
+	h.keys("esc")
+	if !source.cancelled() {
+		t.Fatal("closing the inline editor did not cancel the sources still answering")
+	}
+}
+
 func TestInlineAssign_AClickAfterTheRowsMovedPointsInsteadOfPicking(t *testing.T) {
 	h := inlineAssign(t, []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
 	r := h.regionOf(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 1 })
@@ -250,5 +260,21 @@ func TestInlineAssign_ARowThatKeepsItsAssigneeIsPickedAtOnce(t *testing.T) {
 	h.click(r.x+2, r.y)
 	if got := h.be.items[0].Assignee; got != "sam" {
 		t.Fatalf("a click on the assignee still under the pointer saved %q", got)
+	}
+}
+
+func TestInlineAssign_TheLoadingRowIsShownButPicksNothing(t *testing.T) {
+	h, source, read := streamedHarness(t, "z", "A")
+	source.updates <- app.SuggestionUpdate{All: testSuggestions[:2], Loading: true}
+	h.step(read)
+	h.requireText("Loading…")
+	for i := range 3 {
+		if has := h.hasRegion(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == i }); has != (i < 2) {
+			t.Fatalf("suggestion region %d present = %t, want one per suggestion and none for the loading row", i, has)
+		}
+	}
+	h.click(4, h.rowOf("Loading…"))
+	if got := h.be.items[0].Assignee; got != "" {
+		t.Fatalf("clicking the loading row assigned %q", got)
 	}
 }

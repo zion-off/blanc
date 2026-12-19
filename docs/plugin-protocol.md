@@ -41,7 +41,7 @@ A plugin therefore cannot offer an assignee in another plugin's namespace.
 
 blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit, a timeout, or output that is not valid JSON, has a field of the wrong type or exceeds 1 MiB is a failure: it is logged, and never fails or blocks the command that caused it.
 
-blanc reads the output until the plugin exits, and stops 100 ms later. A process the plugin leaves running should redirect its standard output and standard error (`cmd >/dev/null 2>&1 &`), or blanc stops reading what it writes. A process that must outlive a call should start its own session (`setsid`): a call that reaches its deadline, or a menu call still running when blanc quits, is killed with its process group, and a child still holding the output open is killed with it, even when the call itself succeeded.
+blanc reads the output until the plugin exits, and stops 100 ms later. A process the plugin leaves running should redirect its standard output and standard error (`cmd >/dev/null 2>&1 &`), or blanc stops reading what it writes. A process that must outlive a call should start its own session (`setsid`): a call that reaches its deadline, or a menu call whose menu is closed or that is still running when blanc quits, is killed with its process group, and a child still holding the output open is killed with it, even when the call itself succeeded.
 
 Every call's JSON has `protocol_version` (`1`), except `describe`, which has no input.
 
@@ -69,6 +69,7 @@ Subject  {kind: "item", item: Item, assignee_id} | {kind: "list", list: List, as
 - blanc asks once, when the menu opens. The interactive view sends an empty `query` and filters the merged list itself as the user types.
 - Suggestions from all plugins are merged. blanc de-duplicates, orders and filters them, and the interactive view draws them as a typeahead menu.
 - The deadline is the plugin's `menu_timeout` (5 s by default) and includes describing the plugin when its answer is not cached, which takes at most 2 s. A plugin that is late or fails adds nothing and is logged. A `menu_timeout` shorter than that can pass while the plugin is still being described: the plugin then adds nothing this time, and its `describe` keeps running, so the next menu uses the answer.
+- Each plugin's suggestions reach the menu as it answers, in the order of the `plugins` list, so a slow plugin never holds up a fast one for more than 150 ms. The interactive view shows a "Loading…" row while a plugin or the store is still answering.
 
 ### Events
 
