@@ -1,0 +1,121 @@
+package plugins
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+)
+
+type exchange struct {
+	verb   string
+	action string
+	input  any
+	limit  time.Duration
+	decode func(stdout []byte) ([]any, error)
+	attrs  []any
+}
+
+func (x exchange) args() []string {
+	if x.action == "" {
+		return []string{x.verb}
+	}
+	return []string{x.verb, x.action}
+}
+
+type plugin struct {
+	spec    Spec
+	path    string
+	missing error
+	env     []string
+	exec    executor
+	log     *slog.Logger
+}
+
+func (p *plugin) call(ctx context.Context, x exchange) error {
+	attrs := []any{"plugin", p.spec.Name, "verb", x.verb}
+	if x.action != "" {
+		attrs = append(attrs, "action", x.action)
+	}
+	attrs = append(attrs, x.attrs...)
+	var stdin []byte
+	if x.input != nil {
+		var err error
+		if stdin, err = json.Marshal(x.input); err != nil {
+			p.log.ErrorContext(ctx, "plugin call failed", append(attrs, "outcome", "failed", "error", err)...)
+			return fmt.Errorf("%s: %w", p.spec.Name, err)
+		}
+	}
+	callCtx, cancel := context.WithTimeout(ctx, x.limit)
+	defer cancel()
+	started := time.Now()
+	res, err := p.exec.execute(callCtx, p.path, x.args(), stdin, p.env)
+	attrs = append(attrs, "duration", time.Since(started), "exit_code", res.exitCode)
+	if stderr := strings.TrimSpace(res.stderr); stderr != "" {
+		attrs = append(attrs, "stderr", stderr)
+	}
+	if res.streamsHeld {
+		attrs = append(attrs, "streams_held_open", true)
+	}
+	if err != nil {
+		outcome, reason := failureOf(ctx, callCtx, x.limit, res, err)
+		p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", outcome)...)
+		return p.failure(res, reason)
+	}
+	if res.truncated {
+		reason := fmt.Sprintf("output exceeds %d MiB", stdoutLimit>>20)
+		p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", "invalid output", "error", reason)...)
+		return fmt.Errorf("%s: %s", p.spec.Name, reason)
+	}
+	if x.decode != nil {
+		counts, err := x.decode(res.stdout)
+		if err != nil {
+			reason := describeOutputError(err)
+			p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", "invalid output", "error", reason)...)
+			return fmt.Errorf("%s: %s", p.spec.Name, reason)
+		}
+		attrs = append(attrs, counts...)
+	}
+	p.log.InfoContext(ctx, "plugin called", append(attrs, "outcome", "ok")...)
+	return nil
+}
+
+func failureOf(ctx, callCtx context.Context, limit time.Duration, res result, err error) (outcome, reason string) {
+	var exit interface{ ExitCode() int }
+	switch {
+	case ctx.Err() != nil:
+		return "cancelled", "cancelled"
+	case errors.Is(callCtx.Err(), context.DeadlineExceeded):
+		return "timed out", "timed out after " + limit.String()
+	case errors.As(err, &exit) && res.exitCode >= 0:
+		return "failed", fmt.Sprintf("exited with status %d", res.exitCode)
+	}
+	return "failed", err.Error()
+}
+
+func (p *plugin) failure(res result, reason string) error {
+	if line := firstLine(res.stderr); line != "" {
+		return fmt.Errorf("%s: %s", p.spec.Name, line)
+	}
+	return fmt.Errorf("%s: %s", p.spec.Name, reason)
+}
+
+func firstLine(text string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	return strings.TrimSpace(line)
+}
+
+func describeOutputError(err error) string {
+	var syntax *json.SyntaxError
+	var typed *json.UnmarshalTypeError
+	switch {
+	case errors.As(err, &syntax):
+		return fmt.Sprintf("output is not valid JSON (offset %d)", syntax.Offset)
+	case errors.As(err, &typed):
+		return fmt.Sprintf("output field %q is not a %s", typed.Field, typed.Type)
+	}
+	return err.Error()
+}
