@@ -22,6 +22,7 @@ type cardView struct {
 	hover      hitTarget
 	statuses   *statusBook
 	keys       *keymap
+	editor     *inlineEditor
 	drag       dragState
 	now        time.Time
 	emit       emitter

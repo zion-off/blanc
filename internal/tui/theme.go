@@ -182,6 +182,11 @@ func (l *ln) put(t *theme, fg, bg color.Color, a attr, s string) {
 	l.w += textWidth(s)
 }
 
+func (l *ln) raw(s string) {
+	l.write(s)
+	l.w += textWidth(s)
+}
+
 func (l *ln) pad(t *theme, bg color.Color, n int) {
 	if n > 0 {
 		l.put(t, nil, bg, 0, spaces(n))

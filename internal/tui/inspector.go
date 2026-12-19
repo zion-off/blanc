@@ -63,13 +63,16 @@ type paneHit struct {
 }
 
 type inspectorPane struct {
-	v    *cardView
-	t    *theme
-	rows []string
-	hits []paneHit
+	v       *cardView
+	visible int
+	t       *theme
+	rows    []string
+	hits    []paneHit
 }
 
-func newInspectorPane(v *cardView) *inspectorPane { return &inspectorPane{v: v, t: v.t} }
+func newInspectorPane(v *cardView, visible int) *inspectorPane {
+	return &inspectorPane{v: v, t: v.t, visible: visible}
+}
 
 func (p *inspectorPane) width() int { return p.v.inspectorW - 1 }
 
@@ -130,11 +133,75 @@ func (p *inspectorPane) build() {
 	}
 }
 
+func (p *inspectorPane) target(kind hitKind, it domain.Item) hitTarget {
+	return hitTarget{kind: kind, list: p.v.c.list.ID, item: it.ID}
+}
+
+func (p *inspectorPane) editing(it domain.Item, kind fieldKind, key string) bool {
+	return p.v.editor.editing(editTarget{p.v.c.list.ID, it.ID}, kind, key)
+}
+
+func (p *inspectorPane) hovered(kind hitKind) bool {
+	return p.v.hover.kind == kind && p.v.hover.list == p.v.c.list.ID
+}
+
+func (p *inspectorPane) editor(it domain.Item, label string) {
+	indent := 0
+	if label != "" {
+		indent = inspectorLabelW
+	}
+	b := p.v.editor.block(p.contentW()-indent, max(1, p.visible-1))
+	editor := p.target(hitInspectorEditor, it)
+	for i, line := range b.lines {
+		row := p.row(func(l *ln) {
+			if i == 0 && label != "" {
+				l.put(p.t, p.t.dim, p.t.card, 0, label)
+			}
+			l.pad(p.t, p.t.card, indent-l.w)
+			l.raw(line)
+		})
+		p.hit(row, indent, p.contentW()-indent, editor)
+	}
+	p.errorRows(b.err, indent)
+}
+
+func (p *inspectorPane) errorRows(message string, indent int) {
+	if message == "" {
+		return
+	}
+	for _, line := range wrapText(message, p.contentW()-indent) {
+		p.row(func(l *ln) {
+			l.pad(p.t, p.t.card, indent)
+			l.put(p.t, p.t.blocked, p.t.card, 0, line)
+		})
+	}
+}
+
 func (p *inspectorPane) title(it domain.Item) {
+	if p.editing(it, fieldTitle, "") {
+		p.editor(it, "")
+		return
+	}
+	fg, a := p.t.hoverText(p.t.text, p.hovered(hitInspectorTitle))
 	lines := wrapText(it.Title, p.contentW())
 	for _, line := range lines[:min(len(lines), inspectorMaxTitle)] {
-		p.text(p.t.text, attrBold, line)
+		row := p.text(fg, attrBold|a, line)
+		p.hit(row, 0, p.contentW(), p.target(hitInspectorTitle, it))
 	}
+}
+
+func (p *inspectorPane) assignee(it domain.Item) {
+	if p.editing(it, fieldAssignee, "") {
+		p.editor(it, labelCell("assignee"))
+		return
+	}
+	who := "unassigned"
+	if it.Assignee != "" {
+		who = "@" + it.Assignee
+	}
+	fg, a := p.t.hoverText(p.t.text, p.hovered(hitInspectorAssignee))
+	row := p.kv("assignee", func(l *ln) { l.put(p.t, fg, p.t.card, a, fit(who, p.valueW())) })
+	p.hit(row, inspectorLabelW, p.valueW(), p.target(hitInspectorAssignee, it))
 }
 
 func (p *inspectorPane) fields(it domain.Item) {
@@ -143,12 +210,8 @@ func (p *inspectorPane) fields(it domain.Item) {
 	hovered := v.hover.kind == hitInspectorStatus && v.hover.list == v.c.list.ID
 	sfg, sa := t.hoverText(t.statusColor(st), hovered)
 	row := p.kv("status", func(l *ln) { l.put(t, sfg, t.card, sa, fit(st.Name, p.valueW())) })
-	p.hit(row, inspectorLabelW, p.valueW(), hitTarget{kind: hitInspectorStatus, list: v.c.list.ID, item: it.ID})
-	who := "unassigned"
-	if it.Assignee != "" {
-		who = "@" + it.Assignee
-	}
-	p.plain("assignee", who)
+	p.hit(row, inspectorLabelW, p.valueW(), p.target(hitInspectorStatus, it))
+	p.assignee(it)
 	p.kv("updated", func(l *ln) { l.put(t, t.text, t.card, 0, updatedLabel(v.now, it.UpdatedAt)) })
 	p.plain("list", v.c.list.Name)
 	for _, r := range slices.Concat(authorshipRows(it), metadataRows(it.Meta)) {
@@ -190,7 +253,7 @@ func (p *inspectorPane) lines(n int) []string {
 }
 
 func (v *cardView) inspectorLines(n int) []string {
-	p := newInspectorPane(v)
+	p := newInspectorPane(v, n)
 	p.build()
 	p.emit(n)
 	return p.lines(n)

@@ -28,6 +28,9 @@ func (p *pointer) handle(kind mouseKind, x, y int) tea.Cmd {
 	if p.ov.popover != nil {
 		return p.popover(kind, x, y)
 	}
+	if kind == mousePress && p.ov.editor.active() {
+		return p.editorPress(x, y)
+	}
 	switch kind {
 	case mouseMotion:
 		*p.hover = p.hits.at(x, y)
@@ -137,6 +140,8 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		return tea.Batch(do(actSelectItem), do(actStatus))
 	case hitInspectorStatus:
 		return p.c.openInspectorStatus(t, area)
+	case hitInspectorTitle, hitInspectorAssignee:
+		return p.c.editFromClick(t)
 	case hitInspectorDivider:
 		p.beginInspectorResize(t)
 	case hitAdd:
