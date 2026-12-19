@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"slices"
@@ -23,13 +24,23 @@ type Suggestion struct {
 	Detail   string
 }
 
+type Offer struct {
+	Source      string
+	Position    int
+	Suggestions []Suggestion
+}
+
 type SuggestionSource interface {
-	Suggest(ctx context.Context, subject Subject, query string) []Suggestion
+	Suggest(ctx context.Context, subject Subject, query string) <-chan Offer
 }
 
 type noSuggestions struct{}
 
-func (noSuggestions) Suggest(context.Context, Subject, string) []Suggestion { return nil }
+func (noSuggestions) Suggest(context.Context, Subject, string) <-chan Offer {
+	offers := make(chan Offer)
+	close(offers)
+	return offers
+}
 
 type allLists interface {
 	All(ctx context.Context) ([]domain.List, error)
@@ -51,10 +62,13 @@ func NewAssignees(lists allLists, items itemsByList, source SuggestionSource, re
 }
 
 func (s *Assignees) Suggest(ctx context.Context, subject Subject, query string) ([]Suggestion, error) {
-	offered := make(chan []Suggestion, 1)
-	go func() { offered <- s.source.Suggest(ctx, subject, query) }()
+	offers := s.source.Suggest(ctx, subject, query)
 	known, err := s.known(ctx)
-	fromSource := <-offered
+	var received []Offer
+	for o := range offers {
+		received = append(received, o)
+	}
+	fromSource := inPluginOrder(received)
 	if err != nil {
 		return nil, failed(ctx, s.log, "suggest assignees", err)
 	}
@@ -90,6 +104,15 @@ func (s *Assignees) known(ctx context.Context) ([]string, error) {
 		}
 	}
 	return names, nil
+}
+
+func inPluginOrder(offers []Offer) []Suggestion {
+	ordered := slices.SortedFunc(slices.Values(offers), func(a, b Offer) int { return cmp.Compare(a.Position, b.Position) })
+	var all []Suggestion
+	for _, o := range ordered {
+		all = append(all, o.Suggestions...)
+	}
+	return all
 }
 
 func mergeSuggestions(offered []Suggestion, known []string) []Suggestion {

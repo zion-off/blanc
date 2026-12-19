@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -36,28 +37,100 @@ func testSet(exec executor, specs ...Spec) (*Set, *logBuffer) {
 	return newSet(specs, Settings{}, log, exec, foundAt("/p")), logs
 }
 
-func TestSuggester_AsksEveryPluginConcurrentlyAndKeepsTheirOrder(t *testing.T) {
+func next(t *testing.T, offers <-chan app.Offer) app.Offer {
+	t.Helper()
+	select {
+	case o := <-offers:
+		return o
+	case <-time.After(10 * time.Second):
+		t.Fatal("no offer arrived")
+		return app.Offer{}
+	}
+}
+
+func receive(t *testing.T, offers <-chan app.Offer) []app.Offer {
+	t.Helper()
+	var got []app.Offer
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case o, ok := <-offers:
+			if !ok {
+				return got
+			}
+			got = append(got, o)
+		case <-timeout:
+			t.Fatalf("the offers never closed; received %+v", got)
+		}
+	}
+}
+
+func suggestionsOf(offers []app.Offer) []app.Suggestion {
+	offers = slices.Clone(offers)
+	slices.SortFunc(offers, func(a, b app.Offer) int { return a.Position - b.Position })
+	var all []app.Suggestion
+	for _, o := range offers {
+		all = append(all, o.Suggestions...)
+	}
+	return all
+}
+
+func suggested(t *testing.T, s *Suggester, subject app.Subject) []app.Suggestion {
+	t.Helper()
+	return suggestionsOf(receive(t, s.Suggest(context.Background(), subject, "")))
+}
+
+func TestSuggester_SendsEachPluginsOfferAsSoonAsItsCallEnds(t *testing.T) {
 	exec := replying(map[string]verbReplies{
 		"blanc-plugin-slow": {"suggest": func(context.Context, []byte) (result, error) {
-			time.Sleep(100 * time.Millisecond)
+			time.Sleep(150 * time.Millisecond)
 			return result{stdout: []byte(`{"suggestions":[{"id":"b2"},{"id":"a1","label":"First","detail":"idle"}]}`)}, nil
 		}},
 		"blanc-plugin-fast": {"suggest": stdout(`{"suggestions":[{"id":"x"}]}`)},
 	})
 	set, _ := testSet(exec, Spec{Name: "slow"}, Spec{Name: "missing"}, Spec{Name: "fast"})
 	started := time.Now()
-	got := NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{ID: 1}), "")
-	if elapsed := time.Since(started); elapsed > 180*time.Millisecond {
-		t.Errorf("Suggest took %v; plugins must be asked concurrently", elapsed)
+	offers := NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{ID: 1}), "")
+	first := next(t, offers)
+	if waited := time.Since(started); waited > 100*time.Millisecond {
+		t.Errorf("the fast plugin's offer came after %v; a slow plugin must not delay it", waited)
 	}
-	want := []app.Suggestion{{Assignee: "slow:b2", Label: "b2"}, {Assignee: "slow:a1", Label: "First", Detail: "idle"}, {Assignee: "fast:x", Label: "x"}}
-	if len(got) != len(want) {
-		t.Fatalf("suggestions = %+v", got)
+	if first.Source != "fast" || first.Position != 2 || len(first.Suggestions) != 1 || first.Suggestions[0] != (app.Suggestion{Assignee: "fast:x", Label: "x"}) {
+		t.Errorf("first offer = %+v, want the fast plugin's at its place in the plugins list", first)
 	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("suggestion %d = %+v, want %+v", i, got[i], want[i])
-		}
+	rest := receive(t, offers)
+	if elapsed := time.Since(started); elapsed > 300*time.Millisecond {
+		t.Errorf("the stream closed after %v; plugins must be asked concurrently", elapsed)
+	}
+	if len(rest) != 1 || rest[0].Source != "slow" || rest[0].Position != 0 {
+		t.Fatalf("remaining offers = %+v, want only the slow plugin's", rest)
+	}
+	want := []app.Suggestion{{Assignee: "slow:b2", Label: "b2"}, {Assignee: "slow:a1", Label: "First", Detail: "idle"}}
+	if !slices.Equal(rest[0].Suggestions, want) {
+		t.Errorf("slow suggestions = %+v, want %+v", rest[0].Suggestions, want)
+	}
+}
+
+func TestSuggester_OffersWaitForNobodyAndTheStreamCloses(t *testing.T) {
+	exec := replying(map[string]verbReplies{
+		"blanc-plugin-a": {"suggest": stdout(`{"suggestions":[{"id":"x"}]}`)},
+		"blanc-plugin-b": {"suggest": stdout(`{"suggestions":[{"id":"y"}]}`)},
+	})
+	set, _ := testSet(exec, Spec{Name: "a"}, Spec{Name: "b"})
+	offers := NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+	deadline := time.Now().Add(time.Second)
+	for len(offers) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if queued := len(offers); queued != 2 {
+		t.Fatalf("%d offers queued with nobody reading, want both", queued)
+	}
+	if got := receive(t, offers); len(got) != 2 {
+		t.Errorf("offers = %+v, want both", got)
+	}
+	none, _ := testSet(exec, Spec{Name: "missing"})
+	if got := receive(t, NewSuggester(none).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")); got != nil {
+		t.Errorf("offers without a plugin to ask = %+v", got)
 	}
 }
 
@@ -71,8 +144,8 @@ func TestSuggester_SendsTheSubjectWithTheOwnedIDAndTheQuery(t *testing.T) {
 	}
 	set, _ := testSet(replying(map[string]verbReplies{"blanc-plugin-claude": {"suggest": capture}}), Spec{Name: "claude"})
 	s := NewSuggester(set)
-	s.Suggest(context.Background(), app.ItemSubject(domain.Item{ID: 12, Title: "Write", Assignee: "claude:abc"}), "ab")
-	s.Suggest(context.Background(), app.ListSubject(domain.List{ID: 3, Name: "Work", Assignee: "other:abc"}), "")
+	receive(t, s.Suggest(context.Background(), app.ItemSubject(domain.Item{ID: 12, Title: "Write", Assignee: "claude:abc"}), "ab"))
+	receive(t, s.Suggest(context.Background(), app.ListSubject(domain.List{ID: 3, Name: "Work", Assignee: "other:abc"}), ""))
 	if len(inputs) != 2 {
 		t.Fatalf("asked %d times", len(inputs))
 	}
@@ -91,7 +164,7 @@ func TestSuggester_DropsAndCountsInvalidSuggestionsWithoutLoggingThem(t *testing
 	long := strings.Repeat("x", 98)
 	out := `{"suggestions":[{"id":"ok"},{"id":""},{"id":"` + long + `"},{"id":"two\nlines"},{"id":"trail "},{"id":"fine:colon"}]}`
 	set, logs := testSet(replying(map[string]verbReplies{"blanc-plugin-ci": {"suggest": stdout(out)}}), Spec{Name: "ci"})
-	got := NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+	got := suggested(t, NewSuggester(set), app.ItemSubject(domain.Item{}))
 	if len(got) != 2 || got[0].Assignee != "ci:ok" || got[1].Assignee != "ci:fine:colon" {
 		t.Errorf("kept %+v", got)
 	}
@@ -111,7 +184,7 @@ func TestSuggester_DropsAndCountsInvalidSuggestionsWithoutLoggingThem(t *testing
 	}
 }
 
-func TestSuggester_LateOrFailingPluginAddsNothing(t *testing.T) {
+func TestSuggester_ALateOrFailingPluginSendsAnEmptyOffer(t *testing.T) {
 	var deadline time.Duration
 	exec := replying(map[string]verbReplies{
 		"blanc-plugin-late": {"suggest": func(ctx context.Context, _ []byte) (result, error) {
@@ -126,8 +199,18 @@ func TestSuggester_LateOrFailingPluginAddsNothing(t *testing.T) {
 		"blanc-plugin-good": {"suggest": stdout(`{"suggestions":[{"id":"g"}]}`)},
 	})
 	set, logs := testSet(exec, Spec{Name: "late", MenuLimit: 100 * time.Millisecond}, Spec{Name: "broken"}, Spec{Name: "good"})
-	got := NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
-	if len(got) != 1 || got[0].Assignee != "good:g" {
+	offers := receive(t, NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), ""))
+	bySource := map[string]app.Offer{}
+	for _, o := range offers {
+		bySource[o.Source] = o
+	}
+	if len(offers) != 3 || len(bySource) != 3 {
+		t.Fatalf("offers = %+v, want exactly one from each plugin", offers)
+	}
+	if late, broken := bySource["late"], bySource["broken"]; late.Suggestions != nil || broken.Suggestions != nil || late.Position != 0 || broken.Position != 1 {
+		t.Errorf("late %+v and broken %+v, want empty offers at their places", late, broken)
+	}
+	if got := suggestionsOf(offers); len(got) != 1 || got[0].Assignee != "good:g" {
 		t.Errorf("suggestions = %+v", got)
 	}
 	if deadline <= 0 || deadline > 100*time.Millisecond {
@@ -138,14 +221,37 @@ func TestSuggester_LateOrFailingPluginAddsNothing(t *testing.T) {
 	}
 }
 
+func TestSuggester_CancellingTheContextEndsTheCallsAndClosesTheStream(t *testing.T) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-hung": {"suggest": func(ctx context.Context, _ []byte) (result, error) {
+		<-ctx.Done()
+		return result{exitCode: -1}, errors.New("signal: killed")
+	}}})
+	set, logs := testSet(exec, Spec{Name: "hung"})
+	ctx, cancel := context.WithCancel(context.Background())
+	offers := NewSuggester(set).Suggest(ctx, app.ItemSubject(domain.Item{}), "")
+	time.Sleep(50 * time.Millisecond)
+	cancelled := time.Now()
+	cancel()
+	got := receive(t, offers)
+	if waited := time.Since(cancelled); waited > 500*time.Millisecond {
+		t.Errorf("the stream closed %v after the cancel", waited)
+	}
+	if len(got) != 1 || got[0].Source != "hung" || got[0].Suggestions != nil {
+		t.Errorf("offers = %+v, want one empty offer", got)
+	}
+	if lines := logs.calls("suggest"); len(lines) != 1 || !strings.Contains(lines[0], "outcome=cancelled") {
+		t.Errorf("log = %q", lines)
+	}
+}
+
 func TestSuggester_SkipsAPluginOfAnotherProtocolVersion(t *testing.T) {
 	exec := replying(map[string]verbReplies{"blanc-plugin-new": {
 		"describe": stdout(`{"protocol_version":2}`),
 		"suggest":  stdout(`{"suggestions":[{"id":"x"}]}`),
 	}})
 	set, _ := testSet(exec, Spec{Name: "new"})
-	if got := NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), ""); got != nil {
-		t.Errorf("suggestions = %+v", got)
+	if got := receive(t, NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")); len(got) != 1 || got[0].Suggestions != nil {
+		t.Errorf("offers = %+v, want one empty offer", got)
 	}
 	if verbs := exec.verbs("/p/blanc-plugin-new"); strings.Join(verbs, ",") != "describe" {
 		t.Errorf("calls = %q, want only describe", verbs)
@@ -170,9 +276,9 @@ func TestSuggester_DeadlineIncludesDescribe(t *testing.T) {
 	set, logs := testSet(exec, Spec{Name: "slow", MenuLimit: shortMenu}, Spec{Name: "fast"})
 	s := NewSuggester(set)
 	started := time.Now()
-	got := s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+	got := suggested(t, s, app.ItemSubject(domain.Item{}))
 	if elapsed := time.Since(started); elapsed < shortMenu || elapsed > shortMenu+150*time.Millisecond {
-		t.Errorf("Suggest took %v, want about %v while a describe is pending", elapsed, shortMenu)
+		t.Errorf("the stream took %v to close, want about %v while a describe is pending", elapsed, shortMenu)
 	}
 	if len(got) != 1 || got[0].Assignee != "fast:x" {
 		t.Errorf("suggestions = %+v", got)
@@ -188,7 +294,7 @@ func TestSuggester_DeadlineIncludesDescribe(t *testing.T) {
 		t.Errorf("slow plugin log = %q", slow)
 	}
 	close(release)
-	got = s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+	got = suggested(t, s, app.ItemSubject(domain.Item{}))
 	if describeDeadline <= time.Second || describeDeadline > describeTimeout {
 		t.Errorf("describe deadline = %v, want its own %v", describeDeadline, describeTimeout)
 	}
@@ -207,7 +313,7 @@ func TestSet_CloseWaitsForADescribeStillRunning(t *testing.T) {
 		return result{}, nil
 	}}})
 	set, _ := testSet(exec, Spec{Name: "slow", MenuLimit: 50 * time.Millisecond})
-	NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+	suggested(t, NewSuggester(set), app.ItemSubject(domain.Item{}))
 	closed := make(chan struct{})
 	go func() {
 		set.Close()
@@ -240,7 +346,7 @@ func TestSuggester_SuggestGetsOnlyWhatIsLeftOfTheDeadline(t *testing.T) {
 		},
 	}})
 	set, _ := testSet(exec, Spec{Name: "ci", MenuLimit: shortMenu})
-	NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+	suggested(t, NewSuggester(set), app.ItemSubject(domain.Item{}))
 	if left <= 0 || left > shortMenu-150*time.Millisecond {
 		t.Errorf("suggest had %v left, want what remained of %v after a 200ms describe", left, shortMenu)
 	}
@@ -287,11 +393,11 @@ func TestSet_CloseRefusesCallsThatStartAfterIt(t *testing.T) {
 	exec := replying(map[string]verbReplies{"blanc-plugin-ci": {"suggest": stdout(`{"suggestions":[{"id":"x"}]}`)}})
 	set, logs := testSet(exec, Spec{Name: "ci"})
 	s := NewSuggester(set)
-	if got := s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), ""); len(got) != 1 {
+	if got := suggested(t, s, app.ItemSubject(domain.Item{})); len(got) != 1 {
 		t.Fatalf("suggestions before Close = %+v", got)
 	}
 	set.Close()
-	if got := s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), ""); len(got) != 0 {
+	if got := suggested(t, s, app.ItemSubject(domain.Item{})); len(got) != 0 {
 		t.Errorf("suggestions after Close = %+v, want none", got)
 	}
 	if _, err := NewActions(set).Actions(context.Background(), owned("ci:abc")); err == nil || !strings.Contains(err.Error(), "plugins are closed") {
@@ -309,7 +415,7 @@ func TestSet_CloseRefusesADescribeThatStartsAfterIt(t *testing.T) {
 	exec := replying(nil)
 	set, logs := testSet(exec, Spec{Name: "ci"})
 	set.Close()
-	if got := NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), ""); len(got) != 0 {
+	if got := suggested(t, NewSuggester(set), app.ItemSubject(domain.Item{})); len(got) != 0 {
 		t.Errorf("suggestions after Close = %+v, want none", got)
 	}
 	if calls := exec.recorded(); len(calls) != 0 {
@@ -325,12 +431,12 @@ func TestSet_CloseNeverRacesALateMenuCall(t *testing.T) {
 	for range 20 {
 		set, _ := testSet(exec, Spec{Name: "ci"})
 		s := NewSuggester(set)
-		s.Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+		suggested(t, s, app.ItemSubject(domain.Item{}))
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		var wg sync.WaitGroup
 		for range 4 {
-			wg.Go(func() { s.Suggest(ctx, app.ItemSubject(domain.Item{}), "") })
+			wg.Go(func() { receive(t, s.Suggest(ctx, app.ItemSubject(domain.Item{}), "")) })
 		}
 		set.Close()
 		wg.Wait()
@@ -354,7 +460,7 @@ func TestSuggester_EachPluginHasItsOwnMenuTimeout(t *testing.T) {
 		"blanc-plugin-default": {"suggest": capture("default")},
 	})
 	set, _ := testSet(exec, Spec{Name: "quick", Timeout: time.Minute, MenuLimit: 2 * time.Second}, Spec{Name: "default", Timeout: time.Minute})
-	NewSuggester(set).Suggest(context.Background(), app.ItemSubject(domain.Item{}), "")
+	suggested(t, NewSuggester(set), app.ItemSubject(domain.Item{}))
 	if d := deadlines["quick"]; d <= time.Second || d > 2*time.Second {
 		t.Errorf("quick deadline = %v, want its menu_timeout of 2s", d)
 	}

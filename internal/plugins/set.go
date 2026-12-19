@@ -58,8 +58,8 @@ func newSet(specs []Spec, settings Settings, log *slog.Logger, exec executor, lo
 	log = log.With("component", "plugins")
 	cache := newCache(settings.StateDir, log)
 	set := &Set{plugins: make([]*plugin, 0, len(specs)), log: log}
-	for _, spec := range specs {
-		p := &plugin{spec: spec, exec: exec, cache: cache, log: log, env: callEnv(spec.Name, settings.Env), calls: &set.calls}
+	for position, spec := range specs {
+		p := &plugin{spec: spec, position: position, exec: exec, cache: cache, log: log, env: callEnv(spec.Name, settings.Env), calls: &set.calls}
 		p.path, p.missing = lookPath(spec.Program())
 		if p.missing != nil {
 			log.Warn("plugin not found", "plugin", spec.Name, "program", spec.Program(), "error", p.missing)
