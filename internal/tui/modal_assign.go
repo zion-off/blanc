@@ -14,19 +14,22 @@ const (
 )
 
 type assignModal struct {
-	prompt *inputModal
-	menu   *suggestionMenu
-	log    *slog.Logger
+	prompt      *inputModal
+	menu        *suggestionMenu
+	seenButtons int
+	log         *slog.Logger
 }
 
 func newAssignModal(th *theme, title, current string, submit func(string) tea.Cmd, log *slog.Logger) *assignModal {
 	menu := newSuggestionMenu(th, current)
 	menu.padX = inputFieldPad
-	return &assignModal{
+	m := &assignModal{
 		prompt: newInputModal(th, title, "", current, true, submit),
 		menu:   menu,
 		log:    log,
 	}
+	m.seenButtons = m.buttonRow()
+	return m
 }
 
 func (m *assignModal) resize(termW, termH int) {
@@ -80,12 +83,18 @@ func (m *assignModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 		return nil, false
 	}
 	m.prompt.bar.hover = noHover
+	seen := m.seenButtons
+	m.seenButtons = m.buttonRow()
 	if row := msg.y - assignMenuFirstRow; row >= 0 && row < m.menu.rows() {
 		return m.menuMouse(msg, row)
 	}
 	m.menu.pointAt(noHover)
 	if msg.y != m.buttonRow() {
 		return nil, false
+	}
+	if msg.kind == mousePress && seen != m.buttonRow() {
+		m.log.Debug("assign dialog button press only pointed; the buttons may have moved under the pointer", "button_row", m.buttonRow(), "seen_row", seen)
+		msg.kind = mouseMotion
 	}
 	msg.y = inputButtonRow
 	return m.prompt.update(msg)

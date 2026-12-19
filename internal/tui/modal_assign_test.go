@@ -325,6 +325,26 @@ func TestAssignModal_APressWithNoMoveSinceTheRowsArrivedOnlyPoints(t *testing.T)
 	}
 }
 
+func TestAssignModal_AButtonThatStayedPutIsPressedAfterTheListChanges(t *testing.T) {
+	m, got := assignDialog("", manySuggestions(10))
+	pressAll(m, "x")
+	m.view()
+	m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mouseMotion})
+	m.menu.update(manySuggestions(12), false)
+	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
+		t.Fatalf("OK, which did not move, assigned %q (done %t), want the typed text", got.value, done)
+	}
+}
+
+func TestAssignModal_AButtonPressedWithNoMoveSinceTheDialogOpenedIsPressed(t *testing.T) {
+	m, got := assignDialog("", nil)
+	pressAll(m, "x")
+	m.view()
+	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
+		t.Fatalf("OK pressed with no pointer move since the dialog opened assigned %q (done %t), want the typed text", got.value, done)
+	}
+}
+
 func TestAssignModal_ARowThatKeepsItsAssigneeIsPickedAtOnce(t *testing.T) {
 	m, got := assignDialog("", []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
 	row := assignMenuFirstRow + 1
@@ -345,6 +365,25 @@ func TestAssignModal_ASuggestionThatGrewUnderAStillPointerIsNotPicked(t *testing
 	}
 	if _, done := m.update(modalMouse{x: 3, y: pointer, kind: mousePress}); !done || got.value != "sam" {
 		t.Fatalf("the next click assigned %q (done %t), want the suggestion now under the pointer", got.value, done)
+	}
+}
+
+func TestAssignModal_AButtonThatMovedUnderAStillPointerIsNotPressed(t *testing.T) {
+	m, got := assignDialog("", []app.Suggestion{{Assignee: "alex"}})
+	log, out := debugLogCapture()
+	m.log = log
+	m.update(modalMouse{x: 3, y: assignMenuFirstRow, kind: mouseMotion})
+	m.menu.update([]app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}}, false)
+	pressAll(m, "x")
+	m.view()
+	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); done || got.called {
+		t.Fatal("a click on a button after the menu changed under a still pointer pressed it")
+	}
+	if want := `msg="assign dialog button press only pointed; the buttons may have moved under the pointer"`; !strings.Contains(out.String(), want) {
+		t.Fatalf("log = %q, want %q", out.String(), want)
+	}
+	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
+		t.Fatalf("the next click assigned %q (done %t), want the typed text", got.value, done)
 	}
 }
 
