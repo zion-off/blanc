@@ -52,13 +52,15 @@ The command runs through `sh -c` (`cmd /C` on Windows). The event is written to 
 | `BLANC_ITEM_STATUS` | The item status. |
 | `BLANC_ITEM_PREVIOUS_STATUS` | The previous status, for `item.status_changed`. |
 | `BLANC_STATUS_KEY` | The status key, for status events. |
+| `BLANC_EVENT_AUTHOR` | Who made the change: `user`, or the author given with `--author`. |
 | `BLANC_IN_HOOK` | Set to `1` inside a hook. |
 
-The JSON on standard input has the keys `event`, `time`, and one of `list`, `item` or `status`. It also has `previous_status` and `previous_list_id` when they apply.
+The JSON on standard input has the keys `event`, `time`, `author`, and one of `list`, `item` or `status`. A list or item also has `created_by`, `updated_by` and `meta`, the object of metadata keys, which is `{}` when there are none. The payload has `previous_status` and `previous_list_id` when they apply.
 
 ```
-{"event":"item.status_changed","time":"2026-03-04T05:06:07Z",
- "item":{"id":12,"list_id":1,"title":"Write the report","status":"done", ...},
+{"event":"item.status_changed","time":"2026-03-04T05:06:07Z","author":"user",
+ "item":{"id":12,"list_id":1,"title":"Write the report","status":"done",
+         "meta":{},"created_by":"user","updated_by":"user", ...},
  "previous_status":"in-progress"}
 ```
 

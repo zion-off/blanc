@@ -122,4 +122,4 @@ If the program exits, the supervisor starts it again and replays the handshake. 
 
 ## Logging
 
-All components log through `log/slog`, with the component name on every line. The log level and file come from the configuration. A log line shows which backend was opened, which hook ran, and which store request failed or was restarted.
+All components log through `log/slog`, with the component name on every line. The services also put the author of the running command on every line, and log the metadata keys an update set or removed, never their values. The log level and file come from the configuration. A log line shows which backend was opened, which hook ran, and which store request failed or was restarted.
