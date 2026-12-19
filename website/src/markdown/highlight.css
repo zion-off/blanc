@@ -1,0 +1,63 @@
+:root {
+    --code-comment: #6b7785;
+    --code-keyword: #b3265a;
+    --code-string: #1a7f4b;
+    --code-number: #b35a00;
+    --code-title: #0a5cc0;
+    --code-type: #7a42c4;
+    --code-meta: #5d6a78;
+}
+
+.dark {
+    --code-comment: #7d7d7d;
+    --code-keyword: #ff7ab2;
+    --code-string: #7fd6a0;
+    --code-number: #f2b36a;
+    --code-title: #6cb4ff;
+    --code-type: #c4a1ff;
+    --code-meta: #a1a1a1;
+}
+
+.hljs-comment,
+.hljs-quote {
+    color: var(--code-comment);
+    font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-built_in {
+    color: var(--code-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-addition {
+    color: var(--code-string);
+}
+
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet {
+    color: var(--code-number);
+}
+
+.hljs-title,
+.hljs-function,
+.hljs-section,
+.hljs-attr,
+.hljs-attribute {
+    color: var(--code-title);
+}
+
+.hljs-type,
+.hljs-variable,
+.hljs-template-variable {
+    color: var(--code-type);
+}
+
+.hljs-meta,
+.hljs-deletion {
+    color: var(--code-meta);
+}

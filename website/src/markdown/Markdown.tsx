@@ -1,7 +1,10 @@
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
+import type { PluggableList } from 'unified'
+import rehypeHighlight from 'rehype-highlight'
 import rehypeSlug from 'rehype-slug'
+import { HIGHLIGHT_OPTIONS } from './highlight.ts'
 import { PreBlock } from './PreBlock.tsx'
 import {
   InlineCode,
@@ -48,7 +51,7 @@ const COMPONENTS: Components = {
 }
 
 const REMARK_PLUGINS = [remarkGfm, remarkFrontmatter]
-const REHYPE_PLUGINS = [rehypeSlug]
+const REHYPE_PLUGINS: PluggableList = [rehypeSlug, [rehypeHighlight, HIGHLIGHT_OPTIONS]]
 
 interface MarkdownProps {
   readonly source: string
