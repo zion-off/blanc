@@ -93,15 +93,17 @@ func (c *listAdd) Run(ctx context.Context, call *Call) error {
 type listEdit struct {
 	jsonFlag
 	name, assignee string
+	meta           metaEditFlags
 }
 
 func (c *listEdit) Spec() Spec {
-	return Spec{Name: "list edit", Args: "LIST", Summary: "rename a list or change its assignee", MinArgs: 1, MaxArgs: 1}
+	return Spec{Name: "list edit", Args: "LIST", Summary: "rename a list or change its assignee or metadata", MinArgs: 1, MaxArgs: 1}
 }
 
 func (c *listEdit) Bind(fs *pflag.FlagSet) {
 	fs.StringVar(&c.name, "name", "", "new list `NAME`")
 	fs.StringVarP(&c.assignee, "assignee", "a", "", "assign the list to `USER` (empty clears)")
+	c.meta.bind(fs)
 	c.bindJSON(fs)
 }
 
@@ -113,8 +115,13 @@ func (c *listEdit) patch(call *Call) (domain.ListPatch, error) {
 	if call.Changed("assignee") {
 		patch.Assignee = &c.assignee
 	}
-	if patch.Name == nil && patch.Assignee == nil {
-		return patch, usagef("list edit: nothing to change; pass --name or --assignee")
+	meta, err := c.meta.patch()
+	if err != nil {
+		return patch, err
+	}
+	patch.Meta = meta
+	if patch.Empty() {
+		return patch, usagef("list edit: nothing to change; pass --name, --assignee, --meta or --unset-meta")
 	}
 	return patch, nil
 }

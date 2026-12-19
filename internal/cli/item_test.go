@@ -378,3 +378,67 @@ func TestAuthorFlagIsRecordedOnTheItem(t *testing.T) {
 	}
 	h.expectExit(cli.ExitUsage, "--author", "two\nlines", "item", "ls", "Work")
 }
+
+func metaOf(t *testing.T, raw string) map[string]string {
+	t.Helper()
+	var got struct {
+		Meta map[string]string `json:"meta"`
+	}
+	if err := json.Unmarshal([]byte(raw), &got); err != nil {
+		t.Fatal(err)
+	}
+	return got.Meta
+}
+
+func TestItemMetadataFlagsSetAndRemoveSingleKeys(t *testing.T) {
+	h := seeded(t)
+	added := h.must("item", "add", "Work", "a", "--meta", "claude.session=abc", "--meta", "pr=12", "--json")
+	if got := metaOf(t, added); len(got) != 2 || got["claude.session"] != "abc" || got["pr"] != "12" {
+		t.Errorf("meta after add = %v", got)
+	}
+	edited := h.must("item", "edit", "1", "--meta", "pr=13", "--meta", "ci=green", "--unset-meta", "claude.session", "--json")
+	if got := metaOf(t, edited); len(got) != 2 || got["pr"] != "13" || got["ci"] != "green" {
+		t.Errorf("meta after edit = %v", got)
+	}
+	out := h.must("item", "show", "1")
+	for _, want := range []string{"meta_ci\tgreen", "meta_pr\t13"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("show lacks %q:\n%s", want, out)
+		}
+	}
+	h.must("item", "edit", "1", "--unset-meta", "ci", "--unset-meta", "pr")
+	if got := metaOf(t, h.must("item", "show", "1", "--json")); len(got) != 0 {
+		t.Errorf("meta after removing every key = %v", got)
+	}
+}
+
+func TestItemMetadataFlagsRejectBadInput(t *testing.T) {
+	h := seeded(t)
+	h.must("item", "add", "Work", "a")
+	for _, args := range [][]string{
+		{"item", "edit", "1", "--meta", "novalue"},
+		{"item", "edit", "1", "--meta", "=v"},
+		{"item", "edit", "1", "--meta", "k=1", "--unset-meta", "k"},
+		{"item", "add", "Work", "b", "--meta", "novalue"},
+		{"item", "edit", "1", "--meta", "Bad Key=v"},
+		{"item", "edit", "1", "--meta", "k=two\nlines"},
+		{"item", "add", "Work", "b", "--meta", "Bad Key=v"},
+	} {
+		h.expectExit(cli.ExitUsage, args...)
+	}
+	if got := metaOf(t, h.must("item", "show", "1", "--json")); len(got) != 0 {
+		t.Errorf("a rejected edit must change nothing: %v", got)
+	}
+}
+
+func TestListMetadataFlags(t *testing.T) {
+	h := seeded(t)
+	got := metaOf(t, h.must("list", "edit", "Work", "--meta", "mark.run=7", "--json"))
+	if len(got) != 1 || got["mark.run"] != "7" {
+		t.Errorf("meta after set = %v", got)
+	}
+	if got := metaOf(t, h.must("list", "edit", "Work", "--unset-meta", "mark.run", "--json")); len(got) != 0 {
+		t.Errorf("meta after unset = %v", got)
+	}
+	h.expectExit(cli.ExitUsage, "list", "edit", "Work")
+}

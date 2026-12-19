@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"strings"
+
 	"github.com/spf13/pflag"
 
 	"github.com/zion-off/blanc/internal/domain"
@@ -50,4 +52,42 @@ func (p *placementFlags) resolve() (domain.Placement, bool, error) {
 		return chosen[0], true, nil
 	}
 	return domain.Placement{}, false, usagef("choose only one of --top, --bottom, --before and --after")
+}
+
+type metaFlags struct {
+	set []string
+}
+
+func (m *metaFlags) bind(fs *pflag.FlagSet) {
+	fs.StringArrayVar(&m.set, "meta", nil, "set metadata `KEY=VALUE` (repeatable)")
+}
+
+func (m *metaFlags) values() (domain.Meta, error) {
+	values := make(domain.Meta, len(m.set))
+	for _, pair := range m.set {
+		key, value, ok := strings.Cut(pair, "=")
+		if !ok || key == "" {
+			return nil, usagef("--meta %q must look like KEY=VALUE", pair)
+		}
+		values[key] = value
+	}
+	return values, nil
+}
+
+type metaEditFlags struct {
+	metaFlags
+	unset []string
+}
+
+func (m *metaEditFlags) bind(fs *pflag.FlagSet) {
+	m.metaFlags.bind(fs)
+	fs.StringArrayVar(&m.unset, "unset-meta", nil, "remove metadata `KEY` (repeatable)")
+}
+
+func (m *metaEditFlags) patch() (domain.MetaPatch, error) {
+	set, err := m.values()
+	if err != nil {
+		return domain.MetaPatch{}, err
+	}
+	return domain.MetaPatch{Set: set, Unset: m.unset}, nil
 }

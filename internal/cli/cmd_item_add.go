@@ -21,6 +21,7 @@ type itemAdd struct {
 	notes     string
 	status    string
 	assignee  string
+	meta      metaFlags
 }
 
 func (c *itemAdd) Spec() Spec {
@@ -37,6 +38,7 @@ func (c *itemAdd) Bind(fs *pflag.FlagSet) {
 	fs.StringVarP(&c.notes, "notes", "n", "", "notes `TEXT`")
 	fs.StringVarP(&c.status, "status", "s", "", "initial status `KEY` (default todo)")
 	fs.StringVarP(&c.assignee, "assignee", "a", "", "assign the item to `USER`")
+	c.meta.bind(fs)
 	c.placement.bind(fs, false)
 	c.bindJSON(fs)
 }
@@ -54,11 +56,16 @@ func (c *itemAdd) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
+	meta, err := c.meta.values()
+	if err != nil {
+		return err
+	}
 	titles, fromStdin, err := c.titles(call)
 	if err != nil {
 		return err
 	}
-	created, addErr := c.addAll(ctx, svc, list.ID, titles, at)
+	shared := domain.ItemDraft{Notes: c.notes, Status: c.status, Assignee: c.assignee, Meta: meta}
+	created, addErr := addAll(ctx, svc, list.ID, titles, shared, at)
 	if len(created) == 0 {
 		return addErr
 	}
@@ -86,10 +93,11 @@ func (c *itemAdd) titles(call *Call) ([]string, bool, error) {
 	return titles, true, nil
 }
 
-func (c *itemAdd) addAll(ctx context.Context, svc *app.Services, listID int64, titles []string, at domain.Placement) ([]domain.Item, error) {
+func addAll(ctx context.Context, svc *app.Services, listID int64, titles []string, shared domain.ItemDraft, at domain.Placement) ([]domain.Item, error) {
 	created := make([]domain.Item, 0, len(titles))
 	for i, title := range titles {
-		draft := domain.ItemDraft{Title: title, Notes: c.notes, Status: c.status, Assignee: c.assignee}
+		draft := shared
+		draft.Title = title
 		item, err := svc.Items.Add(ctx, listID, draft, at)
 		if err != nil {
 			if len(titles) > 1 {
