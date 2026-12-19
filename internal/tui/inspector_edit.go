@@ -12,11 +12,10 @@ var clickedFields = map[hitKind]fieldKind{
 	hitInspectorNotes:    fieldNotes,
 }
 
-func (c *controller) editField(a action, kind fieldKind, dialog func(cd *card, it domain.Item)) tea.Cmd {
+func (c *controller) editField(a action, kind fieldKind, dialog func(cd *card, it domain.Item) tea.Cmd) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
 		if !c.ws.inspectorShown(cd.list.ID) {
-			dialog(cd, it)
-			return nil
+			return dialog(cd, it)
 		}
 		cd.selectID(it.ID)
 		return c.ov.editor.begin(editRequest{target: editTarget{cd.list.ID, it.ID}, kind: kind})

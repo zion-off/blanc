@@ -1,0 +1,255 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+type fakeAssignees struct {
+	mu       sync.Mutex
+	offered  []app.Suggestion
+	err      error
+	subjects []app.Subject
+	queries  []string
+}
+
+func (f *fakeAssignees) Suggest(_ context.Context, subject app.Subject, query string) ([]app.Suggestion, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.subjects = append(f.subjects, subject)
+	f.queries = append(f.queries, query)
+	return f.offered, f.err
+}
+
+func (f *fakeAssignees) offer(s []app.Suggestion) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.offered = s
+}
+
+func (f *fakeAssignees) lastSubject() app.Subject {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.subjects[len(f.subjects)-1]
+}
+
+type storeLists struct{ *fakeBackend }
+
+func (s storeLists) All(context.Context) ([]domain.List, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]domain.List(nil), s.lists...), nil
+}
+
+type fixedOffers []app.Suggestion
+
+func (f fixedOffers) Suggest(context.Context, app.Subject, string) []app.Suggestion { return f }
+
+func assignDialogOf(t *testing.T, h *harness) *assignModal {
+	t.Helper()
+	dialog, ok := h.m.ov.modals.top().(*assignModal)
+	if !ok {
+		t.Fatalf("the top dialog is %T, want the assignee dialog", h.m.ov.modals.top())
+	}
+	return dialog
+}
+
+func TestAssign_ItemDialogOffersSuggestionsForTheItem(t *testing.T) {
+	be := threeLists()
+	be.assignees.offer(testSuggestions)
+	h := newHarness(t, be, nil)
+	h.keys("A")
+	h.requireText("Build bot")
+	subject := be.assignees.lastSubject()
+	if subject.Item == nil || subject.Item.ID != be.items[0].ID || be.assignees.queries[0] != "" {
+		t.Fatalf("asked for %+v with query %q, want the selected item and no query", subject, be.assignees.queries[0])
+	}
+	h.keys("down", "down", "enter")
+	if got := be.items[0].Assignee; got != "ci:build" {
+		t.Fatalf("assignee = %q, want the picked suggestion", got)
+	}
+}
+
+func TestAssign_ListDialogOffersSuggestionsForTheList(t *testing.T) {
+	be := threeLists()
+	be.assignees.offer(testSuggestions)
+	h := newHarness(t, be, nil)
+	h.keys("@")
+	h.requireText("Write the report")
+	if subject := be.assignees.lastSubject(); subject.List == nil || subject.List.ID != be.lists[0].ID {
+		t.Fatalf("asked for %+v, want the focused list", subject)
+	}
+	h.keys("down", "enter")
+	if got := be.lists[0].Assignee; got != "claude:abc" {
+		t.Fatalf("assignee = %q, want the picked suggestion", got)
+	}
+}
+
+func TestAssign_TypedTextStillWinsWithoutASelection(t *testing.T) {
+	be := threeLists()
+	be.assignees.offer(testSuggestions)
+	be.items[0].Assignee = "alex"
+	h := newHarness(t, be, nil)
+	h.keys("A", "backspace", "backspace", "backspace", "backspace", "enter")
+	if got := be.items[0].Assignee; got != "" {
+		t.Fatalf("enter on an emptied field left %q, want the assignee cleared", got)
+	}
+	h.keys("A")
+	h.typeText("robin")
+	h.keys("enter")
+	if got := be.items[0].Assignee; got != "robin" {
+		t.Fatalf("assignee = %q, want the typed text", got)
+	}
+}
+
+func TestAssign_MergesPluginSuggestionsWithTheStoreAssignees(t *testing.T) {
+	be := threeLists()
+	be.items[1].Assignee = "bob"
+	be.lists[2].Assignee = "Bob"
+	source := fixedOffers{{Assignee: "claude:abc", Label: "Write the report"}}
+	assignees := app.NewAssignees(storeLists{be}, itemAdapter{be}, source, app.NewRecorder(nil, domain.Author{}, nil), discardLog())
+	h := newHarnessWith(t, be, harnessOpts{assignees: assignees})
+	h.keys("A")
+	dialog := assignDialogOf(t, h)
+	var names []string
+	for _, s := range dialog.menu.matches {
+		names = append(names, s.Assignee)
+	}
+	if len(names) != 2 || names[0] != "claude:abc" || !strings.EqualFold(names[1], "bob") {
+		t.Fatalf("suggestions = %v, want the plugin's first and the store's de-duplicated", names)
+	}
+	h.typeText("bo")
+	if h.contains("Write the report") || !strings.Contains(strings.ToLower(modalText(h)), "bob") {
+		t.Fatalf("typing does not narrow the suggestions:\n%s", h.screen())
+	}
+}
+
+func TestAssign_SuggestionsReachTheDialogAfterTyping(t *testing.T) {
+	be := threeLists()
+	be.assignees.offer(testSuggestions)
+	h := newHarness(t, be, nil)
+	_, load := h.m.Update(keyMsg("A"))
+	h.typeText("bu")
+	h.run(load)
+	dialog := assignDialogOf(t, h)
+	if dialog.prompt.input.Value() != "bu" {
+		t.Fatalf("the late suggestions replaced the typed text with %q", dialog.prompt.input.Value())
+	}
+	if len(dialog.menu.matches) != 1 || dialog.menu.matches[0].Assignee != "ci:build" {
+		t.Fatalf("matches = %+v, want them narrowed by the text typed before they arrived", dialog.menu.matches)
+	}
+	h.requireText("Build bot")
+}
+
+func TestAssign_LateSuggestionsForAClosedDialogAreDropped(t *testing.T) {
+	be := threeLists()
+	be.assignees.offer(testSuggestions)
+	h := newHarness(t, be, nil)
+	_, stale := h.m.Update(keyMsg("A"))
+	closed := assignDialogOf(t, h)
+	h.keys("esc")
+	be.assignees.offer(nil)
+	h.keys("@")
+	be.assignees.offer(testSuggestions)
+	h.run(stale)
+	if len(closed.menu.all) != 0 {
+		t.Fatalf("the closed dialog took the late suggestions: %+v", closed.menu.all)
+	}
+	if dialog := assignDialogOf(t, h); len(dialog.menu.all) != 0 {
+		t.Fatalf("the list dialog got the item dialog's suggestions: %+v", dialog.menu.all)
+	}
+	if h.contains("Build bot") {
+		t.Fatalf("stale suggestions are on screen:\n%s", h.screen())
+	}
+}
+
+func TestAssign_FailedOrEmptySuggestionsLeaveThePlainInput(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{{"failed", errors.New("store unavailable")}, {"empty", nil}} {
+		t.Run(tc.name, func(t *testing.T) {
+			be := threeLists()
+			be.items[0].Assignee = "sam"
+			be.assignees.err = tc.err
+			h := newHarness(t, be, nil)
+			h.keys("A")
+			plain := newInputModal(h.m.th, "Assign item", assignHint, "sam", true, func(string) tea.Cmd { return nil })
+			plain.resize(h.m.w, h.m.h)
+			if got := assignDialogOf(t, h).view(); got != plain.view() {
+				t.Fatalf("the dialog differs from the plain input:\n%s\n%s", ansi.Strip(got), ansi.Strip(plain.view()))
+			}
+			h.keys("down", "tab", "backspace", "backspace", "backspace", "enter")
+			if got := be.items[0].Assignee; got != "" {
+				t.Fatalf("enter on an emptied field left %q", got)
+			}
+		})
+	}
+}
+
+func TestAssign_FailedSuggestionsStillAssignTheTypedText(t *testing.T) {
+	be := threeLists()
+	be.assignees.err = errors.New("store unavailable")
+	h := newHarness(t, be, nil)
+	h.keys("A")
+	h.typeText("alex")
+	h.keys("enter")
+	if got := be.items[0].Assignee; got != "alex" {
+		t.Fatalf("assignee = %q", got)
+	}
+}
+
+func TestSuggester_LogsAFailure(t *testing.T) {
+	log, out := logCapture()
+	s := &suggester{ctx: context.Background(), assignees: &fakeAssignees{err: errors.New("store unavailable")}, log: log}
+	if msg := s.load(app.Subject{}, nil, nil)(); msg != nil {
+		t.Fatalf("a failed load delivered %#v", msg)
+	}
+	if strings.Count(out.String(), "level=WARN msg=\"assignee suggestions unavailable\"") != 1 || !strings.Contains(out.String(), "store unavailable") {
+		t.Fatalf("the failure is not logged once at warn level: %q", out.String())
+	}
+}
+
+func TestAssign_DialogFitsSmallTerminals(t *testing.T) {
+	cases := []struct {
+		w, h, rows int
+		want       string
+	}{
+		{minScreenWidth, minScreenHeight, 0, ""},
+		{minScreenWidth, 12, 2, "claude:abc"},
+		{60, 16, 4, "claude:abc"},
+	}
+	for _, tc := range cases {
+		t.Run(itoa(tc.w)+"x"+itoa(tc.h), func(t *testing.T) {
+			be := threeLists()
+			be.assignees.offer(testSuggestions)
+			h := newHarnessWith(t, be, harnessOpts{width: tc.w, height: tc.h})
+			h.keys("A")
+			dialog := assignDialogOf(t, h)
+			if dialog.menu.rows() != tc.rows {
+				t.Fatalf("menu rows = %d, want %d", dialog.menu.rows(), tc.rows)
+			}
+			view := dialog.view()
+			if w, ht := textWidthMax(view), lineCount(view); w > tc.w || ht > tc.h {
+				t.Fatalf("dialog is %dx%d in a %dx%d terminal:\n%s", w, ht, tc.w, tc.h, h.screen())
+			}
+			box := h.m.modalRect()
+			if got := ansi.Cut(h.line(box.y+box.h-1), box.x, box.x+1); got != "└" {
+				t.Fatalf("bottom left corner = %q:\n%s", got, h.screen())
+			}
+			h.keys("down", "enter")
+			if got := be.items[0].Assignee; got != tc.want {
+				t.Fatalf("assignee = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

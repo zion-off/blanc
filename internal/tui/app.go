@@ -66,8 +66,9 @@ func newModel(d appDeps) *model {
 	m.loads = &loader{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log}
 	m.ctl = &controller{
 		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
-		ops:  &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log},
-		size: func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,
+		ops:     &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log},
+		suggest: &suggester{ctx: d.ctx, assignees: d.services.Assignees, log: d.log},
+		size:    func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,
 	}
 	m.ov.editor = newInlineEditor(th, m.ctl.ops, workspaceItems{m.ws}, d.log)
 	m.ptr = &pointer{c: m.ctl, hits: m.hits, ws: m.ws, ov: m.ov, drag: m.drag, hover: &m.hover, clicks: newClickTracker(d.now), lights: newClickTracker(d.now)}
@@ -116,6 +117,8 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		return m.ctl.applyLoaded(msg)
 	case opResultMsg:
 		return m.ctl.applyResult(msg)
+	case suggestionsMsg:
+		m.ctl.suggest.deliver(msg)
 	case changeMsg:
 		m.log.Debug("change received", "entity", msg.change.Entity, "op", msg.change.Op, "list_id", msg.change.ListID)
 		return tea.Batch(m.ctl.sched.request(m.ctl.onChange(msg.change)), m.live.wait())

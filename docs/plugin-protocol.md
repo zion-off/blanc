@@ -58,14 +58,15 @@ List     {id, name, assignee, archived, meta, created_by, updated_by, created_at
 Subject  {kind: "item", item: Item, assignee_id} | {kind: "list", list: List, assignee_id}
 ```
 
-`assignee_id` is the id the plugin owns on that record, or empty. `query` is the text typed so far; a plugin may use it or ignore it, because blanc filters the merged suggestions again as the user types.
+`assignee_id` is the id the plugin owns on that record, or empty. `query` is the text typed when blanc asked; a plugin may use it or ignore it, because blanc filters the merged suggestions again as the user types.
 
 ### Suggestions
 
 - `id` becomes the assignee `NAME:id`. The result has to satisfy the assignee rules: one line, at most 100 characters in total, no leading or trailing space. blanc drops and logs any suggestion that does not.
 - `label` is what the menu shows (default: `id`). `detail` is a short line beside it, such as `idle · ~/workspace/blanc`.
 - An id has to stay meaningful after the thing behind it is gone, because an assignment outlives it.
-- Suggestions from all plugins are merged. blanc de-duplicates, orders and filters them. Front ends draw them: the TUI as a typeahead menu, the CLI for completion.
+- blanc asks once, when the menu opens. The interactive view sends an empty `query` and filters the merged list itself as the user types.
+- Suggestions from all plugins are merged. blanc de-duplicates, orders and filters them, and the interactive view draws them as a typeahead menu.
 - The deadline is 300 ms, and it includes describing the plugin when its answer is not cached. A plugin that is late, fails or is not described in time adds nothing and is logged; its `describe` keeps running, so the next menu uses the answer.
 
 ### Events

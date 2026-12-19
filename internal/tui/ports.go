@@ -31,13 +31,18 @@ type StatusService interface {
 	Add(ctx context.Context, key, name string, category domain.Category) (domain.Status, error)
 }
 
+type AssigneeService interface {
+	Suggest(ctx context.Context, subject app.Subject, query string) ([]app.Suggestion, error)
+}
+
 type Services struct {
-	Lists    ListService
-	Items    ItemService
-	Statuses StatusService
-	Changes  app.ChangeFeed
+	Lists     ListService
+	Items     ItemService
+	Statuses  StatusService
+	Assignees AssigneeService
+	Changes   app.ChangeFeed
 }
 
 func servicesFrom(svc *app.Services) Services {
-	return Services{Lists: svc.Lists, Items: svc.Items, Statuses: svc.Statuses, Changes: svc.Changes}
+	return Services{Lists: svc.Lists, Items: svc.Items, Statuses: svc.Statuses, Assignees: svc.Assignees, Changes: svc.Changes}
 }
