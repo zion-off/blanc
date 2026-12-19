@@ -137,6 +137,8 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		return tea.Batch(do(actSelectItem), do(actStatus))
 	case hitInspectorStatus:
 		return p.c.openInspectorStatus(t, area)
+	case hitInspectorDivider:
+		p.beginInspectorResize(t)
 	case hitAdd:
 		return do(actAddEnd)
 	case hitFilterClear:
@@ -188,6 +190,8 @@ func (p *pointer) dragMove(x, y int) tea.Cmd {
 		return p.startDragScroll()
 	case dragCard:
 		p.dragCardTo(t, x)
+	case dragInspector:
+		p.resizeInspector(x)
 	}
 	return nil
 }
@@ -284,6 +288,8 @@ func (p *pointer) release(x, y int) tea.Cmd {
 		}
 	case dragItem:
 		return p.dropItem(d)
+	case dragInspector:
+		p.endInspectorResize(d)
 	}
 	return nil
 }

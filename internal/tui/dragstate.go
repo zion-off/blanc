@@ -6,6 +6,7 @@ const (
 	dragNone dragKind = iota
 	dragItem
 	dragCard
+	dragInspector
 )
 
 type dragState struct {
@@ -28,3 +29,5 @@ func (d dragState) idle() bool { return d.kind == dragNone }
 func (d dragState) draggingItem() bool { return d.kind == dragItem && d.active }
 
 func (d dragState) draggingCard() bool { return d.kind == dragCard && d.active }
+
+func (d dragState) resizingInspector() bool { return d.kind == dragInspector && d.active }

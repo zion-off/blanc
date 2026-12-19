@@ -44,6 +44,7 @@ const (
 	hitAdd
 	hitFilterClear
 	hitInspectorStatus
+	hitInspectorDivider
 	hitPopoverOption
 	hitScrollbar
 	hitBlocker
