@@ -37,3 +37,5 @@ type Source interface {
 type Finder interface {
 	Find(id string) (Session, error)
 }
+
+const NewID = "new"
