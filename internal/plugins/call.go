@@ -31,16 +31,17 @@ func (x exchange) args() []string {
 }
 
 type plugin struct {
-	spec    Spec
-	path    string
-	missing error
-	env     []string
-	exec    executor
-	cache   *cache
-	log     *slog.Logger
-	mu      sync.Mutex
-	latest  *describing
-	calls   *runningCalls
+	spec     Spec
+	position int
+	path     string
+	missing  error
+	env      []string
+	exec     executor
+	cache    *cache
+	log      *slog.Logger
+	mu       sync.Mutex
+	latest   *describing
+	calls    *runningCalls
 }
 
 func (p *plugin) call(ctx context.Context, x exchange) error {

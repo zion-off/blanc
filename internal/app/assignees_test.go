@@ -15,14 +15,19 @@ import (
 )
 
 type fakeSource struct {
-	offer   []app.Suggestion
+	offers  []app.Offer
 	subject app.Subject
 	query   string
 }
 
-func (f *fakeSource) Suggest(_ context.Context, subject app.Subject, query string) []app.Suggestion {
+func (f *fakeSource) Suggest(_ context.Context, subject app.Subject, query string) <-chan app.Offer {
 	f.subject, f.query = subject, query
-	return f.offer
+	offers := make(chan app.Offer, len(f.offers))
+	for _, o := range f.offers {
+		offers <- o
+	}
+	close(offers)
+	return offers
 }
 
 func assigneesOf(suggestions []app.Suggestion) []string {
@@ -35,9 +40,9 @@ func assigneesOf(suggestions []app.Suggestion) []string {
 
 func TestAssignees_MergesTheSourceWithTheAssigneesInTheStore(t *testing.T) {
 	ctx := context.Background()
-	source := &fakeSource{offer: []app.Suggestion{
-		{Assignee: "ci:build", Label: "Build bot", Detail: "idle"},
-		{Assignee: "Sam", Label: "Sam from the source"},
+	source := &fakeSource{offers: []app.Offer{
+		{Source: "people", Position: 1, Suggestions: []app.Suggestion{{Assignee: "Sam", Label: "Sam from the source"}}},
+		{Source: "ci", Position: 0, Suggestions: []app.Suggestion{{Assignee: "ci:build", Label: "Build bot", Detail: "idle"}}},
 	}}
 	svc, _ := newObservedServices(t, app.WithSuggestionSource(source))
 	work, _ := svc.Lists.Create(ctx, "Work", "zoe")
@@ -51,7 +56,7 @@ func TestAssignees_MergesTheSourceWithTheAssigneesInTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if want := []string{"ci:build", "Sam", "alex", "zoe"}; !slices.Equal(assigneesOf(got), want) {
-		t.Errorf("suggestions = %v, want the source's first, then the store's sorted and without case duplicates: %v", assigneesOf(got), want)
+		t.Errorf("suggestions = %v, want the source's first in plugin order, then the store's sorted and without case duplicates: %v", assigneesOf(got), want)
 	}
 	if got[1].Label != "Sam from the source" || got[0].Detail != "idle" {
 		t.Errorf("the source's label and detail were lost: %+v", got)

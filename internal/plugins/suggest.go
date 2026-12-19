@@ -16,7 +16,7 @@ type suggestInput struct {
 	Query           string         `json:"query"`
 }
 
-type offer struct {
+type offeredSuggestion struct {
 	ID     string `json:"id"`
 	Label  string `json:"label"`
 	Detail string `json:"detail"`
@@ -26,19 +26,24 @@ type Suggester struct{ set *Set }
 
 func NewSuggester(set *Set) *Suggester { return &Suggester{set: set} }
 
-func (s *Suggester) Suggest(ctx context.Context, subject app.Subject, query string) []app.Suggestion {
-	started := time.Now()
+func (s *Suggester) Suggest(ctx context.Context, subject app.Subject, query string) <-chan app.Offer {
 	found := s.set.found()
-	offered := make([][]app.Suggestion, len(found))
+	offers := make(chan app.Offer, len(found))
 	var wg sync.WaitGroup
-	for i, p := range found {
-		wg.Go(func() { offered[i] = p.suggest(ctx, subject, query, started) })
+	for _, p := range found {
+		wg.Go(func() {
+			offers <- app.Offer{Source: p.spec.Name, Position: p.position, Suggestions: p.suggest(ctx, subject, query)}
+		})
 	}
-	wg.Wait()
-	return slices.Concat(offered...)
+	go func() {
+		wg.Wait()
+		close(offers)
+	}()
+	return offers
 }
 
-func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string, started time.Time) []app.Suggestion {
+func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string) []app.Suggestion {
+	started := time.Now()
 	if !p.menuReady(ctx, "suggest", started) {
 		return nil
 	}
@@ -50,7 +55,7 @@ func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string,
 		input: suggestInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject), Query: query},
 		decode: func(stdout []byte) ([]any, error) {
 			var out struct {
-				Suggestions []offer `json:"suggestions"`
+				Suggestions []offeredSuggestion `json:"suggestions"`
 			}
 			if err := decodeJSON(stdout, &out); err != nil {
 				return nil, err
@@ -86,7 +91,7 @@ func (p *plugin) menuReady(ctx context.Context, verb string, started time.Time) 
 	return d.supported()
 }
 
-func (p *plugin) suggestion(o offer) (app.Suggestion, string) {
+func (p *plugin) suggestion(o offeredSuggestion) (app.Suggestion, string) {
 	if o.ID == "" {
 		return app.Suggestion{}, "empty id"
 	}

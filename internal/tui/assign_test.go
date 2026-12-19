@@ -53,7 +53,12 @@ func (s storeLists) All(context.Context) ([]domain.List, error) {
 
 type fixedOffers []app.Suggestion
 
-func (f fixedOffers) Suggest(context.Context, app.Subject, string) []app.Suggestion { return f }
+func (f fixedOffers) Suggest(context.Context, app.Subject, string) <-chan app.Offer {
+	offers := make(chan app.Offer, 1)
+	offers <- app.Offer{Source: "plugin", Suggestions: f}
+	close(offers)
+	return offers
+}
 
 func assignDialogOf(t *testing.T, h *harness) *assignModal {
 	t.Helper()
