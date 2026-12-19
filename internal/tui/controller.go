@@ -327,8 +327,8 @@ func (c *controller) promptAssignList(a action) tea.Cmd {
 		return c.notify("No list focused.", true)
 	}
 	list := cd.list
-	return c.promptAssignee("Assign list", app.ListSubject(list.List), func(who string) tea.Cmd {
-		return c.ops.assignList(list.ID, who)
+	return c.promptAssignee("Assign list", app.ListSubject(list.List), func(save *saveState, who string) tea.Cmd {
+		return c.ops.by(save).assignList(list.ID, who)
 	})
 }
 
@@ -343,8 +343,8 @@ func (c *controller) promptDeleteList(a action) tea.Cmd {
 
 func (c *controller) confirmDeleteList(list domain.ListSummary) {
 	message := fmt.Sprintf("Delete the list “%s” and its %d items? This cannot be undone.", list.Name, list.Total())
-	c.ov.modals.push(newConfirmModal(c.th.dialog(), confirmSpec{title: "Delete list", message: message, confirm: "Delete"}, func() tea.Cmd {
-		return c.ops.deleteList(list.ID)
+	c.ov.modals.push(newConfirmModal(c.th.dialog(), confirmSpec{title: "Delete list", message: message, confirm: "Delete"}, c.log, func(save *saveState) tea.Cmd {
+		return c.ops.by(save).deleteList(list.ID)
 	}))
 }
 

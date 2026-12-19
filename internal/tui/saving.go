@@ -24,6 +24,7 @@ type saveState struct {
 	shown   bool
 	report  app.Report
 	err     error
+	lined   bool
 	onSaved func()
 }
 
@@ -74,7 +75,7 @@ func (s *saveState) started(j *job) tea.Cmd {
 
 func (s *saveState) graced(j *job) {
 	if s.job == j {
-		s.shown = true
+		s.shown, s.lined = true, true
 	}
 }
 
@@ -108,7 +109,7 @@ func (s *saveState) cancel() {
 
 func (s *saveState) reject(reason string) { s.fail(errors.New(reason)) }
 
-func (s *saveState) fail(err error) { s.err = err }
+func (s *saveState) fail(err error) { s.err, s.lined = err, true }
 
 func (s *saveState) failure() string {
 	if s.err == nil {
@@ -137,6 +138,20 @@ func (s *saveState) note(th *theme, hint string) (string, color.Color) {
 func (s *saveState) noteLine(th *theme, hint string, width int) string {
 	text, fg := s.note(th, hint)
 	return th.onCard(fg, 0, fit(text, width))
+}
+
+func (s *saveState) noteRows() int {
+	if s.lined {
+		return 3
+	}
+	return 1
+}
+
+func (s *saveState) noteBlock(th *theme, width int) []string {
+	if !s.lined {
+		return []string{""}
+	}
+	return []string{"", s.noteLine(th, "", width), ""}
 }
 
 func savingText(r app.Report) string {

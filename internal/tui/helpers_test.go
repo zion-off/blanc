@@ -662,6 +662,44 @@ func (h *harness) aboveButtons() string {
 	return ""
 }
 
+func (h *harness) requireBreathingRoom(text string) {
+	h.t.Helper()
+	lines := h.dialogLines()
+	for i, line := range lines {
+		if !strings.Contains(line, text) {
+			continue
+		}
+		if above := strings.Trim(lines[i-1], " "+upperHalfBlock); above != "" {
+			h.t.Errorf("%q sits right under %q:\n%s", text, above, strings.Join(lines, "\n"))
+		}
+		if below := strings.TrimSpace(lines[i+1]); below != "" {
+			h.t.Errorf("%q sits right over %q:\n%s", text, below, strings.Join(lines, "\n"))
+		}
+		return
+	}
+	h.t.Fatalf("no line of the dialog shows %q:\n%s", text, strings.Join(lines, "\n"))
+}
+
+func (h *harness) clickButton(label string) {
+	h.t.Helper()
+	h.clickDialogText("  " + label + "  ")
+}
+
+func (h *harness) clickDialogText(text string) {
+	h.t.Helper()
+	box := h.m.modalRect()
+	lines := h.dialogLines()
+	for row, line := range lines {
+		if col := strings.Index(line, text); col >= 0 {
+			x, y := box.x+len([]rune(line[:col]))+1, box.y+row
+			h.hoverAt(x, y)
+			h.click(x, y)
+			return
+		}
+	}
+	h.t.Fatalf("the dialog does not show %q:\n%s", text, strings.Join(lines, "\n"))
+}
+
 func newHarnessOn(t *testing.T, svc Services, o harnessOpts) *harness {
 	t.Helper()
 	h := &harness{t: t, sub: newFakeSub(), clock: testTime, late: make(chan tea.Msg, lateBuffer)}
@@ -1008,6 +1046,16 @@ func (h *harness) prefixBefore(raw, where, text string) string {
 
 func foreground(th *theme, c color.Color) string {
 	return foregroundOf(sgr.FindStringSubmatch(th.paint(c, nil, 0, "x"))[1])
+}
+
+func (h *harness) foregroundOnRow(y int, text string) string {
+	h.t.Helper()
+	return lastForeground(h.prefixBefore(splitLines(h.m.frame)[y], fmt.Sprintf("row %d", y), text))
+}
+
+func (h *harness) buttonColor(label string) string {
+	h.t.Helper()
+	return h.foregroundOnRow(h.rowOf("Cancel"), label)
 }
 
 func (h *harness) foregroundAt(text string) string {

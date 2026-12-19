@@ -44,13 +44,13 @@ func TestConfirmModal_Keys(t *testing.T) {
 	th := newTheme(themeDark, nil, cornersRounded)
 	for key, wantConfirm := range map[string]bool{"y": true, "enter": true, "n": false, "esc": false, "q": false} {
 		confirmed := false
-		m := newConfirmModal(th, confirmSpec{title: "T", message: "message", confirm: "Delete"}, func() tea.Cmd { confirmed = true; return nil })
+		m := newConfirmModal(th, confirmSpec{title: "T", message: "message", confirm: "Delete"}, discardLog(), func(*saveState) tea.Cmd { confirmed = true; return nil })
 		_, done := m.update(keyMsg(key))
 		if !done || confirmed != wantConfirm {
 			t.Errorf("key %q: done=%v confirmed=%v", key, done, confirmed)
 		}
 	}
-	m := newConfirmModal(th, confirmSpec{title: "T", message: "message", confirm: "Delete"}, func() tea.Cmd { return nil })
+	m := newConfirmModal(th, confirmSpec{title: "T", message: "message", confirm: "Delete"}, discardLog(), func(*saveState) tea.Cmd { return nil })
 	if _, done := m.update(keyMsg("x")); done {
 		t.Error("unrelated keys must not close the dialog")
 	}

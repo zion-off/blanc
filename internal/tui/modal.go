@@ -197,8 +197,6 @@ func newButtonBar(th *theme, dimmed func() bool, labels ...string) *buttonBar {
 	return &buttonBar{th: th, dimmed: dimmed, labels: labels, hover: noHover}
 }
 
-func never() bool { return false }
-
 func (b *buttonBar) render() string {
 	t := b.th
 	var l ln

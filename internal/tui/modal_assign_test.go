@@ -19,7 +19,7 @@ type submitted struct {
 
 func assignDialog(current string, suggestions []app.Suggestion) (*assignModal, *submitted) {
 	got := &submitted{}
-	m := newAssignModal(newTheme(themeDark, nil, cornersSquare), "Assign item", current, func(v string) tea.Cmd {
+	m := newAssignModal(newTheme(themeDark, nil, cornersSquare), "Assign item", current, func(_ *saveState, v string) tea.Cmd {
 		got.value, got.called = v, true
 		return nil
 	}, discardLog())
