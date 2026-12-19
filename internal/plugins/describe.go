@@ -120,18 +120,11 @@ func (p *plugin) describe(ctx context.Context, key cacheKey) description {
 	}
 	var a answer
 	err := p.call(ctx, exchange{verb: "describe", limit: describeTimeout, decode: func(out []byte) ([]any, error) {
-		var head struct {
-			ProtocolVersion *int `json:"protocol_version"`
-		}
-		if err := decodeJSON(out, &head); err != nil {
+		parsed, err := parseAnswer(out)
+		if err != nil {
 			return nil, err
 		}
-		a = answer{ProtocolVersion: head.ProtocolVersion}
-		if protocolOf(a) == ProtocolVersion {
-			if err := decodeJSON(out, &a); err != nil {
-				return nil, err
-			}
-		}
+		a = parsed
 		attrs := []any{"protocol_version", protocolOf(a)}
 		if version := firstLine(a.Version); version != "" {
 			attrs = append(attrs, "version", version)
@@ -160,6 +153,22 @@ func (p *plugin) accept(ctx context.Context, a answer) description {
 		p.log.WarnContext(ctx, "plugin not run: protocol version not supported", "plugin", p.spec.Name, "version", d.version, "protocol_version", d.protocolVersion, "supported", ProtocolVersion)
 	}
 	return d
+}
+
+func parseAnswer(out []byte) (answer, error) {
+	var head struct {
+		ProtocolVersion *int `json:"protocol_version"`
+	}
+	if err := decodeJSON(out, &head); err != nil {
+		return answer{}, err
+	}
+	a := answer{ProtocolVersion: head.ProtocolVersion}
+	if protocolOf(a) == ProtocolVersion {
+		if err := decodeJSON(out, &a); err != nil {
+			return answer{}, err
+		}
+	}
+	return a, nil
 }
 
 func protocolOf(a answer) int {
