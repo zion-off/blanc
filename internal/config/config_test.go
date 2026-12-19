@@ -53,6 +53,30 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 }
 
+func TestLoad_AuthorDefaultsToUserAndFollowsFlagsOverEnv(t *testing.T) {
+	cfg, err := config.Load(sources(""))
+	if err != nil || cfg.Author != domain.UserAuthor {
+		t.Fatalf("default author = %q, %v", cfg.Author, err)
+	}
+	cfg, err = config.Load(sources("", "BLANC_AUTHOR=claude:abc"))
+	if err != nil || cfg.Author.String() != "claude:abc" {
+		t.Fatalf("author from the environment = %q, %v", cfg.Author, err)
+	}
+	cfg, err = config.Load(withOverrides(sources("", "BLANC_AUTHOR=claude:abc"), config.Overrides{Author: "mark:7"}))
+	if err != nil || cfg.Author.String() != "mark:7" {
+		t.Fatalf("author from a flag = %q, %v", cfg.Author, err)
+	}
+}
+
+func TestLoad_RejectsAnInvalidAuthor(t *testing.T) {
+	for _, bad := range []string{"two\nlines", "x\x07y"} {
+		_, err := config.Load(sources("", "BLANC_AUTHOR="+bad))
+		if !errors.Is(err, domain.ErrInvalid) {
+			t.Errorf("author %q: got %v, want ErrInvalid", bad, err)
+		}
+	}
+}
+
 func TestLoad_PrecedenceFlagsOverEnvOverFile(t *testing.T) {
 	file := `
 backend = "file-backend"

@@ -7,6 +7,7 @@ import (
 )
 
 type Global struct {
+	Author       string
 	Backend      string
 	StoreOptions []string
 	LogLevel     string
@@ -17,6 +18,7 @@ type Global struct {
 }
 
 func (g *Global) Bind(fs *pflag.FlagSet) {
+	fs.StringVar(&g.Author, "author", "", "record changes as `NAME` (default user)")
 	fs.StringVar(&g.Backend, "backend", "", "use data store `NAME` (default sqlite)")
 	fs.StringArrayVar(&g.StoreOptions, "store-opt", nil, "pass backend option `KEY=VALUE` (repeatable)")
 	fs.StringVar(&g.LogLevel, "log-level", "", "log `LEVEL`: debug, info, warn or error")
@@ -28,6 +30,9 @@ func (g *Global) Bind(fs *pflag.FlagSet) {
 
 func (g Global) Merge(other Global) Global {
 	merged := g
+	if other.Author != "" {
+		merged.Author = other.Author
+	}
 	if other.Backend != "" {
 		merged.Backend = other.Backend
 	}
@@ -47,5 +52,5 @@ func (g Global) Overrides() config.Overrides {
 	if level == "" && g.Verbose {
 		level = "debug"
 	}
-	return config.Overrides{Backend: g.Backend, StoreOptions: g.StoreOptions, LogLevel: level}
+	return config.Overrides{Author: g.Author, Backend: g.Backend, StoreOptions: g.StoreOptions, LogLevel: level}
 }

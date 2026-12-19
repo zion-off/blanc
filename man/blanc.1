@@ -365,6 +365,11 @@ Lists are looked up when the view opens; a name that does not exist is skipped w
 .SS "Every command"
 These options are accepted by every command.
 .TP
+.BI \-\-author " NAME"
+Record the changes made by this command as made by NAME, for the creator and last author stored on items and lists and for the author in events and hook payloads.
+The default is user.
+The interactive view always records its changes as user.
+.TP
 .BI \-\-backend " NAME"
 Data store backend.
 The default is sqlite.
@@ -462,6 +467,13 @@ Usage error: unknown command or option, missing argument, invalid value, or a co
 .B 130
 Cancelled with Ctrl+C, or a confirmation was declined.
 .SH ENVIRONMENT
+.TP
+.B BLANC_AUTHOR
+Author recorded for the changes made by a command.
+The default is user.
+The
+.B \-\-author
+option wins over it.
 .TP
 .B BLANC_BACKEND
 Backend name.

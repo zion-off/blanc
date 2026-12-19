@@ -117,6 +117,7 @@ Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is
 
 | Option | Description |
 | --- | --- |
+| `--author NAME` | Record the changes of this command as made by NAME. The default is `user`. The interactive view always records `user`. |
 | `--backend NAME` | Data store backend. The default is `sqlite`. |
 | `--store-opt KEY=VALUE` | Backend option. May be repeated. |
 | `--log-level LEVEL` | `debug`, `info`, `warn` or `error`. |
@@ -132,6 +133,7 @@ Flags win over environment variables, which win over the config file.
 
 | Variable | Meaning |
 | --- | --- |
+| `BLANC_AUTHOR` | Author recorded for the changes a command makes. The default is `user`. `--author` wins. |
 | `BLANC_BACKEND` | Backend name. The default is `sqlite`. |
 | `BLANC_STORE_KEY` | Option passed to the backend, with the key in lower case. For SQLite, `BLANC_STORE_PATH` sets the database file. |
 | `BLANC_LOG_LEVEL` | `debug`, `info`, `warn` or `error`. The default is `info`. |
