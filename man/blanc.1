@@ -94,7 +94,7 @@ Print the created list as JSON.
 .RE
 .TP
 .BI "list edit " LIST
-Rename a list or change its assignee.
+Rename a list or change its assignee or metadata.
 Only the options that are given change anything.
 .RS
 .TP
@@ -103,6 +103,14 @@ New name.
 .TP
 .BR \-a ", " \-\-assignee " \fIUSER\fR"
 New assignee; an empty value clears it.
+.TP
+.BI \-\-meta " KEY=VALUE"
+Set one metadata key.
+May be repeated; keys that are not named stay as they are.
+.TP
+.BI \-\-unset\-meta " KEY"
+Remove one metadata key.
+May be repeated.
 .TP
 .B \-\-json
 Print the updated list as JSON.
@@ -180,6 +188,10 @@ Initial status; the default is todo.
 .BR \-a ", " \-\-assignee " \fIUSER\fR"
 Assign the item to USER.
 .TP
+.BI \-\-meta " KEY=VALUE"
+Set one metadata key on the new item.
+May be repeated.
+.TP
 .B \-\-top
 Place at the top of the list.
 .TP
@@ -202,7 +214,7 @@ Print JSON.
 .RE
 .TP
 .BI "item edit " ID
-Change the title, notes, status or assignee of an item.
+Change the title, notes, status, assignee or metadata of an item.
 Only the options that are given change anything.
 .RS
 .TP
@@ -217,6 +229,14 @@ New status.
 .TP
 .BR \-a ", " \-\-assignee " \fIUSER\fR"
 New assignee; an empty value clears it.
+.TP
+.BI \-\-meta " KEY=VALUE"
+Set one metadata key.
+May be repeated; keys that are not named stay as they are.
+.TP
+.BI \-\-unset\-meta " KEY"
+Remove one metadata key.
+May be repeated.
 .TP
 .B \-\-json
 Print the updated item as JSON.

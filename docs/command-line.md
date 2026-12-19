@@ -34,7 +34,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | --- | --- |
 | `list ls` | Show the lists with the number of open, active and closed items. Archived lists are left out; `--archived` shows only them. |
 | `list add NAME` | Create a list. `-a, --assignee USER` assigns it. |
-| `list edit LIST` | Rename (`--name`) or reassign (`-a`) a list. An empty assignee clears it. |
+| `list edit LIST` | Rename (`--name`), reassign (`-a`) or change the metadata (`--meta KEY=VALUE`, `--unset-meta KEY`) of a list. An empty assignee clears it. |
 | `list archive LIST` | Hide a list from `list ls` and from the interactive view without deleting it. Its items stay and it can still be addressed by name or id. |
 | `list unarchive LIST` | Bring an archived list back. |
 | `list rm LIST` | Delete a list and all its items. `-y, --yes` skips the confirmation, which is required when standard input is not a terminal. |
@@ -46,7 +46,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | `item ls LIST` | Show the items of a list in order. |
 | `item add LIST [TITLE\|-]` | Add an item at the bottom. |
 | `item show ID` | Show one item with its notes. |
-| `item edit ID` | Change the title, notes, status or assignee. |
+| `item edit ID` | Change the title, notes, status, assignee or metadata. |
 | `item done ID...` | Set items to done. Items that are already done are reported and left alone. |
 | `item reopen ID...` | Set finished items (any status in the closed category) back to todo. |
 | `item set-status ID STATUS` | Set the status of an item. |
@@ -70,6 +70,7 @@ With `-` as the title, or with no title when standard input is not a terminal, o
 | `-n, --notes TEXT` | Notes. |
 | `-s, --status KEY` | Initial status. The default is `todo`. |
 | `-a, --assignee USER` | Assign the item. |
+| `--meta KEY=VALUE` | Set a metadata key. May be repeated. |
 | `--top` | Place at the top of the list. |
 | `--before ID`, `--after ID` | Place relative to another item. |
 
@@ -83,6 +84,8 @@ Only the options that are given change anything.
 | `-n, --notes TEXT` | New notes. An empty value clears them. |
 | `-s, --status KEY` | New status. |
 | `-a, --assignee USER` | New assignee. An empty value clears it. |
+| `--meta KEY=VALUE` | Set a metadata key. May be repeated. Keys that are not named stay as they are. |
+| `--unset-meta KEY` | Remove a metadata key. May be repeated. |
 
 ### `item mv`
 
