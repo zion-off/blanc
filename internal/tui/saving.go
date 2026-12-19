@@ -9,7 +9,10 @@ import (
 	"github.com/zion-off/blanc/internal/app"
 )
 
-const savingLabel = "Saving…"
+const (
+	savingLabel = "Saving…"
+	progressGap = "  "
+)
 
 type gate int
 
@@ -19,21 +22,24 @@ const (
 	gateCancelled
 )
 
-type saveState struct {
-	job     *job
-	shown   bool
-	report  app.Report
-	err     error
-	lined   bool
-	onSaved func()
+type saveOwner interface {
+	started(j *job) tea.Cmd
+	graced(j *job)
+	finished(j *job, err error) (errorShown bool)
+}
+
+type saveGuard interface {
+	gate(msg tea.Msg) gate
+	cancel()
+	whenSaved(fn func())
 }
 
 type saver interface {
-	saving() *saveState
+	saving() saveGuard
 }
 
-func admitted(s *saveState, msg tea.Msg, onCancel func()) bool {
-	switch s.gate(msg) {
+func admitted(g saveGuard, msg tea.Msg, onCancel func()) bool {
+	switch g.gate(msg) {
 	case gateShut:
 		return false
 	case gateCancelled:
@@ -43,23 +49,27 @@ func admitted(s *saveState, msg tea.Msg, onCancel func()) bool {
 	return true
 }
 
-func (s *saveState) busy() bool { return s.job != nil }
+type pendingSave struct {
+	job     *job
+	shown   bool
+	report  app.Report
+	onSaved func()
+}
 
-func (s *saveState) showing() bool { return s.busy() && s.shown }
+func (s *pendingSave) busy() bool { return s.job != nil }
 
-func (s *saveState) submit(start func() tea.Cmd) (cmd tea.Cmd, closeNow bool) {
+func (s *pendingSave) showing() bool { return s.busy() && s.shown }
+
+func (s *pendingSave) whenSaved(fn func()) { s.onSaved = fn }
+
+func (s *pendingSave) submit(start func() tea.Cmd) (cmd tea.Cmd, closeNow bool) {
 	cmd = start()
 	return cmd, !s.busy()
 }
 
-func (s *saveState) gate(msg tea.Msg) gate {
-	key, isKey := msg.(tea.KeyPressMsg)
-	_, isPaste := msg.(tea.PasteMsg)
-	switch {
+func (s *pendingSave) gate(msg tea.Msg) gate {
+	switch key, isKey := msg.(tea.KeyPressMsg); {
 	case !s.busy():
-		if isKey || isPaste {
-			s.err = nil
-		}
 		return gateOpen
 	case isKey && isCancelKey(key):
 		s.cancel()
@@ -68,43 +78,89 @@ func (s *saveState) gate(msg tea.Msg) gate {
 	return gateShut
 }
 
-func (s *saveState) started(j *job) tea.Cmd {
-	s.job, s.shown, s.report, s.err = j, false, app.Report{}, nil
-	return tea.Batch(j.graceTick(), j.nextReport())
+func (s *pendingSave) started(j *job) tea.Cmd {
+	s.job, s.shown, s.report = j, false, app.Report{}
+	return tea.Batch(j.graceTick(), j.nextReport(s))
 }
 
-func (s *saveState) graced(j *job) {
+func (s *pendingSave) graced(j *job) {
 	if s.job == j {
-		s.shown, s.lined = true, true
+		s.shown = true
 	}
 }
 
-func (s *saveState) reported(j *job) tea.Cmd {
+func (s *pendingSave) reported(j *job) tea.Cmd {
 	if s.job != j {
 		return nil
 	}
 	s.report = j.progress.Newest()
-	return j.nextReport()
+	return j.nextReport(s)
 }
 
-func (s *saveState) finished(j *job, err error) (errorShown bool) {
+func (s *pendingSave) settle(j *job) bool {
 	if s.job != j {
 		return false
 	}
 	s.job = nil
+	return true
+}
+
+func (s *pendingSave) cancel() {
+	if s.job != nil {
+		s.job.cancel()
+		s.job = nil
+	}
+}
+
+func (s *pendingSave) progress() string {
+	if !s.showing() {
+		return ""
+	}
+	return savingText(s.report)
+}
+
+func savingText(r app.Report) string {
+	if r.Text == "" {
+		return savingLabel
+	}
+	return savingLabel + " " + r.String()
+}
+
+type saveState struct {
+	pendingSave
+	err   error
+	lined bool
+}
+
+func (s *saveState) gate(msg tea.Msg) gate {
+	_, isKey := msg.(tea.KeyPressMsg)
+	_, isPaste := msg.(tea.PasteMsg)
+	if !s.busy() && (isKey || isPaste) {
+		s.err = nil
+	}
+	return s.pendingSave.gate(msg)
+}
+
+func (s *saveState) started(j *job) tea.Cmd {
+	s.err = nil
+	return s.pendingSave.started(j)
+}
+
+func (s *saveState) graced(j *job) {
+	s.pendingSave.graced(j)
+	s.lined = s.lined || s.showing()
+}
+
+func (s *saveState) finished(j *job, err error) (errorShown bool) {
+	if !s.settle(j) {
+		return false
+	}
 	if err != nil {
 		s.fail(err)
 		return true
 	}
 	s.onSaved()
 	return false
-}
-
-func (s *saveState) cancel() {
-	if s.job != nil {
-		s.job.cancel()
-		s.job = nil
-	}
 }
 
 func (s *saveState) reject(reason string) { s.fail(errors.New(reason)) }
@@ -119,13 +175,10 @@ func (s *saveState) failure() string {
 }
 
 func (s *saveState) line(th *theme) (string, color.Color) {
-	switch {
-	case s.err != nil:
+	if s.err != nil {
 		return s.failure(), th.blocked
-	case s.showing():
-		return savingText(s.report), th.dim
 	}
-	return "", nil
+	return s.progress(), th.dim
 }
 
 func (s *saveState) note(th *theme, hint string) (string, color.Color) {
@@ -154,9 +207,13 @@ func (s *saveState) noteBlock(th *theme, width int) []string {
 	return []string{"", s.noteLine(th, "", width), ""}
 }
 
-func savingText(r app.Report) string {
-	if r.Text == "" {
-		return savingLabel
+type noticeSave struct {
+	pendingSave
+}
+
+func (s *noticeSave) finished(j *job, err error) (errorShown bool) {
+	if s.settle(j) && err == nil {
+		s.onSaved()
 	}
-	return savingLabel + " " + r.String()
+	return false
 }

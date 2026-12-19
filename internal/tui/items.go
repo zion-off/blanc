@@ -172,7 +172,7 @@ func (c *controller) moveToList(a action) tea.Cmd {
 		return c.notify("No item selected.", true)
 	}
 	if a.DestID != 0 {
-		return c.sendToList(cd, it, a.DestID, a.Placement)
+		return c.sendToList(c.ops, listMove{from: cd, item: it, dest: a.DestID, at: a.Placement})
 	}
 	var targets []domain.ListSummary
 	for _, l := range c.ws.lists {
@@ -187,20 +187,27 @@ func (c *controller) moveToList(a action) tea.Cmd {
 	for i, l := range targets {
 		options[i] = pickerOption{label: l.Name, glyph: "▸", color: c.th.accentText}
 	}
-	c.ov.modals.push(newPickerModal(c.th.dialog(), "Move “"+truncate(it.Title, 22)+"” to", options, 0, func(idx int) tea.Cmd {
-		return c.sendToList(cd, it, targets[idx].ID, domain.PlaceBottom())
+	c.ov.modals.push(newPickerModal(c.th.dialog(), "Move “"+truncate(it.Title, 22)+"” to", options, 0, func(save *noticeSave, idx int) tea.Cmd {
+		return c.sendToList(c.ops.by(save), listMove{from: cd, item: it, dest: targets[idx].ID, at: domain.PlaceBottom()})
 	}))
 	return nil
 }
 
-func (c *controller) sendToList(from *card, it domain.Item, dest int64, at domain.Placement) tea.Cmd {
-	l, ok := c.ws.list(dest)
-	if !ok || dest == from.list.ID {
+type listMove struct {
+	from *card
+	item domain.Item
+	dest int64
+	at   domain.Placement
+}
+
+func (c *controller) sendToList(ops *operations, m listMove) tea.Cmd {
+	l, ok := c.ws.list(m.dest)
+	if !ok || m.dest == m.from.list.ID {
 		return c.notify("Pick a different list.", true)
 	}
-	next := from.neighbourAfterRemoval(it.ID)
-	c.log.Info("moving item to list", "item_id", it.ID, "from_list", from.list.ID, "to_list", dest)
-	return c.ops.moveToList(from.list.ID, dest, it.ID, at, l.Name, next)
+	next := m.from.neighbourAfterRemoval(m.item.ID)
+	c.log.Info("moving item to list", "item_id", m.item.ID, "from_list", m.from.list.ID, "to_list", m.dest)
+	return ops.moveToList(m.from.list.ID, m.dest, m.item.ID, m.at, l.Name, next)
 }
 
 func (c *controller) openStatusPopover(a action) tea.Cmd {
@@ -259,8 +266,8 @@ func (c *controller) promptStatusCategory(listID, itemID int64, name string) tea
 		}
 		options[i] = pickerOption{label: cat.label, glyph: "●", color: fg}
 	}
-	c.ov.modals.push(newPickerModal(c.th.dialog(), "Category of “"+truncate(name, 20)+"”", options, 0, func(idx int) tea.Cmd {
-		return c.ops.addStatusAndApply(listID, itemID, name, categories[idx].value)
+	c.ov.modals.push(newPickerModal(c.th.dialog(), "Category of “"+truncate(name, 20)+"”", options, 0, func(save *noticeSave, idx int) tea.Cmd {
+		return c.ops.by(save).addStatusAndApply(listID, itemID, name, categories[idx].value)
 	}))
 	return nil
 }

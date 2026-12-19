@@ -32,20 +32,23 @@ type pickerModal struct {
 	maxRows       int
 	glyphs        bool
 	vp            viewport
-	onPick        func(index int) tea.Cmd
+	save          *noticeSave
+	onPick        func(save *noticeSave, index int) tea.Cmd
 }
 
-func newPickerModal(th *theme, title string, options []pickerOption, cursor int, onPick func(int) tea.Cmd) *pickerModal {
-	m := &pickerModal{th: th, title: title, maxRows: pickerMaxRows}
+func newPickerModal(th *theme, title string, options []pickerOption, cursor int, onPick func(save *noticeSave, index int) tea.Cmd) *pickerModal {
+	m := &pickerModal{th: th, title: title, maxRows: pickerMaxRows, save: &noticeSave{}}
 	m.fill(options, cursor, onPick)
 	return m
 }
 
 func newLoadingPickerModal(th *theme, title string, onClose func()) *pickerModal {
-	return &pickerModal{closeHook: closeHook(onClose), th: th, title: title, loading: true, hover: noHover, maxRows: pickerMaxRows}
+	return &pickerModal{closeHook: closeHook(onClose), th: th, title: title, loading: true, hover: noHover, maxRows: pickerMaxRows, save: &noticeSave{}}
 }
 
-func (m *pickerModal) fill(options []pickerOption, cursor int, onPick func(int) tea.Cmd) {
+func (m *pickerModal) saving() saveGuard { return m.save }
+
+func (m *pickerModal) fill(options []pickerOption, cursor int, onPick func(save *noticeSave, index int) tea.Cmd) {
 	m.options, m.onPick, m.loading, m.closeHook = options, onPick, false, nil
 	m.cursor, m.hover, m.vp = clamp(cursor, 0, len(options)-1), noHover, viewport{}
 	m.glyphs = slices.ContainsFunc(options, func(o pickerOption) bool { return o.glyph != "" })
@@ -77,8 +80,9 @@ func (m *pickerModal) update(msg tea.Msg) (tea.Cmd, bool) {
 }
 
 func (m *pickerModal) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	if m.loading {
-		return nil, msg.String() == "q" || isCancelKey(msg)
+	closing := msg.String() == "q" || isCancelKey(msg)
+	if m.loading || closing {
+		return nil, closing
 	}
 	switch msg.String() {
 	case "j", "down", "ctrl+n":
@@ -90,14 +94,16 @@ func (m *pickerModal) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	case "G", "end":
 		m.cursor = len(m.options) - 1
 	case "enter", "space":
-		return m.onPick(m.cursor), true
-	case "q":
-		return nil, true
+		return m.pick()
 	default:
-		return nil, isCancelKey(msg)
+		return nil, false
 	}
 	m.vp.reveal(m.cursor, m.rows(), len(m.options))
 	return nil, false
+}
+
+func (m *pickerModal) pick() (tea.Cmd, bool) {
+	return m.save.submit(func() tea.Cmd { return m.onPick(m.save, m.cursor) })
 }
 
 func (m *pickerModal) mouse(msg modalMouse) (tea.Cmd, bool) {
@@ -120,7 +126,7 @@ func (m *pickerModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 	}
 	if msg.kind == mousePress {
 		m.cursor = idx
-		return m.onPick(idx), true
+		return m.pick()
 	}
 	m.hover = idx
 	return nil, false
@@ -164,7 +170,15 @@ func (m *pickerModal) row(idx int) string {
 		l.put(t, color, bg, a, glyph+" ")
 		labelW -= 2
 	}
-	l.put(t, fg, bg, a, fit(opt.label, labelW))
+	label := truncate(opt.label, labelW)
+	l.put(t, fg, bg, a, label)
+	if progress := m.save.progress(); progress != "" && idx == m.cursor && textWidth(label) < labelW {
+		dimFg, dimAttr := t.dim, a
+		if t.noColor() {
+			dimAttr |= attrFaint
+		}
+		l.put(t, dimFg, bg, dimAttr, truncate(progressGap+progress, labelW-textWidth(label)))
+	}
 	l.fillTo(t, bg, pickerContentWidth)
 	return l.String()
 }

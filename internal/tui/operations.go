@@ -26,10 +26,10 @@ type operations struct {
 	checkLimit func() time.Duration
 	log        *slog.Logger
 	inflight   *inflight
-	owner      *saveState
+	owner      saveOwner
 }
 
-func (o operations) by(owner *saveState) *operations {
+func (o operations) by(owner saveOwner) *operations {
 	o.owner = owner
 	return &o
 }

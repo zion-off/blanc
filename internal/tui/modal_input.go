@@ -49,7 +49,7 @@ func newInputModal(th *theme, spec inputSpec, submit func(save *saveState, value
 	return m
 }
 
-func (m *inputModal) saving() *saveState { return m.save }
+func (m *inputModal) saving() saveGuard { return m.save }
 
 func newLineInput(th *theme, initial string) textinput.Model {
 	input := textinput.New()

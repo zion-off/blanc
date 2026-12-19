@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -62,6 +61,26 @@ type savingDialog struct {
 
 func modalOpen(h checkedHarness) bool { return h.m.ov.modals.open() }
 
+func after(label string, lines func(h checkedHarness) []string) func(h checkedHarness) string {
+	return func(h checkedHarness) string {
+		for _, line := range lines(h) {
+			if _, rest, ok := strings.Cut(line, label); ok {
+				shown, _, _ := strings.Cut(rest, "]")
+				return strings.TrimSpace(shown)
+			}
+		}
+		h.t.Fatalf("nothing shows %q", label)
+		return ""
+	}
+}
+
+func screenLines(h checkedHarness) []string { return splitLines(h.screen()) }
+
+func shows(got, want string) bool {
+	cut, truncated := strings.CutSuffix(got, "…")
+	return got == want || truncated && strings.HasPrefix(want, cut) && strings.HasPrefix(cut, savingLabel)
+}
+
 func openNewItem(h checkedHarness) { h.keys("a"); h.typeText("w3") }
 
 func openNotes(h checkedHarness) { h.keys("N"); h.typeText("a note") }
@@ -69,6 +88,8 @@ func openNotes(h checkedHarness) { h.keys("N"); h.typeText("a note") }
 func openAssignItem(h checkedHarness) { h.keys("A"); h.typeText("sam") }
 
 func openDeleteItem(h checkedHarness) { h.keys("D") }
+
+func openNewList(h checkedHarness) { h.keys("n"); h.typeText("Ideas") }
 
 var savingDialogs = withDefaults(savingDialog{isOpen: modalOpen, label: checkedHarness.aboveButtons, refusal: checkedHarness.aboveButtons}, []savingDialog{
 	{
@@ -126,6 +147,38 @@ var savingDialogs = withDefaults(savingDialog{isOpen: modalOpen, label: checkedH
 		submit: []string{"y"},
 		typed:  "Delete the list “Work”",
 		saved:  func(h checkedHarness) bool { return h.list("Work").ID == 0 },
+	},
+	{
+		name:    "move to list",
+		open:    func(h checkedHarness) { h.keys("m") },
+		submit:  []string{"enter"},
+		typed:   "Home",
+		saved:   func(h checkedHarness) bool { return h.item("w1").ListID == h.list("Home").ID },
+		label:   after("Home", checkedHarness.dialogLines),
+		refusal: checkedHarness.notice,
+	},
+	{
+		name: "category of a new status",
+		open: func(h checkedHarness) {
+			h.keys("s", "j", "j", "j", "j", "j", "enter")
+			h.typeText("Review")
+			h.keys("enter")
+		},
+		submit:  []string{"enter"},
+		typed:   "Open — not started",
+		saved:   func(h checkedHarness) bool { return h.item("w1").Status == "review" },
+		label:   after("Open — not started", checkedHarness.dialogLines),
+		refusal: checkedHarness.notice,
+	},
+	{
+		name:    "new list",
+		open:    openNewList,
+		submit:  []string{"enter"},
+		typed:   "Ideas",
+		saved:   func(h checkedHarness) bool { return h.list("Ideas").ID != 0 },
+		isOpen:  func(h checkedHarness) bool { return h.m.ov.field.active },
+		label:   after("Ideas", screenLines),
+		refusal: checkedHarness.notice,
 	},
 })
 
@@ -309,7 +362,8 @@ func TestSaving_AFieldHidesItsCursorWhileItSaves(t *testing.T) {
 }
 
 func TestSaving_AClickOutsideADialogThatSavesCancelsTheSave(t *testing.T) {
-	for _, d := range savingDialogs {
+	for _, name := range []string{"new item", "notes", "assign item", "delete item", "move to list"} {
+		d := named(t, savingDialogs, name)
 		t.Run(d.name, func(t *testing.T) {
 			h := newCheckedHarness(t, harnessOpts{})
 			d.open(h)
@@ -341,7 +395,8 @@ func TestSaving_ADialogShowsEveryRefusalOnOneLine(t *testing.T) {
 func TestSaving_AChangeSavedAfterItsDialogClosedStillShows(t *testing.T) {
 	be := threeLists()
 	h := newHarness(t, be, nil)
-	save := &saveState{onSaved: func() {}}
+	save := &saveState{}
+	save.whenSaved(func() {})
 	j := abandonedSave(save)
 	be.items[0].Title = "w1 draft"
 	h.send(opResultMsg{job: j, plan: plan(true, be.lists[0].ID), selectItem: be.items[0].ID})
@@ -388,7 +443,7 @@ func abandonedSave(save *saveState) *job {
 func TestSaveState_IgnoresTheResultOfASaveItGaveUpOn(t *testing.T) {
 	save := &saveState{}
 	saved := false
-	save.onSaved = func() { saved = true }
+	save.whenSaved(func() { saved = true })
 	abandoned := abandonedSave(save)
 	if save.finished(abandoned, nil); saved {
 		t.Error("a save given up with Esc still closed the dialog when it ended")
@@ -434,53 +489,41 @@ func TestSaveState_AReportFromASaveThatEndedDoesNotShowOnTheNext(t *testing.T) {
 	}
 }
 
-type savingModal interface {
-	modal
-	saver
-}
-
 func TestSaving_TypingClearsARefusal(t *testing.T) {
 	th := newTheme(themeDark, nil, cornersSquare)
 	cases := []struct {
 		name   string
-		dialog func() savingModal
+		dialog func() (modal, *saveState)
 	}{
-		{"text dialog", func() savingModal {
-			return newInputModal(th, inputSpec{title: "Edit title", initial: "w1"}, func(*saveState, string) tea.Cmd { return nil })
+		{"text dialog", func() (modal, *saveState) {
+			m := newInputModal(th, inputSpec{title: "Edit title", initial: "w1"}, func(*saveState, string) tea.Cmd { return nil })
+			return m, m.save
 		}},
-		{"notes dialog", func() savingModal {
-			return newNotesModal(th, "Notes", "", func(*saveState, string) tea.Cmd { return nil }, func(modal) {})
+		{"notes dialog", func() (modal, *saveState) {
+			m := newNotesModal(th, "Notes", "", func(*saveState, string) tea.Cmd { return nil }, func(modal) {})
+			return m, m.save
 		}},
 	}
+	inputs := []struct {
+		name string
+		msg  tea.Msg
+	}{{"a key", keyMsg("x")}, {"a paste", tea.PasteMsg{Content: "x"}}}
 	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			m := tc.dialog()
-			refusedSave(m.saving())
-			if !strings.Contains(ansiStrip(m.view()), refused) {
-				t.Fatalf("the refusal is not shown:\n%s", ansiStrip(m.view()))
-			}
-			stack := &modalStack{}
-			stack.push(m)
-			stack.update(keyMsg("x"))
-			if strings.Contains(ansiStrip(m.view()), refused) {
-				t.Errorf("the refusal stayed after typing:\n%s", ansiStrip(m.view()))
-			}
-		})
-	}
-}
-
-func TestJob_StopsWatchingReportsWhenItEnds(t *testing.T) {
-	j := newJob("edit title", &saveState{})
-	close(j.done)
-	got := make(chan tea.Msg, 1)
-	go func() { got <- j.nextReport()() }()
-	select {
-	case msg := <-got:
-		if msg != nil {
-			t.Errorf("a finished job reported %T", msg)
+		for _, in := range inputs {
+			t.Run(tc.name+", "+in.name, func(t *testing.T) {
+				m, save := tc.dialog()
+				refusedSave(save)
+				if !strings.Contains(ansiStrip(m.view()), refused) {
+					t.Fatalf("the refusal is not shown:\n%s", ansiStrip(m.view()))
+				}
+				stack := &modalStack{}
+				stack.push(m)
+				stack.update(in.msg)
+				if strings.Contains(ansiStrip(m.view()), refused) {
+					t.Errorf("the refusal stayed after %s:\n%s", in.name, ansiStrip(m.view()))
+				}
+			})
 		}
-	case <-time.After(time.Second):
-		t.Error("the report watch outlived its job")
 	}
 }
 
@@ -524,7 +567,7 @@ func TestSaving_AConfirmButtonThatMovedUnderAStillPointerIsNotPressed(t *testing
 	})
 	moved := m.buttonRow() + 2
 	m.update(modalMouse{x: 3, y: moved, kind: mouseMotion})
-	refusedSave(m.saving())
+	refusedSave(m.save)
 	if m.buttonRow() != moved {
 		t.Fatalf("the buttons are on row %d after the refusal, want %d", m.buttonRow(), moved)
 	}
@@ -534,5 +577,83 @@ func TestSaving_AConfirmButtonThatMovedUnderAStillPointerIsNotPressed(t *testing
 	}
 	if m.update(modalMouse{x: 3, y: moved, kind: mousePress}); confirmed != 1 {
 		t.Errorf("the next press confirmed %d times, want once", confirmed)
+	}
+}
+
+func typeX(h checkedHarness) { h.typeText("x") }
+
+func pasteX(h checkedHarness) { h.send(tea.PasteMsg{Content: "x"}) }
+
+type inputWhileSaving struct {
+	name      string
+	open      func(h checkedHarness)
+	submit    []string
+	interfere func(h checkedHarness)
+	untouched func(h checkedHarness) bool
+}
+
+func typingWhileSaving(t *testing.T) []inputWhileSaving {
+	places := []struct {
+		label string
+		savingDialog
+	}{
+		{"text dialog", named(t, savingDialogs, "new item")},
+		{"notes dialog", named(t, savingDialogs, "notes")},
+		{"new list field", named(t, savingDialogs, "new list")},
+	}
+	inputs := []struct {
+		name  string
+		input func(h checkedHarness)
+	}{{"typing", typeX}, {"pasting", pasteX}}
+	var attempts []inputWhileSaving
+	for _, p := range places {
+		for _, in := range inputs {
+			attempts = append(attempts, inputWhileSaving{
+				name: p.label + ", " + in.name, open: p.open, submit: p.submit, interfere: in.input,
+				untouched: func(h checkedHarness) bool { return !h.contains(p.typed + "x") },
+			})
+		}
+	}
+	return attempts
+}
+
+func TestSaving_ADialogTakesNoInputWhileItSaves(t *testing.T) {
+	attempts := append(typingWhileSaving(t),
+		inputWhileSaving{"picker, clicking another row", named(t, savingDialogs, "move to list").open, []string{"enter"},
+			func(h checkedHarness) { h.clickDialogText("Reading") },
+			func(h checkedHarness) bool {
+				return !strings.Contains(after("Reading", checkedHarness.dialogLines)(h), savingLabel)
+			}},
+	)
+	for _, a := range attempts {
+		t.Run(a.name, func(t *testing.T) {
+			h := newCheckedHarness(t, harnessOpts{})
+			a.open(h)
+			before := len(h.checker.Asked())
+			h.submitHeld(a.submit...)
+			h.awaitGrace()
+			a.interfere(h)
+			if !a.untouched(h) {
+				t.Errorf("the input changed the dialog while it saved:\n%s", h.screen())
+			}
+			if asked := len(h.checker.Asked()) - before; asked != 1 {
+				t.Errorf("asked %d times, want once", asked)
+			}
+		})
+	}
+}
+
+func TestPicker_ShowsSavingDimAfterThePickedLabel(t *testing.T) {
+	h := newCheckedHarness(t, harnessOpts{})
+	h.keys("m")
+	h.submitHeld("enter")
+	h.awaitGrace()
+	dlg := h.m.th.dialog()
+	row := h.rowOf(savingLabel)
+	if got, want := h.foregroundOnRow(row, "Home"), foreground(dlg, dlg.onAccent); got != want {
+		t.Errorf("label color = %s, want %s", got, want)
+	}
+	if got, want := h.foregroundOnRow(row, savingLabel), foreground(dlg, dlg.dim); got != want {
+		t.Errorf("%s color = %s, want dim %s", savingLabel, got, want)
 	}
 }

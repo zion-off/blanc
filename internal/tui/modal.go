@@ -61,7 +61,7 @@ func (s *modalStack) has(m modal) bool { return slices.Contains(s.stack, m) }
 func (s *modalStack) push(m modal) {
 	s.fit(m)
 	if sv, ok := m.(saver); ok {
-		sv.saving().onSaved = func() { s.remove(m) }
+		sv.saving().whenSaved(func() { s.remove(m) })
 	}
 	s.stack = append(s.stack, m)
 }

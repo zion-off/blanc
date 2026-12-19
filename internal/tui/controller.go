@@ -301,12 +301,7 @@ func (c *controller) submitNewList() tea.Cmd {
 		c.log.Debug("new list rejected", "name", name, "error", err)
 		return c.notify(err.Error(), true)
 	}
-	c.ov.field.close()
-	return c.ops.createList(name)
-}
-
-func (c *controller) cancelNewList() {
-	c.ov.field.close()
+	return c.ops.by(c.ov.field.save).createList(name)
 }
 
 func (c *controller) promptRenameList(a action) tea.Cmd {

@@ -58,7 +58,7 @@ func (m *notesModal) setSize(width, rows int) {
 	m.area.SetHeight(rows)
 }
 
-func (m *notesModal) saving() *saveState { return m.save }
+func (m *notesModal) saving() saveGuard { return m.save }
 
 func (m *notesModal) buttonRow() int { return 5 + m.rows }
 
