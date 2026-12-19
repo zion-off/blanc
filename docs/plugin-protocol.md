@@ -39,7 +39,7 @@ A plugin therefore cannot offer an assignee in another plugin's namespace.
 
 ## Calls
 
-blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit, a timeout, or output that is not valid JSON, continues after the result, has a field of the wrong type or exceeds 1 MiB is a failure: it is logged, and never fails or blocks the command that caused it.
+blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit, a timeout, or output that is not valid JSON, continues after the result, has a field of the wrong type or exceeds 1 MiB is a failure, and blanc logs it. A failed call never fails or blocks the command that caused it, except in `blanc item actions`, `blanc item run` and the same commands for lists. Those commands wait for the plugin, and when the call fails they exit with status 1 and show the plugin's error.
 
 blanc reads the output until the plugin exits, and stops 100 ms later. A process the plugin leaves running should redirect its standard output and standard error (`cmd >/dev/null 2>&1 &`), or blanc stops reading what it writes. A process that must outlive a call should start its own session (`setsid`): a call that reaches its deadline, or a menu call whose menu is closed or that is still running when blanc quits, is killed with its process group, and a child still holding the output open is killed with it, even when the call itself succeeded.
 
@@ -50,8 +50,8 @@ Every call's JSON has `protocol_version` (`1`), except `describe`, which has no 
 | `describe` | blanc needs to know what the plugin is and which events it wants, and the cached answer is missing or out of date. | nothing | `{protocol_version?, version?, subscribe?: [event name]}` |
 | `suggest` | The user opens the assignee menu. Asked of every plugin. | `{subject, query}` | `{suggestions: [{id, label?, detail?}]}` |
 | `event` | An item or list changes and the plugin owns its assignee before or after, or an event the plugin subscribed to happens. | `Event` | nothing |
-| `actions` | The user opens the actions menu on something the plugin owns. | `{subject}` | `{actions: [{id, label, input?: {prompt, default?}}]}` |
-| `run ACTION` | The user picks one of the plugin's actions. | `{subject, input?}` | `{message?}` |
+| `actions` | The user opens the actions menu on something the plugin owns, or runs `blanc item actions` or `blanc list actions`. | `{subject}` | `{actions: [{id, label, input?: {prompt, default?}}]}` |
+| `run ACTION` | The user picks one of the plugin's actions, or runs `blanc item run` or `blanc list run`. | `{subject, input?}` | `{message?}` |
 
 ```text
 Item     {id, list_id, title, notes, status, assignee, rank, meta, created_by, updated_by, created_at, updated_at}
@@ -77,7 +77,7 @@ Print each report on its own line and flush standard output after it. Shell `ech
 
 blanc logs every report at debug level, with the plugin, the verb and the action. It drops a report whose value is not one line of text and logs a warning that shows the value.
 
-blanc shows the newest report where someone waits for the call. In the interactive view, the "Loading…" row of the assignee menu ends with the newest report of a plugin that is still answering, after the plugin's name (`Loading… claude: Looking up sessions`). The "Loading…" row of the actions menu ends with the newest report of the plugin it asked (`Loading… Checking session abc`). The notice that shows while an action runs shows each report after the action's label (`Start session: Sending the brief`), so two actions that run at once stay apart. The reports of `describe` and `event` only go to the log, because nobody waits for those calls.
+blanc shows the newest report where someone waits for the call. In the interactive view, the "Loading…" row of the assignee menu ends with the newest report of a plugin that is still answering, after the plugin's name (`Loading… claude: Looking up sessions`). The "Loading…" row of the actions menu ends with the newest report of the plugin it asked (`Loading… Checking session abc`). The notice that shows while an action runs shows each report after the action's label (`Start session: Sending the brief`), so two actions that run at once stay apart. On the command line, `blanc item actions`, `blanc list actions`, `blanc item run` and `blanc list run` print each report on standard error as it arrives, as one line that starts with the plugin's name (`claude: Looking up session abc`). The reports of `describe` and `event` only go to the log, because nobody waits for those calls.
 
 ### Suggestions
 

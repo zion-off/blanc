@@ -14,6 +14,7 @@ import (
 	"github.com/zion-off/blanc/internal/bootstrap"
 	"github.com/zion-off/blanc/internal/cli"
 	"github.com/zion-off/blanc/internal/config"
+	"github.com/zion-off/blanc/internal/testsupport"
 	"github.com/zion-off/blanc/internal/xdg"
 )
 
@@ -175,6 +176,12 @@ func (h *harness) writeFile(path, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		h.t.Fatal(err)
 	}
+}
+
+func (h *harness) installPlugin(name, program string) string {
+	h.t.Helper()
+	path := testsupport.InstallPlugin(h.t, h.t.TempDir(), name, program)
+	return "\n[plugin." + name + "]\ncommand = \"" + path + "\"\n"
 }
 
 func (h *harness) userConfig(content string) string {

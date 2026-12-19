@@ -3,8 +3,11 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
+	"sync"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/cli/render"
 )
 
@@ -145,7 +148,7 @@ func (a *application) runCommand(ctx context.Context, root rootOptions, args []s
 	sess := newSession(a.Opener, merged, merged.Verbose)
 	defer sess.closeInto(&err)
 	call := &Call{Args: cmdArgs, Flags: b.fs, Global: merged, Env: a.Env, session: sess, loader: a.Config, plugins: a.Plugins, keys: a.Keys, repos: a.PluginRepo, editor: a.ConfigEditor}
-	return b.cmd.Run(ctx, call)
+	return b.cmd.Run(app.WithProgress(ctx, (&progressPrinter{w: a.Env.Stderr}).print), call)
 }
 
 func (a *application) unresolved(args []string) error {
@@ -177,3 +180,14 @@ func groupFlags(args []string) Global {
 }
 
 func isFlag(arg string) bool { return len(arg) > 1 && arg[0] == '-' }
+
+type progressPrinter struct {
+	mu sync.Mutex
+	w  io.Writer
+}
+
+func (p *progressPrinter) print(r app.Report) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	fmt.Fprintln(p.w, r.String())
+}

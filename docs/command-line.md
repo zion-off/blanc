@@ -25,7 +25,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | --- | --- |
 | 0 | Success |
 | 1 | Failure: something was not found, already exists or is in use, or the store could not be used |
-| 2 | Usage error: unknown command or option, missing argument, invalid value, or a confirmation was needed but standard input is not a terminal |
+| 2 | Usage error: unknown command or option, missing argument, invalid value, or a confirmation or an action's input was needed but standard input is not a terminal |
 | 130 | Cancelled with Ctrl+C, or a confirmation was declined |
 
 ## Lists
@@ -38,6 +38,8 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | `list archive LIST` | Hide a list from `list ls` and from the interactive view without deleting it. Its items stay and it can still be addressed by name or id. |
 | `list unarchive LIST` | Bring an archived list back. |
 | `list rm LIST` | Delete a list and all its items. `-y, --yes` skips the confirmation, which is required when standard input is not a terminal. |
+| `list actions LIST` | List the actions a plugin offers on the list. See [Plugin actions](#plugin-actions). |
+| `list run LIST ACTION` | Run a plugin action on the list. |
 
 ## Items
 
@@ -52,6 +54,8 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | `item set-status ID STATUS` | Set the status of an item. |
 | `item mv ID` | Move an item inside its list, or to another list. |
 | `item rm ID...` | Delete items. All ids are checked before anything is deleted. A repeated id counts once. |
+| `item actions ID` | List the actions a plugin offers on the item. See [Plugin actions](#plugin-actions). |
+| `item run ID ACTION` | Run a plugin action on the item. |
 
 ### `item ls`
 
@@ -96,6 +100,18 @@ Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is
 | `--list LIST` | Move the item to LIST. A placement anchor must belong to LIST. |
 | `--top`, `--bottom` | Move to the top or the bottom. |
 | `--before ID`, `--after ID` | Move next to item ID. |
+
+## Plugin actions
+
+`item actions ID` and `list actions LIST` list the actions that the plugin owning the assignee of the item or list offers, one per line with its id and label. With `--json` they print an array of actions, each with `source`, `id`, `label` and, for an action that asks for input, `input` with `prompt` and `default`. When there are no actions, because the plugin offers none or no plugin owns the assignee, they succeed. With `--json` they print `[]`. Without it, they say so on standard error when the output is a terminal, as in `no actions for item 12`, and print nothing otherwise. When the plugin is not ready to answer, because it has not described itself within its `menu_timeout` or speaks another protocol version, they fail with the reason.
+
+`item run ID ACTION` and `list run LIST ACTION` run the action whose id is ACTION and print the message it returns, or `{"message": …}` with `--json`. When the action returns no message, they say `ran "Open session"` on a terminal and print nothing otherwise. They ask the plugin for its actions first, so an unknown id fails with exit status 1 before anything runs.
+
+| Option | Description |
+| --- | --- |
+| `--input TEXT` | Answer the action's prompt with TEXT. Without it, an action that asks for input asks on the terminal with the plugin's prompt, and an empty answer takes the default. Without a terminal on standard input, `--input` is required. Giving it to an action that asks for nothing is a usage error. |
+
+While the plugin works, each progress report it prints appears on standard error as one line that starts with the plugin's name, such as `claude: Looking up session abc`. Listing is bounded by the plugin's `menu_timeout`, and running by its `timeout`. A failed action exits with status 1 and shows the plugin's error. Ctrl+C stops the plugin and exits with status 130.
 
 ## Statuses
 
@@ -181,6 +197,8 @@ blanc item ls Work --search report
 blanc item mv 12 --top
 blanc item mv 12 --list Home
 blanc item done 12
+blanc item actions 12
+blanc item run 12 send --input "Please review"
 blanc watch Work
 
 blanc plugins
