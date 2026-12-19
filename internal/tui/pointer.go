@@ -140,7 +140,7 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		return tea.Batch(do(actSelectItem), do(actStatus))
 	case hitInspectorStatus:
 		return p.c.openInspectorStatus(t, area)
-	case hitInspectorTitle, hitInspectorAssignee:
+	case hitInspectorTitle, hitInspectorAssignee, hitInspectorNotes:
 		return p.c.editFromClick(t)
 	case hitInspectorDivider:
 		p.beginInspectorResize(t)

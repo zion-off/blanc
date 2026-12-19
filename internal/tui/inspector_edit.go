@@ -9,6 +9,7 @@ import (
 var clickedFields = map[hitKind]fieldKind{
 	hitInspectorTitle:    fieldTitle,
 	hitInspectorAssignee: fieldAssignee,
+	hitInspectorNotes:    fieldNotes,
 }
 
 func (c *controller) editField(a action, kind fieldKind, dialog func(cd *card, it domain.Item)) tea.Cmd {

@@ -46,6 +46,7 @@ const (
 	hitInspectorStatus
 	hitInspectorTitle
 	hitInspectorAssignee
+	hitInspectorNotes
 	hitInspectorEditor
 	hitInspectorDivider
 	hitPopoverOption

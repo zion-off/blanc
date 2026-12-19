@@ -109,13 +109,12 @@ func (c *controller) titleDialog(cd *card, it domain.Item) {
 }
 
 func (c *controller) promptEditNotes(a action) tea.Cmd {
-	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
-		save := func(notes string) tea.Cmd {
-			return c.ops.setNotes(cd.list.ID, it.ID, notes)
-		}
-		c.ov.modals.push(newNotesModal(c.th, "Notes — "+truncate(it.Title, 40), it.Notes, save, c.confirmDiscard))
-		return nil
-	})
+	return c.editField(a, fieldNotes, c.notesDialog)
+}
+
+func (c *controller) notesDialog(cd *card, it domain.Item) {
+	save := func(notes string) tea.Cmd { return c.ops.setNotes(cd.list.ID, it.ID, notes) }
+	c.ov.modals.push(newNotesModal(c.th, "Notes — "+truncate(it.Title, 40), it.Notes, save, c.confirmDiscard))
 }
 
 func (c *controller) confirmDiscard(editor modal) {
