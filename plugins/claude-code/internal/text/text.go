@@ -25,3 +25,10 @@ func ShortenHome(path, home string) string {
 	}
 	return "~" + strings.TrimPrefix(path, home)
 }
+
+func ExpandHome(path, home string) string {
+	if home == "" || (path != "~" && !strings.HasPrefix(path, "~/")) {
+		return path
+	}
+	return home + strings.TrimPrefix(path, "~")
+}

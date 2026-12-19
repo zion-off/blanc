@@ -45,3 +45,18 @@ func TestShortenHome(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandHome(t *testing.T) {
+	tests := []struct{ path, home, want string }{
+		{"~/work", "/home/me", "/home/me/work"},
+		{"~", "/home/me", "/home/me"},
+		{"~other/work", "/home/me", "~other/work"},
+		{"/srv", "/home/me", "/srv"},
+		{"~/work", "", "~/work"},
+	}
+	for _, tt := range tests {
+		if got := text.ExpandHome(tt.path, tt.home); got != tt.want {
+			t.Errorf("ExpandHome(%q, %q) = %q, want %q", tt.path, tt.home, got, tt.want)
+		}
+	}
+}
