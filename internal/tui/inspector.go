@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"slices"
 	"strings"
 
@@ -54,83 +55,143 @@ func metadataRows(meta domain.Meta) []inspectorRow {
 	return rows
 }
 
-func (v *cardView) inspectorLines(n int) []string {
-	t := v.t
-	width := v.inspectorW - 1
-	cw := width - 4
-	var rows []string
-	statusRow := -1
-	blank := func() { rows = append(rows, "") }
-	add := func(build func(l *ln)) {
-		var l ln
-		l.pad(t, t.card, 2)
-		build(&l)
-		l.fillTo(t, t.card, width-2)
-		l.pad(t, t.card, 2)
-		rows = append(rows, l.String())
-	}
-	it, ok := v.c.selected()
+const inspectorPadX = 2
+
+type paneHit struct {
+	row, x, w int
+	target    hitTarget
+}
+
+type inspectorPane struct {
+	v    *cardView
+	t    *theme
+	rows []string
+	hits []paneHit
+}
+
+func newInspectorPane(v *cardView) *inspectorPane { return &inspectorPane{v: v, t: v.t} }
+
+func (p *inspectorPane) width() int { return p.v.inspectorW - 1 }
+
+func (p *inspectorPane) contentW() int { return p.width() - 2*inspectorPadX }
+
+func (p *inspectorPane) valueW() int { return p.contentW() - inspectorLabelW }
+
+func (p *inspectorPane) row(build func(l *ln)) int {
+	var l ln
+	l.pad(p.t, p.t.card, inspectorPadX)
+	build(&l)
+	l.fillTo(p.t, p.t.card, p.width()-inspectorPadX)
+	l.pad(p.t, p.t.card, inspectorPadX)
+	p.rows = append(p.rows, l.String())
+	return len(p.rows) - 1
+}
+
+func (p *inspectorPane) blank() { p.rows = append(p.rows, "") }
+
+func (p *inspectorPane) text(fg color.Color, a attr, s string) int {
+	return p.row(func(l *ln) { l.put(p.t, fg, p.t.card, a, s) })
+}
+
+func (p *inspectorPane) hit(row, x, w int, target hitTarget) {
+	p.hits = append(p.hits, paneHit{row: row, x: x, w: w, target: target})
+}
+
+func labelCell(label string) string {
+	return fit(strings.ToUpper(label), inspectorLabelW-1) + " "
+}
+
+func (p *inspectorPane) kv(label string, value func(l *ln)) int {
+	return p.row(func(l *ln) {
+		l.put(p.t, p.t.dim, p.t.card, 0, labelCell(label))
+		value(l)
+	})
+}
+
+func (p *inspectorPane) plain(label, value string) int {
+	return p.kv(label, func(l *ln) { l.put(p.t, p.t.text, p.t.card, 0, fit(value, p.valueW())) })
+}
+
+func (p *inspectorPane) build() {
+	it, ok := p.v.c.selected()
 	if !ok {
-		add(func(l *ln) { l.put(t, t.dim, t.card, 0, "Nothing selected.") })
-	} else {
-		st := v.statuses.get(it.Status)
-		title := wrapText(it.Title, cw)
-		for _, line := range title[:min(len(title), inspectorMaxTitle)] {
-			add(func(l *ln) { l.put(t, t.text, t.card, attrBold, line) })
-		}
-		blank()
-		kv := func(label string, value func(l *ln)) {
-			add(func(l *ln) {
-				l.put(t, t.dim, t.card, 0, fit(strings.ToUpper(label), inspectorLabelW))
-				value(l)
-			})
-		}
-		plain := func(value string) func(l *ln) {
-			return func(l *ln) { l.put(t, t.text, t.card, 0, fit(value, cw-inspectorLabelW)) }
-		}
-		statusRow = len(rows)
-		hovered := v.hover.kind == hitInspectorStatus && v.hover.list == v.c.list.ID
-		sfg, sa := t.hoverText(t.statusColor(st), hovered)
-		kv("status", func(l *ln) { l.put(t, sfg, t.card, sa, fit(st.Name, cw-inspectorLabelW)) })
-		who := "unassigned"
-		if it.Assignee != "" {
-			who = "@" + it.Assignee
-		}
-		kv("assignee", plain(who))
-		kv("updated", func(l *ln) { l.put(t, t.text, t.card, 0, updatedLabel(v.now, it.UpdatedAt)) })
-		kv("list", plain(v.c.list.Name))
-		for _, row := range slices.Concat(authorshipRows(it), metadataRows(it.Meta)) {
-			kv(row.label, plain(row.value))
-		}
-		blank()
-		add(func(l *ln) { l.put(t, t.line, t.card, 0, strings.Repeat("─", cw)) })
-		if strings.TrimSpace(it.Notes) == "" {
-			add(func(l *ln) { l.put(t, t.dim, t.card, 0, "No notes.") })
-		}
-		for _, line := range wrapText(it.Notes, cw) {
-			if strings.TrimSpace(it.Notes) == "" {
-				break
-			}
-			add(func(l *ln) { l.put(t, t.text, t.card, 0, line) })
-		}
-		blank()
-		for _, line := range wrapText(v.editHint(), cw) {
-			add(func(l *ln) { l.put(t, t.dim, t.card, 0, line) })
+		p.text(p.t.dim, 0, "Nothing selected.")
+		return
+	}
+	p.title(it)
+	p.blank()
+	p.fields(it)
+	p.blank()
+	p.text(p.t.line, 0, strings.Repeat("─", p.contentW()))
+	p.notes(it)
+	p.blank()
+	for _, line := range wrapText(p.v.editHint(), p.contentW()) {
+		p.text(p.t.dim, 0, line)
+	}
+}
+
+func (p *inspectorPane) title(it domain.Item) {
+	lines := wrapText(it.Title, p.contentW())
+	for _, line := range lines[:min(len(lines), inspectorMaxTitle)] {
+		p.text(p.t.text, attrBold, line)
+	}
+}
+
+func (p *inspectorPane) fields(it domain.Item) {
+	t, v := p.t, p.v
+	st := v.statuses.get(it.Status)
+	hovered := v.hover.kind == hitInspectorStatus && v.hover.list == v.c.list.ID
+	sfg, sa := t.hoverText(t.statusColor(st), hovered)
+	row := p.kv("status", func(l *ln) { l.put(t, sfg, t.card, sa, fit(st.Name, p.valueW())) })
+	p.hit(row, inspectorLabelW, p.valueW(), hitTarget{kind: hitInspectorStatus, list: v.c.list.ID, item: it.ID})
+	who := "unassigned"
+	if it.Assignee != "" {
+		who = "@" + it.Assignee
+	}
+	p.plain("assignee", who)
+	p.kv("updated", func(l *ln) { l.put(t, t.text, t.card, 0, updatedLabel(v.now, it.UpdatedAt)) })
+	p.plain("list", v.c.list.Name)
+	for _, r := range slices.Concat(authorshipRows(it), metadataRows(it.Meta)) {
+		p.plain(r.label, r.value)
+	}
+}
+
+func (p *inspectorPane) notes(it domain.Item) {
+	if strings.TrimSpace(it.Notes) == "" {
+		p.text(p.t.dim, 0, "No notes.")
+		return
+	}
+	for _, line := range wrapText(it.Notes, p.contentW()) {
+		p.text(p.t.text, 0, line)
+	}
+}
+
+func (p *inspectorPane) emit(n int) {
+	origin := p.v.panelWidth() + 1 + inspectorPadX
+	for _, h := range p.hits {
+		if h.row < n {
+			p.v.late = append(p.v.late, lateHit{rect{origin + h.x, cardBodyTop + h.row, h.w, 1}, h.target})
 		}
 	}
-	if statusRow >= 0 && statusRow < n {
-		x := v.panelWidth() + 1 + 2 + inspectorLabelW
-		v.late = append(v.late, lateHit{rect{x, cardBodyTop + statusRow, cw - inspectorLabelW, 1}, hitTarget{kind: hitInspectorStatus, list: v.c.list.ID, item: it.ID}})
-	}
+}
+
+func (p *inspectorPane) lines(n int) []string {
 	out := make([]string, n)
 	for i := range out {
-		if i < len(rows) && rows[i] != "" {
-			out[i] = rows[i]
+		if i < len(p.rows) && p.rows[i] != "" {
+			out[i] = p.rows[i]
 			continue
 		}
 		var l ln
-		l.pad(t, t.card, width)
+		l.pad(p.t, p.t.card, p.width())
 		out[i] = l.String()
 	}
 	return out
+}
+
+func (v *cardView) inspectorLines(n int) []string {
+	p := newInspectorPane(v)
+	p.build()
+	p.emit(n)
+	return p.lines(n)
 }
