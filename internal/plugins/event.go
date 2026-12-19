@@ -59,6 +59,18 @@ func newDelivery(e domain.Event) delivery {
 
 func (p *plugin) authored(d delivery) bool { return d.author == "plugin:"+p.spec.Name }
 
+func (d delivery) recordAttrs() []any {
+	switch e := d.payload.Event; {
+	case e.Item != nil:
+		return []any{"item_id", e.Item.ID, "list_id", e.Item.ListID}
+	case e.List != nil:
+		return []any{"list_id", e.List.ID}
+	case e.Status != nil:
+		return []any{"status", e.Status.Key}
+	}
+	return nil
+}
+
 func (p *plugin) wants(d delivery, subscribed bool) bool {
 	if p.authored(d) {
 		return false
