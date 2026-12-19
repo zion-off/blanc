@@ -23,7 +23,7 @@ timeout = "30s"
 
 A name is resolved to a program the way a store is: `plugin.NAME.command` if set, otherwise `blanc-plugin-NAME` on `PATH`. A name is lowercase letters, digits and `-`, starts with a letter, and is not `user` or `plugin`. `command` and `timeout` are the only keys under `[plugin.NAME]`. The blanc config registers a plugin and nothing more: a plugin that has settings of its own reads them from its own configuration, and a plugin decides for itself which events it wants (see `describe`).
 
-Plugins come from the user config file, environment and flags only. A project `.blanc/config.toml` cannot enable one or set its command, because a repository must not be able to run programs on your machine.
+Plugins come from the user config file only. A project `.blanc/config.toml` cannot enable one or set its command, because a repository must not be able to run programs on your machine: blanc ignores its `plugins` list and `[plugin.NAME]` tables with a warning.
 
 ## The namespace
 

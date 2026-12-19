@@ -570,7 +570,7 @@ The default is
 .I .blanc/config.toml
 Project configuration.
 It is found by walking up from the current directory and is read after the user file, so it wins over it.
-A project file cannot define hooks,
+A project file cannot define hooks or enable plugins, it cannot set
 .B log_file
 or
 .BR user ,
@@ -664,6 +664,26 @@ the shell command, and
 .BR timeout ,
 a duration such as 5s.
 Hooks are only read from the user file.
+.TP
+.B plugins
+The plugins to run, by name, such as
+.BR "[\(dqclaude\(dq]" .
+A plugin is a program that owns a namespace of assignees, such as
+.BR claude:abc .
+Plugins are only read from the user file.
+.TP
+.BI [plugin. name ]
+Settings of the plugin
+.IR name .
+.B command
+is the name or path of the program, without arguments; the default is
+.BI blanc\-plugin\- name
+found on
+.BR PATH .
+.B timeout
+is how long an event or an action may take, a duration such as 1m; the default is 30s.
+Any other key is an error that names the file and the key.
+A plugin reads its own settings from its own configuration.
 .TP
 .BR [colors.dark] ", " [colors.light]
 Overrides the colors of the dark or the light palette.

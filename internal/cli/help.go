@@ -18,7 +18,8 @@ const rootNotes = `  LIST is a list id or a list name.
   a view with lists = "all" follows new lists, an explicit set of lists does not.
   Its terminal title is "blanc — VIEW". Run 'blanc keys' for every key.
   Settings: ~/.config/blanc/config.toml, then .blanc/config.toml found by walking
-  up from the current directory (a project file cannot define hooks or backends).
+  up from the current directory (a project file cannot define hooks, plugins or
+  backends).
   Exit status: 0 success, 1 failure, 2 usage error, 130 cancelled.`
 
 const rootExamples = `  blanc list add Work

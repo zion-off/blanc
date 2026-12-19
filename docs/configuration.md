@@ -24,6 +24,7 @@ backend = "sqlite"
 log_level = "info"
 theme = "auto"
 corners = "square"
+plugins = ["claude"]
 
 [store.sqlite]
 path = "~/notes/blanc.db"
@@ -39,6 +40,9 @@ event = "item.status_changed"
 status = "done"
 run = "notify-send 'Done' \"$BLANC_ITEM_TITLE\""
 timeout = "5s"
+
+[plugin.claude]
+timeout = "1m"
 ```
 
 ## Settings
@@ -51,12 +55,13 @@ timeout = "5s"
 | `log_file` | Log file path. A leading `~/` is your home directory. The default is `~/.local/state/blanc/blanc.log`. | `BLANC_LOG_FILE` |
 | `theme` | `auto`, `light` or `dark`. | `BLANC_THEME` |
 | `corners` | `square` or `rounded`, for chips, buttons, dialogs and the new list field. Rounded dialogs use the curved box-drawing characters. | `BLANC_CORNERS` |
+| `plugins` | The plugins to run, by name, such as `["claude"]`. Only the user file can set it. See [Plugins](#plugins). | |
 
 ## Project files
 
 A project file lets a repository carry its own settings, for example a different database for one project. It is read after the user file, so it wins over it.
 
-A project file may set the backend, the options of the built-in SQLite store, keys, colors and views. It cannot define hooks, `log_file` or `user`, and its `backend` must be a bare name without a path separator. It cannot configure any other backend: a `[store.NAME]` table for a backend that is not built in is ignored, so a repository cannot change the address, options or program you configured for an external backend. A file that arrives with a repository must not be able to run its own programs or rewrite your settings for an external backend, so those settings are ignored with a warning on standard error.
+A project file may set the backend, the options of the built-in SQLite store, keys, colors and views. It cannot define hooks, `log_file` or `user`, it cannot enable plugins or set their command, and its `backend` must be a bare name without a path separator. It cannot configure any other backend: a `[store.NAME]` table for a backend that is not built in is ignored, so a repository cannot change the address, options or program you configured for an external backend. A file that arrives with a repository must not be able to run its own programs or rewrite your settings for an external backend, so those settings are ignored with a warning on standard error.
 
 A project file can still select any backend whose program is found on `PATH`, including one you have not configured. `BLANC_STORE_*` variables and `--store-opt` flags go to whichever backend is selected, including one a project file selects, so keep a secret meant for one backend in that backend's `[store.NAME]` table in the user file.
 
@@ -115,6 +120,19 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 ## Hooks
 
 `[[hook]]` entries run commands when events happen. They are only read from the user file. See [Hooks](/hooks).
+
+## Plugins
+
+`plugins` lists the plugins to run. A plugin is a program that owns a namespace of assignees, such as `claude:abc`. blanc offers its assignees when you assign work, sends it the changes to the items and lists assigned to them, and adds its actions to the menus of those items and lists.
+
+`[plugin.NAME]` takes two keys:
+
+| Key | Meaning |
+| --- | --- |
+| `command` | The name or path of the program, without arguments. The default is `blanc-plugin-NAME` found on `PATH`. |
+| `timeout` | How long an event or an action may take, such as `1m`. The default is `30s`. |
+
+Any other key is an error that names the file and the key. A plugin reads its own settings from its own configuration. Plugins are only read from the user file. See [Plugin protocol](/plugin-protocol).
 
 ## Files
 

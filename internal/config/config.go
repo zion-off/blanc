@@ -42,6 +42,7 @@ type Config struct {
 	Colors   map[string]map[string]string
 	Views    map[string]View
 	Hooks    []Hook
+	Plugins  []Plugin
 	Keys     map[string][]string
 	Files    []string
 	Warnings []string
@@ -76,6 +77,10 @@ func Load(src Sources) (Config, error) {
 		return Config{}, err
 	}
 	user, warnings := user.withoutUnknownKeys(userPath, src.KeyActions)
+	enabled, err := parsePlugins(user.plugins, user.plugin)
+	if err != nil {
+		return Config{}, describe(userPath, err)
+	}
 	project, projectWarnings, projectPath, err := loadProject(src, userPath)
 	if err != nil {
 		return Config{}, err
@@ -128,6 +133,7 @@ func Load(src Sources) (Config, error) {
 		Colors:   merged.colors,
 		Views:    merged.views,
 		Hooks:    merged.hooks,
+		Plugins:  enabled,
 		Keys:     merged.keys,
 		Files:    loadedFiles(user, userPath, project, projectPath),
 		Warnings: warnings,
