@@ -4,13 +4,21 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/cli"
+	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/xdg"
 )
 
 func (s *sandbox) withPlugins(bin string) func(args ...string) string {
@@ -240,5 +248,69 @@ func TestPlugin_ReceivesItsEventsWithTheSettingsInEffect(t *testing.T) {
 	relative := readLines(t, filepath.Join(bin, "calls"))[len(calls):]
 	if len(relative) != 1 || !strings.HasSuffix(relative[0], "|sqlite|"+filepath.Join(work, "relative.db")) {
 		t.Errorf("with a relative --store-opt path the plugin saw %q, want the absolute %s", relative, filepath.Join(work, "relative.db"))
+	}
+}
+
+const slowSuggestPlugin = `#!/bin/sh
+case "$1" in
+suggest)
+  sleep 1
+  echo '{"suggestions":[{"id":"api","label":"From the API"}]}'
+  ;;
+esac
+`
+
+func (s *sandbox) openInProcess(bin string) cli.Runtime {
+	s.t.Helper()
+	for _, entry := range os.Environ() {
+		if key, _, _ := strings.Cut(entry, "="); strings.HasPrefix(key, "BLANC_") {
+			s.t.Setenv(key, "")
+			os.Unsetenv(key)
+		}
+	}
+	for _, entry := range s.env() {
+		key, value, _ := strings.Cut(entry, "=")
+		s.t.Setenv(key, value)
+	}
+	s.t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	s.t.Chdir(s.work)
+	rt, closer, err := newOpener(xdg.System(), io.Discard).Open(context.Background(), cli.OpenRequest{})
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	s.t.Cleanup(func() { closer.Close() })
+	return rt
+}
+
+func TestPlugin_ASlowPluginsSuggestionsAreNotCutOff(t *testing.T) {
+	s := newSandbox(t)
+	bin := t.TempDir()
+	installPlugin(t, bin, "slow", slowSuggestPlugin)
+	s.writeUserConfig(`plugins = ["slow"]` + "\n")
+	rt := s.openInProcess(bin)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var updates []app.SuggestionUpdate
+	for u := range rt.Services.Assignees.Suggest(ctx, app.ItemSubject(domain.Item{}), "") {
+		updates = append(updates, u)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("the suggestion stream did not close within 10s")
+	}
+	if len(updates) < 2 || !updates[0].Loading || len(updates[0].All) != 0 {
+		t.Fatalf("updates = %+v, want a loading update first while the plugin answers", updates)
+	}
+	last := updates[len(updates)-1]
+	want := app.Suggestion{Assignee: "slow:api", Label: "From the API"}
+	if last.Loading || last.Err != nil || len(last.All) != 1 || last.All[0] != want {
+		t.Errorf("last update = %+v, want the slow plugin's %+v", last, want)
+	}
+	log, err := os.ReadFile(filepath.Join(s.home, "state", "blanc", "blanc.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(log), "plugin call failed") {
+		t.Errorf("the slow plugin was cut off:\n%s", log)
 	}
 }
