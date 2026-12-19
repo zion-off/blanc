@@ -379,7 +379,7 @@ func TestAssignModal_AButtonThatMovedUnderAStillPointerIsNotPressed(t *testing.T
 	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); done || got.called {
 		t.Fatal("a click on a button after the menu changed under a still pointer pressed it")
 	}
-	if want := `msg="assign dialog button press only pointed; the buttons may have moved under the pointer"`; !strings.Contains(out.String(), want) {
+	if want := `msg="dialog button press only pointed; the buttons may have moved under the pointer" dialog=assign`; !strings.Contains(out.String(), want) {
 		t.Fatalf("log = %q, want %q", out.String(), want)
 	}
 	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {

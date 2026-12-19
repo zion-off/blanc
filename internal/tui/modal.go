@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -243,4 +244,24 @@ func isCancelKey(msg tea.KeyPressMsg) bool {
 		return true
 	}
 	return false
+}
+
+type buttonGuard struct {
+	dialog string
+	row    int
+	seen   int
+}
+
+func newButtonGuard(dialog string, row int) *buttonGuard {
+	return &buttonGuard{dialog: dialog, row: row, seen: row}
+}
+
+func (g *buttonGuard) observe(row int) { g.seen, g.row = g.row, row }
+
+func (g *buttonGuard) filter(msg modalMouse, log *slog.Logger) modalMouse {
+	if msg.kind == mousePress && g.seen != g.row {
+		log.Debug("dialog button press only pointed; the buttons may have moved under the pointer", "dialog", g.dialog, "button_row", g.row, "seen_row", g.seen)
+		msg.kind = mouseMotion
+	}
+	return msg
 }
