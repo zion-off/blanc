@@ -1,0 +1,26 @@
+name: release-blanc
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "VERSION"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-blanc
+  cancel-in-progress: false
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      directory: .
+      tag-prefix: v
+      title: blanc
+      checks: vet portability test
