@@ -31,12 +31,15 @@ func (c *controller) queries(p reloadPlan) []itemQuery {
 	return out
 }
 
-func (c *controller) reload(p reloadPlan) tea.Cmd {
+func (c *controller) reload(p reloadPlan) tea.Cmd { return c.reloadAfter(p) }
+
+func (c *controller) reloadAfter(p reloadPlan, saves ...*job) tea.Cmd {
 	if p.empty() {
+		c.ws.marks.settle(saves...)
 		return nil
 	}
 	c.log.Debug("reload requested", "summaries", p.summaries, "statuses", p.statuses, "lists", len(p.items))
-	return c.loads.load(p, c.queries(p))
+	return c.loads.load(p, c.queries(p), saves...)
 }
 
 func (c *controller) onChange(change domain.Change) reloadPlan {
@@ -66,6 +69,7 @@ func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
 }
 
 func (c *controller) applyLoaded(msg loadedMsg) tea.Cmd {
+	c.ws.marks.settle(msg.settles...)
 	if msg.err != nil {
 		return c.notify("Could not load data: "+msg.err.Error(), true)
 	}
@@ -127,7 +131,7 @@ func (c *controller) applyResult(msg opResultMsg) tea.Cmd {
 	if msg.selectItem != 0 {
 		c.pendingItem = msg.selectItem
 	}
-	cmds := []tea.Cmd{c.reload(msg.plan)}
+	cmds := []tea.Cmd{c.reloadAfter(msg.plan, msg.job)}
 	switch {
 	case len(msg.unchecked) > 0:
 		cmds = append(cmds, c.notify(uncheckedNotice(msg.unchecked), false))

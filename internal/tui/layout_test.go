@@ -153,7 +153,7 @@ func headerOf(t *testing.T, h *harness, width int) string {
 	c := h.m.ws.cards[1]
 	c.setBody(8)
 	view := &cardView{
-		t: h.m.th, c: c, rect: rect{0, 0, width, 12}, number: 1, focused: true, statuses: h.m.ws.statuses,
+		t: h.m.th, c: c, rect: rect{0, 0, width, 12}, number: 1, focused: true, statuses: h.m.ws.statuses, marks: h.m.ws.marks,
 		keys: h.m.keys, now: testTime, emit: h.m.hits.emitter(rect{}, rect{}),
 	}
 	return ansi.Strip(view.lines()[cardPadY])

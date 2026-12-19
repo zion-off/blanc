@@ -49,6 +49,7 @@ type itemsResult struct {
 
 type loadedMsg struct {
 	plan      reloadPlan
+	settles   []*job
 	summaries []domain.ListSummary
 	statuses  []domain.Status
 	items     map[int64]itemsResult

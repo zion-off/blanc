@@ -260,3 +260,44 @@ func (l *ln) fillTo(t *theme, bg color.Color, width int) {
 func (l *ln) write(s string) { l.buf = append(l.buf, s...) }
 
 func (l *ln) String() string { return string(l.buf) }
+
+func (t *theme) faded(fg, surface color.Color) (color.Color, attr) {
+	if colorsEqual(surface, t.accent) || t.noColor() {
+		return fg, attrFaint
+	}
+	return t.faint, 0
+}
+
+func (t *theme) pending(surface color.Color) (color.Color, attr) {
+	if colorsEqual(surface, t.accent) && !t.noColor() {
+		return t.onAccent, attrFaint
+	}
+	return t.dim, 0
+}
+
+type painter func(fg color.Color, a attr, s string)
+
+type savingMark bool
+
+func (m savingMark) painter(l *ln, t *theme, bg color.Color) painter {
+	if m {
+		return l.fadedPainter(t, bg)
+	}
+	return l.painter(t, bg)
+}
+
+func (l *ln) painter(t *theme, bg color.Color) painter {
+	return func(fg color.Color, a attr, s string) { l.put(t, fg, bg, a, s) }
+}
+
+func (l *ln) fadedPainter(t *theme, bg color.Color) painter {
+	return func(fg color.Color, a attr, s string) {
+		faded, f := t.faded(fg, bg)
+		l.put(t, faded, bg, a|f, s)
+	}
+}
+
+func (l *ln) putPending(t *theme, bg color.Color, s string) {
+	fg, a := t.pending(bg)
+	l.put(t, fg, bg, a, s)
+}

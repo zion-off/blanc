@@ -641,6 +641,24 @@ func (h *harness) awaitResult() {
 	h.await(is[opResultMsg])
 }
 
+func (h *harness) awaitAll(wanted ...func(tea.Msg) bool) {
+	h.t.Helper()
+	h.await(func(msg tea.Msg) bool {
+		wanted = slices.DeleteFunc(wanted, func(w func(tea.Msg) bool) bool { return w(msg) })
+		return len(wanted) == 0
+	})
+}
+
+func reloadAfterSave(msg tea.Msg) bool {
+	loaded, ok := msg.(loadedMsg)
+	return ok && len(loaded.settles) > 0
+}
+
+func (h *harness) awaitReloadAfterSave() {
+	h.t.Helper()
+	h.await(reloadAfterSave)
+}
+
 func (h *harness) dialogLines() []string {
 	h.t.Helper()
 	top := h.m.ov.modals.top()
@@ -817,11 +835,14 @@ func is[T tea.Msg](msg tea.Msg) bool {
 	return ok
 }
 
-func (h *harness) pressAsync(key string) {
-	h.t.Helper()
+func (h *harness) pressAsync(key string) { h.sendAsync(keyMsg(key)) }
+
+func (h *harness) sendAsync(msgs ...tea.Msg) {
 	h.submitted = time.Now()
-	_, cmd := h.m.Update(keyMsg(key))
-	h.async(cmd)
+	for _, msg := range msgs {
+		_, cmd := h.m.Update(msg)
+		h.async(cmd)
+	}
 }
 
 func (h *harness) keys(keys ...string) {
@@ -1003,6 +1024,7 @@ const (
 	sgrBackground  = "48"
 	sgrTrueColor   = "2"
 	sgrReverse     = "7"
+	sgrFaint       = "2"
 	trueColorParts = 4
 	paletteParts   = 2
 )
@@ -1059,6 +1081,18 @@ func (h *harness) prefixBefore(raw, where, text string) string {
 		h.t.Fatalf("%s does not show %q", where, text)
 	}
 	return raw[:end]
+}
+
+func (h *harness) faintAt(text string) bool {
+	h.t.Helper()
+	codes := sgr.FindAllStringSubmatch(h.prefixBefore(h.m.frame, "the frame", text), -1)
+	return len(codes) > 0 && slices.Contains(sgrAttributes(codes[len(codes)-1][1]), sgrFaint)
+}
+
+func (h *harness) rowTextOf(item int64) string {
+	h.t.Helper()
+	r := h.regionOf(hitRow, forItem(item))
+	return ansi.Cut(h.line(r.y), r.x, r.x+r.w)
 }
 
 func foreground(th *theme, c color.Color) string {

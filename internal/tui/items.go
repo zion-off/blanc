@@ -43,7 +43,7 @@ func (c *controller) performItems(a action) tea.Cmd {
 	case actSelectItem:
 		return c.selectItem(a)
 	case actToggle:
-		return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd { return c.ops.toggle(cd.list.ID, it.ID) })
+		return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd { return c.marking(rowMark(it.ID)).toggle(cd.list.ID, it.ID) })
 	case actAddBelow, actAddAbove, actAddEnd:
 		return c.promptNewItem(a)
 	case actEditTitle:
@@ -61,7 +61,7 @@ func (c *controller) performItems(a action) tea.Cmd {
 	case actMoveDown, actMoveUp:
 		return c.reorderSelected(a)
 	case actMoveTo:
-		return c.ops.move(a.ListID, a.TargetID, a.Placement)
+		return c.marking(rowMark(a.TargetID)).move(a.ListID, a.TargetID, a.Placement)
 	case actMoveToList:
 		return c.moveToList(a)
 	case actFilter:
@@ -163,7 +163,7 @@ func (c *controller) reorderSelected(a action) tea.Cmd {
 	if !moved {
 		return nil
 	}
-	return c.ops.move(cd.list.ID, it.ID, at)
+	return c.marking(rowMark(it.ID)).move(cd.list.ID, it.ID, at)
 }
 
 func (c *controller) moveToList(a action) tea.Cmd {
@@ -172,7 +172,7 @@ func (c *controller) moveToList(a action) tea.Cmd {
 		return c.notify("No item selected.", true)
 	}
 	if a.DestID != 0 {
-		return c.sendToList(c.ops, listMove{from: cd, item: it, dest: a.DestID, at: a.Placement})
+		return c.sendToList(c.marking(rowMark(it.ID)), listMove{from: cd, item: it, dest: a.DestID, at: a.Placement})
 	}
 	var targets []domain.ListSummary
 	for _, l := range c.ws.lists {
@@ -236,7 +236,7 @@ func (c *controller) pickStatus(p *statusPopover, idx int) tea.Cmd {
 	if key == p.current {
 		return nil
 	}
-	return c.ops.patchItem("set status", cd.list.ID, p.itemID, domain.ItemPatch{Status: &key})
+	return c.marking(rowMark(p.itemID)).patchItem("set status", cd.list.ID, p.itemID, domain.ItemPatch{Status: &key})
 }
 
 func (c *controller) promptNewStatus(listID, itemID int64) tea.Cmd {

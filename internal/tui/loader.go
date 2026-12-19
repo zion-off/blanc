@@ -40,12 +40,12 @@ func (l *loader) boot(spec ViewSpec) tea.Cmd {
 	}
 }
 
-func (l *loader) load(p reloadPlan, queries []itemQuery) tea.Cmd {
+func (l *loader) load(p reloadPlan, queries []itemQuery, settles ...*job) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(l.ctx, serviceTimeout)
 		defer cancel()
 		started := time.Now()
-		msg := loadedMsg{plan: p}
+		msg := loadedMsg{plan: p, settles: settles}
 		var err error
 		if p.summaries {
 			msg.summaries, err = l.lists.Summaries(ctx)
