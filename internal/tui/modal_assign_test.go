@@ -21,7 +21,7 @@ func assignDialog(current string, suggestions []app.Suggestion) (*assignModal, *
 		got.value, got.called = v, true
 		return nil
 	})
-	m.menu.update(suggestions)
+	m.menu.update(suggestions, false)
 	return m, got
 }
 
@@ -273,5 +273,29 @@ func TestAssignModal_TheMenuIsAttachedToTheField(t *testing.T) {
 	}
 	if strings.Contains(ansi.Strip(with.view()), upperHalfBlock) {
 		t.Fatalf("with a menu the field must run straight into it:\n%s", ansi.Strip(with.view()))
+	}
+}
+
+func TestAssignModal_TheLoadingRowAddsToTheHeightAndCannotBeClicked(t *testing.T) {
+	m, got := assignDialog("", testSuggestions)
+	before := lineCount(m.view())
+	m.menu.update(testSuggestions, true)
+	if after := lineCount(m.view()); after != before+1 {
+		t.Fatalf("height with the loading row = %d, want %d", after, before+1)
+	}
+	if m.buttonRow() != assignMenuFirstRow+len(testSuggestions)+2 {
+		t.Fatalf("button row = %d, want it below the loading row", m.buttonRow())
+	}
+	loadingRow := assignMenuFirstRow + len(testSuggestions)
+	m.update(modalMouse{x: 3, y: loadingRow, kind: mouseMotion})
+	if m.hover != noHover {
+		t.Fatalf("hover = %d on the loading row", m.hover)
+	}
+	if _, done := m.update(modalMouse{x: 3, y: loadingRow, kind: mousePress}); done || got.called {
+		t.Fatalf("clicking the loading row assigned %q (done %t)", got.value, done)
+	}
+	pressAll(m, "x")
+	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
+		t.Fatalf("clicking OK below the loading row assigned %q (done %t)", got.value, done)
 	}
 }
