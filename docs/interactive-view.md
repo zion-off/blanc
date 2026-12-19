@@ -65,6 +65,8 @@ Changes that need no dialog mark what they change while they save. If the save t
 
 When a plugin's check fails or times out, blanc saves the change anyway and a notice says so, such as "Saved without claude's check: timed out after 5s".
 
+When you quit, blanc closes the screen and then waits for the changes that are still saving and the actions that are still running. If that takes longer than 150 ms, blanc says what it is waiting for on standard error, as in `blanc: waiting for 1 change to save and 1 action to finish…`.
+
 ## Mouse
 
 | Action | Result |

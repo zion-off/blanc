@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"time"
 
@@ -48,11 +49,11 @@ func WithTheme(name string) Option {
 	return func(s *settings) { s.theme = name }
 }
 
-func Run(ctx context.Context, svc *app.Services, log *slog.Logger, opts ...Option) error {
-	return run(ctx, servicesFrom(svc), log, opts)
+func Run(ctx context.Context, svc *app.Services, log *slog.Logger, stderr io.Writer, opts ...Option) error {
+	return run(ctx, servicesFrom(svc), log, stderr, opts)
 }
 
-func run(ctx context.Context, svc Services, log *slog.Logger, opts []Option, programOpts ...tea.ProgramOption) error {
+func run(ctx context.Context, svc Services, log *slog.Logger, stderr io.Writer, opts []Option, programOpts ...tea.ProgramOption) error {
 	var cfg settings
 	for _, opt := range opts {
 		opt(&cfg)
@@ -80,7 +81,7 @@ func run(ctx context.Context, svc Services, log *slog.Logger, opts []Option, pro
 	log.Info("tui started", "live_updates", sub != nil)
 	_, err := tea.NewProgram(model, programOpts...).Run()
 	closeMenus()
-	model.ctl.ops.wait()
+	model.ctl.ops.wait(stderr)
 	log.Info("tui stopped")
 	if errors.Is(err, tea.ErrProgramKilled) && ctx.Err() != nil {
 		return ctx.Err()

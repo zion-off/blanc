@@ -29,22 +29,24 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	dirs := xdg.System()
-	opener := newOpener(dirs, os.Stderr)
-	deps := cli.Deps{
-		Env:      systemEnv(),
+	return cli.Run(ctx, newDeps(systemEnv(), xdg.System(), os.Stderr), os.Args[1:])
+}
+
+func newDeps(env cli.Env, dirs xdg.Dirs, stderr io.Writer) cli.Deps {
+	opener := newOpener(dirs, stderr)
+	return cli.Deps{
+		Env:      env,
 		Opener:   opener,
 		Config:   opener,
 		Plugins:  opener,
 		Keys:     tuiKeys{},
-		TUI:      tuiLauncher{},
+		TUI:      tuiLauncher{stderr: stderr},
 		Registry: cli.DefaultRegistry(),
 		Version:  version,
 
 		PluginRepo:   pluginRepo(dirs),
 		ConfigEditor: opener,
 	}
-	return cli.Run(ctx, deps, os.Args[1:])
 }
 
 func newOpener(dirs xdg.Dirs, stderr io.Writer) cli.ConfigOpener {

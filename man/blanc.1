@@ -741,6 +741,7 @@ cancels the save.
 If the save of a change made without a dialog takes longer than 150 ms, the row of an item that is marked done, given a status or moved goes dim, as do a metadata key that is being removed and a list that is being archived or restored.
 If a plugin refuses such a change, an error notice gives the reason.
 When a plugin's check fails or times out, blanc saves the change anyway, and a notice says so.
+When you quit, blanc waits for the changes that are still saving and the actions that are still running, and after 150 ms it says on standard error what it is waiting for.
 .PP
 The view follows changes made by other processes without polling.
 A view that shows all lists listens to every list.

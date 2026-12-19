@@ -131,7 +131,7 @@ func (r *actionRunner) fetch(ctx context.Context, req actionsRequest) actionsMsg
 
 func (r *actionRunner) run(subject app.Subject, run *runningAction, input string) tea.Cmd {
 	action := run.action
-	return r.inflight.start(r.log, "run action", func() tea.Msg {
+	return r.inflight.action(r.log, "run action", func() tea.Msg {
 		defer close(run.done)
 		started := time.Now()
 		message, err := r.actions.Run(app.WithProgress(r.runs, run.progress.Report), subject, action, input)
