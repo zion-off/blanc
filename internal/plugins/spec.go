@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	DefaultTimeout     = 30 * time.Second
-	DefaultMenuTimeout = 5 * time.Second
-	ProgramPrefix      = "blanc-plugin-"
+	DefaultTimeout      = 30 * time.Second
+	DefaultMenuTimeout  = 5 * time.Second
+	DefaultCheckTimeout = 5 * time.Second
+	ProgramPrefix       = "blanc-plugin-"
 )
 
 var (
@@ -20,10 +21,11 @@ var (
 )
 
 type Spec struct {
-	Name      string
-	Command   string
-	Timeout   time.Duration
-	MenuLimit time.Duration
+	Name       string
+	Command    string
+	Timeout    time.Duration
+	MenuLimit  time.Duration
+	CheckLimit time.Duration
 }
 
 func ValidateName(name string) error {
@@ -56,6 +58,7 @@ type limit struct {
 var limits = []limit{
 	{"timeout", func(s *Spec) *time.Duration { return &s.Timeout }},
 	{"menu_timeout", func(s *Spec) *time.Duration { return &s.MenuLimit }},
+	{"check_timeout", func(s *Spec) *time.Duration { return &s.CheckLimit }},
 }
 
 func LimitKeys() []string {
@@ -84,6 +87,8 @@ func (s Spec) Program() string {
 func (s Spec) CallTimeout() time.Duration { return orDefault(s.Timeout, DefaultTimeout) }
 
 func (s Spec) MenuTimeout() time.Duration { return orDefault(s.MenuLimit, DefaultMenuTimeout) }
+
+func (s Spec) CheckTimeout() time.Duration { return orDefault(s.CheckLimit, DefaultCheckTimeout) }
 
 func orDefault(d, fallback time.Duration) time.Duration {
 	if d == 0 {

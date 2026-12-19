@@ -62,6 +62,7 @@ type PluginStatus struct {
 	Path            string
 	Timeout         time.Duration
 	MenuTimeout     time.Duration
+	CheckTimeout    time.Duration
 	Version         string
 	ProtocolVersion int
 	Subscribe       []string

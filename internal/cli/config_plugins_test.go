@@ -18,13 +18,13 @@ func TestConfigShowListsPluginsWithoutOpeningTheStore(t *testing.T) {
 	if err := os.Chmod(program, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	h.userConfig("plugins = [\"ci\", \"gone\"]\n\n[plugin.ci]\ncommand = \"" + program + "\"\ntimeout = \"5s\"\nmenu_timeout = \"2s\"\n\n[plugin.gone]\ncommand = \"blanc-plugin-surely-not-installed\"\n")
+	h.userConfig("plugins = [\"ci\", \"gone\"]\n\n[plugin.ci]\ncommand = \"" + program + "\"\ntimeout = \"5s\"\nmenu_timeout = \"2s\"\ncheck_timeout = \"3s\"\n\n[plugin.gone]\ncommand = \"blanc-plugin-surely-not-installed\"\n")
 
 	out := h.must("config", "show")
 	for _, want := range []string{
 		"plugins\tci, gone\n",
-		"plugin_ci\t" + program + "; version 0.3.1; protocol 1; timeout 5s; menu timeout 2s; subscribes list.updated, item.created\n",
-		"plugin_gone\ttimeout 30s; menu timeout 5s; problem: exec: \"blanc-plugin-surely-not-installed\": executable file not found in $PATH\n",
+		"plugin_ci\t" + program + "; version 0.3.1; protocol 1; timeout 5s; menu timeout 2s; check timeout 3s; subscribes list.updated, item.created\n",
+		"plugin_gone\ttimeout 30s; menu timeout 5s; check timeout 5s; problem: exec: \"blanc-plugin-surely-not-installed\": executable file not found in $PATH\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("config show lacks %q:\n%s", want, out)
@@ -38,6 +38,7 @@ func TestConfigShowListsPluginsWithoutOpeningTheStore(t *testing.T) {
 			Path            string   `json:"path"`
 			Timeout         string   `json:"timeout"`
 			MenuTimeout     string   `json:"menu_timeout"`
+			CheckTimeout    string   `json:"check_timeout"`
 			Version         string   `json:"version"`
 			ProtocolVersion int      `json:"protocol_version"`
 			Subscribe       []string `json:"subscribe"`
@@ -51,10 +52,10 @@ func TestConfigShowListsPluginsWithoutOpeningTheStore(t *testing.T) {
 		t.Fatalf("plugins = %+v", cfg.Plugins)
 	}
 	ci, gone := cfg.Plugins[0], cfg.Plugins[1]
-	if ci.Name != "ci" || ci.Path != program || ci.Timeout != "5s" || ci.MenuTimeout != "2s" || ci.Version != "0.3.1" || ci.ProtocolVersion != 1 || len(ci.Subscribe) != 2 || ci.Problem != "" {
+	if ci.Name != "ci" || ci.Path != program || ci.Timeout != "5s" || ci.MenuTimeout != "2s" || ci.CheckTimeout != "3s" || ci.Version != "0.3.1" || ci.ProtocolVersion != 1 || len(ci.Subscribe) != 2 || ci.Problem != "" {
 		t.Errorf("ci = %+v", ci)
 	}
-	if gone.Name != "gone" || gone.Path != "" || gone.MenuTimeout != "5s" || gone.Subscribe == nil || !strings.Contains(gone.Problem, "not found") {
+	if gone.Name != "gone" || gone.Path != "" || gone.MenuTimeout != "5s" || gone.CheckTimeout != "5s" || gone.Subscribe == nil || !strings.Contains(gone.Problem, "not found") {
 		t.Errorf("gone = %+v", gone)
 	}
 	if _, err := os.Stat(h.dbPath); !os.IsNotExist(err) {
