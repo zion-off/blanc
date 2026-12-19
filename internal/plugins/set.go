@@ -48,6 +48,16 @@ func (s *Set) Close() error {
 	return nil
 }
 
+func (s *Set) found() []*plugin {
+	var found []*plugin
+	for _, p := range s.plugins {
+		if p.missing == nil {
+			found = append(found, p)
+		}
+	}
+	return found
+}
+
 func callEnv(name string, settings []string) []string {
 	return append(slices.Clone(settings), envAuthor+"=plugin:"+name, hooks.EnvInHook+"=1")
 }

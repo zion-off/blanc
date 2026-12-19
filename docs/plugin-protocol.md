@@ -66,7 +66,7 @@ Subject  {kind: "item", item: Item, assignee_id} | {kind: "list", list: List, as
 - `label` is what the menu shows (default: `id`). `detail` is a short line beside it, such as `idle · ~/workspace/blanc`.
 - An id has to stay meaningful after the thing behind it is gone, because an assignment outlives it.
 - Suggestions from all plugins are merged. blanc de-duplicates, orders and filters them. Front ends draw them: the TUI as a typeahead menu, the CLI for completion.
-- The deadline is 300 ms. A plugin that is late or fails adds nothing and is logged.
+- The deadline is 300 ms, and it includes describing the plugin when its answer is not cached. A plugin that is late, fails or is not described in time adds nothing and is logged; its `describe` keeps running, so the next menu uses the answer.
 
 ### Events
 

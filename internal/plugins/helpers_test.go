@@ -39,6 +39,16 @@ func (b *logBuffer) lines(msg string) []string {
 	return found
 }
 
+func (b *logBuffer) calls(verb string) []string {
+	var found []string
+	for _, line := range strings.Split(b.String(), "\n") {
+		if strings.Contains(line, `msg="plugin call`) && strings.Contains(line, " verb="+verb+" ") {
+			found = append(found, line)
+		}
+	}
+	return found
+}
+
 func newLog() (*slog.Logger, *logBuffer) {
 	buf := &logBuffer{}
 	return slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})), buf
