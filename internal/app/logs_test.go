@@ -120,3 +120,17 @@ func TestLogs_ARefusalIsAWarningAndACancelledCheckIsNotAnError(t *testing.T) {
 		})
 	}
 }
+
+func TestLogs_ArchivingAnArchivedListLogsNoChange(t *testing.T) {
+	ctx := context.Background()
+	svc, logs := loggedServices(t)
+	list, _ := svc.Lists.Create(ctx, "Work", "")
+	for range 2 {
+		if _, err := svc.Lists.SetArchived(ctx, list.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(logs.String(), `msg="list archive state changed"`); n != 1 {
+		t.Errorf("logged %d archive changes, want 1:\n%s", n, logs)
+	}
+}

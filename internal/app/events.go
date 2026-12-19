@@ -78,10 +78,6 @@ func (r Recorder) Author() domain.Author { return r.author }
 
 func (r Recorder) begin() *recording { return &recording{rec: r} }
 
-func (r Recorder) Publish(ctx context.Context, e domain.Event) {
-	r.sink.Publish(ctx, r.stamp(e))
-}
-
 func (r Recorder) stamp(e domain.Event) domain.Event {
 	e.At = r.clock.Now()
 	e.Author = r.author

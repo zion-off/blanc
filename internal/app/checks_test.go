@@ -24,14 +24,14 @@ type checked struct {
 type checkedRace struct {
 	*racer
 	checker *testsupport.Checker
-	itemFixture
+	fixture
 }
 
 func newCheckedRace(t *testing.T, opts ...app.Option) checkedRace {
 	t.Helper()
 	checker := &testsupport.Checker{}
 	r := newRacer(t, append(opts, app.WithChangeChecker(checker))...)
-	return checkedRace{racer: r, checker: checker, itemFixture: newItemFixture(t, r.svc)}
+	return checkedRace{racer: r, checker: checker, fixture: newFixture(t, r.svc)}
 }
 
 func newChecked(t *testing.T, opts ...app.Option) checked {
@@ -221,42 +221,52 @@ func refusedBy(err *app.RefusedError) []app.Refusal {
 	return err.Refusals
 }
 
-type itemFixture struct {
-	work, later domain.List
-	first, last domain.Item
+type fixture struct {
+	work, later, archived domain.List
+	first, last           domain.Item
+	status                domain.Status
 }
 
-func newItemFixture(t *testing.T, svc *app.Services) itemFixture {
+func newFixture(t *testing.T, svc *app.Services) fixture {
 	t.Helper()
 	ctx := context.Background()
 	work, _ := svc.Lists.Create(ctx, "Work", "")
 	later, _ := svc.Lists.Create(ctx, "Later", "")
+	old, _ := svc.Lists.Create(ctx, "Old", "")
+	archived, err := svc.Lists.SetArchived(ctx, old.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := svc.Statuses.Add(ctx, "waiting", "", domain.CategoryOpen)
+	if err != nil {
+		t.Fatal(err)
+	}
 	items := addItems(t, svc, work.ID, "first", "last")
-	return itemFixture{work: work, later: later, first: items[0], last: items[1]}
+	return fixture{work: work, later: later, archived: archived, first: items[0], last: items[1], status: status}
 }
 
-func addNew(ctx context.Context, svc *app.Services, f itemFixture) error {
+func addNew(ctx context.Context, svc *app.Services, f fixture) error {
 	_, err := svc.Items.Add(ctx, f.work.ID, domain.ItemDraft{Title: "new"}, domain.PlaceTop())
 	return err
 }
 
-func moveLastToTop(ctx context.Context, svc *app.Services, f itemFixture) error {
+func moveLastToTop(ctx context.Context, svc *app.Services, f fixture) error {
 	_, err := svc.Items.Move(ctx, f.last.ID, domain.PlaceTop())
 	return err
 }
 
-func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) {
+func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) {
 	cases := []struct {
 		name    string
-		change  func(ctx context.Context, svc *app.Services, f itemFixture) error
+		change  func(ctx context.Context, svc *app.Services, f fixture) error
 		events  []string
-		inspect func(t *testing.T, f itemFixture, e domain.Event)
+		inspect func(t *testing.T, f fixture, e domain.Event)
 	}{
 		{
 			name:   "add",
 			change: addNew,
 			events: []string{domain.EventItemCreated},
-			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
 				if e.Item.ID != 0 || e.Item.Rank != "" || e.Item.Title != "new" || e.Item.ListID != f.work.ID {
 					t.Errorf("item = %+v, want the new item with no id and no rank", e.Item)
 				}
@@ -264,13 +274,13 @@ func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing
 		},
 		{
 			name: "update",
-			change: func(ctx context.Context, svc *app.Services, f itemFixture) error {
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
 				title := "renamed"
 				_, err := svc.Items.Update(ctx, f.first.ID, domain.ItemPatch{Title: &title})
 				return err
 			},
 			events: []string{domain.EventItemUpdated},
-			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
 				if e.Item.Title != "renamed" || e.PreviousItem.Title != "first" {
 					t.Errorf("item = %+v, before = %+v", e.Item, e.PreviousItem)
 				}
@@ -278,12 +288,12 @@ func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing
 		},
 		{
 			name: "toggle",
-			change: func(ctx context.Context, svc *app.Services, f itemFixture) error {
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
 				_, err := svc.Items.Toggle(ctx, f.first.ID)
 				return err
 			},
 			events: []string{domain.EventItemUpdated, domain.EventItemStatusChanged},
-			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
 				if e.Item.Status != domain.StatusDone || e.PreviousStatus != domain.StatusTodo {
 					t.Errorf("item = %+v, previous status %q", e.Item, e.PreviousStatus)
 				}
@@ -293,7 +303,7 @@ func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing
 			name:   "move",
 			change: moveLastToTop,
 			events: []string{domain.EventItemMoved},
-			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
 				if e.Item.Rank != "" || e.PreviousItem.Rank != f.last.Rank || e.PreviousListID != 0 {
 					t.Errorf("item = %+v, before = %+v, previous list %d; want no rank yet and the old rank before", e.Item, e.PreviousItem, e.PreviousListID)
 				}
@@ -301,12 +311,12 @@ func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing
 		},
 		{
 			name: "move to another list",
-			change: func(ctx context.Context, svc *app.Services, f itemFixture) error {
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
 				_, err := svc.Items.MoveToList(ctx, f.first.ID, f.later.ID, domain.PlaceBottom())
 				return err
 			},
 			events: []string{domain.EventItemMoved},
-			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
 				if e.Item.ListID != f.later.ID || e.Item.Rank != "" || e.PreviousListID != f.work.ID {
 					t.Errorf("item = %+v, previous list %d", e.Item, e.PreviousListID)
 				}
@@ -314,13 +324,117 @@ func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing
 		},
 		{
 			name: "delete",
-			change: func(ctx context.Context, svc *app.Services, f itemFixture) error {
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
 				return svc.Items.Delete(ctx, f.last.ID)
 			},
 			events: []string{domain.EventItemDeleted},
-			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
 				if e.Item.ID != f.last.ID || e.Item.Title != "last" {
 					t.Errorf("item = %+v", e.Item)
+				}
+			},
+		},
+		{
+			name: "create a list",
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
+				_, err := svc.Lists.Create(ctx, "New", "")
+				return err
+			},
+			events: []string{domain.EventListCreated},
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
+				if e.List.ID != 0 || e.List.Name != "New" {
+					t.Errorf("list = %+v, want the new list with no id", e.List)
+				}
+			},
+		},
+		{
+			name: "update a list",
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
+				name := "Renamed"
+				_, err := svc.Lists.Update(ctx, f.work.ID, domain.ListPatch{Name: &name})
+				return err
+			},
+			events: []string{domain.EventListUpdated},
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
+				if e.List.Name != "Renamed" || e.PreviousList.Name != "Work" {
+					t.Errorf("list = %+v, before = %+v", e.List, e.PreviousList)
+				}
+			},
+		},
+		{
+			name: "rename a list to its own name in other capitals",
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
+				name := "WORK"
+				_, err := svc.Lists.Update(ctx, f.work.ID, domain.ListPatch{Name: &name})
+				return err
+			},
+			events: []string{domain.EventListUpdated},
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
+				if e.List.Name != "WORK" || e.PreviousList.Name != "Work" {
+					t.Errorf("list = %+v, before = %+v", e.List, e.PreviousList)
+				}
+			},
+		},
+		{
+			name: "archive a list",
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
+				_, err := svc.Lists.SetArchived(ctx, f.work.ID, true)
+				return err
+			},
+			events: []string{domain.EventListArchived},
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
+				if !e.List.Archived || e.PreviousList.Archived {
+					t.Errorf("list = %+v, before = %+v", e.List, e.PreviousList)
+				}
+			},
+		},
+		{
+			name: "restore a list",
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
+				_, err := svc.Lists.SetArchived(ctx, f.archived.ID, false)
+				return err
+			},
+			events: []string{domain.EventListUnarchived},
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
+				if e.List.ID != f.archived.ID || e.List.Archived {
+					t.Errorf("list = %+v", e.List)
+				}
+			},
+		},
+		{
+			name: "delete a list",
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
+				return svc.Lists.Delete(ctx, f.later.ID)
+			},
+			events: []string{domain.EventListDeleted},
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
+				if e.List.ID != f.later.ID {
+					t.Errorf("list = %+v", e.List)
+				}
+			},
+		},
+		{
+			name: "add a status",
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
+				_, err := svc.Statuses.Add(ctx, "review", "", domain.CategoryOpen)
+				return err
+			},
+			events: []string{domain.EventStatusCreated},
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
+				if e.Status.Key != "review" {
+					t.Errorf("status = %+v", e.Status)
+				}
+			},
+		},
+		{
+			name: "remove a status",
+			change: func(ctx context.Context, svc *app.Services, f fixture) error {
+				return svc.Statuses.Remove(ctx, f.status.Key)
+			},
+			events: []string{domain.EventStatusDeleted},
+			inspect: func(t *testing.T, f fixture, e domain.Event) {
+				if e.Status.Key != f.status.Key {
+					t.Errorf("status = %+v", e.Status)
 				}
 			},
 		},
@@ -329,7 +443,7 @@ func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			accepted := newChecked(t, app.WithAuthor(author(t, "claude:abc")))
-			f := newItemFixture(t, accepted.svc)
+			f := newFixture(t, accepted.svc)
 			before := len(accepted.checker.Asked())
 			if err := tc.change(ctx, accepted.svc, f); err != nil {
 				t.Fatal(err)
@@ -346,7 +460,7 @@ func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing
 			tc.inspect(t, f, asked[0][0])
 
 			refused := newChecked(t)
-			f = newItemFixture(t, refused.svc)
+			f = newFixture(t, refused.svc)
 			refused.checker.Answer(app.Verdict{Refusals: []app.Refusal{refusal}})
 			refused.sink.reset()
 			was := snapshot(t, refused.svc)
@@ -368,21 +482,39 @@ func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing
 func TestChecks_AChangeThatPublishesNoEventIsNotChecked(t *testing.T) {
 	cases := []struct {
 		name   string
-		change func(ctx context.Context, svc *app.Services, f itemFixture) error
+		change func(ctx context.Context, svc *app.Services, f fixture) error
+		want   error
 	}{
-		{"move to the place it has", func(ctx context.Context, svc *app.Services, f itemFixture) error {
+		{"move to the place it has", func(ctx context.Context, svc *app.Services, f fixture) error {
 			_, err := svc.Items.Move(ctx, f.first.ID, domain.PlaceAfter(f.first.ID))
 			return err
-		}},
+		}, nil},
+		{"archive an archived list", func(ctx context.Context, svc *app.Services, f fixture) error {
+			_, err := svc.Lists.SetArchived(ctx, f.archived.ID, true)
+			return err
+		}, nil},
+		{"add a status that exists", func(ctx context.Context, svc *app.Services, f fixture) error {
+			_, err := svc.Statuses.Add(ctx, f.status.Key, "", domain.CategoryOpen)
+			return err
+		}, domain.ErrAlreadyExists},
+		{"create a list with a name in use", func(ctx context.Context, svc *app.Services, f fixture) error {
+			_, err := svc.Lists.Create(ctx, "work", "")
+			return err
+		}, domain.ErrAlreadyExists},
+		{"rename a list to a name in use", func(ctx context.Context, svc *app.Services, f fixture) error {
+			name := "Later"
+			_, err := svc.Lists.Update(ctx, f.work.ID, domain.ListPatch{Name: &name})
+			return err
+		}, domain.ErrAlreadyExists},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newChecked(t)
-			f := newItemFixture(t, c.svc)
+			f := newFixture(t, c.svc)
 			c.checker.Answer(app.Verdict{Refusals: []app.Refusal{refusal}})
 			before := len(c.checker.Asked())
-			if err := tc.change(context.Background(), c.svc, f); err != nil {
-				t.Fatalf("error = %v; a change that is not checked cannot be refused", err)
+			if err := tc.change(context.Background(), c.svc, f); !errors.Is(err, tc.want) {
+				t.Fatalf("error = %v, want %v; a change that is not checked cannot be refused", err, tc.want)
 			}
 			if asked := c.checker.Asked()[before:]; len(asked) != 0 {
 				t.Errorf("asked about %v", asked)
@@ -419,7 +551,7 @@ func TestChecks_ASaveThatRacesAnotherIsCheckedAgainstTheRecordItReads(t *testing
 func TestChecks_AddingAndMovingAreCheckedBeforeTheListIsLocked(t *testing.T) {
 	cases := []struct {
 		name   string
-		change func(ctx context.Context, svc *app.Services, f itemFixture) error
+		change func(ctx context.Context, svc *app.Services, f fixture) error
 	}{
 		{"add", addNew},
 		{"move", moveLastToTop},
@@ -427,7 +559,7 @@ func TestChecks_AddingAndMovingAreCheckedBeforeTheListIsLocked(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newChecked(t)
-			f := newItemFixture(t, c.svc)
+			f := newFixture(t, c.svc)
 			var nesting atomic.Bool
 			var nested error
 			c.checker.During(func(ctx context.Context) {
