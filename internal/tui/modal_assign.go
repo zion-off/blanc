@@ -15,10 +15,10 @@ const (
 
 type assignModal struct {
 	closeHook
-	prompt      *inputModal
-	menu        *suggestionMenu
-	seenButtons int
-	log         *slog.Logger
+	prompt *inputModal
+	menu   *suggestionMenu
+	guard  *buttonGuard
+	log    *slog.Logger
 }
 
 func newAssignModal(th *theme, title, current string, submit func(string) tea.Cmd, log *slog.Logger) *assignModal {
@@ -29,7 +29,7 @@ func newAssignModal(th *theme, title, current string, submit func(string) tea.Cm
 		menu:   menu,
 		log:    log,
 	}
-	m.seenButtons = m.buttonRow()
+	m.guard = newButtonGuard("assign", m.buttonRow())
 	return m
 }
 
@@ -84,8 +84,7 @@ func (m *assignModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 		return nil, false
 	}
 	m.prompt.bar.hover = noHover
-	seen := m.seenButtons
-	m.seenButtons = m.buttonRow()
+	m.guard.observe(m.buttonRow())
 	if row := msg.y - assignMenuFirstRow; row >= 0 && row < m.menu.rows() {
 		return m.menuMouse(msg, row)
 	}
@@ -93,10 +92,7 @@ func (m *assignModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 	if msg.y != m.buttonRow() {
 		return nil, false
 	}
-	if msg.kind == mousePress && seen != m.buttonRow() {
-		m.log.Debug("assign dialog button press only pointed; the buttons may have moved under the pointer", "button_row", m.buttonRow(), "seen_row", seen)
-		msg.kind = mouseMotion
-	}
+	msg = m.guard.filter(msg, m.log)
 	msg.y = inputButtonRow
 	return m.prompt.update(msg)
 }
