@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -77,19 +78,21 @@ type editSession struct {
 	pending string
 	err     string
 	widget  fieldWidget
+	menu    *suggestionMenu
 }
 
 type inlineEditor struct {
-	th     *theme
-	saves  itemSaves
-	source itemSource
-	log    *slog.Logger
-	s      *editSession
-	drawn  bool
+	th      *theme
+	saves   itemSaves
+	source  itemSource
+	suggest *suggester
+	log     *slog.Logger
+	s       *editSession
+	drawn   bool
 }
 
-func newInlineEditor(th *theme, saves itemSaves, source itemSource, log *slog.Logger) *inlineEditor {
-	return &inlineEditor{th: th, saves: saves, source: source, log: log}
+func newInlineEditor(th *theme, saves itemSaves, source itemSource, suggest *suggester, log *slog.Logger) *inlineEditor {
+	return &inlineEditor{th: th, saves: saves, source: source, suggest: suggest, log: log}
 }
 
 func (e *inlineEditor) active() bool { return e.s != nil }
@@ -125,7 +128,15 @@ func (e *inlineEditor) begin(req editRequest) tea.Cmd {
 	cmd := e.mount(s, s.initial)
 	e.s = s
 	e.log.Debug("inline edit opened", "field", spec.name, "item_id", req.target.item)
-	return cmd
+	return tea.Batch(cmd, e.offerSuggestions(s, it))
+}
+
+func (e *inlineEditor) offerSuggestions(s *editSession, it domain.Item) tea.Cmd {
+	if s.kind != fieldAssignee {
+		return nil
+	}
+	s.menu = newSuggestionMenu(e.th, s.initial)
+	return e.suggest.load(app.ItemSubject(it), s.menu, func() bool { return e.s == s })
 }
 
 func initialValue(it domain.Item, req editRequest) string {
@@ -177,19 +188,58 @@ func (e *inlineEditor) key(msg tea.KeyPressMsg) tea.Cmd {
 			return e.remove()
 		}
 	}
+	if cmd, handled := e.menuKey(msg); handled {
+		return cmd
+	}
 	if s.widget.commits(msg) {
 		return e.commit()
 	}
+	return e.edit(msg)
+}
+
+func (e *inlineEditor) menuKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	s := e.s
+	if s.menu == nil {
+		return nil, false
+	}
+	outcome, value := s.menu.key(msg)
+	switch outcome {
+	case menuMoved:
+		return nil, true
+	case menuComplete:
+		s.err = ""
+		cmd := e.mount(s, value)
+		s.menu.filter(value)
+		return cmd, true
+	case menuPick:
+		return e.save(value), true
+	}
+	return nil, false
+}
+
+func (e *inlineEditor) edit(msg tea.Msg) tea.Cmd {
+	s := e.s
 	s.err = ""
-	return s.widget.update(msg)
+	cmd := s.widget.update(msg)
+	if s.menu != nil {
+		s.menu.filter(s.widget.value())
+	}
+	return cmd
 }
 
 func (e *inlineEditor) paste(msg tea.PasteMsg) tea.Cmd {
 	if e.s == nil || e.s.phase == phaseSaving {
 		return nil
 	}
-	e.s.err = ""
-	return e.s.widget.update(msg)
+	return e.edit(msg)
+}
+
+func (e *inlineEditor) pick(idx int) tea.Cmd {
+	s := e.s
+	if s == nil || s.phase == phaseSaving || s.menu == nil || idx >= len(s.menu.matches) {
+		return nil
+	}
+	return e.save(s.menu.pick(idx))
 }
 
 func (e *inlineEditor) clickAway() tea.Cmd {
@@ -205,12 +255,16 @@ func (e *inlineEditor) clickAway() tea.Cmd {
 }
 
 func (e *inlineEditor) commit() tea.Cmd {
-	s := e.s
-	if s.kind == fieldMetaKey {
+	if e.s.kind == fieldMetaKey {
 		return e.commitKey()
 	}
+	return e.save(e.s.widget.value())
+}
+
+func (e *inlineEditor) save(text string) tea.Cmd {
+	s := e.s
 	spec := fieldSpecs[s.kind]
-	value := spec.clean(s.widget.value())
+	value := spec.clean(text)
 	if !s.adding && value == s.initial {
 		e.log.Debug("inline edit unchanged", "field", spec.name, "item_id", s.target.item)
 		e.close()
@@ -298,6 +352,16 @@ func (e *inlineEditor) block(width, maxRows int) editorBlock {
 	e.drawn = true
 	lines := e.s.widget.view(width, maxRows)
 	return editorBlock{lines: lines, cursor: clamp(e.s.widget.cursorRow(), 0, len(lines)-1), err: e.s.err}
+}
+
+func (e *inlineEditor) menuLines(width, maxRows, hover int) (lines []string, first, picks int) {
+	menu := e.s.menu
+	if menu == nil {
+		return nil, 0, 0
+	}
+	menu.limit(maxRows)
+	lines = menu.lines(width, hover)
+	return lines, menu.vp.offset, clamp(len(menu.matches)-menu.vp.offset, 0, len(lines))
 }
 
 type workspaceItems struct{ ws *workspace }

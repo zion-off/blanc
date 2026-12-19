@@ -171,7 +171,25 @@ func (p *inspectorPane) editor(it domain.Item, label string) {
 		p.hit(row, indent, p.contentW()-indent, editor)
 	}
 	p.errorRows(b.err, indent)
+	p.suggestions(it, indent)
 	p.reveal(start+b.cursor, len(p.rows)-1)
+}
+
+func (p *inspectorPane) suggestions(it domain.Item, indent int) {
+	hover := noHover
+	if p.hovered(hitInspectorSuggestion) {
+		hover = p.v.hover.index
+	}
+	lines, first, picks := p.v.editor.menuLines(p.contentW()-indent, p.visible-2, hover)
+	for i, line := range lines {
+		row := p.row(func(l *ln) {
+			l.pad(p.t, p.t.card, indent)
+			l.raw(line)
+		})
+		if i < picks {
+			p.hit(row, indent, p.contentW()-indent, p.targetAt(hitInspectorSuggestion, it, first+i))
+		}
+	}
 }
 
 func (p *inspectorPane) errorRows(message string, indent int) {
