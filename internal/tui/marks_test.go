@@ -62,6 +62,27 @@ func dragRowAsync(title, onto string) func(h checkedHarness) {
 
 func noStart(checkedHarness) {}
 
+func addTicket(h checkedHarness) {
+	d := named(h.t, inspectorFields, "metadata")
+	d.open(h)
+	for _, key := range d.submit {
+		h.pressAsync(key)
+	}
+	h.awaitAll(reloadAfterSave, is[jobGraceMsg])
+	if h.m.ov.editor.active() || h.item("w1").Meta["ticket"] != "ENG-1" {
+		h.t.Fatalf("the ticket was not saved:\n%s", h.screen())
+	}
+}
+
+func ticketMarked(h checkedHarness) bool {
+	for _, line := range splitLines(h.screen()) {
+		if strings.Contains(line, "ticket") {
+			return strings.Contains(line, pendingGlyph) && !strings.Contains(line, metaRemoveGlyph)
+		}
+	}
+	return false
+}
+
 func w1BelowW2(h checkedHarness) bool { return slices.Equal(h.titles("Work"), []string{"w2", "w1"}) }
 
 func w1DrawnBelowW2(h checkedHarness) bool { return h.rowOf("w2") < h.rowOf("w1") }
@@ -137,6 +158,17 @@ var changesWithoutADialog = []markedChange{
 			return h.hasRegion(hitRow, func(t hitTarget) bool { return t.item == h.item("w1").ID && t.list == h.list("Home").ID })
 		},
 	},
+	{
+		name:   "remove metadata",
+		start:  addTicket,
+		change: func(h checkedHarness) { h.clickAsync(hitInspectorMetaRemove, nil) },
+		marked: ticketMarked,
+		saved: func(h checkedHarness) bool {
+			_, has := h.item("w1").Meta["ticket"]
+			return !has
+		},
+		shown: func(h checkedHarness) bool { return !h.contains("ticket") },
+	},
 }
 
 func TestMarks_AChangeWithoutADialogMarksWhatItChanges(t *testing.T) {
@@ -175,8 +207,8 @@ func checkMarkOutcomes(t *testing.T, c markedChange) {
 	})
 	t.Run("refusal", func(t *testing.T) {
 		h := newCheckedHarness(t, harnessOpts{})
-		h.checker.Answer(refusal)
 		c.start(h)
+		h.checker.Answer(refusal)
 		c.change(h)
 		h.awaitAll(is[opResultMsg], is[jobGraceMsg])
 		if c.saved(h) || c.shown(h) || c.marked(h) {
@@ -188,8 +220,8 @@ func checkMarkOutcomes(t *testing.T, c markedChange) {
 	})
 	t.Run("failed check", func(t *testing.T) {
 		h := newCheckedHarness(t, harnessOpts{})
-		h.checker.Answer(failedCheck)
 		c.start(h)
+		h.checker.Answer(failedCheck)
 		c.change(h)
 		h.awaitResult()
 		h.await(func(tea.Msg) bool { return c.shown(h) })
@@ -334,4 +366,20 @@ func TestMarks_ASaveThatReloadsNothingClearsItsMarkAtOnce(t *testing.T) {
 	if cmd := h.m.ctl.reloadAfter(reloadPlan{}, j); cmd != nil || h.m.ws.marks.shown(rowMark(1)) {
 		t.Errorf("reload %v, mark shown %v; a save with nothing to reload leaves no mark behind", cmd != nil, h.m.ws.marks.shown(rowMark(1)))
 	}
+}
+
+func TestMarks_AMetadataMarkDimsTheEntryWithAnEllipsisInPlaceOfItsRemoveButton(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("A", "a1")
+	be.items[0].Meta = domain.Meta{"ticket": "ENG-1"}
+	h := newHarnessWith(t, be, harnessOpts{})
+	h.keys("z")
+	h.showMark(metaMark(1, "ticket"))
+	if line := strings.TrimSpace(h.line(h.rowOf("ticket"))); !strings.HasSuffix(line, pendingGlyph) {
+		t.Errorf("key line = %q, want it to end with %q", line, pendingGlyph)
+	}
+	if h.contains(metaRemoveGlyph) || h.hasRegion(hitInspectorMetaRemove, nil) {
+		t.Errorf("the %s button is still there:\n%s", metaRemoveGlyph, h.screen())
+	}
+	fadedOnCard(t, h, "ticket", "ENG-1")
 }

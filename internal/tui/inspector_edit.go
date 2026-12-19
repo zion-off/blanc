@@ -72,7 +72,7 @@ func (c *controller) clickMeta(t hitTarget) tea.Cmd {
 	}
 	if t.kind == hitInspectorMetaRemove {
 		c.log.Info("removing metadata key", "item_id", it.ID, "key", keys[t.index])
-		return c.ops.unsetMeta(t.list, t.item, keys[t.index])
+		return c.marking(metaMark(t.item, keys[t.index])).unsetMeta(t.list, t.item, keys[t.index])
 	}
 	return c.ov.editor.begin(editRequest{target: target, kind: fieldMetaValue, key: keys[t.index]})
 }

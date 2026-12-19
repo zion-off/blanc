@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"image/color"
+
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -20,12 +22,28 @@ func (p *inspectorPane) meta(it domain.Item) {
 }
 
 func (p *inspectorPane) metaEntry(it domain.Item, idx int, key string) {
+	if p.v.marks.shown(metaMark(it.ID, key)) {
+		p.metaRemoving(key, it.Meta[key])
+		return
+	}
 	p.metaRemovableKey(it, idx, key)
 	if p.editing(it, fieldMetaValue, key) {
 		p.editor(it, "")
 		return
 	}
 	p.metaValue(it, idx, it.Meta[key])
+}
+
+func (p *inspectorPane) metaRemoving(key, value string) {
+	t := p.t
+	p.row(func(l *ln) {
+		l.fadedPainter(t, t.card)(t.dim, 0, p.metaKeyCell(key))
+		l.putPending(t, t.card, pendingGlyph)
+	})
+	base, lines := p.metaValueLines(value)
+	for _, line := range lines {
+		p.row(func(l *ln) { l.fadedPainter(t, t.card)(base, 0, line) })
+	}
 }
 
 func (p *inspectorPane) metaKeyCell(key string) string {
@@ -46,11 +64,15 @@ func (p *inspectorPane) metaFixedKey(key string) {
 	p.row(func(l *ln) { l.put(p.t, p.t.dim, p.t.card, 0, p.metaKeyCell(key)) })
 }
 
-func (p *inspectorPane) metaValue(it domain.Item, idx int, value string) {
-	base, lines := p.t.text, wrapText(value, p.contentW())
+func (p *inspectorPane) metaValueLines(value string) (color.Color, []string) {
 	if value == "" {
-		base, lines = p.t.dim, []string{metaEmptyLabel}
+		return p.t.dim, []string{metaEmptyLabel}
 	}
+	return p.t.text, wrapText(value, p.contentW())
+}
+
+func (p *inspectorPane) metaValue(it domain.Item, idx int, value string) {
+	base, lines := p.metaValueLines(value)
 	fg, a := p.t.hoverText(base, p.hoveredAt(hitInspectorMeta, idx))
 	for _, line := range lines {
 		row := p.text(fg, a, line)

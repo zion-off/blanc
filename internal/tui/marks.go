@@ -11,9 +11,12 @@ const (
 
 type markKey struct {
 	item int64
+	meta string
 }
 
 func rowMark(item int64) markKey { return markKey{item: item} }
+
+func metaMark(item int64, key string) markKey { return markKey{item: item, meta: key} }
 
 type mark struct {
 	saves map[*job]bool
