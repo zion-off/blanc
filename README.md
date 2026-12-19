@@ -112,6 +112,7 @@ Read the [documentation](https://zion-off.github.io/blanc/) online, or start wit
 - [Hooks](docs/hooks.md)
 - [Plugins](docs/plugins.md)
 - [Plugin protocol](docs/plugin-protocol.md)
+- [Claude Code](docs/claude-code.md)
 - [Writing a store](docs/writing-a-store.md)
 
 To work on blanc itself, see [Contributing](docs/contributing.md).
