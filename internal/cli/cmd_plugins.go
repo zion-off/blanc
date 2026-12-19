@@ -10,7 +10,7 @@ import (
 	"github.com/zion-off/blanc/internal/plugindist"
 )
 
-const pluginsNotes = "Plugins are read from the releases of the blanc repository on GitHub. Installed programs are looked for as 'blanc-plugin-NAME' in PREFIX/bin, where PREFIX is --prefix, else $BLANC_PREFIX, else ~/.local."
+const pluginsNotes = "Plugins are read from the releases of the blanc repository on GitHub. Installed programs are looked for as 'blanc-plugin-NAME' in PREFIX/bin, where PREFIX is --prefix, else $BLANC_PREFIX, else ~/.local. Enabling a plugin adds its name to plugins in the user configuration file."
 
 type pluginFlags struct {
 	jsonFlag

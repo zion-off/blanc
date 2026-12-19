@@ -144,7 +144,7 @@ func (a *application) runCommand(ctx context.Context, root rootOptions, args []s
 	merged := root.global.Merge(b.global)
 	sess := newSession(a.Opener, merged, merged.Verbose)
 	defer sess.closeInto(&err)
-	call := &Call{Args: cmdArgs, Flags: b.fs, Global: merged, Env: a.Env, session: sess, loader: a.Config, plugins: a.Plugins, keys: a.Keys, repos: a.PluginRepo}
+	call := &Call{Args: cmdArgs, Flags: b.fs, Global: merged, Env: a.Env, session: sess, loader: a.Config, plugins: a.Plugins, keys: a.Keys, repos: a.PluginRepo, editor: a.ConfigEditor}
 	return b.cmd.Run(ctx, call)
 }
 

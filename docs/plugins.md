@@ -17,9 +17,11 @@ An enabled plugin changes three things in blanc:
 
 What the plugin does with an assignment or a change is up to the plugin. The names of a plugin's assignees start with the plugin's name, as in `claude:abc`.
 
-## Enable a plugin
+## Enable and disable a plugin
 
-Add the plugin's name to `plugins` in your user configuration file:
+`blanc plugins enable NAME` and `blanc plugins disable NAME` add a plugin to `plugins` in your user configuration file and remove it again. They change only that line. If the file does not exist, they create it, and if the list cannot be edited safely, for example because it holds a comment, they change nothing and tell you to edit it by hand. Disabling a plugin leaves its program installed.
+
+You can also edit the file yourself:
 
 ```toml
 plugins = ["claude"]

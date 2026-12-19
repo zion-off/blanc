@@ -37,6 +37,7 @@ type Call struct {
 	plugins PluginCatalog
 	keys    KeyCatalog
 	repos   PluginRepoFactory
+	editor  ConfigEditor
 }
 
 func (c *Call) Runtime(ctx context.Context) (Runtime, error) { return c.session.Runtime(ctx) }
