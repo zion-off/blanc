@@ -18,7 +18,7 @@ var testSuggestions = []app.Suggestion{
 
 func offeredMenu(typed string) *suggestionMenu {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), typed)
-	menu.offer(testSuggestions)
+	menu.update(testSuggestions)
 	return menu
 }
 
@@ -143,7 +143,7 @@ func TestSuggestionMenu_RowsShowLabelAssigneeAndDetail(t *testing.T) {
 
 func TestSuggestionMenu_LabelKeepsMostOfANarrowRow(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.offer(testSuggestions)
+	menu.update(testSuggestions)
 	rows := menu.lines(20, noHover)
 	if first := ansi.Strip(rows[0]); !strings.Contains(first, "Write the r") || textWidth(first) != 20 {
 		t.Fatalf("first row = %q, want the label to keep most of the width", first)
@@ -163,13 +163,13 @@ func manySuggestions(n int) []app.Suggestion {
 
 func TestSuggestionMenu_ShowsAScrollbarOnlyWhenThereAreMoreMatchesThanRows(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.offer(manySuggestions(3))
+	menu.update(manySuggestions(3))
 	for _, line := range menu.lines(30, noHover) {
 		if strings.Contains(ansi.Strip(line), scrollThumb) {
 			t.Fatalf("a menu that fits shows a scrollbar: %q", ansi.Strip(line))
 		}
 	}
-	menu.offer(manySuggestions(20))
+	menu.update(manySuggestions(20))
 	thumbs := 0
 	for _, line := range menu.lines(30, noHover) {
 		if textWidth(line) != 30 {
@@ -184,7 +184,7 @@ func TestSuggestionMenu_ShowsAScrollbarOnlyWhenThereAreMoreMatchesThanRows(t *te
 
 func TestSuggestionMenu_TheThumbMovesDownAsTheMenuScrolls(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.offer(manySuggestions(20))
+	menu.update(manySuggestions(20))
 	first := thumbRow(menu)
 	menu.scroll(100)
 	last := thumbRow(menu)
@@ -204,7 +204,7 @@ func thumbRow(menu *suggestionMenu) int {
 
 func TestSuggestionMenu_ScrollReportsWhetherItMoved(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.offer(manySuggestions(20))
+	menu.update(manySuggestions(20))
 	if menu.scroll(-1) {
 		t.Fatal("scrolling up from the top moved the menu")
 	}
@@ -266,5 +266,31 @@ func TestInlineAssign_WheelPastEitherEndOfTheMenuScrollsTheInspector(t *testing.
 	wheelOverMenu(false)
 	if inspector() >= scrolled {
 		t.Fatalf("at the top of the menu the wheel must scroll the inspector back, offset %d then %d:\n%s", scrolled, inspector(), h.screen())
+	}
+}
+
+func TestSuggestionMenu_AnUpdateKeepsTheSelectionOnItsAssignee(t *testing.T) {
+	menu := offeredMenu("")
+	menuKey(menu, "down")
+	menuKey(menu, "down")
+	arrived := append([]app.Suggestion{{Assignee: "early:x", Label: "Early plugin"}}, testSuggestions...)
+	menu.update(arrived)
+	if out, value := menuKey(menu, "enter"); out != menuPick || value != "ci:build" {
+		t.Fatalf("enter after an update = %v %q, want the suggestion that was selected", out, value)
+	}
+	menu.update(testSuggestions[2:])
+	if menu.selected != noSelection {
+		t.Fatalf("selection = %d after its assignee left the list, want none", menu.selected)
+	}
+}
+
+func TestSuggestionMenu_AnUpdateKeepsTheSelectedRowInView(t *testing.T) {
+	menu := offeredMenu("")
+	menu.limit(3)
+	menuKey(menu, "up")
+	arrived := append([]app.Suggestion{{Assignee: "p:1"}, {Assignee: "p:2"}, {Assignee: "p:3"}}, testSuggestions...)
+	menu.update(arrived)
+	if text := ansi.Strip(strings.Join(menu.lines(30, noHover), "\n")); !strings.Contains(text, "sam") {
+		t.Fatalf("the selected row scrolled out of view after the update:\n%s", text)
 	}
 }
