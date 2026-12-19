@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,7 +12,11 @@ import (
 
 type Plugin = plugins.Spec
 
-const pluginKeys = "command, timeout and menu_timeout"
+var pluginKeys = listed(append([]string{"command"}, plugins.LimitKeys()...))
+
+func listed(words []string) string {
+	return strings.Join(words[:len(words)-1], ", ") + " and " + words[len(words)-1]
+}
 
 func parsePlugins(rawEnabled, rawTables any) ([]Plugin, error) {
 	enabled, err := pluginNames(rawEnabled)
@@ -93,20 +98,15 @@ func parsePluginTable(name string, raw map[string]any) (Plugin, error) {
 				return Plugin{}, domain.Invalid("plugin.%s.command must be the name or path of a program", name)
 			}
 			spec.Command = command
-		case "timeout":
-			d, err := pluginDuration(name, key, value)
-			if err != nil {
-				return Plugin{}, err
-			}
-			spec.Timeout = d
-		case "menu_timeout":
-			d, err := pluginDuration(name, key, value)
-			if err != nil {
-				return Plugin{}, err
-			}
-			spec.MenuLimit = d
 		default:
-			return Plugin{}, domain.Invalid("plugin.%s.%s: unknown key; a plugin takes only %s, and reads any settings of its own from its own configuration", name, key, pluginKeys)
+			if !slices.Contains(plugins.LimitKeys(), key) {
+				return Plugin{}, domain.Invalid("plugin.%s.%s: unknown key; a plugin takes only %s, and reads any settings of its own from its own configuration", name, key, pluginKeys)
+			}
+			d, err := pluginDuration(name, key, value)
+			if err != nil {
+				return Plugin{}, err
+			}
+			spec.SetLimit(key, d)
 		}
 	}
 	if err := spec.Validate(); err != nil {

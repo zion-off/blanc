@@ -40,17 +40,38 @@ func (s Spec) Validate() error {
 	if err := ValidateName(s.Name); err != nil {
 		return err
 	}
-	if err := s.nonNegative("timeout", s.Timeout); err != nil {
-		return err
-	}
-	return s.nonNegative("menu_timeout", s.MenuLimit)
-}
-
-func (s Spec) nonNegative(key string, d time.Duration) error {
-	if d < 0 {
-		return domain.Invalid("plugin.%s: %s must not be negative", s.Name, key)
+	for _, l := range limits {
+		if *l.field(&s) < 0 {
+			return domain.Invalid("plugin.%s: %s must not be negative", s.Name, l.key)
+		}
 	}
 	return nil
+}
+
+type limit struct {
+	key   string
+	field func(*Spec) *time.Duration
+}
+
+var limits = []limit{
+	{"timeout", func(s *Spec) *time.Duration { return &s.Timeout }},
+	{"menu_timeout", func(s *Spec) *time.Duration { return &s.MenuLimit }},
+}
+
+func LimitKeys() []string {
+	keys := make([]string, len(limits))
+	for i, l := range limits {
+		keys[i] = l.key
+	}
+	return keys
+}
+
+func (s *Spec) SetLimit(key string, d time.Duration) {
+	for _, l := range limits {
+		if l.key == key {
+			*l.field(s) = d
+		}
+	}
 }
 
 func (s Spec) Program() string {
