@@ -220,6 +220,21 @@ func TestEvents_ArchivingPublishesOnlyOnChange(t *testing.T) {
 	}
 }
 
+func TestEvents_AMoveToThePlaceAnItemHasPublishesNothing(t *testing.T) {
+	ctx := context.Background()
+	svc, sink := newObservedServices(t)
+	list, _ := svc.Lists.Create(ctx, "Work", "")
+	item := addItems(t, svc, list.ID, "one")[0]
+	sink.reset()
+
+	if _, err := svc.Items.Move(ctx, item.ID, domain.PlaceAfter(item.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if names := sink.names(); len(names) != 0 {
+		t.Errorf("events = %v, want none for a move that changes nothing", names)
+	}
+}
+
 func TestLists_SetArchivedFailsForMissingList(t *testing.T) {
 	svc, sink := newObservedServices(t)
 	if _, err := svc.Lists.SetArchived(context.Background(), 404, true); !errors.Is(err, domain.ErrNotFound) {
