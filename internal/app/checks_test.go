@@ -92,6 +92,7 @@ func TestChecks_TheAnswerDecidesWhetherTheChangeIsSaved(t *testing.T) {
 		saved    bool
 		err      string
 		refusals []app.Refusal
+		reported []string
 	}{
 		{
 			name:    "accepted",
@@ -112,6 +113,24 @@ func TestChecks_TheAnswerDecidesWhetherTheChangeIsSaved(t *testing.T) {
 			},
 			err:      "claude refused: Session abc has ended; ci refused: Checks are running",
 			refusals: []app.Refusal{refusal, {Source: "ci", Reason: "Checks are running"}},
+		},
+		{
+			name: "failed",
+			arrange: func(_ *testing.T, c *testsupport.Checker) context.Context {
+				c.Answer(app.Verdict{Failures: []app.FailedCheck{{Source: "claude", Reason: "timed out after 5s"}}})
+				return context.Background()
+			},
+			saved:    true,
+			reported: []string{"saved without claude's check: timed out after 5s"},
+		},
+		{
+			name: "refused by one plugin while another failed",
+			arrange: func(_ *testing.T, c *testsupport.Checker) context.Context {
+				c.Answer(app.Verdict{Refusals: []app.Refusal{refusal}, Failures: []app.FailedCheck{{Source: "ci", Reason: "exited with status 1"}}})
+				return context.Background()
+			},
+			err:      "claude refused: Session abc has ended",
+			refusals: []app.Refusal{refusal},
 		},
 		{
 			name:    "cancelled while checking",
@@ -143,8 +162,11 @@ func TestChecks_TheAnswerDecidesWhetherTheChangeIsSaved(t *testing.T) {
 					return nil
 				}
 			})
+			var reported []string
+			saveCtx := app.WithFailedChecks(tc.arrange(t, r.checker), func(fc app.FailedCheck) { reported = append(reported, fc.String()) })
+
 			title := "New"
-			_, err := r.svc.Items.Update(tc.arrange(t, r.checker), item.ID, domain.ItemPatch{Title: &title})
+			_, err := r.svc.Items.Update(saveCtx, item.ID, domain.ItemPatch{Title: &title})
 
 			if got := errorText(err); got != tc.err {
 				t.Errorf("error = %q, want %q", got, tc.err)
@@ -160,10 +182,28 @@ func TestChecks_TheAnswerDecidesWhetherTheChangeIsSaved(t *testing.T) {
 			if published := len(sink.names()) > 0; published != tc.saved {
 				t.Errorf("published %v, want events only for a saved change", sink.names())
 			}
+			if !slices.Equal(reported, tc.reported) {
+				t.Errorf("reported %q, want %q", reported, tc.reported)
+			}
 			if asked := len(r.checker.Asked()) - before; asked != 1 {
 				t.Errorf("asked %d times, want once", asked)
 			}
 		})
+	}
+}
+
+func TestChecks_AFailedCheckIsReportedOnlyWhenTheChangeIsSaved(t *testing.T) {
+	r := newCheckedRace(t)
+	r.checker.Answer(app.Verdict{Failures: []app.FailedCheck{{Source: "claude", Reason: "timed out after 5s"}}})
+	r.hooks.set(func(h *hooks) { h.itemWrite = func(domain.Item) error { return errors.New("disk full") } })
+	var reported []app.FailedCheck
+	ctx := app.WithFailedChecks(context.Background(), func(f app.FailedCheck) { reported = append(reported, f) })
+	title := "New"
+	if _, err := r.svc.Items.Update(ctx, r.first.ID, domain.ItemPatch{Title: &title}); err == nil {
+		t.Fatal("the update was saved although the store failed")
+	}
+	if len(r.checker.Asked()) == 0 || len(reported) != 0 {
+		t.Errorf("asked %d times, reported %+v; a change that was not saved must not be reported as saved without a check", len(r.checker.Asked()), reported)
 	}
 }
 
