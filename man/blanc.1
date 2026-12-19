@@ -595,6 +595,14 @@ The default is
 Log file.
 The default is
 .IR ~/.local/state/blanc/blanc.log .
+.TP
+.I $XDG_STATE_HOME/blanc/plugins.json
+What each plugin answered to
+.BR describe ,
+kept until its program changes.
+Deleting the file makes blanc ask again.
+The default is
+.IR ~/.local/state/blanc/plugins.json .
 .SH CONFIGURATION
 The config file is TOML.
 .TP
