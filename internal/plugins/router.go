@@ -72,8 +72,7 @@ func (p *plugin) mayWant(d delivery) bool {
 	if known && !desc.supported() {
 		return false
 	}
-	_, _, ok := p.route(d, !known || desc.subscribes(d.name))
-	return ok
+	return p.wants(d, !known || desc.subscribes(d.name))
 }
 
 func (r *Router) enqueue(p *plugin, q queued) {
@@ -117,20 +116,17 @@ func (r *Router) deliver(ctx context.Context, p *plugin, d delivery) {
 	if !p.ready(ctx) {
 		return
 	}
-	assigneeID, beforeID, ok := p.route(d, p.description(ctx).subscribes(d.name))
-	if !ok {
+	if !p.wants(d, p.description(ctx).subscribes(d.name)) {
 		return
 	}
 	if r.interrupted() {
 		r.skipped(ctx, p, d)
 		return
 	}
-	input := d.payload
-	input.AssigneeID, input.BeforeAssigneeID = assigneeID, beforeID
 	p.call(ctx, exchange{
 		verb:  "event",
 		limit: p.spec.CallTimeout(),
-		input: input,
+		input: p.payload(d),
 		attrs: []any{"event", d.name, "waited", time.Since(d.queued)},
 	})
 }

@@ -57,16 +57,25 @@ func newDelivery(e domain.Event) delivery {
 	return d
 }
 
-func (p *plugin) route(d delivery, subscribed bool) (assigneeID, beforeID string, ok bool) {
-	if d.author == "plugin:"+p.spec.Name {
-		return "", "", false
+func (p *plugin) authored(d delivery) bool { return d.author == "plugin:"+p.spec.Name }
+
+func (p *plugin) wants(d delivery, subscribed bool) bool {
+	if p.authored(d) {
+		return false
 	}
-	assigneeID, ownsNew := p.owns(d.assignee)
+	_, ownsNew := p.owns(d.assignee)
 	if ownsNew && d.author == d.assignee {
-		return "", "", false
+		return false
 	}
-	beforeID, ownsOld := p.owns(d.before)
-	return assigneeID, beforeID, ownsNew || ownsOld || subscribed
+	_, ownsOld := p.owns(d.before)
+	return ownsNew || ownsOld || subscribed
+}
+
+func (p *plugin) payload(d delivery) eventPayload {
+	input := d.payload
+	input.AssigneeID, _ = p.owns(d.assignee)
+	input.BeforeAssigneeID, _ = p.owns(d.before)
+	return input
 }
 
 type changes []string
