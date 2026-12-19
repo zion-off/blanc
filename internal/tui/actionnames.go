@@ -22,6 +22,7 @@ const (
 	nameAddEnd        = "add-end"
 	nameEditTitle     = "edit-title"
 	nameEditNotes     = "edit-notes"
+	nameEditMeta      = "edit-meta"
 	nameMoveItemDown  = "move-item-down"
 	nameMoveItemUp    = "move-item-up"
 	nameStatusPicker  = "status-picker"

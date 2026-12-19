@@ -321,6 +321,7 @@ func TestBindings_CardViewActionsAreRegisteredWithTheirDefaultKeys(t *testing.T)
 		"filter":          {"/"},
 		"move-to-list":    {"m"},
 		"assign":          {"A"},
+		"edit-meta":       {"M"},
 	}
 	got := map[string][]string{}
 	for _, b := range Bindings(nil) {

@@ -49,6 +49,8 @@ func (c *controller) performItems(a action) tea.Cmd {
 		return c.promptEditTitle(a)
 	case actEditNotes:
 		return c.promptEditNotes(a)
+	case actEditMeta:
+		return c.promptEditMeta(a)
 	case actAssign:
 		return c.promptAssign(a)
 	case actDelete:

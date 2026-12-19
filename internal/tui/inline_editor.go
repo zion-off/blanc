@@ -279,6 +279,15 @@ func (e *inlineEditor) endFrame() {
 	}
 }
 
+func (e *inlineEditor) pendingKey(t editTarget) (kind fieldKind, key string, ok bool) {
+	s, found := e.at(t)
+	if !found {
+		return 0, "", false
+	}
+	pending := s.kind == fieldMetaKey || (s.kind == fieldMetaValue && s.adding)
+	return s.kind, s.key, pending
+}
+
 type editorBlock struct {
 	lines  []string
 	cursor int
