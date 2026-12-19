@@ -119,8 +119,8 @@ func (p *plugin) describe(ctx context.Context, key cacheKey) description {
 		}
 	}
 	var a answer
-	err := p.call(ctx, exchange{verb: "describe", limit: describeTimeout, decode: func(out []byte) ([]any, error) {
-		parsed, err := parseAnswer(out)
+	err := p.call(ctx, exchange{verb: "describe", limit: describeTimeout, decode: func(value []byte) ([]any, error) {
+		parsed, err := parseAnswer(value)
 		if err != nil {
 			return nil, err
 		}

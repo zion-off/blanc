@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zion-off/blanc/internal/proc"
 	"github.com/zion-off/blanc/internal/testsupport"
 )
 
@@ -139,7 +138,7 @@ func TestCall_InvalidOutputIsAFailureThatDoesNotLogTheOutput(t *testing.T) {
 func TestProcessExecutor_RunsTheProgramWithoutAShell(t *testing.T) {
 	testsupport.RequirePOSIX(t)
 	dir := t.TempDir()
-	path := writeScript(t, dir, "blanc-plugin-ci", `printf '%s\n' "$#" "$1" "$2" "$BLANC_AUTHOR" "$BLANC_IN_HOOK" "$INHERITED"; cat`)
+	path := writeScript(t, dir, "blanc-plugin-ci", `printf '["%s","%s","%s","%s","%s","%s",%s]' "$#" "$1" "$2" "$BLANC_AUTHOR" "$BLANC_IN_HOOK" "$INHERITED" "$(cat)"`)
 	t.Setenv("BLANC_AUTHOR", "claude:abc")
 	t.Setenv("INHERITED", "kept")
 	log, _ := newLog()
@@ -152,7 +151,7 @@ func TestProcessExecutor_RunsTheProgramWithoutAShell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "2\nrun\na; touch pwned\nplugin:ci\n1\nkept\n\"in\""; string(out) != want {
+	if want := `["2","run","a; touch pwned","plugin:ci","1","kept","in"]`; string(out) != want {
 		t.Errorf("plugin saw %q, want %q", out, want)
 	}
 	if _, err := os.Stat("pwned"); err == nil {
@@ -268,13 +267,14 @@ func TestProcessExecutor_BoundsStandardOutputAndError(t *testing.T) {
 	testsupport.RequirePOSIX(t)
 	dir := t.TempDir()
 	path := writeScript(t, dir, "blanc-plugin-loud", "head -c 2000000 /dev/zero; head -c 100000 /dev/zero >&2\n")
-	stdout := proc.NewBuffer(stdoutLimit)
+	stdout := newOutput(stdoutLimit, newRecordedReports())
 	res, err := processExecutor{}.execute(context.Background(), invocation{path: path, stdout: stdout})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(stdout.Bytes()) != stdoutLimit || len(res.stderr) != stderrLimit || !stdout.Truncated() {
-		t.Errorf("kept %d bytes of stdout and %d of stderr, truncated %v", len(stdout.Bytes()), len(res.stderr), stdout.Truncated())
+	stdout.close()
+	if len(res.stderr) != stderrLimit || !stdout.cut {
+		t.Errorf("kept %d bytes of stderr, cut the output %v", len(res.stderr), stdout.cut)
 	}
 }
 
@@ -328,5 +328,43 @@ func TestCall_TheCallersDeadlineIsATimeoutLoggedAsAWarning(t *testing.T) {
 	}
 	if lines := logs.calls("suggest"); len(lines) != 1 || !strings.Contains(lines[0], `outcome="timed out"`) || !strings.Contains(lines[0], "level=WARN") {
 		t.Errorf("log = %q, want a timeout at warn level, not a cancel", lines)
+	}
+}
+
+func TestCall_DecodesTheResultThatFollowsTheReports(t *testing.T) {
+	exec := &fakeExecutor{reply: func(context.Context, string, []string, []byte) (fakeReply, error) {
+		return fakeReply{stdout: "{\"progress\":\"one\"}\n{\n  \"message\": \"Sent\"\n}\n"}, nil
+	}}
+	log, _ := newLog()
+	p := newSet([]Spec{{Name: "ci"}}, Settings{}, log, exec, foundAt("/p")).plugins[0]
+	var decoded []byte
+	err := p.call(context.Background(), exchange{verb: "run", action: "x", limit: time.Second, decode: func(value []byte) ([]any, error) {
+		decoded = value
+		return nil, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := compact(t, decoded), `{"message":"Sent"}`; got != want {
+		t.Errorf("decoded %q, want the result after the report, %q", got, want)
+	}
+}
+
+func TestCall_LogsEachReportWithThePluginVerbAndAction(t *testing.T) {
+	exec := &fakeExecutor{reply: func(context.Context, string, []string, []byte) (fakeReply, error) {
+		return fakeReply{stdout: "{\"progress\":\"Looking up session abc\"}\n{\"progress\":\"one\\ntwo\"}\n{\"message\":\"Sent\"}\n"}, nil
+	}}
+	log, logs := newLog()
+	p := newSet([]Spec{{Name: "ci"}}, Settings{}, log, exec, foundAt("/p")).plugins[0]
+	if err := p.call(context.Background(), exchange{verb: "run", action: "start", limit: time.Second}); err != nil {
+		t.Fatal(err)
+	}
+	reported := logs.lines("plugin reported progress")
+	if len(reported) != 1 || !strings.Contains(reported[0], "level=DEBUG") || !strings.Contains(reported[0], "plugin=ci verb=run action=start") || !strings.Contains(reported[0], `progress="Looking up session abc"`) {
+		t.Errorf("reported = %q", reported)
+	}
+	dropped := logs.lines("plugin progress dropped: not one line of text")
+	if len(dropped) != 1 || !strings.Contains(dropped[0], "level=WARN") || !strings.Contains(dropped[0], "plugin=ci verb=run action=start") || !strings.Contains(dropped[0], `value="\"one\\ntwo\""`) {
+		t.Errorf("dropped = %q", dropped)
 	}
 }

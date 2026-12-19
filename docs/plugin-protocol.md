@@ -39,7 +39,7 @@ A plugin therefore cannot offer an assignee in another plugin's namespace.
 
 ## Calls
 
-blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit, a timeout, or output that is not valid JSON, has a field of the wrong type or exceeds 1 MiB is a failure: it is logged, and never fails or blocks the command that caused it.
+blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit, a timeout, or output that is not valid JSON, continues after the result, has a field of the wrong type or exceeds 1 MiB is a failure: it is logged, and never fails or blocks the command that caused it.
 
 blanc reads the output until the plugin exits, and stops 100 ms later. A process the plugin leaves running should redirect its standard output and standard error (`cmd >/dev/null 2>&1 &`), or blanc stops reading what it writes. A process that must outlive a call should start its own session (`setsid`): a call that reaches its deadline, or a menu call whose menu is closed or that is still running when blanc quits, is killed with its process group, and a child still holding the output open is killed with it, even when the call itself succeeded.
 
@@ -60,6 +60,22 @@ Subject  {kind: "item", item: Item, assignee_id} | {kind: "list", list: List, as
 ```
 
 `assignee_id` is the id the plugin owns on that record, or empty. `query` is the text typed when blanc asked; a plugin may use it or ignore it, because blanc filters the merged suggestions again as the user types.
+
+### Progress reports
+
+Any call can say what it is doing while it runs. Standard output is a stream of JSON values. A value that is an object whose only key is `progress` is a *report*, and its value is one line of text:
+
+```text
+{"progress":"Looking up session abc"}
+{"progress":"Sending the brief"}
+{"message":"Brief sent"}
+```
+
+A plugin may print any number of reports, and at most one other value, the *result*, may follow them. Output that continues after the result is invalid. Output with reports and no result means "nothing to say", the same as no output. blanc decodes the values as they arrive, so a result can still span several lines. The 1 MiB limit covers the whole output, reports included.
+
+Print each report on its own line and flush standard output after it. Shell `echo` flushes on its own, but many languages buffer output that goes to a pipe, and without a flush blanc sees every report at once when the plugin exits.
+
+blanc logs every report at debug level, with the plugin, the verb and the action. It drops a report whose value is not one line of text and logs a warning that shows the value.
 
 ### Suggestions
 

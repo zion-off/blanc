@@ -47,11 +47,11 @@ func (a *Actions) Actions(ctx context.Context, subject app.Subject) ([]app.Actio
 		limit: p.spec.MenuTimeout(),
 		since: started,
 		input: actionsInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject)},
-		decode: func(stdout []byte) ([]any, error) {
+		decode: func(value []byte) ([]any, error) {
 			var out struct {
 				Actions []offeredAction `json:"actions"`
 			}
-			if err := decodeJSON(stdout, &out); err != nil {
+			if err := decodeJSON(value, &out); err != nil {
 				return nil, err
 			}
 			var dropped []string
@@ -110,11 +110,11 @@ func (a *Actions) Run(ctx context.Context, subject app.Subject, action app.Actio
 		action: action.ID,
 		limit:  p.spec.CallTimeout(),
 		input:  in,
-		decode: func(stdout []byte) ([]any, error) {
+		decode: func(value []byte) ([]any, error) {
 			var out struct {
 				Message string `json:"message"`
 			}
-			if err := decodeJSON(stdout, &out); err != nil {
+			if err := decodeJSON(value, &out); err != nil {
 				return nil, err
 			}
 			message = strings.TrimSpace(out.Message)

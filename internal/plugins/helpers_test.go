@@ -3,6 +3,7 @@ package plugins
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -121,4 +122,16 @@ func envValue(env []string, key string) string {
 		}
 	}
 	return value
+}
+
+func compact(t *testing.T, value []byte) string {
+	t.Helper()
+	if value == nil {
+		return ""
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, value); err != nil {
+		t.Fatalf("result %q is not JSON: %v", value, err)
+	}
+	return buf.String()
 }
