@@ -1,0 +1,89 @@
+name: claude-code-plugin
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/claude-code/**"
+      - "cmd/blanc/**"
+      - "internal/**"
+      - "go.mod"
+      - "go.sum"
+      - "docs/plugin-protocol.md"
+      - ".github/workflows/claude-code-plugin.yml"
+  pull_request:
+    types: [opened, reopened, synchronize]
+    paths:
+      - "plugins/claude-code/**"
+      - "cmd/blanc/**"
+      - "internal/**"
+      - "go.mod"
+      - "go.sum"
+      - "docs/plugin-protocol.md"
+      - ".github/workflows/claude-code-plugin.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claude-code-plugin-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: plugins/claude-code
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: plugins/claude-code/go.mod
+      - name: Format and vet
+        run: make vet
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: plugins/claude-code
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: plugins/claude-code/go.mod
+      - name: Test
+        run: make test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: plugins/claude-code
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: plugins/claude-code/go.mod
+      - name: Test against blanc built from this checkout
+        run: make e2e
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: plugins/claude-code
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: plugins/claude-code/go.mod
+      - name: Build
+        run: make build
+      - name: Smoke test
+        run: echo '' | ./bin/blanc-plugin-claude describe
