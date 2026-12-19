@@ -25,13 +25,12 @@ type suggester struct {
 func (s *suggester) load(subject app.Subject, to *suggestionMenu, live func() bool) tea.Cmd {
 	return func() tea.Msg {
 		started := time.Now()
-		all, err := s.assignees.Suggest(s.menus, subject, "")
-		if err != nil {
-			s.log.Warn("assignee suggestions unavailable", "error", err, "took", time.Since(started))
-			return nil
+		var last app.SuggestionUpdate
+		for update := range s.assignees.Suggest(s.menus, subject, "") {
+			last = update
 		}
-		s.log.Debug("assignee suggestions loaded", "count", len(all), "took", time.Since(started))
-		return suggestionsMsg{to: to, live: live, all: all}
+		s.log.Debug("assignee suggestions loaded", "count", len(last.All), "took", time.Since(started))
+		return suggestionsMsg{to: to, live: live, all: last.All}
 	}
 }
 
