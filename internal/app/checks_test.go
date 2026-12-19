@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -136,6 +137,22 @@ func TestChecks_TheAnswerDecidesWhetherTheChangeIsSaved(t *testing.T) {
 			name:    "cancelled while checking",
 			arrange: cancelledWhileChecking,
 			err:     "context canceled",
+		},
+		{
+			name: "stopped while checking",
+			arrange: func(t *testing.T, c *testsupport.Checker) context.Context {
+				stop := make(chan struct{})
+				c.During(func(ctx context.Context) {
+					close(stop)
+					select {
+					case <-ctx.Done():
+					case <-time.After(2 * time.Second):
+						t.Error("the stop did not end the checks")
+					}
+				})
+				return app.WithCheckStop(context.Background(), stop)
+			},
+			err: "context canceled",
 		},
 		{
 			name: "past the caller's deadline while checking",
@@ -477,6 +494,72 @@ func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) 
 			}
 		})
 	}
+}
+
+func TestChecks_AStopThatComesBeforeTheChecksEndStopsTheSave(t *testing.T) {
+	cases := []struct {
+		name    string
+		arrange func(r checkedRace, stop chan struct{})
+	}{
+		{"before the check starts", func(_ checkedRace, stop chan struct{}) { close(stop) }},
+		{"during the read before the check", func(r checkedRace, stop chan struct{}) {
+			r.hooks.set(func(h *hooks) { h.itemRead = once(func() { close(stop) }) })
+		}},
+		{"during a check that returns at once", func(r checkedRace, stop chan struct{}) {
+			r.checker.During(func(context.Context) { close(stop) })
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			r := newCheckedRace(t)
+			stop := make(chan struct{})
+			tc.arrange(r, stop)
+			title := "retitled"
+			if _, err := r.svc.Items.Update(app.WithCheckStop(ctx, stop), r.first.ID, domain.ItemPatch{Title: &title}); !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want the save stopped", err)
+			}
+			if got, _ := r.other.Items.Get(ctx, r.first.ID); got.Title == title {
+				t.Error("the change was saved after its checks were stopped")
+			}
+		})
+	}
+}
+
+func TestChecks_StoppingTheChecksAfterTheyAcceptDoesNotStopTheSave(t *testing.T) {
+	ctx := context.Background()
+	r := newCheckedRace(t)
+	it := r.first
+	stop := make(chan struct{})
+	r.hooks.set(func(h *hooks) {
+		h.itemWrite = func(domain.Item) error {
+			close(stop)
+			time.Sleep(20 * time.Millisecond)
+			return nil
+		}
+	})
+	title := "retitled"
+	if _, err := r.svc.Items.Update(app.WithCheckStop(ctx, stop), it.ID, domain.ItemPatch{Title: &title}); err != nil {
+		t.Fatalf("the save failed after its checks accepted: %v", err)
+	}
+	if got, _ := r.other.Items.Get(ctx, it.ID); got.Title != title {
+		t.Errorf("title = %q, want %q", got.Title, title)
+	}
+}
+
+func TestChecks_AStopThatNeverComesLeavesNothingRunning(t *testing.T) {
+	ctx := context.Background()
+	c := newChecked(t)
+	f := newFixture(t, c.svc)
+	stop := make(chan struct{})
+	before := runtime.NumGoroutine()
+	for i := range 50 {
+		title := fmt.Sprintf("title %d", i)
+		if _, err := c.svc.Items.Update(app.WithCheckStop(ctx, stop), f.first.ID, domain.ItemPatch{Title: &title}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testsupport.Eventually(t, "the goroutines of 50 saves that waited for a stop ending", func() bool { return runtime.NumGoroutine() <= before+10 })
 }
 
 func TestChecks_AChangeThatPublishesNoEventIsNotChecked(t *testing.T) {

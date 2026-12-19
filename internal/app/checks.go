@@ -59,6 +59,44 @@ func reportFailedCheck(ctx context.Context, f FailedCheck) {
 	}
 }
 
+type checkStopKey struct{}
+
+func WithCheckStop(ctx context.Context, stop <-chan struct{}) context.Context {
+	return context.WithValue(ctx, checkStopKey{}, stop)
+}
+
+func checkStop(ctx context.Context) (<-chan struct{}, bool) {
+	stop, ok := ctx.Value(checkStopKey{}).(<-chan struct{})
+	return stop, ok
+}
+
+func checkContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	checking, cancel := context.WithCancel(ctx)
+	if stop, ok := checkStop(ctx); ok {
+		go func() {
+			select {
+			case <-stop:
+				cancel()
+			case <-checking.Done():
+			}
+		}()
+	}
+	return checking, cancel
+}
+
+func checksStopped(ctx context.Context) bool {
+	stop, ok := checkStop(ctx)
+	if !ok {
+		return false
+	}
+	select {
+	case <-stop:
+		return true
+	default:
+		return false
+	}
+}
+
 type noChecks struct{}
 
 func (noChecks) Check(context.Context, []domain.Event) Verdict { return Verdict{} }
@@ -75,9 +113,14 @@ func (c *recording) check(ctx context.Context, events ...domain.Event) error {
 	for i, e := range events {
 		stamped[i] = c.rec.stamp(e)
 	}
-	verdict := c.rec.checker.Check(ctx, stamped)
-	if err := ctx.Err(); err != nil {
+	checking, cancel := checkContext(ctx)
+	defer cancel()
+	verdict := c.rec.checker.Check(checking, stamped)
+	if err := checking.Err(); err != nil {
 		return err
+	}
+	if checksStopped(ctx) {
+		return context.Canceled
 	}
 	if len(verdict.Refusals) > 0 {
 		return &RefusedError{Refusals: verdict.Refusals}
