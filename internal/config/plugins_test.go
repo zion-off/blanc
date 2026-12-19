@@ -36,7 +36,7 @@ command = "elsewhere"
 
 func TestPlugins_InvalidRegistrationsAreErrorsThatNameTheFileAndTheKey(t *testing.T) {
 	bad := map[string]struct{ content, mention string }{
-		"unknown key":      {"plugins = [\"ci\"]\n[plugin.ci]\noptions = { model = \"x\" }", "plugin.ci.options"},
+		"unknown key":      {"plugins = [\"ci\"]\n[plugin.ci]\noptions = { model = \"x\" }", "plugin.ci.options: unknown key; a plugin takes only command, timeout and menu_timeout,"},
 		"invalid name":     {"plugins = [\"Claude\"]", `"Claude"`},
 		"reserved name":    {"plugins = [\"user\"]", `"user"`},
 		"listed twice":     {"plugins = [\"ci\", \"ci\"]", `"ci"`},
