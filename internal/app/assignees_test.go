@@ -34,6 +34,20 @@ func (f *fakeSource) Suggest(_ context.Context, subject app.Subject, query strin
 
 type chanSource chan app.Offer
 
+type reportingSource struct {
+	offers chan app.Offer
+	calls  chan context.Context
+}
+
+func newReportingSource() reportingSource {
+	return reportingSource{offers: make(chan app.Offer), calls: make(chan context.Context, 1)}
+}
+
+func (s reportingSource) Suggest(ctx context.Context, _ app.Subject, _ string) <-chan app.Offer {
+	s.calls <- ctx
+	return s.offers
+}
+
 func (c chanSource) Suggest(context.Context, app.Subject, string) <-chan app.Offer { return c }
 
 type stamped struct {
@@ -67,6 +81,22 @@ func nextUpdate(t *testing.T, updates <-chan app.SuggestionUpdate) app.Suggestio
 	case <-time.After(10 * time.Second):
 		t.Fatal("no update arrived")
 		return app.SuggestionUpdate{}
+	}
+}
+
+func updateWhere(t *testing.T, updates <-chan app.SuggestionUpdate, wanted func(app.SuggestionUpdate) bool) app.SuggestionUpdate {
+	t.Helper()
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case u := <-updates:
+			if wanted(u) {
+				return u
+			}
+		case <-timeout:
+			t.Fatal("no update reached the wanted state")
+			return app.SuggestionUpdate{}
+		}
 	}
 }
 
@@ -488,5 +518,29 @@ func TestAssignees_TheStoreIsNamedApartFromAnyPlugin(t *testing.T) {
 	finalUpdate(t, assignees.Suggest(context.Background(), app.Subject{}, ""))
 	if !strings.Contains(logs.String(), "pending_at_grace=[(store)]") {
 		t.Errorf("a slow store read is not named apart from a plugin called store: %s", logs)
+	}
+}
+
+func TestAssignees_LoadingCarriesTheNewestReportOfAPluginStillAnswering(t *testing.T) {
+	lists, items := storeWith("sam")
+	source := newReportingSource()
+	updates := newTestAssignees(lists, items, source, discardLog()).Suggest(context.Background(), app.Subject{}, "")
+	ctx := <-source.calls
+	claude, codex := app.Report{Source: "claude", Text: "Looking up sessions"}, app.Report{Source: "codex", Text: "Reading"}
+	app.ReportProgress(ctx, claude)
+	if u := updateWhere(t, updates, func(u app.SuggestionUpdate) bool { return u.Progress == claude }); !u.Loading {
+		t.Fatalf("update with claude's report = %+v, want loading", u)
+	}
+	app.ReportProgress(ctx, codex)
+	updateWhere(t, updates, func(u app.SuggestionUpdate) bool { return u.Progress == codex })
+	source.offers <- offerOf("codex", 1, "codex:a")
+	answered := updateWhere(t, updates, func(u app.SuggestionUpdate) bool { return slices.Contains(assigneesOf(u.All), "codex:a") })
+	if !answered.Loading || answered.Progress != claude {
+		t.Fatalf("update after codex answered = %+v, want claude's report, the newest of a plugin still answering", answered)
+	}
+	source.offers <- offerOf("claude", 0, "claude:b")
+	close(source.offers)
+	if last := finalUpdate(t, updates); last.Progress != (app.Report{}) {
+		t.Errorf("last update = %+v, want no report once every plugin has answered", last)
 	}
 }
