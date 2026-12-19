@@ -43,6 +43,7 @@ const (
 	hitRowStatus
 	hitAdd
 	hitFilterClear
+	hitInspectorPane
 	hitInspectorStatus
 	hitInspectorTitle
 	hitInspectorAssignee
@@ -114,4 +115,13 @@ func (h *hitMap) emitter(origin rect, clip rect) emitter {
 	return func(area rect, target hitTarget) {
 		h.add(area.shift(origin.x, origin.y).intersect(clip), target)
 	}
+}
+
+func inInspector(kind hitKind) bool {
+	switch kind {
+	case hitInspectorPane, hitInspectorStatus, hitInspectorTitle, hitInspectorAssignee, hitInspectorNotes,
+		hitInspectorMeta, hitInspectorMetaRemove, hitInspectorMetaAdd, hitInspectorEditor:
+		return true
+	}
+	return false
 }
