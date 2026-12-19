@@ -1,22 +1,41 @@
 ---
 title: Installation
-summary: Build and install blanc and its man page.
+summary: Install blanc and its man page from a release or from source.
 section: getting-started
 order: 1
 ---
 
 # Installation
 
-blanc is a Go program that you build from source. Linux and macOS are supported. The code compiles for Windows, where hooks run through `cmd /C`, but nobody has run the tests there.
+blanc runs on Linux and macOS, on amd64 and arm64. You can install a release with a script, or build it from source. The code compiles for Windows, where hooks run through `cmd /C`, but nobody has run the tests there.
 
-## Requirements
+## Install a release
 
-- Go 1.26 or newer
-- `make`
+```sh
+curl -fsSL https://raw.githubusercontent.com/zion-off/blanc/main/install.sh | sh
+```
 
-## Build and install
+The script installs the latest release of `blanc`, `blanc-store-sqlite`, `blanc-store-check` and the man page under `~/.local`. It checks the download against the checksums published with the release before it installs anything, and it needs `curl` or `wget` and the standard Unix tools.
 
-From a checkout of the repository:
+Run the same command again to update. When the latest release is already installed, it says so and changes nothing.
+
+Options go after `sh -s --`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zion-off/blanc/main/install.sh | sh -s -- --prefix /usr/local
+```
+
+| Option | Does |
+| --- | --- |
+| `--prefix DIR` | Installs under `DIR` instead of `~/.local`. |
+| `--release VERSION` | Installs that release instead of the latest. |
+| `--quiet` | Prints only warnings and errors. |
+
+Run `sh install.sh --help` for the full list, including the environment variables.
+
+## Build from source
+
+Building needs Go 1.26 or newer and `make`. From a checkout of the repository:
 
 ```sh
 make install
@@ -56,8 +75,10 @@ The locations follow `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CONFIG_HOME`. Se
 
 ## Uninstall
 
+From a checkout of the repository:
+
 ```sh
 make uninstall
 ```
 
-This removes the programs and the man page. Your database and configuration are left alone.
+This removes the programs and the man page. Without a checkout, delete the files the installer printed: `blanc`, `blanc-store-sqlite` and `blanc-store-check` from `~/.local/bin`, `blanc.1` from `~/.local/share/man/man1`. Your database and configuration are left alone.
