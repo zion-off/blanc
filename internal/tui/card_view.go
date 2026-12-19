@@ -455,6 +455,7 @@ func (v *cardView) filterField(l *ln, cw int) {
 
 func (v *cardView) emitDivider() {
 	if v.hasInspector() {
+		v.emit(rect{v.panelWidth() + 1, 0, v.inspectorW - 1, v.rect.h}, hitTarget{kind: hitInspectorPane, list: v.c.list.ID})
 		v.emit(rect{v.panelWidth(), 0, 1, v.rect.h}, hitTarget{kind: hitInspectorDivider, list: v.c.list.ID})
 	}
 }

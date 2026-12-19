@@ -20,6 +20,7 @@ type card struct {
 	filter    textinput.Model
 	filtering bool
 	filterSeq int
+	inspector inspectorScroll
 }
 
 func newCard(list domain.ListSummary, th *theme) *card {

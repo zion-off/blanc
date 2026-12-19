@@ -56,6 +56,7 @@ type paneHit struct {
 type inspectorPane struct {
 	v          *cardView
 	visible    int
+	item       int64
 	t          *theme
 	rows       []string
 	hits       []paneHit
@@ -114,6 +115,7 @@ func (p *inspectorPane) build() {
 		p.text(p.t.dim, 0, "Nothing selected.")
 		return
 	}
+	p.item = it.ID
 	p.title(it)
 	p.blank()
 	p.fields(it)
@@ -187,10 +189,7 @@ func (p *inspectorPane) errorRows(message string, indent int) {
 func (p *inspectorPane) reveal(from, to int) { p.revealFrom, p.revealTo = from, to }
 
 func (p *inspectorPane) offset(n int) int {
-	if p.revealTo < 0 {
-		return 0
-	}
-	return min(max(0, p.revealTo-n+1), p.revealFrom)
+	return p.v.c.inspector.resolve(p.item, len(p.rows), n, p.revealFrom, p.revealTo)
 }
 
 func (p *inspectorPane) title(it domain.Item) {

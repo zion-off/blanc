@@ -170,6 +170,12 @@ func (p *pointer) scrollTo(y int) {
 
 func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 	t := p.hits.at(x, y)
+	if inInspector(t.kind) {
+		if cd, ok := p.ws.cards[t.list]; ok {
+			cd.inspector.by(dir * wheelStep)
+		}
+		return nil
+	}
 	switch t.kind {
 	case hitChip, hitTab, hitChipScroll, hitNewList, hitArchived, hitShowAll, hitHideAll, hitBack:
 		p.ws.chipOff = max(0, p.ws.chipOff+dir*chipScrollStep)
