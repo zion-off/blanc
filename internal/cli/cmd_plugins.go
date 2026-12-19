@@ -10,7 +10,7 @@ import (
 	"github.com/zion-off/blanc/internal/plugindist"
 )
 
-const pluginsNotes = "Plugins are read from the releases of the blanc repository on GitHub. Installed programs are looked for as 'blanc-plugin-NAME' in PREFIX/bin, where PREFIX is --prefix, else $BLANC_PREFIX, else ~/.local. Enabling a plugin adds its name to plugins in the user configuration file."
+const pluginsNotes = "Plugins are read from the releases of the blanc repository on GitHub and installed as 'blanc-plugin-NAME' in PREFIX/bin, where PREFIX is --prefix, else $BLANC_PREFIX, else ~/.local. Every download is checked against the checksums published with its release. Enabling a plugin adds its name to plugins in the user configuration file."
 
 type pluginFlags struct {
 	jsonFlag
@@ -49,7 +49,7 @@ func (c *pluginsLs) Spec() Spec {
 	return Spec{
 		Name:    "plugins",
 		Summary: "list the plugins in the blanc repository with their installed versions",
-		Notes:   "INSTALLED is empty for a plugin that is not installed, and 'unknown' for one whose version cannot be read; ENABLED says whether the user configuration file lists it in plugins.\n\n" + pluginsNotes,
+		Notes:   "Run 'blanc plugins install NAME[@VERSION]...' to install plugins and 'blanc plugins update [NAME]...' to update installed ones. INSTALLED is empty for a plugin that is not installed, and 'unknown' for one whose version cannot be read; ENABLED says whether the user configuration file lists it in plugins.\n\n" + pluginsNotes,
 		MaxArgs: 0,
 	}
 }
