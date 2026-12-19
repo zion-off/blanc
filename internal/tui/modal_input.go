@@ -109,13 +109,16 @@ func (m *inputModal) accept() (tea.Cmd, bool) {
 }
 
 func (m *inputModal) view() string {
-	t := m.th
-	note, noteFg := m.hintText, t.dim
+	body := append(m.field(), m.note(), "", m.bar.render())
+	return modalBox(m.th, m.title, body, m.width)
+}
+
+func (m *inputModal) note() string {
+	text, fg := m.hintText, m.th.dim
 	if m.errText != "" {
-		note, noteFg = m.errText, t.blocked
+		text, fg = m.errText, m.th.blocked
 	}
-	body := append(m.field(), t.onCard(noteFg, 0, fit(note, m.width)), "", m.bar.render())
-	return modalBox(t, m.title, body, m.width)
+	return m.th.onCard(fg, 0, fit(text, m.width))
 }
 
 func (m *inputModal) field() []string {
