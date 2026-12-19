@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/zion-off/blanc/plugins/claude-code/internal/action"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/blanc"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/brief"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/config"
@@ -48,7 +49,7 @@ func newRouter(log *slog.Logger, env config.Environment) (verb.Router, error) {
 		return verb.Router{}, err
 	}
 	claude := terminal.Claude{Bin: cfg.Session.ClaudeCommand, Args: cfg.Session.ClaudeArgs}
-	starter, err := terminal.Select(cfg, []terminal.Provider{
+	chosen, err := terminal.Select(cfg, []terminal.Provider{
 		terminal.TmuxProvider(claude, runner, env.Getenv, log),
 		terminal.BackgroundProvider(claude, runner, os.Environ, registry, terminal.DefaultPolling, log),
 	}, log)
@@ -61,13 +62,20 @@ func newRouter(log *slog.Logger, env config.Environment) (verb.Router, error) {
 	deliverer := dispatch.NewDeliverer(courier, renderer, recorder, log)
 	cwd := dispatch.NewWorkingDirectory(blancClient, cfg.Session.DefaultCwd, expand)
 	planner := dispatch.NewPlanner(cwd, renderer, uuid.New)
-	spawner := dispatch.NewSpawner(planner, dispatch.NewLauncher(starter, courier), blancClient, recorder, log)
+	spawner := dispatch.NewSpawner(planner, dispatch.NewLauncher(chosen, courier), blancClient, recorder, log)
 	dispatcher := dispatch.NewRouter(deliverer, spawner, log)
+
+	actions := []verb.Action{
+		action.NewSendMessage(courier),
+		action.NewOpenSession(registry, chosen, chosen, cwd, log),
+	}
 
 	router := verb.NewRouter(log, map[string]verb.Verb{
 		"describe": verb.NewDescribe(version),
 		"suggest":  verb.NewSuggest(registry, shorten, log),
 		"event":    verb.NewEvent(dispatcher, log),
+		"actions":  verb.NewActions(actions, log),
+		"run":      verb.NewRun(actions, log),
 	})
 	if err := cfg.Unknown(); err != nil {
 		return verb.Router{}, fmt.Errorf("%s: %w", cfg.Dir, err)
