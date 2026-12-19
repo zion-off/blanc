@@ -36,11 +36,12 @@ type fakeGitHub struct {
 	requests  []string
 	auth      map[string]string
 	pageLimit int
+	private   map[string]bool
 }
 
 func newFakeGitHub(t *testing.T) *fakeGitHub {
 	t.Helper()
-	f := &fakeGitHub{t: t, auth: map[string]string{}, releases: map[string][]published{}}
+	f := &fakeGitHub{t: t, auth: map[string]string{}, releases: map[string][]published{}, private: map[string]bool{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -83,9 +84,9 @@ func (f *fakeGitHub) apiReleases(repo string) []Release {
 	for _, r := range f.releases[repo] {
 		release := Release{Tag: r.tag}
 		for name := range r.archives {
-			release.Assets = append(release.Assets, Asset{Name: name, URL: f.srv.URL + "/dl/" + r.tag + "/" + name})
+			release.Assets = append(release.Assets, f.asset(repo, r.tag, name))
 		}
-		release.Assets = append(release.Assets, Asset{Name: "checksums.txt", URL: f.srv.URL + "/dl/" + r.tag + "/checksums.txt"})
+		release.Assets = append(release.Assets, f.asset(repo, r.tag, "checksums.txt"))
 		out = append(out, release)
 	}
 	if repo == mainRepo {
@@ -94,14 +95,33 @@ func (f *fakeGitHub) apiReleases(repo string) []Release {
 	return out
 }
 
+func (f *fakeGitHub) asset(repo, tag, name string) Asset {
+	return Asset{
+		Name:   name,
+		URL:    f.srv.URL + "/dl/" + tag + "/" + name,
+		APIURL: f.srv.URL + "/repos/" + repo + "/releases/assets/" + tag + "/" + name,
+	}
+}
+
 func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.requests = append(f.requests, r.URL.RequestURI())
 	f.auth[r.URL.Path] = r.Header.Get("Authorization")
 	f.mu.Unlock()
 	switch {
+	case strings.HasPrefix(r.URL.Path, "/repos/") && strings.Contains(r.URL.Path, "/releases/assets/"):
+		repo, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/repos/"), "/releases/assets/")
+		if f.private[repo] && r.Header.Get("Authorization") == "" || r.Header.Get("Accept") != "application/octet-stream" {
+			http.NotFound(w, r)
+			return
+		}
+		f.serveDownload(w, rest)
 	case strings.HasPrefix(r.URL.Path, "/repos/") && strings.HasSuffix(r.URL.Path, "/releases"):
 		repo := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/repos/"), "/releases")
+		if f.private[repo] && r.Header.Get("Authorization") == "" {
+			http.NotFound(w, r)
+			return
+		}
 		all := f.apiReleases(repo)
 		if f.pageLimit > 0 {
 			var page int
@@ -115,6 +135,10 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewEncoder(w).Encode(all)
 	case strings.HasPrefix(r.URL.Path, "/dl/"):
+		if len(f.private) > 0 {
+			http.NotFound(w, r)
+			return
+		}
 		f.serveDownload(w, strings.TrimPrefix(r.URL.Path, "/dl/"))
 	default:
 		http.NotFound(w, r)

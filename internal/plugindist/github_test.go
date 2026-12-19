@@ -35,7 +35,7 @@ func TestReleaseClient_FollowsPagesAndReportsTruncation(t *testing.T) {
 	}
 }
 
-func TestReleaseClient_SendsTheTokenAndDownloaderNeverDoes(t *testing.T) {
+func TestReleaseClient_SendsTheTokenAndDownloaderKeepsItOffBrowserAddresses(t *testing.T) {
 	f := newFakeGitHub(t)
 	f.publish("plugins/x/v1.0.0", map[string][]byte{"a.tar.gz": []byte("a")})
 	endpoint := f.endpoint()
@@ -53,6 +53,68 @@ func TestReleaseClient_SendsTheTokenAndDownloaderNeverDoes(t *testing.T) {
 	}
 	if got := f.lastAuth("/dl/plugins/x/v1.0.0/a.tar.gz"); got != "" {
 		t.Errorf("download authorization = %q, want none", got)
+	}
+}
+
+func TestReleaseClient_WithATokenAssetsAreFetchedThroughTheAPI(t *testing.T) {
+	f := newFakeGitHub(t)
+	f.publish("plugins/x/v1.0.0", map[string][]byte{"a.tar.gz": []byte("a")})
+	endpoint := f.endpoint()
+	endpoint.Token = "secret"
+
+	list, err := NewReleaseClient(endpoint, quietLog()).Releases(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset := list.Releases[0].Assets[0]
+	if asset.URL != asset.APIURL {
+		t.Fatalf("asset address = %q, want the API address %q", asset.URL, asset.APIURL)
+	}
+	body, err := NewDownloader(endpoint, quietLog()).Open(context.Background(), asset.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body.Close()
+	if got := f.lastAuth(strings.TrimPrefix(asset.APIURL, f.srv.URL)); got != "Bearer secret" {
+		t.Errorf("asset authorization = %q", got)
+	}
+
+	list, err = f.releaseClient().Releases(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asset := list.Releases[0].Assets[0]; asset.URL == asset.APIURL {
+		t.Errorf("without a token the asset address = %q, want the browser address", asset.URL)
+	}
+}
+
+func TestDownloader_TheTokenOnlyGoesToReleaseAssetsOfTheAPI(t *testing.T) {
+	f := newFakeGitHub(t)
+	endpoint := f.endpoint()
+	endpoint.Token = "secret"
+	for _, path := range []string{"/repos/someone/else/contents/x", "/repos/someone/else/releases", "/user"} {
+		if body, err := NewDownloader(endpoint, quietLog()).Open(context.Background(), f.srv.URL+path); err == nil {
+			body.Close()
+		}
+		if got := f.lastAuth(path); got != "" {
+			t.Errorf("%s received authorization %q", path, got)
+		}
+	}
+}
+
+func TestReleaseClient_AnAPIAddressOutsideTheRepositoryIsNotUsed(t *testing.T) {
+	f := newFakeGitHub(t)
+	f.publish("plugins/x/v1.0.0", map[string][]byte{"a.tar.gz": []byte("a")})
+	f.extra = []Release{{Tag: "v9.9.9", Assets: []Asset{{Name: "a", URL: "browser", APIURL: f.srv.URL + "/repos/someone/else/releases/assets/1"}}}}
+	endpoint := f.endpoint()
+	endpoint.Token = "secret"
+
+	list, err := NewReleaseClient(endpoint, quietLog()).Releases(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := list.Releases[len(list.Releases)-1].Assets[0].URL; got != "browser" {
+		t.Errorf("asset address = %q, want the browser address", got)
 	}
 }
 

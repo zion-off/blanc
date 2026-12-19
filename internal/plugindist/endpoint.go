@@ -38,6 +38,19 @@ func (e Endpoint) token(ctx context.Context) string {
 	return ""
 }
 
+func (e Endpoint) apiAsset(url string) bool {
+	prefix := e.api() + "/repos/"
+	if !hasPrefixFold(url, prefix) {
+		return false
+	}
+	parts := strings.Split(url[len(prefix):], "/")
+	return len(parts) > 4 && parts[2] == "releases" && parts[3] == "assets"
+}
+
+func hasPrefixFold(s, prefix string) bool {
+	return len(s) >= len(prefix) && strings.EqualFold(s[:len(prefix)], prefix)
+}
+
 func (e Endpoint) WithRepo(repo string) Endpoint {
 	e.Repo = repo
 	return e
