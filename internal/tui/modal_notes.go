@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 
 	"charm.land/bubbles/v2/textarea"
@@ -30,12 +31,8 @@ type notesModal struct {
 }
 
 func newNotesModal(th *theme, title, initial string, save func(string) tea.Cmd, askDiscard func(self modal)) *notesModal {
-	area := textarea.New()
-	area.Prompt = ""
-	area.ShowLineNumbers = false
+	area := newNotesArea(th, th.card)
 	area.CharLimit = domain.MaxNotesLen
-	area.SetVirtualCursor(true)
-	styleArea(&area, th)
 	m := &notesModal{
 		th: th, title: title, area: area, initial: initial,
 		bar: newButtonBar(th, "Save", "Cancel"), save: save, askDiscard: askDiscard,
@@ -60,12 +57,21 @@ func (m *notesModal) setSize(width, rows int) {
 
 func (m *notesModal) buttonRow() int { return 4 + m.rows }
 
-func styleArea(area *textarea.Model, th *theme) {
+func newNotesArea(th *theme, bg color.Color) textarea.Model {
+	area := textarea.New()
+	area.Prompt = ""
+	area.ShowLineNumbers = false
+	area.SetVirtualCursor(true)
+	styleAreaOn(&area, th, bg)
+	return area
+}
+
+func styleAreaOn(area *textarea.Model, th *theme, bg color.Color) {
 	styles := area.Styles()
 	styles.Cursor.Blink = false
 	styles.Cursor.Color = th.accentText
 	for _, state := range []*textarea.StyleState{&styles.Focused, &styles.Blurred} {
-		base := lipgloss.NewStyle().Background(th.card)
+		base := lipgloss.NewStyle().Background(bg)
 		state.Base = base
 		state.Text = base.Foreground(th.text)
 		state.CursorLine = base.Foreground(th.text)
