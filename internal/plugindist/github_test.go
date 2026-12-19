@@ -129,6 +129,17 @@ func TestReleaseClient_RateLimitSaysHowToRaiseIt(t *testing.T) {
 	}
 }
 
+func TestReleaseClient_ARejectedTokenSaysSo(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "Bad credentials", http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+	_, err := NewReleaseClient(Endpoint{API: srv.URL, Token: "stale"}, quietLog()).Releases(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "rejected the token") {
+		t.Fatalf("err = %v, want a hint that the token was rejected", err)
+	}
+}
+
 func TestReleaseClient_AnErrorStatusIsReported(t *testing.T) {
 	f := newFakeGitHub(t)
 	_, err := NewReleaseClient(Endpoint{API: f.srv.URL + "/nowhere"}, quietLog()).Releases(context.Background())

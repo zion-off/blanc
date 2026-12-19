@@ -42,5 +42,11 @@ func statusError(resp *http.Response) error {
 	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
 		return fmt.Errorf("github answered %s; if it is rate limiting you, set %s", resp.Status, EnvToken)
 	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return fmt.Errorf("github answered %s; it rejected the token, so sign in again with the gh cli or correct %s", resp.Status, EnvToken)
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("github answered %s; if the repository is private, sign in with the gh cli or set %s", resp.Status, EnvToken)
+	}
 	return fmt.Errorf("github answered %s", resp.Status)
 }
