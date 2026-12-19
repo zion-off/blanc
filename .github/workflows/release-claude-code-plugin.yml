@@ -1,0 +1,26 @@
+name: release-claude-code-plugin
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/claude-code/VERSION"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-claude-code-plugin
+  cancel-in-progress: false
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      directory: plugins/claude-code
+      tag-prefix: plugins/claude-code/v
+      title: blanc Claude Code plugin
+      checks: vet test e2e
