@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"log/slog"
 	"strings"
 
@@ -63,20 +64,11 @@ type itemSource interface {
 	item(list, item int64) (domain.Item, bool)
 }
 
-type editPhase int
-
-const (
-	phaseEditing editPhase = iota
-	phaseSaving
-)
-
 type editSession struct {
 	editRequest
-	phase   editPhase
 	adding  bool
 	initial string
-	pending string
-	err     string
+	save    *saveState
 	widget  fieldWidget
 	menu    *suggestionMenu
 	stop    func()
@@ -84,7 +76,7 @@ type editSession struct {
 
 type inlineEditor struct {
 	th      *theme
-	saves   itemSaves
+	saves   func(owner saveOwner) itemSaves
 	source  itemSource
 	suggest *suggester
 	log     *slog.Logger
@@ -92,7 +84,7 @@ type inlineEditor struct {
 	drawn   bool
 }
 
-func newInlineEditor(th *theme, saves itemSaves, source itemSource, suggest *suggester, log *slog.Logger) *inlineEditor {
+func newInlineEditor(th *theme, saves func(owner saveOwner) itemSaves, source itemSource, suggest *suggester, log *slog.Logger) *inlineEditor {
 	return &inlineEditor{th: th, saves: saves, source: source, suggest: suggest, log: log}
 }
 
@@ -132,7 +124,11 @@ func (e *inlineEditor) begin(req editRequest) tea.Cmd {
 		e.log.Debug("inline edit not started; item is gone", "field", spec.name, "item_id", req.target.item)
 		return nil
 	}
-	s := &editSession{editRequest: req, initial: initialValue(it, req)}
+	s := &editSession{editRequest: req, initial: initialValue(it, req), save: &saveState{}}
+	s.save.whenSaved(func() {
+		e.log.Info("inline edit saved", "field", fieldSpecs[s.kind].name, "item_id", s.target.item)
+		e.close()
+	})
 	cmd := e.mount(s, s.initial)
 	e.s = s
 	e.log.Debug("inline edit opened", "field", spec.name, "item_id", req.target.item)
@@ -175,7 +171,11 @@ func (e *inlineEditor) mount(s *editSession, text string) tea.Cmd {
 }
 
 func (e *inlineEditor) close() {
-	if e.s != nil && e.s.stop != nil {
+	if e.s == nil {
+		return
+	}
+	e.s.save.forget()
+	if e.s.stop != nil {
 		e.s.stop()
 	}
 	e.s = nil
@@ -189,15 +189,20 @@ func (e *inlineEditor) cancel(why string) {
 	e.close()
 }
 
+func (e *inlineEditor) admits(msg tea.Msg) bool {
+	return e.s != nil && admitted(e.s.save, msg, func() { e.cancel("escape while saving") })
+}
+
 func (e *inlineEditor) key(msg tea.KeyPressMsg) tea.Cmd {
+	if !e.admits(msg) {
+		return nil
+	}
 	s := e.s
-	if s == nil || s.phase == phaseSaving {
+	if isCancelKey(msg) {
+		e.cancel("escape")
 		return nil
 	}
 	switch msg.String() {
-	case "esc", "ctrl+c":
-		e.cancel("escape")
-		return nil
 	case "ctrl+d":
 		if s.kind == fieldMetaValue && !s.adding {
 			return e.remove()
@@ -222,7 +227,6 @@ func (e *inlineEditor) menuKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	case menuMoved:
 		return nil, true
 	case menuComplete:
-		s.err = ""
 		cmd := e.mount(s, value)
 		s.menu.filter(value)
 		return cmd, true
@@ -234,7 +238,6 @@ func (e *inlineEditor) menuKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 
 func (e *inlineEditor) edit(msg tea.Msg) tea.Cmd {
 	s := e.s
-	s.err = ""
 	cmd := s.widget.update(msg)
 	if s.menu != nil {
 		s.menu.filter(s.widget.value())
@@ -243,7 +246,7 @@ func (e *inlineEditor) edit(msg tea.Msg) tea.Cmd {
 }
 
 func (e *inlineEditor) paste(msg tea.PasteMsg) tea.Cmd {
-	if e.s == nil || e.s.phase == phaseSaving {
+	if !e.admits(msg) {
 		return nil
 	}
 	return e.edit(msg)
@@ -251,7 +254,7 @@ func (e *inlineEditor) paste(msg tea.PasteMsg) tea.Cmd {
 
 func (e *inlineEditor) pick(idx int) tea.Cmd {
 	s := e.s
-	if s == nil || s.phase == phaseSaving || s.menu == nil || idx >= len(s.menu.matches) {
+	if s.menu == nil || idx >= len(s.menu.matches) {
 		return nil
 	}
 	assignee, picked := s.menu.pickAt(idx)
@@ -275,9 +278,6 @@ func (e *inlineEditor) point(t hitTarget) {
 
 func (e *inlineEditor) clickAway() tea.Cmd {
 	s := e.s
-	if s == nil || s.phase == phaseSaving {
-		return nil
-	}
 	if s.kind == fieldMetaKey {
 		e.cancel("click away")
 		return nil
@@ -301,19 +301,18 @@ func (e *inlineEditor) save(text string) tea.Cmd {
 		e.close()
 		return nil
 	}
-	return e.dispatch(spec.op, spec.save(e.saves, s.target, s.key, value))
+	e.logSaving(spec.op)
+	return spec.save(e.saves(s.save), s.target, s.key, value)
 }
 
 func (e *inlineEditor) remove() tea.Cmd {
 	s := e.s
-	return e.dispatch(opUnsetMeta, e.saves.unsetMeta(s.target.list, s.target.item, s.key))
+	e.logSaving(opUnsetMeta)
+	return e.saves(s.save).unsetMeta(s.target.list, s.target.item, s.key)
 }
 
-func (e *inlineEditor) dispatch(op string, cmd tea.Cmd) tea.Cmd {
-	s := e.s
-	s.phase, s.pending, s.err = phaseSaving, op, ""
-	e.log.Debug("inline edit saving", "field", fieldSpecs[s.kind].name, "op", op, "item_id", s.target.item)
-	return cmd
+func (e *inlineEditor) logSaving(op string) {
+	e.log.Debug("inline edit saving", "field", fieldSpecs[e.s.kind].name, "op", op, "item_id", e.s.target.item)
 }
 
 func (e *inlineEditor) commitKey() tea.Cmd {
@@ -327,33 +326,14 @@ func (e *inlineEditor) commitKey() tea.Cmd {
 	value, exists := it.Meta[key]
 	if !exists {
 		if err := domain.ValidateMetaKey(key); err != nil {
-			s.err = err.Error()
+			s.save.fail(err)
 			e.log.Debug("metadata key rejected", "item_id", s.target.item, "error", err)
 			return nil
 		}
 	}
-	s.kind, s.key, s.adding, s.initial, s.err = fieldMetaValue, key, !exists, value, ""
+	s.kind, s.key, s.adding, s.initial = fieldMetaValue, key, !exists, value
 	e.log.Debug("inline edit moved to metadata value", "item_id", s.target.item, "key", key, "existing", exists)
 	return e.mount(s, value)
-}
-
-func (e *inlineEditor) accept(op string) {
-	s := e.s
-	if s == nil || s.phase != phaseSaving || s.pending != op {
-		return
-	}
-	e.log.Info("inline edit saved", "field", fieldSpecs[s.kind].name, "item_id", s.target.item)
-	e.close()
-}
-
-func (e *inlineEditor) reject(op string, err error) bool {
-	s := e.s
-	if s == nil || s.phase != phaseSaving || s.pending != op {
-		return false
-	}
-	s.phase, s.pending, s.err = phaseEditing, "", errorText(err)
-	e.log.Debug("inline edit rejected", "field", fieldSpecs[s.kind].name, "item_id", s.target.item, "error", err)
-	return true
 }
 
 func (e *inlineEditor) beginFrame() { e.drawn = false }
@@ -376,13 +356,19 @@ func (e *inlineEditor) pendingKey(t editTarget) (kind fieldKind, key string, ok 
 type editorBlock struct {
 	lines  []string
 	cursor int
-	err    string
+	notes  []string
+	noteFg color.Color
 }
 
 func (e *inlineEditor) block(width, maxRows int) editorBlock {
 	e.drawn = true
-	lines := e.s.widget.view(width, maxRows)
-	return editorBlock{lines: lines, cursor: clamp(e.s.widget.cursorRow(), 0, len(lines)-1), err: e.s.err}
+	widget := e.s.widget
+	if e.s.save.busy() {
+		widget = widget.blurred()
+	}
+	lines := widget.view(width, maxRows)
+	notes, fg := e.s.save.rows(e.th, width)
+	return editorBlock{lines: lines, cursor: clamp(e.s.widget.cursorRow(), 0, len(lines)-1), notes: notes, noteFg: fg}
 }
 
 func (e *inlineEditor) menuLines(width, maxRows int) (lines []string, first, picks int) {

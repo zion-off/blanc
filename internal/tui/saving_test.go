@@ -232,89 +232,163 @@ func TestSaving_TheLineOfADialogKeepsABlankRowOnEachSide(t *testing.T) {
 
 func TestSaving_ADialogStaysOpenUntilItsSaveEnds(t *testing.T) {
 	for _, d := range savingDialogs {
+		t.Run(d.name, func(t *testing.T) { checkSavingOutcomes(t, d) })
+	}
+}
+
+func inspectorNote(h checkedHarness) string {
+	return strings.TrimSpace(strings.Join(h.m.ov.editor.block(h.m.w, h.m.h).notes, " "))
+}
+
+func editorOpen(h checkedHarness) bool { return h.m.ov.editor.active() }
+
+var inspectorFields = withDefaults(savingDialog{isOpen: editorOpen, label: inspectorNote, refusal: inspectorNote}, []savingDialog{
+	{
+		name:   "title",
+		open:   func(h checkedHarness) { h.keys("z", "e"); h.typeText(" draft") },
+		submit: []string{"enter"},
+		typed:  "w1 draft",
+		saved:  func(h checkedHarness) bool { return h.item("w1 draft").ID != 0 },
+	},
+	{
+		name:   "assignee",
+		open:   func(h checkedHarness) { h.keys("z", "A"); h.typeText("sam") },
+		submit: []string{"enter"},
+		typed:  "sam",
+		saved:  func(h checkedHarness) bool { return h.item("w1").Assignee == "sam" },
+	},
+	{
+		name:   "notes",
+		open:   func(h checkedHarness) { h.keys("z", "N"); h.typeText("a note") },
+		submit: []string{"ctrl+s"},
+		typed:  "a note",
+		saved:  func(h checkedHarness) bool { return h.item("w1").Notes == "a note" },
+	},
+	{
+		name: "metadata",
+		open: func(h checkedHarness) {
+			h.keys("z", "M")
+			h.typeText("ticket")
+			h.keys("enter")
+			h.typeText("ENG-1")
+		},
+		submit: []string{"enter"},
+		typed:  "ENG-1",
+		saved:  func(h checkedHarness) bool { return h.item("w1").Meta["ticket"] == "ENG-1" },
+	},
+})
+
+func TestSaving_TheLineOfAnInspectorFieldKeepsABlankRowOnEachSide(t *testing.T) {
+	long := app.Report{Source: "claude", Text: strings.Repeat("Looking up session abc ", 6)}
+	longRefusal := app.Refusal{Source: "claude", Reason: strings.Repeat("Session abc has ended ", 6)}
+	for _, d := range inspectorFields {
 		t.Run(d.name, func(t *testing.T) {
-			t.Run("fast save", func(t *testing.T) {
+			t.Run("saving with a long report", func(t *testing.T) {
 				h := newCheckedHarness(t, harnessOpts{})
 				d.open(h)
-				h.submitAnswered(app.Verdict{}, d.submit...)
-				if d.isOpen(h) || h.contains(savingLabel) {
-					t.Fatalf("a fast save left the dialog open or showed %q:\n%s", savingLabel, h.screen())
-				}
-				if !d.saved(h) {
-					t.Error("the change was not saved")
-				}
-			})
-			t.Run("slow save that is accepted", func(t *testing.T) {
-				h := newCheckedHarness(t, harnessOpts{})
-				h.checker.Answer(app.Verdict{}, app.Report{Source: "claude", Text: "Looking up session abc"})
-				d.open(h)
-				before := len(h.checker.Asked())
-				release := h.submitHeld(d.submit...)
-				h.settleFor(app.LoadingGrace / 2)
-				if got := d.label(h); strings.Contains(got, savingLabel) {
-					t.Errorf("%q showed before %v", got, app.LoadingGrace)
-				}
-				h.awaitGrace()
-				h.awaitShows(func() string { return d.label(h) }, savingLabel+" "+report)
-				if got, want := h.foregroundAt(savingLabel), foreground(h.m.th, h.m.th.dim); got != want {
-					t.Errorf("%q is drawn in %s, want the dim %s", savingLabel, got, want)
-				}
-				h.keys(d.submit...)
-				if asked := len(h.checker.Asked()) - before; asked != 1 {
-					t.Errorf("asked %d times; a second submit while saving must be ignored", asked)
-				}
-				release()
-				h.awaitResult()
-				if d.isOpen(h) || !d.saved(h) {
-					t.Errorf("open %v, saved %v; want the dialog closed and the change saved", d.isOpen(h), d.saved(h))
-				}
-			})
-			t.Run("refusal", func(t *testing.T) {
-				h := newCheckedHarness(t, harnessOpts{})
-				d.open(h)
-				h.submitAnswered(app.Verdict{Refusals: []app.Refusal{{Source: "claude", Reason: "Session abc has ended"}}}, d.submit...)
-				if !d.isOpen(h) || d.saved(h) {
-					t.Fatalf("open %v, saved %v; a refusal keeps the dialog open and saves nothing", d.isOpen(h), d.saved(h))
-				}
-				if got := d.refusal(h); got != refused {
-					t.Errorf("refusal shows %q, want %q", got, refused)
-				}
-				if got, want := h.foregroundAt("claude refused:"), foreground(h.m.th, h.m.th.blocked); got != want {
-					t.Errorf("the refusal is drawn in %s, want the red %s", got, want)
-				}
-				if !h.contains(d.typed) {
-					t.Errorf("the dialog lost the typed text %q:\n%s", d.typed, h.screen())
-				}
-				h.submitAnswered(app.Verdict{}, d.submit...)
-				if d.isOpen(h) || !d.saved(h) {
-					t.Errorf("open %v, saved %v; the dialog takes input again after a refusal", d.isOpen(h), d.saved(h))
-				}
-			})
-			t.Run("failed check", func(t *testing.T) {
-				h := newCheckedHarness(t, harnessOpts{})
-				d.open(h)
-				h.submitAnswered(app.Verdict{Failures: []app.FailedCheck{{Source: "claude", Reason: "timed out after 5s"}}}, d.submit...)
-				if d.isOpen(h) || !d.saved(h) {
-					t.Fatalf("open %v, saved %v; a failed check saves and closes", d.isOpen(h), d.saved(h))
-				}
-				h.requireText("Saved without claude's check: timed out after 5s")
-			})
-			t.Run("esc", func(t *testing.T) {
-				h := newCheckedHarness(t, harnessOpts{})
-				d.open(h)
+				h.checker.Answer(app.Verdict{}, long)
 				h.submitHeld(d.submit...)
 				h.awaitGrace()
-				h.keys("esc")
-				if d.isOpen(h) {
-					t.Fatal("Esc left the dialog open")
-				}
-				h.awaitResult()
-				if d.saved(h) || h.contains("context canceled") {
-					t.Errorf("saved %v after Esc, screen:\n%s", d.saved(h), h.screen())
-				}
+				h.awaitShows(func() string { return inspectorNote(h) }, savingText(long))
+				h.requireBreathingRoomIn(h.inspectorLines(), savingLabel)
+			})
+			t.Run("refused with a long reason", func(t *testing.T) {
+				h := newCheckedHarness(t, harnessOpts{})
+				d.open(h)
+				h.submitAnswered(app.Verdict{Refusals: []app.Refusal{longRefusal}}, d.submit...)
+				h.requireBreathingRoomIn(h.inspectorLines(), "claude refused:")
 			})
 		})
 	}
+}
+
+func TestSaving_AnInspectorFieldStaysOpenUntilItsSaveEnds(t *testing.T) {
+	for _, d := range inspectorFields {
+		t.Run(d.name, func(t *testing.T) { checkSavingOutcomes(t, d) })
+	}
+}
+
+func checkSavingOutcomes(t *testing.T, d savingDialog) {
+	t.Run("fast save", func(t *testing.T) {
+		h := newCheckedHarness(t, harnessOpts{})
+		d.open(h)
+		h.submitAnswered(app.Verdict{}, d.submit...)
+		if d.isOpen(h) || h.contains(savingLabel) {
+			t.Fatalf("a fast save left the dialog open or showed %q:\n%s", savingLabel, h.screen())
+		}
+		if !d.saved(h) {
+			t.Error("the change was not saved")
+		}
+	})
+	t.Run("slow save that is accepted", func(t *testing.T) {
+		h := newCheckedHarness(t, harnessOpts{})
+		h.checker.Answer(app.Verdict{}, app.Report{Source: "claude", Text: "Looking up session abc"})
+		d.open(h)
+		before := len(h.checker.Asked())
+		release := h.submitHeld(d.submit...)
+		h.settleFor(app.LoadingGrace / 2)
+		if got := d.label(h); strings.Contains(got, savingLabel) {
+			t.Errorf("%q showed before %v", got, app.LoadingGrace)
+		}
+		h.awaitGrace()
+		h.awaitShows(func() string { return d.label(h) }, savingLabel+" "+report)
+		if got, want := h.foregroundAt(savingLabel), foreground(h.m.th, h.m.th.dim); got != want {
+			t.Errorf("%q is drawn in %s, want the dim %s", savingLabel, got, want)
+		}
+		h.keys(d.submit...)
+		if asked := len(h.checker.Asked()) - before; asked != 1 {
+			t.Errorf("asked %d times; a second submit while saving must be ignored", asked)
+		}
+		release()
+		h.awaitResult()
+		if d.isOpen(h) || !d.saved(h) {
+			t.Errorf("open %v, saved %v; want the dialog closed and the change saved", d.isOpen(h), d.saved(h))
+		}
+	})
+	t.Run("refusal", func(t *testing.T) {
+		h := newCheckedHarness(t, harnessOpts{})
+		d.open(h)
+		h.submitAnswered(app.Verdict{Refusals: []app.Refusal{{Source: "claude", Reason: "Session abc has ended"}}}, d.submit...)
+		if !d.isOpen(h) || d.saved(h) {
+			t.Fatalf("open %v, saved %v; a refusal keeps the dialog open and saves nothing", d.isOpen(h), d.saved(h))
+		}
+		if got := d.refusal(h); got != refused {
+			t.Errorf("refusal shows %q, want %q", got, refused)
+		}
+		if got, want := h.foregroundAt("claude refused:"), foreground(h.m.th, h.m.th.blocked); got != want {
+			t.Errorf("the refusal is drawn in %s, want the red %s", got, want)
+		}
+		if !h.contains(d.typed) {
+			t.Errorf("the dialog lost the typed text %q:\n%s", d.typed, h.screen())
+		}
+		h.submitAnswered(app.Verdict{}, d.submit...)
+		if d.isOpen(h) || !d.saved(h) {
+			t.Errorf("open %v, saved %v; the dialog takes input again after a refusal", d.isOpen(h), d.saved(h))
+		}
+	})
+	t.Run("failed check", func(t *testing.T) {
+		h := newCheckedHarness(t, harnessOpts{})
+		d.open(h)
+		h.submitAnswered(app.Verdict{Failures: []app.FailedCheck{{Source: "claude", Reason: "timed out after 5s"}}}, d.submit...)
+		if d.isOpen(h) || !d.saved(h) {
+			t.Fatalf("open %v, saved %v; a failed check saves and closes", d.isOpen(h), d.saved(h))
+		}
+		h.requireText("Saved without claude's check: timed out after 5s")
+	})
+	t.Run("esc", func(t *testing.T) {
+		h := newCheckedHarness(t, harnessOpts{})
+		d.open(h)
+		h.submitHeld(d.submit...)
+		h.awaitGrace()
+		h.keys("esc")
+		if d.isOpen(h) {
+			t.Fatal("Esc left the dialog open")
+		}
+		h.awaitResult()
+		if d.saved(h) || h.contains("context canceled") {
+			t.Errorf("saved %v after Esc, screen:\n%s", d.saved(h), h.screen())
+		}
+	})
 }
 
 func TestButtonBar_DimsOnlyOnceItsSaveShows(t *testing.T) {
@@ -325,7 +399,7 @@ func TestButtonBar_DimsOnlyOnceItsSaveShows(t *testing.T) {
 	if idle := bar.render(); !strings.Contains(idle, lit) {
 		t.Fatalf("an idle bar does not offer OK in the accent: %q", idle)
 	}
-	j := newJob("edit title", save)
+	j := newJob(save)
 	save.started(j)
 	if fast := bar.render(); !strings.Contains(fast, lit) {
 		t.Errorf("the buttons dimmed before the grace, so a fast save flashes them: %q", fast)
@@ -344,6 +418,8 @@ func TestSaving_AFieldHidesItsCursorWhileItSaves(t *testing.T) {
 		{"text dialog", named(t, savingDialogs, "new item")},
 		{"notes dialog", named(t, savingDialogs, "notes")},
 		{"assign dialog", named(t, savingDialogs, "assign item")},
+		{"inspector title", named(t, inspectorFields, "title")},
+		{"inspector notes", named(t, inspectorFields, "notes")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.label, func(t *testing.T) {
@@ -427,14 +503,14 @@ func TestOperations_LogAFailedSaveAtTheLevelOfItsCause(t *testing.T) {
 }
 
 func refusedSave(save *saveState) *job {
-	j := newJob("edit title", save)
+	j := newJob(save)
 	save.started(j)
 	save.finished(j, errors.New(refused))
 	return j
 }
 
 func abandonedSave(save *saveState) *job {
-	j := newJob("edit title", save)
+	j := newJob(save)
 	save.started(j)
 	save.cancel()
 	return j
@@ -456,7 +532,7 @@ func TestSaveState_IgnoresTheResultOfASaveItGaveUpOn(t *testing.T) {
 func TestSaveState_AGraceForASaveThatEndedDoesNotShowTheNext(t *testing.T) {
 	save := &saveState{}
 	first := refusedSave(save)
-	second := newJob("edit title", save)
+	second := newJob(save)
 	save.started(second)
 	if save.graced(first); save.showing() {
 		t.Error("the grace of a save that ended showed the next save before its own grace")
@@ -467,7 +543,7 @@ func TestSaveState_ASaveStartedAfterARefusalClearsIt(t *testing.T) {
 	th := newTheme(themeDark, nil, cornersSquare)
 	save := &saveState{}
 	refusedSave(save)
-	second := newJob("edit title", save)
+	second := newJob(save)
 	save.started(second)
 	save.graced(second)
 	if line, _ := save.line(th); line != savingLabel {
@@ -480,7 +556,7 @@ func TestSaveState_AReportFromASaveThatEndedDoesNotShowOnTheNext(t *testing.T) {
 	save := &saveState{}
 	first := refusedSave(save)
 	first.progress.Report(app.Report{Source: "claude", Text: "stale"})
-	second := newJob("edit title", save)
+	second := newJob(save)
 	save.started(second)
 	save.graced(second)
 	save.reported(first)
@@ -525,16 +601,6 @@ func TestSaving_TypingClearsARefusal(t *testing.T) {
 			})
 		}
 	}
-}
-
-func (h checkedHarness) openAssigneeMenuWithAlex(key string) {
-	h.t.Helper()
-	alex := "alex"
-	if _, err := h.svc.Items.Update(context.Background(), h.item("h1").ID, domain.ItemPatch{Assignee: &alex}); err != nil {
-		h.t.Fatal(err)
-	}
-	h.pressAsync(key)
-	h.await(func(msg tea.Msg) bool { return is[suggestionsMsg](msg) && h.contains("alex") })
 }
 
 func TestSaving_TheAssigneeMenuWaitsWhileItsDialogSaves(t *testing.T) {
@@ -600,6 +666,7 @@ func typingWhileSaving(t *testing.T) []inputWhileSaving {
 		{"text dialog", named(t, savingDialogs, "new item")},
 		{"notes dialog", named(t, savingDialogs, "notes")},
 		{"new list field", named(t, savingDialogs, "new list")},
+		{"inspector field", named(t, inspectorFields, "title")},
 	}
 	inputs := []struct {
 		name  string
@@ -624,6 +691,16 @@ func TestSaving_ADialogTakesNoInputWhileItSaves(t *testing.T) {
 			func(h checkedHarness) bool {
 				return !strings.Contains(after("Reading", checkedHarness.dialogLines)(h), savingLabel)
 			}},
+		inputWhileSaving{"inspector field, clicking away", named(t, inspectorFields, "title").open, []string{"enter"},
+			func(h checkedHarness) { h.click(1, h.m.h-2) },
+			func(h checkedHarness) bool { return h.m.ov.editor.active() }},
+		inputWhileSaving{"inspector assignee, picking a suggestion", openInspectorAssigneeWithAlex, []string{"enter"},
+			func(h checkedHarness) {
+				r := h.regionOf(hitInspectorSuggestion, func(hitTarget) bool { return true })
+				h.hoverAt(r.x, r.y)
+				h.click(r.x, r.y)
+			},
+			func(h checkedHarness) bool { return h.m.ov.editor.active() }},
 	)
 	for _, a := range attempts {
 		t.Run(a.name, func(t *testing.T) {
@@ -656,4 +733,32 @@ func TestPicker_ShowsSavingDimAfterThePickedLabel(t *testing.T) {
 	if got, want := h.foregroundOnRow(row, savingLabel), foreground(dlg, dlg.dim); got != want {
 		t.Errorf("%s color = %s, want dim %s", savingLabel, got, want)
 	}
+}
+
+func (h checkedHarness) openAssigneeMenuWithAlex(key string) {
+	h.t.Helper()
+	alex := "alex"
+	if _, err := h.svc.Items.Update(context.Background(), h.item("h1").ID, domain.ItemPatch{Assignee: &alex}); err != nil {
+		h.t.Fatal(err)
+	}
+	h.pressAsync(key)
+	h.await(func(msg tea.Msg) bool { return is[suggestionsMsg](msg) && h.contains("alex") })
+}
+
+func openInspectorAssigneeWithAlex(h checkedHarness) {
+	h.keys("z")
+	h.openAssigneeMenuWithAlex("A")
+	h.typeText("a")
+}
+
+func TestSaving_TheInspectorShowsTheLineBelowTheAssigneeMenu(t *testing.T) {
+	h := newCheckedHarness(t, harnessOpts{})
+	openInspectorAssigneeWithAlex(h)
+	h.submitHeld("enter")
+	h.awaitGrace()
+	menu, label := h.rowOf("alex"), h.rowOf(savingLabel)
+	if label <= menu {
+		t.Errorf("%s on row %d sits above the menu on row %d:\n%s", savingLabel, label, menu, h.screen())
+	}
+	h.requireBreathingRoomIn(h.inspectorLines(), savingLabel)
 }

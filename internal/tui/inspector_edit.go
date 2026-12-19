@@ -27,6 +27,9 @@ func (c *controller) editFromClick(t hitTarget) tea.Cmd {
 }
 
 func (p *pointer) editorPress(x, y int) tea.Cmd {
+	if !p.ov.editor.admits(modalMouse{x: x, y: y, kind: mousePress}) {
+		return nil
+	}
 	switch t := p.hits.at(x, y); t.kind {
 	case hitInspectorEditor:
 		return nil

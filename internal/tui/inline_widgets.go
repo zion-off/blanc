@@ -17,6 +17,7 @@ type fieldWidget interface {
 	commits(msg tea.KeyPressMsg) bool
 	view(width, maxRows int) []string
 	cursorRow() int
+	blurred() fieldWidget
 }
 
 type lineWidget struct {
@@ -41,6 +42,12 @@ func (w *lineWidget) value() string { return w.input.Value() }
 func (w *lineWidget) commits(msg tea.KeyPressMsg) bool { return msg.String() == "enter" }
 
 func (w *lineWidget) cursorRow() int { return 0 }
+
+func (w *lineWidget) blurred() fieldWidget {
+	c := *w
+	c.input.Blur()
+	return &c
+}
 
 func (w *lineWidget) view(width, _ int) []string {
 	w.input.SetWidth(max(1, width-1))
@@ -74,6 +81,12 @@ func (w *areaWidget) update(msg tea.Msg) tea.Cmd {
 func (w *areaWidget) value() string { return w.area.Value() }
 
 func (w *areaWidget) commits(msg tea.KeyPressMsg) bool { return msg.String() == "ctrl+s" }
+
+func (w *areaWidget) blurred() fieldWidget {
+	c := *w
+	c.area.Blur()
+	return &c
+}
 
 func (w *areaWidget) cursorRow() int {
 	probe := w.area
