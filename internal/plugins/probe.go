@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/zion-off/blanc/internal/proc"
 )
 
 type Described struct {
@@ -16,7 +18,8 @@ func (d Described) Supported() bool { return d.ProtocolVersion == ProtocolVersio
 func Describe(ctx context.Context, path string, env []string) (Described, error) {
 	ctx, cancel := context.WithTimeout(ctx, describeTimeout)
 	defer cancel()
-	res, err := processExecutor{}.execute(ctx, invocation{path: path, args: []string{"describe"}, env: env})
+	stdout := proc.NewBuffer(stdoutLimit)
+	res, err := processExecutor{}.execute(ctx, invocation{path: path, args: []string{"describe"}, env: env, stdout: stdout})
 	switch {
 	case ctx.Err() != nil:
 		return Described{}, fmt.Errorf("describe: %w", ctx.Err())
@@ -25,10 +28,10 @@ func Describe(ctx context.Context, path string, env []string) (Described, error)
 			return Described{}, fmt.Errorf("describe: %s", line)
 		}
 		return Described{}, fmt.Errorf("describe: %w", err)
-	case res.truncated:
+	case stdout.Truncated():
 		return Described{}, errors.New("describe: output is too large")
 	}
-	a, err := parseAnswer(res.stdout)
+	a, err := parseAnswer(stdout.Bytes())
 	if err != nil {
 		return Described{}, fmt.Errorf("describe: %s", describeOutputError(err))
 	}

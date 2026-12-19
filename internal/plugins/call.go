@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/zion-off/blanc/internal/proc"
 )
 
 var errClosed = errors.New("plugins are closed")
@@ -73,7 +75,8 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	}
 	callCtx, cancel := context.WithDeadline(ctx, since.Add(x.limit))
 	defer cancel()
-	res, err := p.exec.execute(callCtx, invocation{path: p.path, args: x.args(), stdin: stdin, env: p.env})
+	stdout := proc.NewBuffer(stdoutLimit)
+	res, err := p.exec.execute(callCtx, invocation{path: p.path, args: x.args(), stdin: stdin, env: p.env, stdout: stdout})
 	attrs = append(attrs, "limit", x.limit, "duration", time.Since(started), "exit_code", res.exitCode)
 	if stderr := strings.TrimSpace(res.stderr); stderr != "" {
 		attrs = append(attrs, "stderr", stderr)
@@ -86,13 +89,13 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 		p.log.Log(ctx, failureLevel(outcome), "plugin call failed", append(attrs, "outcome", outcome)...)
 		return p.failure(res, reason)
 	}
-	if res.truncated {
+	if stdout.Truncated() {
 		reason := fmt.Sprintf("output exceeds %d MiB", stdoutLimit>>20)
 		p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", outcomeInvalidOutput, "error", reason)...)
 		return fmt.Errorf("%s: %s", p.spec.Name, reason)
 	}
 	if x.decode != nil {
-		counts, err := x.decode(res.stdout)
+		counts, err := x.decode(stdout.Bytes())
 		if err != nil {
 			reason := describeOutputError(err)
 			p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", outcomeInvalidOutput, "error", reason)...)

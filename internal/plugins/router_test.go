@@ -28,11 +28,11 @@ type eventRecorder struct {
 }
 
 func (r *eventRecorder) executor() *fakeExecutor {
-	return &fakeExecutor{reply: func(ctx context.Context, path string, args []string, stdin []byte) (result, error) {
+	return &fakeExecutor{reply: func(ctx context.Context, path string, args []string, stdin []byte) (fakeReply, error) {
 		name := strings.TrimPrefix(filepath.Base(path), "blanc-plugin-")
 		switch args[0] {
 		case "describe":
-			return result{stdout: []byte(r.describe[name])}, nil
+			return fakeReply{stdout: r.describe[name]}, nil
 		case "event":
 			var p map[string]any
 			json.Unmarshal(stdin, &p)
@@ -43,7 +43,7 @@ func (r *eventRecorder) executor() *fakeExecutor {
 			r.events = append(r.events, received{name, p, string(stdin)})
 			r.mu.Unlock()
 		}
-		return result{}, nil
+		return fakeReply{}, nil
 	}}
 }
 
@@ -210,9 +210,9 @@ func sameSet(a, b string) bool {
 
 func TestRouter_PublishDoesNotWaitForDescribe(t *testing.T) {
 	release := make(chan struct{})
-	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"describe": func(context.Context, []byte) (result, error) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"describe": func(context.Context, []byte) (fakeReply, error) {
 		<-release
-		return result{}, nil
+		return fakeReply{}, nil
 	}}})
 	set, _ := testSet(exec, Spec{Name: "claude"})
 	r := NewRouter(set)
@@ -368,10 +368,10 @@ func TestRouter_SkipsPluginsOfAnotherProtocolVersion(t *testing.T) {
 func TestRouter_InterruptLogsOnlyTheSkippedEventsThePluginWants(t *testing.T) {
 	describing := make(chan struct{})
 	hold := make(chan struct{})
-	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"describe": func(context.Context, []byte) (result, error) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"describe": func(context.Context, []byte) (fakeReply, error) {
 		close(describing)
 		<-hold
-		return result{}, nil
+		return fakeReply{}, nil
 	}}})
 	set, logs := testSet(exec, Spec{Name: "claude"})
 	interrupt := make(chan struct{})
@@ -408,10 +408,10 @@ func TestRouter_AnAgentThatHandsItsItemAwayIsTold(t *testing.T) {
 func TestRouter_InterruptDuringDescribeSkipsTheEvent(t *testing.T) {
 	describing := make(chan struct{})
 	hold := make(chan struct{})
-	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"describe": func(context.Context, []byte) (result, error) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"describe": func(context.Context, []byte) (fakeReply, error) {
 		close(describing)
 		<-hold
-		return result{}, nil
+		return fakeReply{}, nil
 	}}})
 	set, logs := testSet(exec, Spec{Name: "claude"})
 	interrupt := make(chan struct{})
@@ -439,12 +439,12 @@ func TestRouter_AnUpgradedPluginIsDescribedAgainBeforeRouting(t *testing.T) {
 	rec := &eventRecorder{}
 	exec := rec.executor()
 	describe := exec.reply
-	exec.reply = func(ctx context.Context, path string, args []string, stdin []byte) (result, error) {
+	exec.reply = func(ctx context.Context, path string, args []string, stdin []byte) (fakeReply, error) {
 		if args[0] == "describe" {
 			if content, _ := os.ReadFile(path); string(content) == "v2 subscribes" {
-				return result{stdout: []byte(`{"subscribe":["item.created"]}`)}, nil
+				return fakeReply{stdout: `{"subscribe":["item.created"]}`}, nil
 			}
-			return result{}, nil
+			return fakeReply{}, nil
 		}
 		return describe(ctx, path, args, stdin)
 	}
