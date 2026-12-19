@@ -1,0 +1,48 @@
+name: install
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "install.sh"
+      - "scripts/test-install.sh"
+      - "Makefile"
+      - ".github/workflows/install.yml"
+  pull_request:
+    types: [opened, reopened, synchronize]
+    paths:
+      - "install.sh"
+      - "scripts/test-install.sh"
+      - "Makefile"
+      - ".github/workflows/install.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: install-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck
+        run: make shellcheck
+
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test the script against local releases
+        run: make test-install
