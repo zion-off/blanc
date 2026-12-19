@@ -13,10 +13,9 @@ const (
 )
 
 type pickerOption struct {
-	label   string
-	glyph   string
-	color   color.Color
-	current bool
+	label string
+	glyph string
+	color color.Color
 }
 
 type pickerModal struct {
@@ -26,12 +25,16 @@ type pickerModal struct {
 	cursor  int
 	hover   int
 	maxRows int
+	glyphs  bool
 	vp      viewport
 	onPick  func(index int) tea.Cmd
 }
 
 func newPickerModal(th *theme, title string, options []pickerOption, cursor int, onPick func(int) tea.Cmd) *pickerModal {
 	m := &pickerModal{th: th, title: title, options: options, cursor: clamp(cursor, 0, len(options)-1), hover: noHover, maxRows: pickerMaxRows, onPick: onPick}
+	for _, opt := range options {
+		m.glyphs = m.glyphs || opt.glyph != ""
+	}
 	m.vp.reveal(m.cursor, m.rows(), len(options))
 	return m
 }
@@ -121,18 +124,18 @@ func (m *pickerModal) row(idx int) string {
 	if color == nil || idx == m.cursor && !t.noColor() {
 		color = fg
 	}
-	mark := "  "
-	if opt.current {
-		mark = "✓ "
-	}
-	glyph := opt.glyph
-	if glyph == "" {
-		glyph = " "
-	}
 	var l ln
-	l.put(t, fg, bg, a, " "+mark)
-	l.put(t, color, bg, a, glyph+" ")
-	l.put(t, fg, bg, a, fit(opt.label, pickerContentWidth-5))
+	l.put(t, fg, bg, a, " ")
+	labelW := pickerContentWidth - 1
+	if m.glyphs {
+		glyph := opt.glyph
+		if glyph == "" {
+			glyph = " "
+		}
+		l.put(t, color, bg, a, glyph+" ")
+		labelW -= 2
+	}
+	l.put(t, fg, bg, a, fit(opt.label, labelW))
 	l.fillTo(t, bg, pickerContentWidth)
 	return l.String()
 }

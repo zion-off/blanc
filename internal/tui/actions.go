@@ -87,7 +87,7 @@ func (c *controller) applyActions(msg actionsMsg) tea.Cmd {
 	}
 	options := make([]pickerOption, len(msg.actions))
 	for i, act := range msg.actions {
-		options[i] = pickerOption{label: act.Source + ": " + act.Label, glyph: "▸", color: c.th.accentText}
+		options[i] = pickerOption{label: act.Source + ": " + act.Label}
 	}
 	c.ov.modals.push(newPickerModal(c.th.dialog(), "Actions for “"+truncate(msg.name, 20)+"”", options, 0, func(idx int) tea.Cmd {
 		return c.startAction(msg.subject, msg.actions[idx])

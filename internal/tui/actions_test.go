@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/zion-off/blanc/internal/app"
 )
 
@@ -28,6 +30,8 @@ type fakeActions struct {
 	subjects []app.Subject
 	runs     []actionRun
 }
+
+func (f *fakeActions) Offers(assignee string) bool { return strings.HasPrefix(assignee, "claude:") }
 
 func (f *fakeActions) Actions(_ context.Context, subject app.Subject) ([]app.Action, error) {
 	f.mu.Lock()
@@ -83,6 +87,15 @@ func TestActions_NoActionsSaysSo(t *testing.T) {
 			}
 			requireToast(t, h, tc.want, false)
 		})
+	}
+}
+
+func TestActions_MenuRowsCarryNoGlyph(t *testing.T) {
+	h := newHarness(t, withActions(openAction, sendNote), nil)
+	h.keys("p")
+	h.requireText("claude: Open session")
+	if h.contains("▸") {
+		t.Fatalf("the actions menu draws a glyph before its rows:\n%s", h.screen())
 	}
 }
 
@@ -273,5 +286,112 @@ func TestActionRunner_NeverLogsTheInput(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("log lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestActionsChip_AppearsOnTheSelectedAndHoveredRowsOfAPluginAssignee(t *testing.T) {
+	be := withActions(openAction)
+	be.items[0].Assignee = "claude:abc"
+	be.items[1].Assignee = "claude:def"
+	be.items[2].Assignee = "sam"
+	h := newHarness(t, be, nil)
+	selected, other := h.rowOf("w1"), h.rowOf("w2")
+	if !strings.Contains(h.line(selected), actionsGlyph) {
+		t.Fatalf("the selected row has actions and must say so:\n%s", h.screen())
+	}
+	if strings.Contains(h.line(other), actionsGlyph) {
+		t.Fatalf("a row that is neither selected nor hovered stays quiet:\n%s", h.screen())
+	}
+	h.hoverAt(4, other)
+	if !strings.Contains(h.line(other), actionsGlyph) {
+		t.Fatalf("the hovered row must show the chip:\n%s", h.screen())
+	}
+}
+
+func TestActionsChip_IsNotShownForAnAssigneeNoPluginOwns(t *testing.T) {
+	be := withActions(openAction)
+	be.items[0].Assignee = "sam"
+	h := newHarness(t, be, nil)
+	h.hoverAt(4, h.rowOf("w1"))
+	if h.contains(actionsGlyph) {
+		t.Fatalf("an ordinary assignee has no actions:\n%s", h.screen())
+	}
+}
+
+func TestActionsChip_ClickingItOpensTheItemActions(t *testing.T) {
+	be := withActions(openAction)
+	be.items[1].Assignee = "claude:def"
+	h := newHarness(t, be, nil)
+	h.hoverAt(4, h.rowOf("w2"))
+	h.clickRegion(hitRowActions, forItem(be.items[1].ID))
+	h.requireText("Actions for “w2”")
+}
+
+func TestActionsChip_ClickingTheAssigneeStillOpensTheAssignDialog(t *testing.T) {
+	be := withActions(openAction)
+	be.items[0].Assignee = "claude:abc"
+	h := newHarness(t, be, nil)
+	h.clickRegion(hitRowAssignee, forItem(be.items[0].ID))
+	if !h.m.ov.modals.open() || h.contains("Actions for") {
+		t.Fatalf("the assignee text must open the assign dialog:\n%s", h.screen())
+	}
+}
+
+func TestActionsChip_ListHeaderShowsItAndOpensTheListActions(t *testing.T) {
+	be := withActions(openAction)
+	be.lists[0].Assignee = "claude:abc"
+	h := newHarnessWith(t, be, harnessOpts{width: 150, height: 30})
+	header := h.regionOf(hitCardHeader, forList(be.lists[0].ID))
+	if !strings.Contains(h.line(header.y), actionsGlyph) {
+		t.Fatalf("the focused list's header must show the chip:\n%s", h.screen())
+	}
+	h.clickRegion(hitCardActions, forList(be.lists[0].ID))
+	h.requireText("Actions for “Work”")
+}
+
+func TestActionsChip_ListHeaderNeverTradesTheAssigneeForAnEllipsis(t *testing.T) {
+	be := withActions(openAction)
+	be.lists[0].Name = "Work in progress"
+	be.lists[0].Assignee = "claude:a"
+	h := newHarnessWith(t, be, harnessOpts{width: 150, height: 30})
+	header := func(width int, focused bool) string {
+		c := h.m.ws.cards[be.lists[0].ID]
+		c.setBody(8)
+		view := &cardView{
+			t: h.m.th, c: c, rect: rect{0, 0, width, 12}, number: 1, focused: focused, statuses: h.m.ws.statuses,
+			keys: h.m.keys, now: testTime, offers: h.m.scr.offers, emit: h.m.hits.emitter(rect{}, rect{}),
+		}
+		return strings.TrimRight(ansi.Strip(view.lines()[cardPadY]), " ")
+	}
+	for width := headerAssigneeMinWidth; width <= 60; width++ {
+		focused, quiet := header(width, true), header(width, false)
+		if !strings.HasSuffix(focused, " "+actionsGlyph) && focused != quiet {
+			t.Errorf("width %d: the focused header %q has no chip yet differs from the unfocused %q", width, focused, quiet)
+		}
+	}
+}
+
+func TestActionsChip_HoveringItOnTheSelectedRowKeepsTheRowColors(t *testing.T) {
+	be := withActions(openAction)
+	be.items[0].Assignee = "claude:abc"
+	h := newHarness(t, be, nil)
+	row := h.rowOf("w1")
+	drawn := func() string { return strings.Split(h.m.frame, "\n")[row] }
+	h.hoverAt(4, row)
+	before := drawn()
+	chip := h.regionOf(hitRowActions, forItem(be.items[0].ID))
+	h.hoverAt(chip.x, chip.y)
+	if after := drawn(); after != before {
+		t.Fatalf("hovering the chip of the selected row repainted the row:\n%q\n%q", before, after)
+	}
+}
+
+func TestActions_MenuLabelsStartRightAfterTheRowPadding(t *testing.T) {
+	h := newHarness(t, withActions(openAction), nil)
+	h.keys("p")
+	box := h.m.modalRect()
+	row := h.line(h.rowOf("claude: Open session"))
+	if got, want := strings.Index(row, "claude: Open session"), box.x+boxInsetX+1; got != want {
+		t.Fatalf("the label starts at column %d, want %d (the dialog padding and one space):\n%s", got, want, h.screen())
 	}
 }

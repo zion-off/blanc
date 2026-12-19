@@ -10,17 +10,18 @@ import (
 )
 
 type screen struct {
-	th    *theme
-	ws    *workspace
-	ov    *overlays
-	keys  *keymap
-	hits  *hitMap
-	toast *toaster
-	hover hitTarget
-	drag  *dragState
-	now   func() time.Time
-	log   *slog.Logger
-	w, h  int
+	th     *theme
+	ws     *workspace
+	ov     *overlays
+	keys   *keymap
+	hits   *hitMap
+	toast  *toaster
+	hover  hitTarget
+	drag   *dragState
+	now    func() time.Time
+	log    *slog.Logger
+	offers func(assignee string) bool
+	w, h   int
 }
 
 func (s *screen) usable() bool { return s.w >= minScreenWidth && s.h >= minScreenHeight }
@@ -124,7 +125,7 @@ func (s *screen) areaLines(area rect) []string {
 		origin := rect{area.x + cell.x, area.y + cell.y - s.ws.scrollY, 0, 0}
 		view := &cardView{
 			t: s.th, c: c, rect: cell, number: s.ws.number(c.list.ID), focused: c.list.ID == s.ws.focus,
-			maxed: s.ws.maxed != 0, inspectorW: s.ws.inspectorWidth(cell.w), hover: s.hover, statuses: s.ws.statuses, keys: s.keys, editor: s.ov.editor, drag: *s.drag, now: s.now(),
+			offers: s.offers, maxed: s.ws.maxed != 0, inspectorW: s.ws.inspectorWidth(cell.w), hover: s.hover, statuses: s.ws.statuses, keys: s.keys, editor: s.ov.editor, drag: *s.drag, now: s.now(),
 			emit: s.hits.emitter(origin, clip),
 		}
 		rendered[i] = view.lines()
