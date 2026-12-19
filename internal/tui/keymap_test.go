@@ -42,6 +42,8 @@ func TestResolver_SingleKeysAndSequences(t *testing.T) {
 		{"n creates a list", []string{"n"}, actNewList},
 		{"X deletes the list", []string{"X"}, actDeleteList},
 		{"s opens the status popover", []string{"s"}, actStatus},
+		{"p opens the actions of the item", []string{"p"}, actItemActions},
+		{"P opens the actions of the list", []string{"P"}, actListActions},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -322,6 +324,8 @@ func TestBindings_CardViewActionsAreRegisteredWithTheirDefaultKeys(t *testing.T)
 		"move-to-list":    {"m"},
 		"assign":          {"A"},
 		"edit-meta":       {"M"},
+		"actions":         {"p"},
+		"list-actions":    {"P"},
 	}
 	got := map[string][]string{}
 	for _, b := range Bindings(nil) {

@@ -66,6 +66,8 @@ func (c *controller) performItems(a action) tea.Cmd {
 		return c.moveToList(a)
 	case actFilter:
 		return c.startFilter(a)
+	case actItemActions:
+		return c.openItemActions(a)
 	}
 	return nil
 }

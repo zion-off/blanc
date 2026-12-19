@@ -49,6 +49,10 @@ Click the status of a row, or press `s`, to open a small popover beside it. It l
 
 Press `A` to set the assignee of the selected item, or `@` for the focused list. On the card grid `A` opens a dialog; in the maximized view you edit the assignee in the inspector. In both, a menu under the field lists the assignees already in use and the ones your [plugins](/plugin-protocol) suggest, and narrows as you type. Press `↓` and `↑` (or `Ctrl+n` and `Ctrl+p`) to pick one, then Enter to assign it. `Tab` copies the highlighted suggestion, or the first, into the field so you can edit it. With nothing picked, Enter assigns what you typed, and an empty field clears the assignee. Click a suggestion to assign it.
 
+### Plugin actions
+
+A [plugin](/plugin-protocol) can offer actions on the items and lists assigned to it, such as opening the session behind an assignee. Press `p` on an item, or `P` on a list, to see them. Each is named after its plugin, as in `claude: Open session`. An action that needs text asks for it first. An action runs in the background while you keep using the view, and its result appears at the bottom of the window.
+
 ## Mouse
 
 | Action | Result |
@@ -85,6 +89,7 @@ Keys follow Vim. Many accept a count (`3j`) and some are sequences (`dd`). Run `
 | `A` | Set the assignee of the item |
 | `J`, `K` | Move the item down or up (`3J` moves three) |
 | `m` | Move the item to another list |
+| `p` | Run a plugin action on the item |
 | `dd`, `D` | Delete the item |
 | `/` | Search the focused list; `Esc` clears the search |
 | `z` | Maximize or restore the focused card |
@@ -95,6 +100,7 @@ Keys follow Vim. Many accept a count (`3j`) and some are sequences (`dd`). Run `
 | `r`, `@`, `X` | Rename, assign or delete the focused list |
 | `Z` | Archive the focused list |
 | `V` | Show the archived lists |
+| `P` | Run a plugin action on the focused list |
 | `Ctrl+r` | Reload everything |
 | `?` | Show this help |
 | `q`, `Ctrl+c` | Quit |

@@ -36,6 +36,7 @@ type controller struct {
 	jump  jumpMemory
 
 	suggest *suggester
+	actions *actionRunner
 
 	digitAt time.Time
 
@@ -288,6 +289,8 @@ func (c *controller) performLists(a action) (tea.Cmd, bool) {
 	case actShowArchived:
 		c.openArchived()
 		return nil, true
+	case actListActions:
+		return c.openListActions(a), true
 	}
 	return nil, false
 }

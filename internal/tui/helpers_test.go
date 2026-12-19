@@ -31,6 +31,7 @@ type fakeBackend struct {
 	calls    []string
 
 	assignees fakeAssignees
+	actions   fakeActions
 }
 
 func newFakeBackend() *fakeBackend {
@@ -389,7 +390,7 @@ func (a statusAdapter) Add(_ context.Context, key, name string, category domain.
 }
 
 func (f *fakeBackend) services() Services {
-	return Services{Lists: listAdapter{f}, Items: itemAdapter{f}, Statuses: statusAdapter{f}, Assignees: &f.assignees}
+	return Services{Lists: listAdapter{f}, Items: itemAdapter{f}, Statuses: statusAdapter{f}, Assignees: &f.assignees, Actions: &f.actions}
 }
 
 type fakeSub struct {

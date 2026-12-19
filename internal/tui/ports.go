@@ -40,9 +40,10 @@ type Services struct {
 	Items     ItemService
 	Statuses  StatusService
 	Assignees AssigneeService
+	Actions   app.ActionProvider
 	Changes   app.ChangeFeed
 }
 
 func servicesFrom(svc *app.Services) Services {
-	return Services{Lists: svc.Lists, Items: svc.Items, Statuses: svc.Statuses, Assignees: svc.Assignees, Changes: svc.Changes}
+	return Services{Lists: svc.Lists, Items: svc.Items, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, Changes: svc.Changes}
 }

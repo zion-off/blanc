@@ -64,10 +64,12 @@ func newModel(d appDeps) *model {
 	}
 	m.ov = &overlays{modals: &modalStack{}, field: newNewListField(th)}
 	m.loads = &loader{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log}
+	ops := &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log}
 	m.ctl = &controller{
 		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
-		ops:     &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log},
+		ops:     ops,
 		suggest: &suggester{ctx: d.ctx, assignees: d.services.Assignees, log: d.log},
+		actions: &actionRunner{ctx: d.ctx, actions: d.services.Actions, log: d.log, inflight: &ops.inflight},
 		size:    func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,
 	}
 	m.ov.editor = newInlineEditor(th, m.ctl.ops, workspaceItems{m.ws}, m.ctl.suggest, d.log)
@@ -119,6 +121,10 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		return m.ctl.applyResult(msg)
 	case suggestionsMsg:
 		m.ctl.suggest.deliver(msg)
+	case actionsMsg:
+		return m.ctl.applyActions(msg)
+	case actionDoneMsg:
+		return m.ctl.applyActionDone(msg)
 	case changeMsg:
 		m.log.Debug("change received", "entity", msg.change.Entity, "op", msg.change.Op, "list_id", msg.change.ListID)
 		return tea.Batch(m.ctl.sched.request(m.ctl.onChange(msg.change)), m.live.wait())
