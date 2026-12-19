@@ -8,6 +8,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -21,25 +24,55 @@ type actionRun struct {
 }
 
 type fakeActions struct {
-	mu       sync.Mutex
-	offered  []app.Action
-	listErr  error
-	message  string
-	runErr   error
-	gate     chan struct{}
-	subjects []app.Subject
-	runs     []actionRun
-	bounded  bool
+	mu        sync.Mutex
+	offered   []app.Action
+	listErr   error
+	listGate  chan struct{}
+	cancelled int
+	message   string
+	runErr    error
+	gate      chan struct{}
+	subjects  []app.Subject
+	runs      []actionRun
+	bounded   bool
+	listCtx   context.Context
 }
 
 func (f *fakeActions) Offers(assignee string) bool { return strings.HasPrefix(assignee, "claude:") }
 
 func (f *fakeActions) Actions(ctx context.Context, subject app.Subject) ([]app.Action, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.subjects = append(f.subjects, subject)
 	_, f.bounded = ctx.Deadline()
+	f.listCtx = ctx
+	gate := f.listGate
+	f.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-ctx.Done():
+			f.mu.Lock()
+			f.cancelled++
+			f.mu.Unlock()
+			return nil, ctx.Err()
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return f.offered, f.listErr
+}
+
+func (f *fakeActions) cancelledWithin(d time.Duration) bool {
+	deadline := time.Now().Add(d)
+	for {
+		f.mu.Lock()
+		cancelled := f.cancelled
+		f.mu.Unlock()
+		if cancelled > 0 || time.Now().After(deadline) {
+			return cancelled == 1
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func (f *fakeActions) Run(_ context.Context, subject app.Subject, action app.Action, input string) (string, error) {
@@ -404,5 +437,163 @@ func TestActions_MenuLabelsStartRightAfterTheRowPadding(t *testing.T) {
 	row := h.line(h.rowOf("claude: Open session"))
 	if got, want := strings.Index(row, "claude: Open session"), box.x+boxInsetX+1; got != want {
 		t.Fatalf("the label starts at column %d, want %d (the dialog padding and one space):\n%s", got, want, h.screen())
+	}
+}
+
+func slowActions(actions ...app.Action) *fakeBackend {
+	be := withActions(actions...)
+	be.actions.listGate = make(chan struct{})
+	return be
+}
+
+func (h *harness) pressForLoadingPicker(key string) tea.Cmd {
+	h.t.Helper()
+	_, list := h.m.Update(keyMsg(key))
+	started := time.Now()
+	msg := list()
+	if waited := time.Since(started); waited < app.LoadingGrace || waited > app.LoadingGrace+250*time.Millisecond {
+		h.t.Errorf("the loading picker was asked for after %v, want after the %v grace", waited, app.LoadingGrace)
+	}
+	loading, ok := msg.(actionsLoadingMsg)
+	if !ok {
+		h.t.Fatal("a slow listing did not ask for a loading picker")
+	}
+	_, wait := h.m.Update(loading)
+	if picker, ok := h.m.ov.modals.top().(*pickerModal); !ok || !picker.loading {
+		h.t.Fatalf("top dialog is %T, want a loading picker", h.m.ov.modals.top())
+	}
+	return wait
+}
+
+func TestActions_ASlowListingOpensALoadingPickerAndFillsIt(t *testing.T) {
+	be := slowActions(openAction, sendNote)
+	h := newHarness(t, be, nil)
+	wait := h.pressForLoadingPicker("p")
+	picker := h.m.ov.modals.top().(*pickerModal)
+	h.requireText("Actions for “w1”")
+	h.requireText("Loading…")
+	h.keys("j", "k", "enter", "space")
+	box := h.m.modalRect()
+	h.click(box.x+boxInsetX+3, box.y+boxInsetY+pickerFirstRow)
+	if h.m.ov.modals.top() != picker || !picker.loading || len(be.actions.ran()) != 0 {
+		t.Fatalf("the loading picker reacted: top %T, loading %t, runs %+v", h.m.ov.modals.top(), picker.loading, be.actions.ran())
+	}
+	close(be.actions.listGate)
+	h.step(wait)
+	be.actions.mu.Lock()
+	released := be.actions.listCtx.Err() != nil
+	be.actions.mu.Unlock()
+	if !released {
+		t.Error("the answered listing still holds its context")
+	}
+	if h.m.ov.modals.top() != picker || picker.loading {
+		t.Fatalf("the answer did not fill the open picker: top %T, loading %t", h.m.ov.modals.top(), picker.loading)
+	}
+	h.requireText("claude: Send a note")
+	if h.contains("Loading…") {
+		t.Fatalf("the filled picker still loads:\n%s", h.screen())
+	}
+	h.keys("enter")
+	if runs := be.actions.ran(); len(runs) != 1 || runs[0].action != openAction {
+		t.Fatalf("runs = %+v, want the first action", runs)
+	}
+}
+
+func TestActions_ALoadingPickerClosesWithTheNoticeOrTheError(t *testing.T) {
+	for _, tc := range []struct {
+		name, want string
+		err        error
+	}{{"none", "No actions for this item.", nil}, {"failed", "claude: session store locked", errors.New("claude: session store locked")}} {
+		t.Run(tc.name, func(t *testing.T) {
+			be := slowActions()
+			be.actions.listErr = tc.err
+			h := newHarness(t, be, nil)
+			wait := h.pressForLoadingPicker("p")
+			close(be.actions.listGate)
+			h.step(wait)
+			if h.m.ov.modals.open() {
+				t.Fatalf("the picker stays open: %T", h.m.ov.modals.top())
+			}
+			requireToast(t, h, tc.want, tc.err != nil)
+		})
+	}
+}
+
+func TestActions_DismissingTheLoadingPickerCancelsTheCallAndDropsItsAnswer(t *testing.T) {
+	for name, dismiss := range map[string]func(h *harness){
+		"esc":           func(h *harness) { h.keys("esc") },
+		"ctrl+c":        func(h *harness) { h.keys("ctrl+c") },
+		"q":             func(h *harness) { h.keys("q") },
+		"outside click": func(h *harness) { h.click(0, 0) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			be := slowActions(openAction)
+			h := newHarness(t, be, nil)
+			var out bytes.Buffer
+			h.m.ctl.log = slog.New(slog.NewTextHandler(&out, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			wait := h.pressForLoadingPicker("p")
+			dismiss(h)
+			if h.m.ov.modals.open() {
+				t.Fatalf("%s left the picker open", name)
+			}
+			if !be.actions.cancelledWithin(time.Second) {
+				t.Fatalf("%s did not cancel the listing", name)
+			}
+			h.step(wait)
+			if h.m.ov.modals.open() {
+				t.Fatalf("the late answer reopened a dialog: %T", h.m.ov.modals.top())
+			}
+			if text, _ := h.m.toast.current(); text != "" {
+				t.Fatalf("the late answer showed %q", text)
+			}
+			if !strings.Contains(out.String(), `msg="actions dropped; the picker is closed"`) {
+				t.Fatalf("the dropped answer is not logged: %q", out.String())
+			}
+		})
+	}
+}
+
+func TestActionRunner_ACancelledListingIsNotLoggedAsListed(t *testing.T) {
+	var buf bytes.Buffer
+	r := &actionRunner{actions: &fakeActions{}, log: slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.fetch(ctx, actionsRequest{noun: "item"})
+	if !strings.Contains(buf.String(), `msg="actions not listed; the request was cancelled"`) || strings.Contains(buf.String(), `msg="actions listed"`) || strings.Contains(buf.String(), "level=WARN") {
+		t.Fatalf("log = %q", buf.String())
+	}
+}
+
+func TestActions_AFastAnswerNeverOpensALoadingPicker(t *testing.T) {
+	be := withActions(openAction)
+	h := newHarness(t, be, nil)
+	_, list := h.m.Update(keyMsg("p"))
+	msg := list()
+	if _, ok := msg.(actionsMsg); !ok {
+		t.Fatalf("a fast listing returned %T, want the actions themselves", msg)
+	}
+	h.send(msg)
+	if picker, ok := h.m.ov.modals.top().(*pickerModal); !ok || picker.loading {
+		t.Fatalf("top dialog = %T, want a filled picker", h.m.ov.modals.top())
+	}
+}
+
+func TestActions_ALoadingPickerIsNotOpenedOverAnotherDialog(t *testing.T) {
+	be := slowActions(openAction)
+	h := newHarness(t, be, nil)
+	_, list := h.m.Update(keyMsg("p"))
+	h.keys("A")
+	loading, ok := list().(actionsLoadingMsg)
+	if !ok {
+		t.Fatal("a slow listing did not ask for a loading picker")
+	}
+	if _, wait := h.m.Update(loading); wait != nil {
+		t.Fatal("a loading picker over another dialog waits for its answer")
+	}
+	if _, ok := h.m.ov.modals.top().(*assignModal); !ok {
+		t.Fatalf("top dialog = %T, want the assign dialog", h.m.ov.modals.top())
+	}
+	if !be.actions.cancelledWithin(time.Second) {
+		t.Fatal("the listing nobody waits for was not cancelled")
 	}
 }

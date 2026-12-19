@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"time"
@@ -12,12 +13,41 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-type actionsMsg struct {
+type actionsRequest struct {
 	subject app.Subject
 	noun    string
 	name    string
+}
+
+type actionsMsg struct {
+	actionsRequest
 	actions []app.Action
 	err     error
+}
+
+type pendingActions struct {
+	result <-chan actionsMsg
+	cancel context.CancelFunc
+}
+
+func (p *pendingActions) wait(picker *pickerModal) tea.Cmd {
+	return func() tea.Msg {
+		answer := <-p.result
+		p.cancel()
+		return lateActionsMsg{actionsMsg: answer, picker: picker}
+	}
+}
+
+func (p *pendingActions) stop() { p.cancel() }
+
+type actionsLoadingMsg struct {
+	actionsRequest
+	pending *pendingActions
+}
+
+type lateActionsMsg struct {
+	actionsMsg
+	picker *pickerModal
 }
 
 type actionDoneMsg struct {
@@ -35,15 +65,37 @@ type actionRunner struct {
 }
 
 func (r *actionRunner) list(subject app.Subject, noun, name string) tea.Cmd {
+	req := actionsRequest{subject: subject, noun: noun, name: name}
 	return func() tea.Msg {
-		actions, err := r.actions.Actions(r.menus, subject)
-		if err != nil {
-			r.log.Warn("actions unavailable", "subject", noun, "error", err)
-		} else {
-			r.log.Debug("actions listed", "subject", noun, "count", len(actions))
+		ctx, cancel := context.WithCancel(r.menus)
+		result := make(chan actionsMsg, 1)
+		go func() { result <- r.fetch(ctx, req) }()
+		grace := time.NewTimer(app.LoadingGrace)
+		defer grace.Stop()
+		select {
+		case answer := <-result:
+			cancel()
+			return answer
+		case <-grace.C:
+			r.log.Debug("actions still loading; opening the picker", "subject", noun)
+			return actionsLoadingMsg{actionsRequest: req, pending: &pendingActions{result: result, cancel: cancel}}
 		}
-		return actionsMsg{subject: subject, noun: noun, name: name, actions: actions, err: err}
 	}
+}
+
+func (r *actionRunner) fetch(ctx context.Context, req actionsRequest) actionsMsg {
+	started := time.Now()
+	actions, err := r.actions.Actions(ctx, req.subject)
+	attrs := []any{"subject", req.noun, "took", time.Since(started)}
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		r.log.Debug("actions not listed; the request was cancelled", attrs...)
+	case err != nil:
+		r.log.Warn("actions unavailable", append(attrs, "error", err)...)
+	default:
+		r.log.Debug("actions listed", append(attrs, "count", len(actions))...)
+	}
+	return actionsMsg{actionsRequest: req, actions: actions, err: err}
 }
 
 func (r *actionRunner) run(subject app.Subject, action app.Action, input string) tea.Cmd {
@@ -74,25 +126,71 @@ func (c *controller) openListActions(a action) tea.Cmd {
 	return c.actions.list(app.ListSubject(cd.list.List), "list", cd.list.Name)
 }
 
-func (c *controller) applyActions(msg actionsMsg) tea.Cmd {
-	switch {
-	case msg.err != nil:
-		return c.notify(firstLine(msg.err.Error()), true)
-	case len(msg.actions) == 0:
-		return c.notify("No actions for this "+msg.noun+".", false)
-	case c.inputOpen():
-		c.log.Debug("actions menu not opened; the user is in another dialog", "subject", msg.noun)
+func (c *controller) openLoadingActions(msg actionsLoadingMsg) tea.Cmd {
+	if c.refuseOverDialog(msg.noun) {
+		msg.pending.stop()
 		return nil
 	}
-	options := make([]pickerOption, len(msg.actions))
-	for i, act := range msg.actions {
-		options[i] = pickerOption{label: act.Source + ": " + act.Label}
+	picker := newLoadingPickerModal(c.th.dialog(), actionsTitle(msg.name), msg.pending.stop)
+	c.ov.modals.push(picker)
+	return msg.pending.wait(picker)
+}
+
+func (c *controller) applyActions(msg actionsMsg) tea.Cmd {
+	if notice, ok := c.actionsNotice(msg); ok {
+		return notice
 	}
-	c.ov.modals.push(newPickerModal(c.th.dialog(), "Actions for “"+truncate(msg.name, 20)+"”", options, 0, func(idx int) tea.Cmd {
-		return c.startAction(msg.subject, msg.actions[idx])
-	}))
+	if c.refuseOverDialog(msg.noun) {
+		return nil
+	}
+	c.ov.modals.push(newPickerModal(c.th.dialog(), actionsTitle(msg.name), actionOptions(msg.actions), 0, c.actionPicked(msg)))
 	return nil
 }
+
+func (c *controller) fillLoadingActions(msg lateActionsMsg) tea.Cmd {
+	if !c.ov.modals.has(msg.picker) {
+		c.log.Debug("actions dropped; the picker is closed", "subject", msg.noun, "count", len(msg.actions))
+		return nil
+	}
+	if notice, ok := c.actionsNotice(msg.actionsMsg); ok {
+		c.ov.modals.remove(msg.picker)
+		return notice
+	}
+	msg.picker.fill(actionOptions(msg.actions), 0, c.actionPicked(msg.actionsMsg))
+	return nil
+}
+
+func (c *controller) actionsNotice(msg actionsMsg) (tea.Cmd, bool) {
+	switch {
+	case msg.err != nil:
+		return c.notify(firstLine(msg.err.Error()), true), true
+	case len(msg.actions) == 0:
+		return c.notify("No actions for this "+msg.noun+".", false), true
+	}
+	return nil, false
+}
+
+func (c *controller) refuseOverDialog(noun string) bool {
+	if !c.inputOpen() {
+		return false
+	}
+	c.log.Debug("actions menu not opened; the user is in another dialog", "subject", noun)
+	return true
+}
+
+func actionOptions(actions []app.Action) []pickerOption {
+	options := make([]pickerOption, len(actions))
+	for i, act := range actions {
+		options[i] = pickerOption{label: act.Source + ": " + act.Label}
+	}
+	return options
+}
+
+func (c *controller) actionPicked(msg actionsMsg) func(int) tea.Cmd {
+	return func(idx int) tea.Cmd { return c.startAction(msg.subject, msg.actions[idx]) }
+}
+
+func actionsTitle(name string) string { return "Actions for “" + truncate(name, 20) + "”" }
 
 func (c *controller) inputOpen() bool {
 	cd := c.ws.focused()
