@@ -63,6 +63,15 @@ for structured output with snake_case keys and RFC 3339 timestamps.
 Commands that change data print a one\-line confirmation on a terminal and nothing when piped, except
 .BR add ,
 which then prints the new id (or key) on its own line.
+.PP
+A plugin can check a change before it is saved.
+A command that changes data then waits for the check and prints the plugin's progress reports on standard error.
+If a plugin refuses the change, nothing is saved, one line per refusal is printed on standard error, such as
+.BR "blanc: claude refused: Session abc has ended" ,
+and the command exits with status 3.
+A command that takes several ids stops at the first refusal and keeps the ids before it saved.
+If a check fails or times out, the change is saved, and a warning is printed on standard error, such as
+.BR "blanc: saved without claude's check: timed out after 5s" .
 .SH COMMANDS
 Options may be given before or after the operands.
 Use
@@ -318,7 +327,8 @@ Move after item ID.
 .TP
 .BI "item rm " ID ...
 Delete items.
-All ids are checked before anything is deleted.
+All ids are looked up before anything is deleted.
+A plugin's refusal part-way keeps the items before it deleted.
 A repeated id counts once.
 .RS
 .TP
@@ -752,6 +762,9 @@ Failure: something was not found, already exists or is in use, or the store coul
 .TP
 .B 2
 Usage error: unknown command or option, missing argument, invalid value, or a confirmation or an action's input was required but standard input is not a terminal.
+.TP
+.B 3
+Refused: a plugin refused the change, and nothing was saved.
 .TP
 .B 130
 Cancelled with Ctrl+C, or a confirmation was declined.

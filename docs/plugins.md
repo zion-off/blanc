@@ -91,7 +91,7 @@ blanc runs the program `blanc-plugin-claude` from your `PATH`. The `[plugin.clau
 
 Only the user configuration file can enable a plugin. A configuration file inside a project cannot, so a repository cannot make blanc run a program on your machine.
 
-A plugin that fails or answers too slowly never stops the change you made. A plugin that checks changes can hold a save for up to its `check_timeout`. blanc writes the failure to its log, and shows the first line of the error when an action you started fails. While a plugin is still answering, its menus show a "Loading…" row, and its suggestions appear as they arrive.
+A plugin that fails or answers too slowly never stops the change you made. A plugin that checks changes can hold a save for up to its `check_timeout`. blanc writes a failure to its log. It shows the first line of the error when an action you started fails, and the command line tells you when a change was saved without a plugin's check. While a plugin is still answering, its menus show a "Loading…" row, and its suggestions appear as they arrive.
 
 ## Available plugins
 

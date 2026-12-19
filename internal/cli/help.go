@@ -21,7 +21,8 @@ const rootNotes = `  LIST is a list id or a list name.
   Settings: ~/.config/blanc/config.toml, then .blanc/config.toml found by walking
   up from the current directory (a project file cannot define hooks, plugins or
   backends).
-  Exit status: 0 success, 1 failure, 2 usage error, 130 cancelled.`
+  Exit status: 0 success, 1 failure, 2 usage error, 3 refused by a plugin,
+  130 cancelled.`
 
 const rootExamples = `  blanc list add Work
   blanc item add Work "Write the report" --status in-progress

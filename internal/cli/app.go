@@ -27,7 +27,9 @@ func (a *application) report(err error) {
 		return
 	}
 	style := render.Style{Color: render.ColorEnabled(a.Env.StderrTTY, a.Env.Getenv)}
-	fmt.Fprintf(a.Env.Stderr, "%s %s\n", style.Error("blanc:"), message(err))
+	for _, line := range messages(err) {
+		fmt.Fprintf(a.Env.Stderr, "%s %s\n", style.Error("blanc:"), line)
+	}
 }
 
 func (a *application) dispatch(ctx context.Context, args []string) error {
@@ -148,7 +150,8 @@ func (a *application) runCommand(ctx context.Context, root rootOptions, args []s
 	sess := newSession(a.Opener, merged, merged.Verbose)
 	defer sess.closeInto(&err)
 	call := &Call{Args: cmdArgs, Flags: b.fs, Global: merged, Env: a.Env, session: sess, loader: a.Config, plugins: a.Plugins, keys: a.Keys, repos: a.PluginRepo, editor: a.ConfigEditor}
-	return b.cmd.Run(app.WithProgress(ctx, (&progressPrinter{w: a.Env.Stderr}).print), call)
+	printer := &stderrPrinter{w: a.Env.Stderr}
+	return b.cmd.Run(app.WithFailedChecks(app.WithProgress(ctx, printer.report), printer.failedCheck), call)
 }
 
 func (a *application) unresolved(args []string) error {
@@ -181,13 +184,19 @@ func groupFlags(args []string) Global {
 
 func isFlag(arg string) bool { return len(arg) > 1 && arg[0] == '-' }
 
-type progressPrinter struct {
+type stderrPrinter struct {
 	mu sync.Mutex
 	w  io.Writer
 }
 
-func (p *progressPrinter) print(r app.Report) {
+func (p *stderrPrinter) report(r app.Report) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	fmt.Fprintln(p.w, r.String())
+}
+
+func (p *stderrPrinter) failedCheck(f app.FailedCheck) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	fmt.Fprintf(p.w, "blanc: %s\n", f)
 }
