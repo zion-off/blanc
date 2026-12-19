@@ -54,33 +54,26 @@ func newLog() (*slog.Logger, *logBuffer) {
 	return slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})), buf
 }
 
-type execCall struct {
-	path  string
-	args  []string
-	stdin []byte
-	env   []string
-}
-
 type fakeExecutor struct {
 	mu    sync.Mutex
-	calls []execCall
+	calls []invocation
 	reply func(ctx context.Context, path string, args []string, stdin []byte) (result, error)
 }
 
-func (f *fakeExecutor) execute(ctx context.Context, path string, args []string, stdin []byte, env []string) (result, error) {
+func (f *fakeExecutor) execute(ctx context.Context, inv invocation) (result, error) {
 	f.mu.Lock()
-	f.calls = append(f.calls, execCall{path, args, stdin, env})
+	f.calls = append(f.calls, inv)
 	f.mu.Unlock()
 	if f.reply == nil {
 		return result{}, nil
 	}
-	return f.reply(ctx, path, args, stdin)
+	return f.reply(ctx, inv.path, inv.args, inv.stdin)
 }
 
-func (f *fakeExecutor) recorded() []execCall {
+func (f *fakeExecutor) recorded() []invocation {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]execCall(nil), f.calls...)
+	return append([]invocation(nil), f.calls...)
 }
 
 func (f *fakeExecutor) verbs(path string) []string {
