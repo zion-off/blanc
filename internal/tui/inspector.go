@@ -63,15 +63,17 @@ type paneHit struct {
 }
 
 type inspectorPane struct {
-	v       *cardView
-	visible int
-	t       *theme
-	rows    []string
-	hits    []paneHit
+	v          *cardView
+	visible    int
+	t          *theme
+	rows       []string
+	hits       []paneHit
+	revealFrom int
+	revealTo   int
 }
 
 func newInspectorPane(v *cardView, visible int) *inspectorPane {
-	return &inspectorPane{v: v, t: v.t, visible: visible}
+	return &inspectorPane{v: v, t: v.t, visible: visible, revealFrom: -1, revealTo: -1}
 }
 
 func (p *inspectorPane) width() int { return p.v.inspectorW - 1 }
@@ -152,6 +154,7 @@ func (p *inspectorPane) editor(it domain.Item, label string) {
 	}
 	b := p.v.editor.block(p.contentW()-indent, max(1, p.visible-1))
 	editor := p.target(hitInspectorEditor, it)
+	start := len(p.rows)
 	for i, line := range b.lines {
 		row := p.row(func(l *ln) {
 			if i == 0 && label != "" {
@@ -163,6 +166,7 @@ func (p *inspectorPane) editor(it domain.Item, label string) {
 		p.hit(row, indent, p.contentW()-indent, editor)
 	}
 	p.errorRows(b.err, indent)
+	p.reveal(start+b.cursor, len(p.rows)-1)
 }
 
 func (p *inspectorPane) errorRows(message string, indent int) {
@@ -175,6 +179,15 @@ func (p *inspectorPane) errorRows(message string, indent int) {
 			l.put(p.t, p.t.blocked, p.t.card, 0, line)
 		})
 	}
+}
+
+func (p *inspectorPane) reveal(from, to int) { p.revealFrom, p.revealTo = from, to }
+
+func (p *inspectorPane) offset(n int) int {
+	if p.revealTo < 0 {
+		return 0
+	}
+	return min(max(0, p.revealTo-n+1), p.revealFrom)
 }
 
 func (p *inspectorPane) title(it domain.Item) {
@@ -220,29 +233,36 @@ func (p *inspectorPane) fields(it domain.Item) {
 }
 
 func (p *inspectorPane) notes(it domain.Item) {
-	if strings.TrimSpace(it.Notes) == "" {
-		p.text(p.t.dim, 0, "No notes.")
+	if p.editing(it, fieldNotes, "") {
+		p.editor(it, "")
 		return
 	}
-	for _, line := range wrapText(it.Notes, p.contentW()) {
-		p.text(p.t.text, 0, line)
+	fg, a := p.t.hoverText(p.t.text, p.hovered(hitInspectorNotes))
+	lines := wrapText(it.Notes, p.contentW())
+	if strings.TrimSpace(it.Notes) == "" {
+		fg, a = p.t.hoverText(p.t.dim, p.hovered(hitInspectorNotes))
+		lines = []string{"No notes."}
+	}
+	for _, line := range lines {
+		row := p.text(fg, a, line)
+		p.hit(row, 0, p.contentW(), p.target(hitInspectorNotes, it))
 	}
 }
 
-func (p *inspectorPane) emit(n int) {
+func (p *inspectorPane) emit(n, offset int) {
 	origin := p.v.panelWidth() + 1 + inspectorPadX
 	for _, h := range p.hits {
-		if h.row < n {
-			p.v.late = append(p.v.late, lateHit{rect{origin + h.x, cardBodyTop + h.row, h.w, 1}, h.target})
+		if row := h.row - offset; row >= 0 && row < n {
+			p.v.late = append(p.v.late, lateHit{rect{origin + h.x, cardBodyTop + row, h.w, 1}, h.target})
 		}
 	}
 }
 
-func (p *inspectorPane) lines(n int) []string {
+func (p *inspectorPane) lines(n, offset int) []string {
 	out := make([]string, n)
 	for i := range out {
-		if i < len(p.rows) && p.rows[i] != "" {
-			out[i] = p.rows[i]
+		if idx := offset + i; idx < len(p.rows) && p.rows[idx] != "" {
+			out[i] = p.rows[idx]
 			continue
 		}
 		var l ln
@@ -255,6 +275,7 @@ func (p *inspectorPane) lines(n int) []string {
 func (v *cardView) inspectorLines(n int) []string {
 	p := newInspectorPane(v, n)
 	p.build()
-	p.emit(n)
-	return p.lines(n)
+	offset := p.offset(n)
+	p.emit(n, offset)
+	return p.lines(n, offset)
 }
