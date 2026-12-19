@@ -14,6 +14,7 @@ import (
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/testsupport"
 )
 
 type gatedToggle struct {
@@ -82,6 +83,7 @@ type liveProgram struct {
 	gate *gatedToggle
 	in   *io.PipeWriter
 	out  *syncBuffer
+	errs *syncBuffer
 	done chan error
 }
 
@@ -99,9 +101,9 @@ func startProgramWith(t *testing.T, delay time.Duration, wire func(*Services)) *
 	gate.delay = delay
 	svc.Items = gate
 	pr, pw := io.Pipe()
-	p := &liveProgram{t: t, be: be, gate: gate, in: pw, out: &syncBuffer{}, done: make(chan error, 1)}
+	p := &liveProgram{t: t, be: be, gate: gate, in: pw, out: &syncBuffer{}, errs: &syncBuffer{}, done: make(chan error, 1)}
 	go func() {
-		err := run(context.Background(), svc, discardLog(), nil,
+		err := run(context.Background(), svc, discardLog(), p.errs, nil,
 			tea.WithInput(pr), tea.WithOutput(p.out), tea.WithWindowSize(120, 36), tea.WithoutSignals())
 		gate.record("run returned")
 		p.done <- err
@@ -119,13 +121,7 @@ func startProgramWith(t *testing.T, delay time.Duration, wire func(*Services)) *
 			t.Error("run never returned")
 		}
 	})
-	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(p.out.String(), "w1") {
-		if time.Now().After(deadline) {
-			t.Fatal("the program never drew the first list")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	testsupport.Eventually(t, "the first list being drawn", func() bool { return strings.Contains(p.out.String(), "w1") })
 	return p
 }
 
@@ -200,6 +196,115 @@ func (h *heldActions) Actions(ctx context.Context, _ app.Subject) ([]app.Action,
 	return nil, ctx.Err()
 }
 
+func startHeldChange(t *testing.T) (*liveProgram, func()) {
+	p := startProgram(t, 0)
+	p.press("x")
+	testsupport.Eventually(t, "the toggle reaching the service", func() bool {
+		select {
+		case <-p.gate.reached:
+			return true
+		default:
+			return false
+		}
+	})
+	return p, func() { close(p.gate.release) }
+}
+
+func startHeldAction(t *testing.T) (*liveProgram, func()) {
+	actions := &fakeActions{offered: []app.Action{openAction}, gate: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(actions.gate) })
+	t.Cleanup(release)
+	p := startProgramWith(t, 0, func(svc *Services) { svc.Actions = actions })
+	p.press("p")
+	testsupport.Eventually(t, "the actions menu", func() bool { return strings.Contains(p.out.String(), openAction.Label) })
+	p.press("\r")
+	testsupport.Eventually(t, "the action starting", func() bool { return len(actions.ran()) == 1 })
+	return p, release
+}
+
+func TestRun_QuitSaysWhatItWaitsFor(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		start func(t *testing.T) (*liveProgram, func())
+		want  string
+	}{
+		{"a change", startHeldChange, "blanc: waiting for 1 change to save…\n"},
+		{"an action", startHeldAction, "blanc: waiting for 1 action to finish…\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p, release := c.start(t)
+			p.press("q")
+			testsupport.Eventually(t, "the message on standard error", func() bool { return p.errs.String() != "" })
+			if got := p.errs.String(); got != c.want {
+				t.Errorf("standard error = %q, want %q", got, c.want)
+			}
+			release()
+			if err := p.wait(); err != nil {
+				t.Fatalf("run returned %v", err)
+			}
+		})
+	}
+}
+
+func TestInflight_SaysWhatItWaitsForOnceTheWaitPassesTheGrace(t *testing.T) {
+	for _, c := range []struct {
+		name           string
+		saves, actions int
+		want           string
+	}{
+		{"one change", 1, 0, "blanc: waiting for 1 change to save…\n"},
+		{"two changes", 2, 0, "blanc: waiting for 2 changes to save…\n"},
+		{"one action", 0, 1, "blanc: waiting for 1 action to finish…\n"},
+		{"changes and actions", 1, 2, "blanc: waiting for 1 change to save and 2 actions to finish…\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var ops inflight
+			release := make(chan struct{})
+			held := func() tea.Msg { <-release; return nil }
+			for range c.saves {
+				ops.save(discardLog(), "toggle item", held)
+			}
+			for range c.actions {
+				ops.action(discardLog(), "run action", held)
+			}
+			var errs syncBuffer
+			done := make(chan struct{})
+			go func() {
+				ops.wait(discardLog(), &errs)
+				close(done)
+			}()
+			testsupport.Eventually(t, "the message on standard error", func() bool { return errs.String() != "" })
+			if got := errs.String(); got != c.want {
+				t.Errorf("standard error = %q, want %q", got, c.want)
+			}
+			close(release)
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the wait outlived its work")
+			}
+		})
+	}
+}
+
+func TestInflight_AWaitShorterThanTheGraceSaysNothing(t *testing.T) {
+	var ops inflight
+	release := make(chan struct{})
+	ops.save(discardLog(), "toggle item", func() tea.Msg { <-release; return nil })
+	var errs syncBuffer
+	close(release)
+	ops.wait(discardLog(), &errs)
+	if got := errs.String(); got != "" {
+		t.Errorf("standard error = %q, want nothing", got)
+	}
+}
+
+func TestInflight_SaysNothingWhenTheWorkEndsAsTheGracePasses(t *testing.T) {
+	if got := waitMessage(0, 0); got != "" {
+		t.Errorf("message = %q, want nothing", got)
+	}
+}
+
 func TestRun_QuitStopsAMenuStillLoading(t *testing.T) {
 	held := &heldActions{reached: make(chan struct{}), stopped: make(chan struct{})}
 	p := startProgramWith(t, 0, func(svc *Services) {
@@ -238,8 +343,8 @@ func TestInflight_PanicInAnOperationReachesItsCommand(t *testing.T) {
 	var logs syncBuffer
 	log := slog.New(slog.NewTextHandler(&logs, nil))
 	var ops inflight
-	cmd := ops.start(log, "explode", func() tea.Msg { panic("boom") })
-	ops.wait(log)
+	cmd := ops.save(log, "explode", func() tea.Msg { panic("boom") })
+	ops.wait(log, io.Discard)
 	if !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "boom") ||
 		!strings.Contains(logs.String(), "op=explode") || !strings.Contains(logs.String(), "goroutine") {
 		t.Errorf("panic not logged with its stack:\n%s", logs.String())
@@ -281,7 +386,7 @@ func TestOperations_WaitCoversArchiveAndUnarchive(t *testing.T) {
 			tc.start(ops, id)
 			waited := make(chan struct{})
 			go func() {
-				ops.wait()
+				ops.wait(io.Discard)
 				close(waited)
 			}()
 			select {

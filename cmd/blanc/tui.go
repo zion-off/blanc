@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"io"
 
 	"github.com/zion-off/blanc/internal/cli"
 	"github.com/zion-off/blanc/internal/tui"
 )
 
-type tuiLauncher struct{}
+type tuiLauncher struct {
+	stderr io.Writer
+}
 
-func (tuiLauncher) Launch(ctx context.Context, rt cli.Runtime, view cli.ViewSpec) error {
-	return tui.Run(ctx, rt.Services, rt.Log,
+func (l tuiLauncher) Launch(ctx context.Context, rt cli.Runtime, view cli.ViewSpec) error {
+	return tui.Run(ctx, rt.Services, rt.Log, l.stderr,
 		tui.WithKeyOverrides(rt.Config.Keys),
 		tui.WithTheme(rt.Config.Theme),
 		tui.WithCorners(rt.Config.Corners),

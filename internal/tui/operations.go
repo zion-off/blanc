@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"time"
 
@@ -40,7 +41,7 @@ func (o *operations) run(op string, p reloadPlan, fn func(ctx context.Context) (
 
 func (o *operations) runChecked(op string, checkedSaves int, p reloadPlan, fn func(ctx context.Context) (outcome, error)) tea.Cmd {
 	j := newJob(o.owner)
-	wait := o.inflight.start(o.log, op, func() tea.Msg {
+	wait := o.inflight.save(o.log, op, func() tea.Msg {
 		defer close(j.done)
 		ctx, cancel := context.WithTimeout(o.ctx, serviceTimeout+time.Duration(checkedSaves)*o.checkLimit())
 		defer cancel()
@@ -71,7 +72,7 @@ func (o *operations) logFailure(op string, err error, took time.Duration) {
 	}
 }
 
-func (o *operations) wait() { o.inflight.wait(o.log) }
+func (o *operations) wait(stderr io.Writer) { o.inflight.wait(o.log, stderr) }
 
 func (o *operations) createList(name string) tea.Cmd {
 	return o.run("create list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ func TestRun_WiresOptionsIntoTheModelAndStartsTheProgram(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var in strings.Builder
-	err := run(ctx, be.services(), slog.New(slog.DiscardHandler), []Option{WithTheme("light"), WithCorners("square")},
+	err := run(ctx, be.services(), slog.New(slog.DiscardHandler), io.Discard, []Option{WithTheme("light"), WithCorners("square")},
 		tea.WithInput(strings.NewReader(in.String())), tea.WithOutput(&strings.Builder{}))
 	if err != nil && !strings.Contains(err.Error(), "context") && !strings.Contains(err.Error(), "canceled") && !strings.Contains(err.Error(), "killed") {
 		t.Fatalf("run returned %v", err)
