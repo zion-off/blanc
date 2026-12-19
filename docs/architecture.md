@@ -31,7 +31,7 @@ Both front ends call the same use cases, so the command line and the interactive
 
 A store implements the repository ports. The core never imports a store, which is why a new store needs no change to anything else. The hook runner is an adapter too: it implements the event sink port and receives every domain event.
 
-The plugin runner is another. It implements the event sink, the suggestion source and the action provider, and runs a plugin program once for each call. The core never learns that a suggestion or an action came from a separate program. The [Plugins](/plugins) page has the details.
+The plugin runner is another. It implements the event sink, the suggestion source and the action provider, and runs a plugin program once for each call. The core never learns that a suggestion or an action came from a separate program. The [Plugin protocol](/plugin-protocol) page has the details.
 
 ## How the pieces are wired
 

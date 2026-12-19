@@ -11,7 +11,7 @@ Most additions touch only the edges: a command goes in `internal/cli`, a front e
 
 ## A plugin
 
-A plugin needs no change to blanc at all. It is a program in any language that owns a namespace of assignees, such as `claude:abc`. blanc offers its assignees when you assign work, sends it the changes to the items and lists assigned to them, and shows its actions in the menus of those items and lists. Enable it with `plugins = ["NAME"]` in the user config. `blanc config show` lists each plugin with its version and subscriptions. See [Plugins](/plugins).
+A plugin needs no change to blanc at all. It is a program in any language that owns a namespace of assignees, such as `claude:abc`. blanc offers its assignees when you assign work, sends it the changes to the items and lists assigned to them, and shows its actions in the menus of those items and lists. Enable it with `plugins = ["NAME"]` in the user config. `blanc config show` lists each plugin with its version and subscriptions. See [Plugin protocol](/plugin-protocol).
 
 ## A new command
 
