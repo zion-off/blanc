@@ -54,7 +54,7 @@ type EventSink interface {
 }
 ```
 
-Pass it with `app.WithEventSink(sink)` when building the services. The hook runner is a sink. An audit log, a metrics counter or a webhook sender would be another. A sink is called after the change succeeded, and it must not block for long. Hand slow work to another goroutine, as the hook runner does.
+Pass it with `app.WithEventSink(sink)` when building the services. The hook runner and the plugin runner are sinks. An audit log, a metrics counter or a webhook sender would be another. A sink is called after the change succeeded, and it must not block for long. Hand slow work to another goroutine, as the hook runner does.
 
 ## A new setting
 
