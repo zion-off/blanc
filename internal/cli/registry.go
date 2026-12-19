@@ -85,5 +85,6 @@ func DefaultRegistry() *Registry {
 		func() Command { return &watch{} },
 		func() Command { return &configShow{} },
 		func() Command { return &keys{} },
+		func() Command { return &pluginsLs{} },
 	)
 }

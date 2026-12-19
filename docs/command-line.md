@@ -109,6 +109,14 @@ Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is
 
 `blanc watch [LIST]` prints changes as they happen, one per line, until interrupted. The columns are entity, operation, list id and reference. Without LIST, every list is watched. Changes made by other processes, including the interactive view, are included. With `--json` it prints one JSON object per line. If the store stops sending changes, it says so on standard error and exits with status 1.
 
+## Plugins
+
+| Command | Description |
+| --- | --- |
+| `plugins` | List the plugins published in the releases of the blanc repository on GitHub, and those installed from other repositories, with the installed version, the latest release for your system, whether the plugin is enabled and where it came from. The columns are name, installed, latest, enabled, status and source. |
+
+`--prefix DIR` chooses where installed programs are looked for, `DIR/bin`. The default is `$BLANC_PREFIX`, then `~/.local`. See [Plugins](/plugins).
+
 ## Settings
 
 | Command | Description |
@@ -143,6 +151,9 @@ Flags win over environment variables, which win over the config file.
 | `BLANC_LOG_FILE` | Log file. |
 | `BLANC_THEME` | `auto`, `light` or `dark`. |
 | `BLANC_CORNERS` | `rounded` or `square`. |
+| `BLANC_PREFIX` | Where `plugins` installs programs: the `bin` directory under it. The default is `~/.local`. `--prefix` wins. |
+| `BLANC_API_URL` | GitHub API address that `plugins` reads releases from. The default is `https://api.github.com`. |
+| `GITHUB_TOKEN` | Sent to the GitHub API by `plugins` to raise its rate limit. It is not sent to the download addresses. |
 | `NO_COLOR` | Disable color. Color is also off when `TERM` is dumb or the output is not a terminal. |
 
 ## Examples
@@ -159,6 +170,8 @@ blanc item mv 12 --top
 blanc item mv 12 --list Home
 blanc item done 12
 blanc watch Work
+
+blanc plugins
 
 blanc --store-opt path=/tmp/test.db list ls
 ```

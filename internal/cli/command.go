@@ -36,6 +36,7 @@ type Call struct {
 	loader  ConfigLoader
 	plugins PluginCatalog
 	keys    KeyCatalog
+	repos   PluginRepoFactory
 }
 
 func (c *Call) Runtime(ctx context.Context) (Runtime, error) { return c.session.Runtime(ctx) }

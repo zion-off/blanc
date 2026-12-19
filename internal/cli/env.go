@@ -2,12 +2,14 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"time"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/config"
+	"github.com/zion-off/blanc/internal/plugindist"
 )
 
 type Env struct {
@@ -18,6 +20,20 @@ type Env struct {
 	StdoutTTY bool
 	StderrTTY bool
 	Getenv    func(string) string
+	Home      func() (string, error)
+}
+
+var errNoHome = errors.New("home directory is not known")
+
+func (e Env) home() (string, error) {
+	if e.Home == nil {
+		return "", errNoHome
+	}
+	home, err := e.Home()
+	if err == nil && home == "" {
+		err = errNoHome
+	}
+	return home, err
 }
 
 type Runtime struct {
@@ -56,6 +72,15 @@ type PluginCatalog interface {
 	Plugins(ctx context.Context, cfg config.Config) []PluginStatus
 }
 
+type PluginRepo interface {
+	Entries(ctx context.Context, repo, dir string) (plugindist.Listing, error)
+	Install(ctx context.Context, plugin plugindist.Plugin, dir string) (string, error)
+	Origins() (map[string]string, error)
+	Remember(name, repo string) error
+}
+
+type PluginRepoFactory func(env Env, log *slog.Logger) PluginRepo
+
 type OpenRequest struct {
 	Global     Global
 	MirrorLogs bool
@@ -78,4 +103,6 @@ type Deps struct {
 	TUI      TUILauncher
 	Registry *Registry
 	Version  string
+
+	PluginRepo PluginRepoFactory
 }

@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -60,17 +61,19 @@ type currentStderr struct{ h *harness }
 func (c currentStderr) Write(p []byte) (int, error) { return c.h.Err.Write(p) }
 
 type harness struct {
-	t      *testing.T
-	home   string
-	cwd    string
-	dbPath string
-	opener cli.ConfigOpener
-	tui    *fakeTUI
-	stdin  string
-	tty    bool
-	ttyIn  bool
-	Out    *syncBuffer
-	Err    *syncBuffer
+	t       *testing.T
+	home    string
+	cwd     string
+	dbPath  string
+	opener  cli.ConfigOpener
+	tui     *fakeTUI
+	stdin   string
+	tty     bool
+	ttyIn   bool
+	repo    cli.PluginRepo
+	environ map[string]string
+	Out     *syncBuffer
+	Err     *syncBuffer
 }
 
 func newHarness(t *testing.T) *harness {
@@ -137,11 +140,13 @@ func (h *harness) runCtx(ctx context.Context, args ...string) int {
 		Stderr:    h.Err,
 		StdinTTY:  h.ttyIn,
 		StdoutTTY: h.tty,
-		Getenv:    func(string) string { return "" },
+		Getenv:    func(key string) string { return h.environ[key] },
+		Home:      func() (string, error) { return h.home, nil },
 	}
 	deps := cli.Deps{
 		Env: env, Opener: h.opener, Config: h.opener, Plugins: h.opener, Keys: fakeKeys{}, TUI: h.tui,
 		Registry: cli.DefaultRegistry(), Version: "1.2.3",
+		PluginRepo: func(cli.Env, *slog.Logger) cli.PluginRepo { return h.repo },
 	}
 	return cli.Run(ctx, deps, args)
 }
