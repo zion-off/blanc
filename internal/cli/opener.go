@@ -8,6 +8,7 @@ import (
 	"github.com/zion-off/blanc/internal/bootstrap"
 	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/logging"
+	"github.com/zion-off/blanc/internal/plugins"
 )
 
 type ConfigOpener struct {
@@ -40,6 +41,26 @@ func (o ConfigOpener) Open(ctx context.Context, req OpenRequest) (Runtime, io.Cl
 	}
 	closer := closerFunc(func() error { return errors.Join(sess.Close(), logFile.Close()) })
 	return Runtime{Services: sess.Services, Log: log, Config: cfg}, closer, nil
+}
+
+func (o ConfigOpener) Plugins(ctx context.Context, cfg config.Config) []PluginStatus {
+	if len(cfg.Plugins) == 0 {
+		return nil
+	}
+	log, logFile := logging.New(logging.Options{File: cfg.LogFile, Level: cfg.LogLevel, Warn: o.Stderr})
+	defer logFile.Close()
+	return pluginStatuses(o.Opener.Plugins(ctx, cfg, log))
+}
+
+func pluginStatuses(statuses []plugins.Status) []PluginStatus {
+	converted := make([]PluginStatus, len(statuses))
+	for i, s := range statuses {
+		converted[i] = PluginStatus{
+			Name: s.Name, Path: s.Path, Timeout: s.Timeout, Version: s.Version,
+			ProtocolVersion: s.ProtocolVersion, Subscribe: s.Subscribe, Problem: s.Problem,
+		}
+	}
+	return converted
 }
 
 type closerFunc func() error

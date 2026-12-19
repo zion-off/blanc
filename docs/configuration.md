@@ -14,7 +14,7 @@ blanc works without any configuration. Settings come from four places. When the 
 3. The project file, `.blanc/config.toml`, found by walking up from the current directory
 4. The user file, `~/.config/blanc/config.toml` (`$XDG_CONFIG_HOME/blanc/config.toml`)
 
-`blanc config show` prints the resolved result, the files that were read, and warnings about anything that was ignored. It does not open the store.
+`blanc config show` prints the resolved result, the files that were read, each plugin with its version and subscriptions, and warnings about anything that was ignored. It does not open the store.
 
 ## An example
 

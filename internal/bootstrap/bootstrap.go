@@ -86,6 +86,10 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 	return session, nil
 }
 
+func (o Opener) Plugins(ctx context.Context, cfg config.Config, log *slog.Logger) []plugins.Status {
+	return o.pluginSet(cfg, log).Status(ctx)
+}
+
 func (o Opener) pluginSet(cfg config.Config, log *slog.Logger) *plugins.Set {
 	bin, err := os.Executable()
 	if err != nil {

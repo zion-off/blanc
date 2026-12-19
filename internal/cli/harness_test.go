@@ -140,7 +140,7 @@ func (h *harness) runCtx(ctx context.Context, args ...string) int {
 		Getenv:    func(string) string { return "" },
 	}
 	deps := cli.Deps{
-		Env: env, Opener: h.opener, Config: h.opener, Keys: fakeKeys{}, TUI: h.tui,
+		Env: env, Opener: h.opener, Config: h.opener, Plugins: h.opener, Keys: fakeKeys{}, TUI: h.tui,
 		Registry: cli.DefaultRegistry(), Version: "1.2.3",
 	}
 	return cli.Run(ctx, deps, args)
