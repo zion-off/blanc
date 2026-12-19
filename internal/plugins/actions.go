@@ -36,19 +36,15 @@ func NewActions(set *Set) *Actions { return &Actions{set: set} }
 func (a *Actions) Offers(assignee string) bool { return a.set.owner(assignee) != nil }
 
 func (a *Actions) Actions(ctx context.Context, subject app.Subject) ([]app.Action, error) {
-	started := time.Now()
 	p := a.set.owner(subject.Assignee())
 	if p == nil {
 		return nil, nil
 	}
-	if err := p.menuDescribed(ctx, "actions", started); err != nil {
-		return nil, p.named(err)
-	}
 	var actions []app.Action
-	err := p.call(ctx, exchange{
+	x := exchange{
 		verb:     "actions",
 		limit:    p.spec.MenuTimeout(),
-		since:    started,
+		since:    time.Now(),
 		input:    actionsInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject)},
 		progress: p.relay(ctx),
 		decode: func(value []byte) ([]any, error) {
@@ -69,8 +65,11 @@ func (a *Actions) Actions(ctx context.Context, subject app.Subject) ([]app.Actio
 			}
 			return countAttrs("actions", len(actions), dropped), nil
 		},
-	})
-	if err != nil {
+	}
+	if err := p.menuDescribed(ctx, x); err != nil {
+		return nil, p.named(err)
+	}
+	if err := p.call(ctx, x); err != nil {
 		return nil, p.named(err)
 	}
 	return actions, nil
