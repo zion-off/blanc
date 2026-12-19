@@ -2,6 +2,8 @@ package tui
 
 import (
 	"image/color"
+	"log/slog"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -26,6 +28,16 @@ const (
 	menuPick
 )
 
+type menuPointer struct {
+	index    int
+	assignee string
+	seen     int
+}
+
+func (p menuPointer) allows(assignee string, version int) bool {
+	return p.seen == version || p.assignee == assignee
+}
+
 type suggestionMenu struct {
 	th       *theme
 	all      []app.Suggestion
@@ -36,10 +48,12 @@ type suggestionMenu struct {
 	maxRows  int
 	vp       viewport
 	padX     int
+	version  int
+	pointer  menuPointer
 }
 
 func newSuggestionMenu(th *theme, typed string) *suggestionMenu {
-	return &suggestionMenu{th: th, typed: typed, selected: noSelection, maxRows: suggestMaxRows, padX: suggestPadX}
+	return &suggestionMenu{th: th, typed: typed, selected: noSelection, maxRows: suggestMaxRows, padX: suggestPadX, pointer: menuPointer{index: noHover}}
 }
 
 func (m *suggestionMenu) rows() int { return min(len(m.all)+m.loadingRows(), m.maxRows) }
@@ -59,6 +73,9 @@ func (m *suggestionMenu) visibleMatches() int {
 
 func (m *suggestionMenu) update(all []app.Suggestion, loading bool) {
 	kept := m.selectedAssignee()
+	if loading != m.loading || !slices.Equal(all, m.all) {
+		m.version++
+	}
 	m.all, m.loading = all, loading
 	m.matches = app.MatchSuggestions(m.all, m.typed)
 	m.selected = m.indexOf(kept)
@@ -167,6 +184,26 @@ func (m *suggestionMenu) at(row int) (int, bool) {
 }
 
 func (m *suggestionMenu) pick(idx int) string { return m.matches[idx].Assignee }
+
+func (m *suggestionMenu) pointAt(idx int) {
+	m.pointer = menuPointer{index: idx, seen: m.version}
+	if idx >= 0 && idx < len(m.matches) {
+		m.pointer.assignee = m.pick(idx)
+	}
+}
+
+func (m *suggestionMenu) pointed() int { return m.pointer.index }
+
+func (m *suggestionMenu) pickAt(idx int) (string, bool) {
+	assignee := m.pick(idx)
+	return assignee, m.pointer.allows(assignee, m.version)
+}
+
+func (m *suggestionMenu) refusePick(log *slog.Logger, idx int, attrs ...any) {
+	attrs = append(attrs, "row", idx, "assignee", m.pick(idx), "pointed", m.pointer.assignee)
+	log.Debug("suggestion click only pointed; the menu changed under the pointer", attrs...)
+	m.pointAt(idx)
+}
 
 func (m *suggestionMenu) lines(width, hover int) []string {
 	rows := make([]string, m.rows())

@@ -233,6 +233,32 @@ func TestSuggester_AStoreFailureStillDeliversWhatArrived(t *testing.T) {
 	}
 }
 
+func TestAssign_AClickAfterTheDialogShiftsUnderAStillPointerOnlyPoints(t *testing.T) {
+	be := threeLists()
+	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 34})
+	h.requireText("w1")
+	h.keys("A")
+	dialog := assignDialogOf(t, h)
+	dialog.menu.update([]app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}}, true)
+	h.m.refresh()
+	before := h.m.modalRect()
+	x, y := before.x+boxInsetX+3, before.y+boxInsetY+assignMenuFirstRow+1
+	h.hoverAt(x, y)
+	dialog.menu.update(dialog.menu.all, false)
+	h.m.refresh()
+	if after := h.m.modalRect(); after.y != before.y+1 {
+		t.Fatalf("the dialog moved from row %d to %d; the case needs it one row lower", before.y, after.y)
+	}
+	h.click(x, y)
+	if got := be.items[0].Assignee; got != "" || !h.m.ov.modals.open() {
+		t.Fatalf("a click after the dialog shifted under the pointer assigned %q", got)
+	}
+	h.click(x, y)
+	if got := be.items[0].Assignee; got != "alex" {
+		t.Fatalf("the next click assigned %q, want alex, now under the pointer", got)
+	}
+}
+
 func TestAssign_DialogFitsSmallTerminals(t *testing.T) {
 	cases := []struct {
 		w, h, rows int

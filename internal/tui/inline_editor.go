@@ -246,7 +246,23 @@ func (e *inlineEditor) pick(idx int) tea.Cmd {
 	if s == nil || s.phase == phaseSaving || s.menu == nil || idx >= len(s.menu.matches) {
 		return nil
 	}
-	return e.save(s.menu.pick(idx))
+	assignee, picked := s.menu.pickAt(idx)
+	if picked {
+		return e.save(assignee)
+	}
+	s.menu.refusePick(e.log, idx, "item_id", s.target.item)
+	return nil
+}
+
+func (e *inlineEditor) point(t hitTarget) {
+	if e.s == nil || e.s.menu == nil {
+		return
+	}
+	idx := noHover
+	if t.kind == hitInspectorSuggestion {
+		idx = t.index
+	}
+	e.s.menu.pointAt(idx)
 }
 
 func (e *inlineEditor) clickAway() tea.Cmd {
@@ -361,13 +377,13 @@ func (e *inlineEditor) block(width, maxRows int) editorBlock {
 	return editorBlock{lines: lines, cursor: clamp(e.s.widget.cursorRow(), 0, len(lines)-1), err: e.s.err}
 }
 
-func (e *inlineEditor) menuLines(width, maxRows, hover int) (lines []string, first, picks int) {
+func (e *inlineEditor) menuLines(width, maxRows int) (lines []string, first, picks int) {
 	menu := e.s.menu
 	if menu == nil {
 		return nil, 0, 0
 	}
 	menu.limit(maxRows)
-	lines = menu.lines(width, hover)
+	lines = menu.lines(width, menu.pointed())
 	return lines, menu.vp.offset, menu.visibleMatches()
 }
 

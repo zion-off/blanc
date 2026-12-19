@@ -34,6 +34,7 @@ func (p *pointer) handle(kind mouseKind, x, y int) tea.Cmd {
 	switch kind {
 	case mouseMotion:
 		*p.hover = p.hits.at(x, y)
+		p.ov.editor.point(*p.hover)
 	case mousePress:
 		return p.press(x, y)
 	case mouseDrag:

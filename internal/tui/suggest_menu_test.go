@@ -387,3 +387,28 @@ func TestSuggestionMenu_ALoadingMenuOfOneRowShowsOnlyTheLoadingRow(t *testing.T)
 		t.Fatalf("down = %v, selected %d; a suggestion that is not drawn cannot be selected", out, menu.selected)
 	}
 }
+
+func TestSuggestionMenu_AnUpdateThatChangesNothingIsNotAChange(t *testing.T) {
+	menu := offeredMenu("")
+	menu.pointAt(noHover)
+	menu.update(testSuggestions, false)
+	if assignee, ok := menu.pickAt(1); !ok || assignee != "ci:build" {
+		t.Fatalf("pickAt = %q, %t after an update that changed nothing, want the row picked", assignee, ok)
+	}
+}
+
+func TestSuggestionMenu_TheLoadingRowGoingAwayCountsAsAChange(t *testing.T) {
+	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
+	menu.update(manySuggestions(8), true)
+	menu.scroll(10)
+	offset := menu.vp.offset
+	row := 2
+	menu.pointAt(menu.vp.offset + row)
+	menu.update(manySuggestions(8), false)
+	if menu.vp.offset == offset {
+		t.Fatalf("offset stayed %d; the case needs the rows to shift when the loading row goes", offset)
+	}
+	if assignee, ok := menu.pickAt(menu.vp.offset + row); ok {
+		t.Fatalf("a click after the loading row went picked %q, which moved under the pointer", assignee)
+	}
+}

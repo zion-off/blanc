@@ -176,11 +176,7 @@ func (p *inspectorPane) editor(it domain.Item, label string) {
 }
 
 func (p *inspectorPane) suggestions(it domain.Item, indent int) {
-	hover := noHover
-	if p.hovered(hitInspectorSuggestion) {
-		hover = p.v.hover.index
-	}
-	lines, first, picks := p.v.editor.menuLines(p.contentW()-indent, p.visible-2, hover)
+	lines, first, picks := p.v.editor.menuLines(p.contentW()-indent, p.visible-2)
 	for i, line := range lines {
 		row := p.row(func(l *ln) {
 			l.pad(p.t, p.t.card, indent)
