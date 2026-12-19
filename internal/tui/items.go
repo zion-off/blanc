@@ -125,7 +125,7 @@ func (c *controller) notesDialog(cd *card, it domain.Item) tea.Cmd {
 }
 
 func (c *controller) confirmDiscard(editor modal) {
-	c.ov.modals.push(newConfirmModal(c.th.dialog(), "Discard changes?", "The notes have unsaved changes. Discard them?", "Discard", func() tea.Cmd {
+	c.ov.modals.push(newConfirmModal(c.th.dialog(), confirmSpec{title: "Discard changes?", message: "The notes have unsaved changes. Discard them?", confirm: "Discard"}, func() tea.Cmd {
 		c.ov.modals.remove(editor)
 		return nil
 	}))
@@ -143,7 +143,7 @@ func (c *controller) assignDialog(cd *card, it domain.Item) tea.Cmd {
 
 func (c *controller) promptDelete(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
-		c.ov.modals.push(newConfirmModal(c.th.dialog(), "Delete item", "Delete “"+it.Title+"”?", "Delete", func() tea.Cmd {
+		c.ov.modals.push(newConfirmModal(c.th.dialog(), confirmSpec{title: "Delete item", message: "Delete “" + it.Title + "”?", confirm: "Delete"}, func() tea.Cmd {
 			return c.ops.deleteItem(cd.list.ID, it.ID)
 		}))
 		return nil

@@ -343,7 +343,7 @@ func (c *controller) promptDeleteList(a action) tea.Cmd {
 
 func (c *controller) confirmDeleteList(list domain.ListSummary) {
 	message := fmt.Sprintf("Delete the list “%s” and its %d items? This cannot be undone.", list.Name, list.Total())
-	c.ov.modals.push(newConfirmModal(c.th.dialog(), "Delete list", message, "Delete", func() tea.Cmd {
+	c.ov.modals.push(newConfirmModal(c.th.dialog(), confirmSpec{title: "Delete list", message: message, confirm: "Delete"}, func() tea.Cmd {
 		return c.ops.deleteList(list.ID)
 	}))
 }
