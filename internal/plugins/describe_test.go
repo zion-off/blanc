@@ -18,12 +18,12 @@ type describeFixture struct {
 	exec  *fakeExecutor
 }
 
-func newDescribeFixture(t *testing.T, reply func(ctx context.Context) (result, error)) *describeFixture {
+func newDescribeFixture(t *testing.T, reply func(ctx context.Context) (fakeReply, error)) *describeFixture {
 	t.Helper()
 	f := &describeFixture{dir: t.TempDir(), state: filepath.Join(t.TempDir(), "state", "blanc")}
-	f.exec = &fakeExecutor{reply: func(ctx context.Context, _ string, args []string, _ []byte) (result, error) {
+	f.exec = &fakeExecutor{reply: func(ctx context.Context, _ string, args []string, _ []byte) (fakeReply, error) {
 		if args[0] != "describe" {
-			return result{}, nil
+			return fakeReply{}, nil
 		}
 		return reply(ctx)
 	}}
@@ -43,8 +43,8 @@ func (f *describeFixture) describes() int {
 	return len(f.exec.verbs(filepath.Join(f.dir, "blanc-plugin-ci")))
 }
 
-func answering(stdout string) func(context.Context) (result, error) {
-	return func(context.Context) (result, error) { return result{stdout: []byte(stdout)}, nil }
+func answering(stdout string) func(context.Context) (fakeReply, error) {
+	return func(context.Context) (fakeReply, error) { return fakeReply{stdout: stdout}, nil }
 }
 
 func TestDescribe_ParsesTheAnswerAndCachesItForTheNextProcess(t *testing.T) {
@@ -90,8 +90,8 @@ func TestDescribe_AsksAgainWhenTheExecutableChanges(t *testing.T) {
 
 func TestDescribe_AsksAgainWhenTheExecutableChangesMidProcess(t *testing.T) {
 	version := "1"
-	f := newDescribeFixture(t, func(context.Context) (result, error) {
-		return result{stdout: []byte(`{"version":"` + version + `","subscribe":["item.created"]}`)}, nil
+	f := newDescribeFixture(t, func(context.Context) (fakeReply, error) {
+		return fakeReply{stdout: `{"version":"` + version + `","subscribe":["item.created"]}`}, nil
 	})
 	p, _ := f.plugin(t)
 	for range 3 {
@@ -120,8 +120,8 @@ func TestDescribe_AsksAgainWhenTheExecutableChangesMidProcess(t *testing.T) {
 }
 
 func TestDescribe_FailureIsRememberedUntilTheExecutableChanges(t *testing.T) {
-	f := newDescribeFixture(t, func(context.Context) (result, error) {
-		return result{stderr: "boom", exitCode: 1}, &exitError{1}
+	f := newDescribeFixture(t, func(context.Context) (fakeReply, error) {
+		return fakeReply{stderr: "boom", exitCode: 1}, &exitError{1}
 	})
 	p, logs := f.plugin(t)
 	for range 5 {
@@ -158,13 +158,13 @@ func TestDescribe_EmptyAnswerIsCachedAndMeansProtocolOne(t *testing.T) {
 }
 
 func TestDescribe_FailureCountsAsEmptyAndIsNotCached(t *testing.T) {
-	for name, reply := range map[string]func(context.Context) (result, error){
-		"exit": func(context.Context) (result, error) {
-			return result{stderr: "unknown verb", exitCode: 2}, &exitError{2}
+	for name, reply := range map[string]func(context.Context) (fakeReply, error){
+		"exit": func(context.Context) (fakeReply, error) {
+			return fakeReply{stderr: "unknown verb", exitCode: 2}, &exitError{2}
 		},
-		"late": func(ctx context.Context) (result, error) {
+		"late": func(ctx context.Context) (fakeReply, error) {
 			<-ctx.Done()
-			return result{exitCode: -1}, errors.New("signal: killed")
+			return fakeReply{exitCode: -1}, errors.New("signal: killed")
 		},
 		"garbage": answering("not json"),
 	} {
@@ -188,10 +188,10 @@ func TestDescribe_FailureCountsAsEmptyAndIsNotCached(t *testing.T) {
 
 func TestDescribe_HasATwoSecondDeadline(t *testing.T) {
 	var left time.Duration
-	f := newDescribeFixture(t, func(ctx context.Context) (result, error) {
+	f := newDescribeFixture(t, func(ctx context.Context) (fakeReply, error) {
 		deadline, _ := ctx.Deadline()
 		left = time.Until(deadline)
-		return result{}, nil
+		return fakeReply{}, nil
 	})
 	p, _ := f.plugin(t)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -206,9 +206,9 @@ func TestDescribe_HasATwoSecondDeadline(t *testing.T) {
 }
 
 func TestDescribe_RunsOnceForConcurrentCallers(t *testing.T) {
-	f := newDescribeFixture(t, func(context.Context) (result, error) {
+	f := newDescribeFixture(t, func(context.Context) (fakeReply, error) {
 		time.Sleep(20 * time.Millisecond)
-		return result{stdout: []byte(`{"version":"2"}`)}, nil
+		return fakeReply{stdout: `{"version":"2"}`}, nil
 	})
 	p, _ := f.plugin(t)
 	var wg sync.WaitGroup
@@ -227,9 +227,9 @@ func TestDescribe_RunsOnceForConcurrentCallers(t *testing.T) {
 
 func TestDescribe_ACallerThatStopsWaitingLeavesItRunningAndCloseWaitsForIt(t *testing.T) {
 	release := make(chan struct{})
-	f := newDescribeFixture(t, func(context.Context) (result, error) {
+	f := newDescribeFixture(t, func(context.Context) (fakeReply, error) {
 		<-release
-		return result{stdout: []byte(`{"version":"3"}`)}, nil
+		return fakeReply{stdout: `{"version":"3"}`}, nil
 	})
 	log, _ := newLog()
 	set := newSet([]Spec{{Name: "ci"}}, Settings{StateDir: f.state}, log, f.exec, foundAt(f.dir))

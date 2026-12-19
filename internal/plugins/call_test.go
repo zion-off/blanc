@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zion-off/blanc/internal/proc"
 	"github.com/zion-off/blanc/internal/testsupport"
 )
 
@@ -33,8 +34,8 @@ func TestSet_ResolvesEachProgramAndLogsTheMissingOnes(t *testing.T) {
 }
 
 func TestCall_PassesVerbActionInputAndEnvironment(t *testing.T) {
-	exec := &fakeExecutor{reply: func(context.Context, string, []string, []byte) (result, error) {
-		return result{stdout: []byte(`{"message":"secret output"}`)}, nil
+	exec := &fakeExecutor{reply: func(context.Context, string, []string, []byte) (fakeReply, error) {
+		return fakeReply{stdout: `{"message":"secret output"}`}, nil
 	}}
 	log, logs := newLog()
 	settings := Settings{Env: []string{"BLANC_BACKEND=d1", "BLANC_STORE_TOKEN=tok", "BLANC_BIN=/usr/bin/blanc"}}
@@ -92,8 +93,8 @@ func TestCall_FailureIsTheFirstLineOfStandardErrorOrTheExitStatus(t *testing.T) 
 		{"silent", "", "ci: exited with status 3"},
 	}
 	for _, tc := range cases {
-		exec := &fakeExecutor{reply: func(context.Context, string, []string, []byte) (result, error) {
-			return result{stderr: tc.stderr, exitCode: 3}, &exitError{3}
+		exec := &fakeExecutor{reply: func(context.Context, string, []string, []byte) (fakeReply, error) {
+			return fakeReply{stderr: tc.stderr, exitCode: 3}, &exitError{3}
 		}}
 		log, logs := newLog()
 		p := newSet([]Spec{{Name: "ci"}}, Settings{}, log, exec, foundAt("/p")).plugins[0]
@@ -118,8 +119,8 @@ func (e *exitError) Error() string { return "exit status" }
 func (e *exitError) ExitCode() int { return e.code }
 
 func TestCall_InvalidOutputIsAFailureThatDoesNotLogTheOutput(t *testing.T) {
-	exec := &fakeExecutor{reply: func(context.Context, string, []string, []byte) (result, error) {
-		return result{stdout: []byte(`{"message": oops-secret`)}, nil
+	exec := &fakeExecutor{reply: func(context.Context, string, []string, []byte) (fakeReply, error) {
+		return fakeReply{stdout: `{"message": oops-secret`}, nil
 	}}
 	log, logs := newLog()
 	p := newSet([]Spec{{Name: "ci"}}, Settings{}, log, exec, foundAt("/p")).plugins[0]
@@ -267,12 +268,13 @@ func TestProcessExecutor_BoundsStandardOutputAndError(t *testing.T) {
 	testsupport.RequirePOSIX(t)
 	dir := t.TempDir()
 	path := writeScript(t, dir, "blanc-plugin-loud", "head -c 2000000 /dev/zero; head -c 100000 /dev/zero >&2\n")
-	res, err := processExecutor{}.execute(context.Background(), invocation{path: path})
+	stdout := proc.NewBuffer(stdoutLimit)
+	res, err := processExecutor{}.execute(context.Background(), invocation{path: path, stdout: stdout})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.stdout) != stdoutLimit || len(res.stderr) != stderrLimit || !res.truncated {
-		t.Errorf("kept %d bytes of stdout and %d of stderr, truncated %v", len(res.stdout), len(res.stderr), res.truncated)
+	if len(stdout.Bytes()) != stdoutLimit || len(res.stderr) != stderrLimit || !stdout.Truncated() {
+		t.Errorf("kept %d bytes of stdout and %d of stderr, truncated %v", len(stdout.Bytes()), len(res.stderr), stdout.Truncated())
 	}
 }
 
@@ -296,9 +298,9 @@ func TestCall_OutputOverTheLimitIsAFailure(t *testing.T) {
 }
 
 func TestCall_CancelledCallerIsNotATimeout(t *testing.T) {
-	exec := &fakeExecutor{reply: func(ctx context.Context, _ string, _ []string, _ []byte) (result, error) {
+	exec := &fakeExecutor{reply: func(ctx context.Context, _ string, _ []string, _ []byte) (fakeReply, error) {
 		<-ctx.Done()
-		return result{exitCode: -1}, errors.New("signal: killed")
+		return fakeReply{exitCode: -1}, errors.New("signal: killed")
 	}}
 	log, logs := newLog()
 	p := newSet([]Spec{{Name: "ci"}}, Settings{}, log, exec, foundAt("/p")).plugins[0]
@@ -313,9 +315,9 @@ func TestCall_CancelledCallerIsNotATimeout(t *testing.T) {
 }
 
 func TestCall_TheCallersDeadlineIsATimeoutLoggedAsAWarning(t *testing.T) {
-	exec := &fakeExecutor{reply: func(ctx context.Context, _ string, _ []string, _ []byte) (result, error) {
+	exec := &fakeExecutor{reply: func(ctx context.Context, _ string, _ []string, _ []byte) (fakeReply, error) {
 		<-ctx.Done()
-		return result{exitCode: -1}, errors.New("signal: killed")
+		return fakeReply{exitCode: -1}, errors.New("signal: killed")
 	}}
 	log, logs := newLog()
 	p := newSet([]Spec{{Name: "ci"}}, Settings{}, log, exec, foundAt("/p")).plugins[0]

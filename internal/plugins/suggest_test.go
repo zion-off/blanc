@@ -17,19 +17,19 @@ import (
 
 const shortMenu = 300 * time.Millisecond
 
-type verbReplies map[string]func(ctx context.Context, stdin []byte) (result, error)
+type verbReplies map[string]func(ctx context.Context, stdin []byte) (fakeReply, error)
 
 func replying(replies map[string]verbReplies) *fakeExecutor {
-	return &fakeExecutor{reply: func(ctx context.Context, path string, args []string, stdin []byte) (result, error) {
+	return &fakeExecutor{reply: func(ctx context.Context, path string, args []string, stdin []byte) (fakeReply, error) {
 		if reply := replies[filepath.Base(path)][args[0]]; reply != nil {
 			return reply(ctx, stdin)
 		}
-		return result{}, nil
+		return fakeReply{}, nil
 	}}
 }
 
-func stdout(text string) func(context.Context, []byte) (result, error) {
-	return func(context.Context, []byte) (result, error) { return result{stdout: []byte(text)}, nil }
+func stdout(text string) func(context.Context, []byte) (fakeReply, error) {
+	return func(context.Context, []byte) (fakeReply, error) { return fakeReply{stdout: text}, nil }
 }
 
 func testSet(exec executor, specs ...Spec) (*Set, *logBuffer) {
@@ -82,9 +82,9 @@ func suggested(t *testing.T, s *Suggester, subject app.Subject) []app.Suggestion
 
 func TestSuggester_SendsEachPluginsOfferAsSoonAsItsCallEnds(t *testing.T) {
 	exec := replying(map[string]verbReplies{
-		"blanc-plugin-slow": {"suggest": func(context.Context, []byte) (result, error) {
+		"blanc-plugin-slow": {"suggest": func(context.Context, []byte) (fakeReply, error) {
 			time.Sleep(150 * time.Millisecond)
-			return result{stdout: []byte(`{"suggestions":[{"id":"b2"},{"id":"a1","label":"First","detail":"idle"}]}`)}, nil
+			return fakeReply{stdout: `{"suggestions":[{"id":"b2"},{"id":"a1","label":"First","detail":"idle"}]}`}, nil
 		}},
 		"blanc-plugin-fast": {"suggest": stdout(`{"suggestions":[{"id":"x"}]}`)},
 	})
@@ -136,11 +136,11 @@ func TestSuggester_OffersWaitForNobodyAndTheStreamCloses(t *testing.T) {
 
 func TestSuggester_SendsTheSubjectWithTheOwnedIDAndTheQuery(t *testing.T) {
 	var inputs []map[string]any
-	capture := func(_ context.Context, stdin []byte) (result, error) {
+	capture := func(_ context.Context, stdin []byte) (fakeReply, error) {
 		var in map[string]any
 		json.Unmarshal(stdin, &in)
 		inputs = append(inputs, in)
-		return result{}, nil
+		return fakeReply{}, nil
 	}
 	set, _ := testSet(replying(map[string]verbReplies{"blanc-plugin-claude": {"suggest": capture}}), Spec{Name: "claude"})
 	s := NewSuggester(set)
@@ -187,14 +187,14 @@ func TestSuggester_DropsAndCountsInvalidSuggestionsWithoutLoggingThem(t *testing
 func TestSuggester_ALateOrFailingPluginSendsAnEmptyOffer(t *testing.T) {
 	var deadline time.Duration
 	exec := replying(map[string]verbReplies{
-		"blanc-plugin-late": {"suggest": func(ctx context.Context, _ []byte) (result, error) {
+		"blanc-plugin-late": {"suggest": func(ctx context.Context, _ []byte) (fakeReply, error) {
 			d, _ := ctx.Deadline()
 			deadline = time.Until(d)
 			<-ctx.Done()
-			return result{exitCode: -1}, errors.New("signal: killed")
+			return fakeReply{exitCode: -1}, errors.New("signal: killed")
 		}},
-		"blanc-plugin-broken": {"suggest": func(context.Context, []byte) (result, error) {
-			return result{stdout: []byte(`{"suggestions":[{"id":"x"}]}`), exitCode: 1}, &exitError{1}
+		"blanc-plugin-broken": {"suggest": func(context.Context, []byte) (fakeReply, error) {
+			return fakeReply{stdout: `{"suggestions":[{"id":"x"}]}`, exitCode: 1}, &exitError{1}
 		}},
 		"blanc-plugin-good": {"suggest": stdout(`{"suggestions":[{"id":"g"}]}`)},
 	})
@@ -222,9 +222,9 @@ func TestSuggester_ALateOrFailingPluginSendsAnEmptyOffer(t *testing.T) {
 }
 
 func TestSuggester_CancellingTheContextEndsTheCallsAndClosesTheStream(t *testing.T) {
-	exec := replying(map[string]verbReplies{"blanc-plugin-hung": {"suggest": func(ctx context.Context, _ []byte) (result, error) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-hung": {"suggest": func(ctx context.Context, _ []byte) (fakeReply, error) {
 		<-ctx.Done()
-		return result{exitCode: -1}, errors.New("signal: killed")
+		return fakeReply{exitCode: -1}, errors.New("signal: killed")
 	}}})
 	set, logs := testSet(exec, Spec{Name: "hung"})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -247,9 +247,9 @@ func TestSuggester_CancellingTheContextEndsTheCallsAndClosesTheStream(t *testing
 func TestSuggester_ADescribeTheCallerCancelledIsLoggedAsCancelled(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	exec := replying(map[string]verbReplies{"blanc-plugin-slow": {"describe": func(context.Context, []byte) (result, error) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-slow": {"describe": func(context.Context, []byte) (fakeReply, error) {
 		<-release
-		return result{}, nil
+		return fakeReply{}, nil
 	}}})
 	set, logs := testSet(exec, Spec{Name: "slow"})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -266,9 +266,9 @@ func TestSuggester_ADescribeTheCallerCancelledIsLoggedAsCancelled(t *testing.T) 
 func TestSuggester_ADescribeCutShortByTheCallersDeadlineIsNotACancel(t *testing.T) {
 	release := make(chan struct{})
 	defer close(release)
-	exec := replying(map[string]verbReplies{"blanc-plugin-slow": {"describe": func(context.Context, []byte) (result, error) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-slow": {"describe": func(context.Context, []byte) (fakeReply, error) {
 		<-release
-		return result{}, nil
+		return fakeReply{}, nil
 	}}})
 	set, logs := testSet(exec, Spec{Name: "slow"})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
@@ -299,11 +299,11 @@ func TestSuggester_DeadlineIncludesDescribe(t *testing.T) {
 	var describeDeadline time.Duration
 	exec := replying(map[string]verbReplies{
 		"blanc-plugin-slow": {
-			"describe": func(ctx context.Context, _ []byte) (result, error) {
+			"describe": func(ctx context.Context, _ []byte) (fakeReply, error) {
 				d, _ := ctx.Deadline()
 				describeDeadline = time.Until(d)
 				<-release
-				return result{stdout: []byte(`{"version":"1"}`)}, nil
+				return fakeReply{stdout: `{"version":"1"}`}, nil
 			},
 			"suggest": stdout(`{"suggestions":[{"id":"late"}]}`),
 		},
@@ -344,9 +344,9 @@ func TestSuggester_DeadlineIncludesDescribe(t *testing.T) {
 
 func TestSet_CloseWaitsForADescribeStillRunning(t *testing.T) {
 	release := make(chan struct{})
-	exec := replying(map[string]verbReplies{"blanc-plugin-slow": {"describe": func(context.Context, []byte) (result, error) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-slow": {"describe": func(context.Context, []byte) (fakeReply, error) {
 		<-release
-		return result{}, nil
+		return fakeReply{}, nil
 	}}})
 	set, _ := testSet(exec, Spec{Name: "slow", MenuLimit: 50 * time.Millisecond})
 	suggested(t, NewSuggester(set), app.ItemSubject(domain.Item{}))
@@ -371,14 +371,14 @@ func TestSet_CloseWaitsForADescribeStillRunning(t *testing.T) {
 func TestSuggester_SuggestGetsOnlyWhatIsLeftOfTheDeadline(t *testing.T) {
 	var left time.Duration
 	exec := replying(map[string]verbReplies{"blanc-plugin-ci": {
-		"describe": func(context.Context, []byte) (result, error) {
+		"describe": func(context.Context, []byte) (fakeReply, error) {
 			time.Sleep(200 * time.Millisecond)
-			return result{}, nil
+			return fakeReply{}, nil
 		},
-		"suggest": func(ctx context.Context, _ []byte) (result, error) {
+		"suggest": func(ctx context.Context, _ []byte) (fakeReply, error) {
 			d, _ := ctx.Deadline()
 			left = time.Until(d)
-			return result{}, nil
+			return fakeReply{}, nil
 		},
 	}})
 	set, _ := testSet(exec, Spec{Name: "ci", MenuLimit: shortMenu})
@@ -391,10 +391,10 @@ func TestSuggester_SuggestGetsOnlyWhatIsLeftOfTheDeadline(t *testing.T) {
 func TestSet_CloseWaitsForAMenuCallStillRunning(t *testing.T) {
 	release := make(chan struct{})
 	started := make(chan struct{}, 2)
-	held := func(ctx context.Context, _ []byte) (result, error) {
+	held := func(ctx context.Context, _ []byte) (fakeReply, error) {
 		started <- struct{}{}
 		<-release
-		return result{}, nil
+		return fakeReply{}, nil
 	}
 	exec := replying(map[string]verbReplies{"blanc-plugin-ci": {"suggest": held, "actions": held}})
 	set, _ := testSet(exec, Spec{Name: "ci"})
@@ -482,13 +482,13 @@ func TestSet_CloseNeverRacesALateMenuCall(t *testing.T) {
 func TestSuggester_EachPluginHasItsOwnMenuTimeout(t *testing.T) {
 	var mu sync.Mutex
 	deadlines := map[string]time.Duration{}
-	capture := func(name string) func(context.Context, []byte) (result, error) {
-		return func(ctx context.Context, _ []byte) (result, error) {
+	capture := func(name string) func(context.Context, []byte) (fakeReply, error) {
+		return func(ctx context.Context, _ []byte) (fakeReply, error) {
 			d, _ := ctx.Deadline()
 			mu.Lock()
 			deadlines[name] = time.Until(d)
 			mu.Unlock()
-			return result{}, nil
+			return fakeReply{}, nil
 		}
 	}
 	exec := replying(map[string]verbReplies{

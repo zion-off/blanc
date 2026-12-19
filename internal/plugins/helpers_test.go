@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -54,10 +55,16 @@ func newLog() (*slog.Logger, *logBuffer) {
 	return slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})), buf
 }
 
+type fakeReply struct {
+	stdout   string
+	stderr   string
+	exitCode int
+}
+
 type fakeExecutor struct {
 	mu    sync.Mutex
 	calls []invocation
-	reply func(ctx context.Context, path string, args []string, stdin []byte) (result, error)
+	reply func(ctx context.Context, path string, args []string, stdin []byte) (fakeReply, error)
 }
 
 func (f *fakeExecutor) execute(ctx context.Context, inv invocation) (result, error) {
@@ -67,7 +74,9 @@ func (f *fakeExecutor) execute(ctx context.Context, inv invocation) (result, err
 	if f.reply == nil {
 		return result{}, nil
 	}
-	return f.reply(ctx, inv.path, inv.args, inv.stdin)
+	r, err := f.reply(ctx, inv.path, inv.args, inv.stdin)
+	io.WriteString(inv.stdout, r.stdout)
+	return result{stderr: r.stderr, exitCode: r.exitCode}, err
 }
 
 func (f *fakeExecutor) recorded() []invocation {

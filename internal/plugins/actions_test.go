@@ -19,17 +19,17 @@ func TestActions_AskOnlyTheOwnerAndValidateEntries(t *testing.T) {
 	var input map[string]any
 	var deadline time.Duration
 	exec := replying(map[string]verbReplies{
-		"blanc-plugin-claude": {"actions": func(ctx context.Context, stdin []byte) (result, error) {
+		"blanc-plugin-claude": {"actions": func(ctx context.Context, stdin []byte) (fakeReply, error) {
 			d, _ := ctx.Deadline()
 			deadline = time.Until(d)
 			json.Unmarshal(stdin, &input)
-			return result{stdout: []byte(`{"actions":[
+			return fakeReply{stdout: `{"actions":[
 				{"id":"open","label":"Open session"},
 				{"id":"say","label":"Say something","input":{"prompt":"Message","default":"hi"}},
 				{"id":"","label":"No id"},
 				{"id":"x","label":"two\nlines"},
 				{"id":"y","label":"Y","input":{"prompt":""}}
-			]}`)}, nil
+			]}`}, nil
 		}},
 		"blanc-plugin-other": {"actions": stdout(`{"actions":[{"id":"z","label":"Z"}]}`)},
 	})
@@ -72,10 +72,10 @@ func TestActions_OffersIsTrueOnlyForAnAssigneeAPluginOwns(t *testing.T) {
 
 func TestActions_UseTheMenuTimeoutAndNotTheCallTimeout(t *testing.T) {
 	var deadline time.Duration
-	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"actions": func(ctx context.Context, _ []byte) (result, error) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"actions": func(ctx context.Context, _ []byte) (fakeReply, error) {
 		d, _ := ctx.Deadline()
 		deadline = time.Until(d)
-		return result{}, nil
+		return fakeReply{}, nil
 	}}})
 	set, _ := testSet(exec, Spec{Name: "claude", Timeout: time.Minute, MenuLimit: time.Second})
 	if _, err := NewActions(set).Actions(context.Background(), owned("claude:abc")); err != nil {
@@ -100,8 +100,8 @@ func TestActions_NothingForAnUnownedSubject(t *testing.T) {
 }
 
 func TestActions_FailureIsReturned(t *testing.T) {
-	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"actions": func(context.Context, []byte) (result, error) {
-		return result{stderr: "session store locked\n", exitCode: 1}, &exitError{1}
+	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"actions": func(context.Context, []byte) (fakeReply, error) {
+		return fakeReply{stderr: "session store locked\n", exitCode: 1}, &exitError{1}
 	}}})
 	set, _ := testSet(exec, Spec{Name: "claude"})
 	if _, err := NewActions(set).Actions(context.Background(), owned("claude:abc")); err == nil || err.Error() != "claude: session store locked" {
@@ -112,11 +112,11 @@ func TestActions_FailureIsReturned(t *testing.T) {
 func TestRun_SendsInputOnlyWhenAskedAndReturnsTheMessage(t *testing.T) {
 	var stdins []string
 	var deadline time.Duration
-	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"run": func(ctx context.Context, stdin []byte) (result, error) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"run": func(ctx context.Context, stdin []byte) (fakeReply, error) {
 		d, _ := ctx.Deadline()
 		deadline = time.Until(d)
 		stdins = append(stdins, string(stdin))
-		return result{stdout: []byte(`{"message":" Sent \n"}`)}, nil
+		return fakeReply{stdout: `{"message":" Sent \n"}`}, nil
 	}}})
 	set, logs := testSet(exec, Spec{Name: "claude", Timeout: 5 * time.Second})
 	actions := NewActions(set)
@@ -143,12 +143,12 @@ func TestRun_SendsInputOnlyWhenAskedAndReturnsTheMessage(t *testing.T) {
 }
 
 func TestRun_FailsWithTheFirstLineOfStandardErrorOrTheTimeout(t *testing.T) {
-	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"run": func(ctx context.Context, stdin []byte) (result, error) {
+	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"run": func(ctx context.Context, stdin []byte) (fakeReply, error) {
 		if strings.Contains(string(stdin), `"input"`) {
-			return result{stderr: "no session abc\ntrace", exitCode: 4}, &exitError{4}
+			return fakeReply{stderr: "no session abc\ntrace", exitCode: 4}, &exitError{4}
 		}
 		<-ctx.Done()
-		return result{exitCode: -1}, ctx.Err()
+		return fakeReply{exitCode: -1}, ctx.Err()
 	}}})
 	set, _ := testSet(exec, Spec{Name: "claude", Timeout: 50 * time.Millisecond})
 	actions := NewActions(set)
@@ -189,9 +189,9 @@ func TestRun_RefusesAPluginOfAnotherProtocolVersion(t *testing.T) {
 func TestActions_DeadlineIncludesDescribe(t *testing.T) {
 	release := make(chan struct{})
 	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {
-		"describe": func(context.Context, []byte) (result, error) {
+		"describe": func(context.Context, []byte) (fakeReply, error) {
 			<-release
-			return result{}, nil
+			return fakeReply{}, nil
 		},
 		"actions": stdout(`{"actions":[{"id":"open","label":"Open"}]}`),
 	}})
@@ -216,9 +216,9 @@ func TestActions_DeadlineIncludesDescribe(t *testing.T) {
 
 func TestRun_WaitsForDescribe(t *testing.T) {
 	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {
-		"describe": func(context.Context, []byte) (result, error) {
+		"describe": func(context.Context, []byte) (fakeReply, error) {
 			time.Sleep(shortMenu + 100*time.Millisecond)
-			return result{}, nil
+			return fakeReply{}, nil
 		},
 		"run": stdout(`{"message":"done"}`),
 	}})
