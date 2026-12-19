@@ -18,6 +18,7 @@ import (
 type fakeAssignees struct {
 	mu       sync.Mutex
 	offered  []app.Suggestion
+	streamed []app.SuggestionUpdate
 	err      error
 	subjects []app.Subject
 	queries  []string
@@ -30,10 +31,27 @@ func (f *fakeAssignees) Suggest(ctx context.Context, subject app.Subject, query 
 	_, f.bounded = ctx.Deadline()
 	f.subjects = append(f.subjects, subject)
 	f.queries = append(f.queries, query)
+	if f.streamed != nil {
+		return f.stillLoading()
+	}
 	updates := make(chan app.SuggestionUpdate, 1)
 	updates <- app.SuggestionUpdate{All: f.offered, Err: f.err}
 	close(updates)
 	return updates
+}
+
+func (f *fakeAssignees) stillLoading() <-chan app.SuggestionUpdate {
+	updates := make(chan app.SuggestionUpdate, len(f.streamed))
+	for _, u := range f.streamed {
+		updates <- u
+	}
+	return updates
+}
+
+func (f *fakeAssignees) stream(updates ...app.SuggestionUpdate) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.streamed = updates
 }
 
 func (f *fakeAssignees) offer(s []app.Suggestion) {
@@ -363,12 +381,12 @@ func TestAssign_AClickAfterTheDialogShiftsUnderAStillPointerOnlyPoints(t *testin
 	h.requireText("w1")
 	h.keys("A")
 	dialog := assignDialogOf(t, h)
-	dialog.menu.update([]app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}}, true)
+	dialog.menu.update(app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}}, Loading: true})
 	h.m.refresh()
 	before := h.m.modalRect()
 	x, y := before.x+boxInsetX+3, before.y+boxInsetY+assignMenuFirstRow+1
 	h.hoverAt(x, y)
-	dialog.menu.update(dialog.menu.all, false)
+	dialog.menu.update(app.SuggestionUpdate{All: dialog.menu.all})
 	h.m.refresh()
 	if after := h.m.modalRect(); after.y != before.y+1 {
 		t.Fatalf("the dialog moved from row %d to %d; the case needs it one row lower", before.y, after.y)

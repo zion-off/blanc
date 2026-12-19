@@ -18,7 +18,7 @@ var testSuggestions = []app.Suggestion{
 
 func offeredMenu(typed string) *suggestionMenu {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), typed)
-	menu.update(testSuggestions, false)
+	menu.update(app.SuggestionUpdate{All: testSuggestions})
 	return menu
 }
 
@@ -143,7 +143,7 @@ func TestSuggestionMenu_RowsShowLabelAssigneeAndDetail(t *testing.T) {
 
 func TestSuggestionMenu_LabelKeepsMostOfANarrowRow(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.update(testSuggestions, false)
+	menu.update(app.SuggestionUpdate{All: testSuggestions})
 	rows := menu.lines(20, noHover)
 	if first := ansi.Strip(rows[0]); !strings.Contains(first, "Write the r") || textWidth(first) != 20 {
 		t.Fatalf("first row = %q, want the label to keep most of the width", first)
@@ -163,13 +163,13 @@ func manySuggestions(n int) []app.Suggestion {
 
 func TestSuggestionMenu_ShowsAScrollbarOnlyWhenThereAreMoreMatchesThanRows(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.update(manySuggestions(3), false)
+	menu.update(app.SuggestionUpdate{All: manySuggestions(3)})
 	for _, line := range menu.lines(30, noHover) {
 		if strings.Contains(ansi.Strip(line), scrollThumb) {
 			t.Fatalf("a menu that fits shows a scrollbar: %q", ansi.Strip(line))
 		}
 	}
-	menu.update(manySuggestions(20), false)
+	menu.update(app.SuggestionUpdate{All: manySuggestions(20)})
 	thumbs := 0
 	for _, line := range menu.lines(30, noHover) {
 		if textWidth(line) != 30 {
@@ -184,7 +184,7 @@ func TestSuggestionMenu_ShowsAScrollbarOnlyWhenThereAreMoreMatchesThanRows(t *te
 
 func TestSuggestionMenu_TheThumbMovesDownAsTheMenuScrolls(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.update(manySuggestions(20), false)
+	menu.update(app.SuggestionUpdate{All: manySuggestions(20)})
 	first := thumbRow(menu)
 	menu.scroll(100)
 	last := thumbRow(menu)
@@ -204,7 +204,7 @@ func thumbRow(menu *suggestionMenu) int {
 
 func TestSuggestionMenu_ScrollReportsWhetherItMoved(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.update(manySuggestions(20), false)
+	menu.update(app.SuggestionUpdate{All: manySuggestions(20)})
 	if menu.scroll(-1) {
 		t.Fatal("scrolling up from the top moved the menu")
 	}
@@ -274,11 +274,11 @@ func TestSuggestionMenu_AnUpdateKeepsTheSelectionOnItsAssignee(t *testing.T) {
 	menuKey(menu, "down")
 	menuKey(menu, "down")
 	arrived := append([]app.Suggestion{{Assignee: "early:x", Label: "Early plugin"}}, testSuggestions...)
-	menu.update(arrived, true)
+	menu.update(app.SuggestionUpdate{All: arrived, Loading: true})
 	if out, value := menuKey(menu, "enter"); out != menuPick || value != "ci:build" {
 		t.Fatalf("enter after an update = %v %q, want the suggestion that was selected", out, value)
 	}
-	menu.update(testSuggestions[2:], false)
+	menu.update(app.SuggestionUpdate{All: testSuggestions[2:]})
 	if menu.selected != noSelection {
 		t.Fatalf("selection = %d after its assignee left the list, want none", menu.selected)
 	}
@@ -289,7 +289,7 @@ func TestSuggestionMenu_AnUpdateKeepsTheSelectedRowInView(t *testing.T) {
 	menu.limit(3)
 	menuKey(menu, "up")
 	arrived := append([]app.Suggestion{{Assignee: "p:1"}, {Assignee: "p:2"}, {Assignee: "p:3"}}, testSuggestions...)
-	menu.update(arrived, false)
+	menu.update(app.SuggestionUpdate{All: arrived})
 	if text := ansi.Strip(strings.Join(menu.lines(30, noHover), "\n")); !strings.Contains(text, "sam") {
 		t.Fatalf("the selected row scrolled out of view after the update:\n%s", text)
 	}
@@ -297,7 +297,7 @@ func TestSuggestionMenu_AnUpdateKeepsTheSelectedRowInView(t *testing.T) {
 
 func TestSuggestionMenu_TheLoadingRowIsLastAndCannotBeSelectedOrPicked(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.update(testSuggestions, true)
+	menu.update(app.SuggestionUpdate{All: testSuggestions, Loading: true})
 	if menu.rows() != len(testSuggestions)+1 {
 		t.Fatalf("rows = %d, want the suggestions and the loading row", menu.rows())
 	}
@@ -326,7 +326,7 @@ func TestSuggestionMenu_TheLoadingRowIsLastAndCannotBeSelectedOrPicked(t *testin
 
 func TestSuggestionMenu_LoadingTakesThePlaceOfNoMatches(t *testing.T) {
 	empty := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	empty.update(nil, true)
+	empty.update(app.SuggestionUpdate{Loading: true})
 	if lines := empty.lines(30, noHover); len(lines) != 1 || strings.TrimSpace(ansi.Strip(lines[0])) != "Loading…" {
 		t.Fatalf("rows while the first update is loading = %q", lines)
 	}
@@ -336,11 +336,11 @@ func TestSuggestionMenu_LoadingTakesThePlaceOfNoMatches(t *testing.T) {
 		}
 	}
 	menu := offeredMenu("zz")
-	menu.update(testSuggestions, true)
+	menu.update(app.SuggestionUpdate{All: testSuggestions, Loading: true})
 	if text := ansi.Strip(strings.Join(menu.lines(30, noHover), "\n")); strings.Contains(text, "No matches") || !strings.Contains(text, "Loading…") {
 		t.Fatalf("rows while loading with no match = %q", text)
 	}
-	menu.update(testSuggestions, false)
+	menu.update(app.SuggestionUpdate{All: testSuggestions})
 	if text := ansi.Strip(strings.Join(menu.lines(30, noHover), "\n")); !strings.Contains(text, "No matches") || strings.Contains(text, "Loading…") {
 		t.Fatalf("rows once loaded with no match = %q", text)
 	}
@@ -348,7 +348,7 @@ func TestSuggestionMenu_LoadingTakesThePlaceOfNoMatches(t *testing.T) {
 
 func TestSuggestionMenu_TheLoadingRowStaysInViewWhenTheMenuIsFull(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.update(manySuggestions(20), true)
+	menu.update(app.SuggestionUpdate{All: manySuggestions(20), Loading: true})
 	lines := menu.lines(30, noHover)
 	if len(lines) != suggestMaxRows || strings.TrimSpace(ansi.Strip(lines[len(lines)-1])) != "Loading…" {
 		t.Fatalf("rows = %q, want the loading row as the last visible row", lines)
@@ -366,7 +366,7 @@ func TestSuggestionMenu_TheLoadingRowStaysInViewWhenTheMenuIsFull(t *testing.T) 
 	if _, ok := menu.at(len(lines) - 1); ok {
 		t.Fatal("the loading row is a suggestion that can be clicked")
 	}
-	menu.update(manySuggestions(20), false)
+	menu.update(app.SuggestionUpdate{All: manySuggestions(20)})
 	if lines = menu.lines(30, noHover); strings.Contains(ansi.Strip(strings.Join(lines, "\n")), "Loading…") {
 		t.Fatalf("rows once loaded = %q, want no loading row", lines)
 	}
@@ -374,7 +374,7 @@ func TestSuggestionMenu_TheLoadingRowStaysInViewWhenTheMenuIsFull(t *testing.T) 
 
 func TestSuggestionMenu_ALoadingMenuOfOneRowShowsOnlyTheLoadingRow(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.update(testSuggestions, true)
+	menu.update(app.SuggestionUpdate{All: testSuggestions, Loading: true})
 	menuKey(menu, "down")
 	menu.limit(1)
 	if menu.selected != noSelection {
@@ -391,7 +391,7 @@ func TestSuggestionMenu_ALoadingMenuOfOneRowShowsOnlyTheLoadingRow(t *testing.T)
 func TestSuggestionMenu_AnUpdateThatChangesNothingIsNotAChange(t *testing.T) {
 	menu := offeredMenu("")
 	menu.pointAt(noHover)
-	menu.update(testSuggestions, false)
+	menu.update(app.SuggestionUpdate{All: testSuggestions})
 	if assignee, ok := menu.pickAt(1); !ok || assignee != "ci:build" {
 		t.Fatalf("pickAt = %q, %t after an update that changed nothing, want the row picked", assignee, ok)
 	}
@@ -399,16 +399,26 @@ func TestSuggestionMenu_AnUpdateThatChangesNothingIsNotAChange(t *testing.T) {
 
 func TestSuggestionMenu_TheLoadingRowGoingAwayCountsAsAChange(t *testing.T) {
 	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
-	menu.update(manySuggestions(8), true)
+	menu.update(app.SuggestionUpdate{All: manySuggestions(8), Loading: true})
 	menu.scroll(10)
 	offset := menu.vp.offset
 	row := 2
 	menu.pointAt(menu.vp.offset + row)
-	menu.update(manySuggestions(8), false)
+	menu.update(app.SuggestionUpdate{All: manySuggestions(8)})
 	if menu.vp.offset == offset {
 		t.Fatalf("offset stayed %d; the case needs the rows to shift when the loading row goes", offset)
 	}
 	if assignee, ok := menu.pickAt(menu.vp.offset + row); ok {
 		t.Fatalf("a click after the loading row went picked %q, which moved under the pointer", assignee)
+	}
+}
+
+func TestSuggestionMenu_TheLoadingRowCutsALongReportToTheMenuWidth(t *testing.T) {
+	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
+	menu.update(app.SuggestionUpdate{Loading: true, Progress: app.Report{Source: "claude", Text: "Looking up every session in the workspace"}})
+	lines := menu.lines(30, noHover)
+	row := ansi.Strip(lines[len(lines)-1])
+	if ansi.StringWidth(row) != 30 || !strings.HasPrefix(strings.TrimSpace(row), "Loading… claude: Looking") || !strings.HasSuffix(strings.TrimSpace(row), "…") {
+		t.Fatalf("loading row = %q, want the report cut to 30 columns", row)
 	}
 }
