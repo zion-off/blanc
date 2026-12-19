@@ -13,13 +13,14 @@ const (
 )
 
 type SuggestionUpdate struct {
-	All     []Suggestion
-	Loading bool
-	Err     error
+	All      []Suggestion
+	Loading  bool
+	Progress Report
+	Err      error
 }
 
 func (u SuggestionUpdate) same(v SuggestionUpdate) bool {
-	return u.Loading == v.Loading && u.Err == v.Err && slices.Equal(u.All, v.All)
+	return u.Loading == v.Loading && u.Progress == v.Progress && u.Err == v.Err && slices.Equal(u.All, v.All)
 }
 
 type knownAnswer struct {
@@ -53,6 +54,7 @@ func (s *streamStats) attrs() []any {
 
 type suggestionStream struct {
 	offers   <-chan Offer
+	progress *Progress
 	known    <-chan knownAnswer
 	out      chan<- SuggestionUpdate
 	log      *slog.Logger
@@ -75,6 +77,7 @@ func (st *suggestionStream) run(ctx context.Context) {
 			st.released = true
 		case o, ok := <-st.offers:
 			st.takeOffer(o, ok)
+		case <-st.progress.Fresh():
 		case a := <-st.known:
 			st.takeKnown(a)
 		}
@@ -114,6 +117,7 @@ func (st *suggestionStream) takeOffer(o Offer, ok bool) {
 		return
 	}
 	st.received = append(st.received, o)
+	st.progress.Forget(o.Source)
 	st.stats.answered(o.Source, st.released)
 }
 
@@ -124,7 +128,7 @@ func (st *suggestionStream) takeKnown(a knownAnswer) {
 }
 
 func (st *suggestionStream) update() SuggestionUpdate {
-	u := SuggestionUpdate{All: mergeSuggestions(inSourceOrder(st.received), st.names), Loading: st.pending()}
+	u := SuggestionUpdate{All: mergeSuggestions(inSourceOrder(st.received), st.names), Loading: st.pending(), Progress: st.progress.Newest()}
 	if !u.Loading {
 		u.Err = st.err
 	}

@@ -63,12 +63,14 @@ func NewAssignees(lists allLists, items itemsByList, source SuggestionSource, re
 
 func (s *Assignees) Suggest(ctx context.Context, subject Subject, query string) <-chan SuggestionUpdate {
 	updates := make(chan SuggestionUpdate)
+	progress := NewProgress()
 	stream := &suggestionStream{
-		offers: s.source.Suggest(ctx, subject, query),
-		known:  s.readKnown(ctx),
-		out:    updates,
-		log:    s.log,
-		stats:  streamStats{started: time.Now()},
+		offers:   s.source.Suggest(WithProgress(ctx, progress.Report), subject, query),
+		progress: progress,
+		known:    s.readKnown(ctx),
+		out:      updates,
+		log:      s.log,
+		stats:    streamStats{started: time.Now()},
 	}
 	go stream.run(ctx)
 	return updates
