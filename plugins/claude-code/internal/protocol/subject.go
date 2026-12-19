@@ -1,5 +1,7 @@
 package protocol
 
+import "errors"
+
 type Record struct {
 	ID       int64             `json:"id"`
 	ListID   int64             `json:"list_id"`
@@ -20,6 +22,8 @@ const (
 	KindList Kind = "list"
 )
 
+var ErrNoRecord = errors.New("subject has neither an item nor a list")
+
 type Subject struct {
 	Kind       Kind    `json:"kind"`
 	Item       *Record `json:"item"`
@@ -27,9 +31,12 @@ type Subject struct {
 	AssigneeID string  `json:"assignee_id"`
 }
 
-func (s Subject) Record() (string, *Record) {
-	if s.Item != nil {
-		return "item", s.Item
+func (s Subject) Record() (Kind, Record, error) {
+	switch {
+	case s.Item != nil:
+		return KindItem, *s.Item, nil
+	case s.List != nil:
+		return KindList, *s.List, nil
 	}
-	return "list", s.List
+	return "", Record{}, ErrNoRecord
 }
