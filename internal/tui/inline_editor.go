@@ -351,7 +351,7 @@ func (e *inlineEditor) reject(op string, err error) bool {
 	if s == nil || s.phase != phaseSaving || s.pending != op {
 		return false
 	}
-	s.phase, s.pending, s.err = phaseEditing, "", err.Error()
+	s.phase, s.pending, s.err = phaseEditing, "", errorText(err)
 	e.log.Debug("inline edit rejected", "field", fieldSpecs[s.kind].name, "item_id", s.target.item, "error", err)
 	return true
 }

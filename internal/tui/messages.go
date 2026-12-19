@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -71,6 +72,7 @@ type opResultMsg struct {
 	selectItem int64
 	selectList int64
 	toast      string
+	unchecked  []app.FailedCheck
 }
 
 type changeMsg struct{ change domain.Change }

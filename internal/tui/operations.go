@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -35,14 +36,16 @@ func (o *operations) runChecked(op string, checkedSaves int, p reloadPlan, fn fu
 	return o.inflight.start(o.log, op, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(o.ctx, serviceTimeout+time.Duration(checkedSaves)*o.checkLimit())
 		defer cancel()
+		var unchecked []app.FailedCheck
+		ctx = app.WithFailedChecks(ctx, func(f app.FailedCheck) { unchecked = append(unchecked, f) })
 		started := time.Now()
 		out, err := fn(ctx)
 		if err != nil {
 			o.log.Warn("operation failed", "op", op, "error", err, "took", time.Since(started))
 			return opResultMsg{op: op, err: err}
 		}
-		o.log.Debug("operation done", "op", op, "took", time.Since(started))
-		return opResultMsg{op: op, plan: p, selectItem: out.selectItem, selectList: out.selectList, toast: out.toast}
+		o.log.Debug("operation done", "op", op, "took", time.Since(started), "unchecked", len(unchecked))
+		return opResultMsg{op: op, plan: p, selectItem: out.selectItem, selectList: out.selectList, toast: out.toast, unchecked: unchecked}
 	})
 }
 

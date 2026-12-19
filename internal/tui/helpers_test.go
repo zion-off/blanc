@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -13,7 +15,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/store/sqlite"
+	"github.com/zion-off/blanc/internal/testsupport"
 )
 
 var testTime = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -464,16 +469,92 @@ func newHarness(t *testing.T, be *fakeBackend, overrides map[string][]string) *h
 
 func newHarnessWith(t *testing.T, be *fakeBackend, o harnessOpts) *harness {
 	t.Helper()
-	h := &harness{t: t, be: be, sub: newFakeSub(), clock: testTime, late: make(chan tea.Msg, lateBuffer)}
+	svc := be.services()
+	if o.assignees != nil {
+		svc.Assignees = o.assignees
+	}
+	h := newHarnessOn(t, svc, o)
+	h.be = be
+	h.run(h.m.Init())
+	return h
+}
+
+type checkedHarness struct {
+	*harness
+	checker *testsupport.Checker
+	svc     *app.Services
+}
+
+const (
+	storeRemoveAttempts = 50
+	storeRemovePause    = 20 * time.Millisecond
+)
+
+func newCheckedHarness(t *testing.T, o harnessOpts) checkedHarness {
+	t.Helper()
+	log := discardLog()
+	dir, err := os.MkdirTemp("", "blanc-tui-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := sqlite.Open(context.Background(), filepath.Join(dir, "blanc.db"), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		st.Close()
+		for range storeRemoveAttempts {
+			if os.RemoveAll(dir) == nil {
+				return
+			}
+			time.Sleep(storeRemovePause)
+		}
+	})
+	checker := &testsupport.Checker{}
+	svc := app.NewServices(st, app.SystemClock{}, log, app.WithChangeChecker(checker))
+	ctx := context.Background()
+	for _, seed := range []struct {
+		list   string
+		titles []string
+	}{{"Work", []string{"w1", "w2"}}, {"Home", []string{"h1"}}, {"Reading", []string{"r1"}}} {
+		list, err := svc.Lists.Create(ctx, seed.list, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, title := range seed.titles {
+			if _, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: title}, domain.PlaceBottom()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	h := newHarnessOn(t, servicesFrom(svc), o)
+	h.async(h.m.Init())
+	h.await(func(tea.Msg) bool { return h.contains("w1") })
+	return checkedHarness{harness: h, checker: checker, svc: svc}
+}
+
+func (h checkedHarness) submitAnswered(answer app.Verdict, submit ...string) {
+	h.t.Helper()
+	h.checker.Answer(answer)
+	for _, key := range submit {
+		h.pressAsync(key)
+	}
+	h.awaitResult()
+}
+
+func (h *harness) awaitResult() {
+	h.t.Helper()
+	h.await(is[opResultMsg])
+}
+
+func newHarnessOn(t *testing.T, svc Services, o harnessOpts) *harness {
+	t.Helper()
+	h := &harness{t: t, sub: newFakeSub(), clock: testTime, late: make(chan tea.Msg, lateBuffer)}
 	if o.theme == "" {
 		o.theme = themeDark
 	}
 	if o.width == 0 {
 		o.width, o.height = 120, 36
-	}
-	svc := be.services()
-	if o.assignees != nil {
-		svc.Assignees = o.assignees
 	}
 	h.m = newModel(appDeps{
 		ctx: context.Background(), menus: context.Background(), services: svc, sub: h.sub, log: discardLog(),
@@ -481,7 +562,6 @@ func newHarnessWith(t *testing.T, be *fakeBackend, o harnessOpts) *harness {
 		now: func() time.Time { return h.clock },
 	})
 	h.send(tea.WindowSizeMsg{Width: o.width, Height: o.height})
-	h.run(h.m.Init())
 	return h
 }
 
@@ -732,4 +812,10 @@ func (h *harness) line(y int) string {
 		h.t.Fatalf("row %d outside the %d-row screen", y, len(lines))
 	}
 	return lines[y]
+}
+
+func (h *harness) notice() string {
+	h.t.Helper()
+	lines := splitLines(h.screen())
+	return strings.TrimSpace(lines[len(lines)-1])
 }
