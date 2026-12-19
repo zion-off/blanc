@@ -15,23 +15,25 @@ import (
 
 func TestInputModal_TrimsAndValidates(t *testing.T) {
 	var got string
-	m := newInputModal(newTheme(themeDark, nil, cornersRounded), inputSpec{title: "T", hint: "h", initial: "  "}, func(v string) tea.Cmd { got = v; return nil })
-	if _, done := m.update(keyMsg("enter")); done || m.errText == "" {
+	m := newInputModal(newTheme(themeDark, nil, cornersRounded), inputSpec{title: "T", hint: "h", initial: "  "}, func(_ *saveState, v string) tea.Cmd { got = v; return nil })
+	stack := &modalStack{}
+	stack.push(m)
+	if stack.update(keyMsg("enter")); !stack.open() || m.save.failure() == "" {
 		t.Fatal("blank input must be rejected with a message")
 	}
-	m.update(keyMsg("a"))
-	if m.errText != "" {
+	stack.update(keyMsg("a"))
+	if m.save.failure() != "" {
 		t.Error("typing should clear the error")
 	}
-	m.update(keyMsg("b"))
-	if _, done := m.update(keyMsg("enter")); !done || got != "ab" {
-		t.Errorf("submit got %q done=%v", got, done)
+	stack.update(keyMsg("b"))
+	if stack.update(keyMsg("enter")); stack.open() || got != "ab" {
+		t.Errorf("submit got %q, open %v", got, stack.open())
 	}
 }
 
 func TestInputModal_AllowEmptyForClearing(t *testing.T) {
 	called := false
-	m := newInputModal(newTheme(themeDark, nil, cornersRounded), inputSpec{title: "T", hint: "h", initial: "x", allowEmpty: true}, func(v string) tea.Cmd { called = v == ""; return nil })
+	m := newInputModal(newTheme(themeDark, nil, cornersRounded), inputSpec{title: "T", hint: "h", initial: "x", allowEmpty: true}, func(_ *saveState, v string) tea.Cmd { called = v == ""; return nil })
 	m.update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if _, done := m.update(keyMsg("enter")); !done || !called {
 		t.Error("empty value should be accepted when allowed")
@@ -291,7 +293,7 @@ func TestNotes_EditorKeepsAllKeysForTyping(t *testing.T) {
 
 func TestInputModal_HasNoPromptAndFillsTheField(t *testing.T) {
 	th := newTheme(themeDark, nil, cornersSquare)
-	m := newInputModal(th, inputSpec{title: "New item"}, func(string) tea.Cmd { return nil })
+	m := newInputModal(th, inputSpec{title: "New item"}, func(*saveState, string) tea.Cmd { return nil })
 	view := ansi.Strip(m.view())
 	if strings.Contains(view, "›") {
 		t.Errorf("input field must not show a prompt glyph:\n%s", view)

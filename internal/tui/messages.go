@@ -66,7 +66,7 @@ type bootMsg struct {
 }
 
 type opResultMsg struct {
-	op         string
+	job        *job
 	err        error
 	plan       reloadPlan
 	selectItem int64

@@ -35,7 +35,7 @@ func newNotesModal(th *theme, title, initial string, save func(string) tea.Cmd, 
 	area.CharLimit = domain.MaxNotesLen
 	m := &notesModal{
 		th: th, title: title, area: area, initial: initial,
-		bar: newButtonBar(th, "Save", "Cancel"), save: save, askDiscard: askDiscard,
+		bar: newButtonBar(th, never, "Save", "Cancel"), save: save, askDiscard: askDiscard,
 	}
 	m.setSize(notesContentWidth, notesRows)
 	m.area.SetValue(initial)

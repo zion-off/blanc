@@ -59,6 +59,9 @@ func (s *modalStack) has(m modal) bool { return slices.Contains(s.stack, m) }
 
 func (s *modalStack) push(m modal) {
 	s.fit(m)
+	if sv, ok := m.(saver); ok {
+		sv.saving().onSaved = func() { s.remove(m) }
+	}
 	s.stack = append(s.stack, m)
 }
 
@@ -91,6 +94,9 @@ func (s *modalStack) update(msg tea.Msg) tea.Cmd {
 	if target == nil {
 		return nil
 	}
+	if sv, ok := target.(saver); ok && !admitted(sv.saving(), msg, func() { s.remove(target) }) {
+		return nil
+	}
 	cmd, done := target.update(msg)
 	if done {
 		s.remove(target)
@@ -102,6 +108,9 @@ func (s *modalStack) remove(target modal) {
 	for i, m := range s.stack {
 		if m == target {
 			s.stack = append(s.stack[:i], s.stack[i+1:]...)
+			if sv, ok := m.(saver); ok {
+				sv.saving().cancel()
+			}
 			if c, ok := m.(closable); ok {
 				c.closed()
 			}
@@ -177,14 +186,17 @@ func (l *ln) chip(t *theme, surface, fill, fg color.Color, a attr, label string)
 
 type buttonBar struct {
 	th     *theme
+	dimmed func() bool
 	labels []string
 	hover  int
 	spans  []span
 }
 
-func newButtonBar(th *theme, labels ...string) *buttonBar {
-	return &buttonBar{th: th, labels: labels, hover: noHover}
+func newButtonBar(th *theme, dimmed func() bool, labels ...string) *buttonBar {
+	return &buttonBar{th: th, dimmed: dimmed, labels: labels, hover: noHover}
 }
+
+func never() bool { return false }
 
 func (b *buttonBar) render() string {
 	t := b.th
@@ -196,10 +208,13 @@ func (b *buttonBar) render() string {
 		}
 		start := l.w
 		fill, fg := t.fillOnCard, t.text
-		if i == 0 {
+		var a attr = attrBold
+		switch {
+		case b.dimmed():
+			fg, a = t.dim, 0
+		case i == 0:
 			fill, fg = t.accent, t.onAccent
 		}
-		var a attr = attrBold
 		if i == b.hover {
 			if t.noColor() {
 				a |= attrUnderline

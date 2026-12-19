@@ -17,7 +17,7 @@ func newConfirmModal(th *theme, title, message, confirmLabel string, onConfirm f
 	lines := wrapText(message, confirmContentWidth)
 	return &confirmModal{
 		th: th, title: title, message: lines,
-		bar:       newButtonBar(th, confirmLabel, "Cancel"),
+		bar:       newButtonBar(th, never, confirmLabel, "Cancel"),
 		buttonRow: 2 + len(lines) + 1,
 		onConfirm: onConfirm,
 	}

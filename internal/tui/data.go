@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -113,13 +114,14 @@ func (c *controller) revealNewList() tea.Cmd {
 }
 
 func (c *controller) applyResult(msg opResultMsg) tea.Cmd {
+	handled := msg.job.finish(msg.err)
 	if msg.err != nil {
-		if c.ov.editor.reject(msg.op, msg.err) {
+		if handled || errors.Is(msg.err, context.Canceled) || c.ov.editor.reject(msg.job.op, msg.err) {
 			return nil
 		}
 		return c.notify(errorText(msg.err), true)
 	}
-	c.ov.editor.accept(msg.op)
+	c.ov.editor.accept(msg.job.op)
 	if msg.selectList != 0 {
 		c.pendingList = msg.selectList
 	}

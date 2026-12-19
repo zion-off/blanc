@@ -25,7 +25,13 @@ type operations struct {
 	statuses   StatusService
 	checkLimit func() time.Duration
 	log        *slog.Logger
-	inflight   inflight
+	inflight   *inflight
+	owner      *saveState
+}
+
+func (o operations) by(owner *saveState) *operations {
+	o.owner = owner
+	return &o
 }
 
 func (o *operations) run(op string, p reloadPlan, fn func(ctx context.Context) (outcome, error)) tea.Cmd {
@@ -33,20 +39,39 @@ func (o *operations) run(op string, p reloadPlan, fn func(ctx context.Context) (
 }
 
 func (o *operations) runChecked(op string, checkedSaves int, p reloadPlan, fn func(ctx context.Context) (outcome, error)) tea.Cmd {
-	return o.inflight.start(o.log, op, func() tea.Msg {
+	j := newJob(op, o.owner)
+	wait := o.inflight.start(o.log, op, func() tea.Msg {
+		defer close(j.done)
 		ctx, cancel := context.WithTimeout(o.ctx, serviceTimeout+time.Duration(checkedSaves)*o.checkLimit())
 		defer cancel()
 		var unchecked []app.FailedCheck
 		ctx = app.WithFailedChecks(ctx, func(f app.FailedCheck) { unchecked = append(unchecked, f) })
+		ctx = app.WithCheckStop(app.WithProgress(ctx, j.progress.Report), j.stop)
 		started := time.Now()
 		out, err := fn(ctx)
 		if err != nil {
-			o.log.Warn("operation failed", "op", op, "error", err, "took", time.Since(started))
-			return opResultMsg{op: op, err: err}
+			o.logFailure(op, err, time.Since(started))
+			return opResultMsg{job: j, err: err}
 		}
 		o.log.Debug("operation done", "op", op, "took", time.Since(started), "unchecked", len(unchecked))
-		return opResultMsg{op: op, plan: p, selectItem: out.selectItem, selectList: out.selectList, toast: out.toast, unchecked: unchecked}
+		return opResultMsg{job: j, plan: p, selectItem: out.selectItem, selectList: out.selectList, toast: out.toast, unchecked: unchecked}
 	})
+	if j.owner == nil {
+		return wait
+	}
+	return tea.Batch(wait, j.owner.started(j))
+}
+
+func (o *operations) logFailure(op string, err error, took time.Duration) {
+	var refused *app.RefusedError
+	switch {
+	case errors.Is(err, context.Canceled):
+		o.log.Debug("operation cancelled", "op", op, "took", took)
+	case errors.As(err, &refused):
+		o.log.Info("operation refused", "op", op, "error", err, "took", took)
+	default:
+		o.log.Warn("operation failed", "op", op, "error", err, "took", took)
+	}
 }
 
 func (o *operations) wait() { o.inflight.wait(o.log) }
