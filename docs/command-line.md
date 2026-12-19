@@ -165,7 +165,7 @@ Flags win over environment variables, which win over the config file.
 | `BLANC_CORNERS` | `rounded` or `square`. |
 | `BLANC_PREFIX` | Where `plugins` installs programs: the `bin` directory under it. The default is `~/.local`. `--prefix` wins. |
 | `BLANC_API_URL` | GitHub API address that `plugins` reads releases from. The default is `https://api.github.com`. |
-| `GITHUB_TOKEN` | Sent to the GitHub API by `plugins` to raise its rate limit. It is not sent to the download addresses. |
+| `GITHUB_TOKEN` | Sent to the GitHub API by `plugins` to raise its rate limit and to read private repositories. Without it, `plugins` uses the token of the `gh` CLI when `gh` is installed and signed in. It is not sent to any address outside the GitHub API. |
 | `NO_COLOR` | Disable color. Color is also off when `TERM` is dumb or the output is not a terminal. |
 
 ## Examples

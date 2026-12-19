@@ -50,7 +50,7 @@ func environmentLines() [][2]string {
 		{config.EnvCorners, "corners of chips, buttons and dialogs: rounded or square (default square)"},
 		{envPrefix, "where 'blanc plugins' installs programs: PREFIX/bin (default ~/.local)"},
 		{plugindist.EnvAPIURL, "GitHub API address that 'blanc plugins' reads releases from (default https://api.github.com)"},
-		{plugindist.EnvToken, "sent to the GitHub API by 'blanc plugins' to raise its rate limit"},
+		{plugindist.EnvToken, "sent to the GitHub API by 'blanc plugins' to raise its rate limit and to read private repositories (default: the token of the gh cli)"},
 		{"NO_COLOR", "disable color"},
 		{"PATH", "where 'blanc-store-<name>' backends and 'blanc-plugin-<name>' plugins are looked up"},
 		{"XDG_CONFIG_HOME", "config in $XDG_CONFIG_HOME/blanc/config.toml (default ~/.config)"},

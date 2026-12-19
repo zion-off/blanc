@@ -740,8 +740,15 @@ The default is https://api.github.com.
 .B GITHUB_TOKEN
 Sent to the GitHub API by
 .B plugins
-to raise its rate limit.
-It is not sent to the download addresses.
+to raise its rate limit and to read private repositories.
+Without it,
+.B plugins
+uses the token of the
+.B gh
+command when
+.B gh
+is installed and signed in.
+The token is not sent to any address outside the GitHub API.
 .TP
 .B NO_COLOR
 Disable color.

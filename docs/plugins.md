@@ -62,6 +62,8 @@ blanc plugins install zion-off/mono/tools/acme@v1.2.0
 
 A plugin runs as you, on every change to an item that is assigned to it, and it receives your store settings. blanc therefore asks before it installs a plugin from another repository, and requires `--yes` when there is no terminal to ask on. It records where the plugin came from in `plugin-sources.json` in its state directory, and `blanc plugins update` takes updates from there. A plugin that came from one repository is not replaced by one from another unless you pass `--replace`.
 
+A private repository works when blanc has a token that can read it. blanc uses `GITHUB_TOKEN` if it is set, and otherwise the token of the `gh` CLI when it is installed and signed in. The token goes only to the GitHub API, which also serves the downloads of a private repository.
+
 The checksums catch a damaged download. They come from the same release as the plugin, so they do not show who published it.
 
 ### Publish a plugin
