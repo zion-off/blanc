@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -51,7 +52,7 @@ type editorRig struct {
 func newEditorRig(t *testing.T, it domain.Item) *editorRig {
 	saves := &recordedSaves{}
 	th := newTheme(themeDark, nil, cornersSquare)
-	return &editorRig{t: t, saves: saves, ed: newInlineEditor(th, saves, fixedSource{it}, discardLog())}
+	return &editorRig{t: t, saves: saves, ed: newInlineEditor(th, saves, fixedSource{it}, &suggester{ctx: context.Background(), assignees: &fakeAssignees{}, log: discardLog()}, discardLog())}
 }
 
 func (r *editorRig) begin(kind fieldKind, key string) {

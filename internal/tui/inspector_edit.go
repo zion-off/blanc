@@ -27,8 +27,11 @@ func (c *controller) editFromClick(t hitTarget) tea.Cmd {
 }
 
 func (p *pointer) editorPress(x, y int) tea.Cmd {
-	if p.hits.at(x, y).kind == hitInspectorEditor {
+	switch t := p.hits.at(x, y); t.kind {
+	case hitInspectorEditor:
 		return nil
+	case hitInspectorSuggestion:
+		return p.ov.editor.pick(t.index)
 	}
 	p.clicks.reset()
 	return p.ov.editor.clickAway()

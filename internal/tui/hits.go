@@ -52,6 +52,7 @@ const (
 	hitInspectorMetaRemove
 	hitInspectorMetaAdd
 	hitInspectorEditor
+	hitInspectorSuggestion
 	hitInspectorDivider
 	hitPopoverOption
 	hitScrollbar
@@ -120,7 +121,7 @@ func (h *hitMap) emitter(origin rect, clip rect) emitter {
 func inInspector(kind hitKind) bool {
 	switch kind {
 	case hitInspectorPane, hitInspectorStatus, hitInspectorTitle, hitInspectorAssignee, hitInspectorNotes,
-		hitInspectorMeta, hitInspectorMetaRemove, hitInspectorMetaAdd, hitInspectorEditor:
+		hitInspectorMeta, hitInspectorMetaRemove, hitInspectorMetaAdd, hitInspectorEditor, hitInspectorSuggestion:
 		return true
 	}
 	return false
