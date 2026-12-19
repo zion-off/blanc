@@ -7,6 +7,11 @@ import (
 	"time"
 )
 
+const (
+	LoadingGrace = 150 * time.Millisecond
+	storeSource  = "(store)"
+)
+
 type SuggestionUpdate struct {
 	All     []Suggestion
 	Loading bool
@@ -23,9 +28,10 @@ type knownAnswer struct {
 }
 
 type streamStats struct {
-	started time.Time
-	updates int
-	first   time.Duration
+	started        time.Time
+	updates        int
+	first          time.Duration
+	pendingAtGrace []string
 }
 
 func (s *streamStats) sent() {
@@ -35,8 +41,14 @@ func (s *streamStats) sent() {
 	s.updates++
 }
 
+func (s *streamStats) answered(source string, afterGrace bool) {
+	if afterGrace {
+		s.pendingAtGrace = append(s.pendingAtGrace, source)
+	}
+}
+
 func (s *streamStats) attrs() []any {
-	return []any{"updates", s.updates, "first_update", s.first, "took", time.Since(s.started)}
+	return []any{"updates", s.updates, "first_update", s.first, "took", time.Since(s.started), "pending_at_grace", s.pendingAtGrace}
 }
 
 type suggestionStream struct {
@@ -45,6 +57,7 @@ type suggestionStream struct {
 	out      chan<- SuggestionUpdate
 	log      *slog.Logger
 	stats    streamStats
+	released bool
 	received []Offer
 	names    []string
 	err      error
@@ -53,32 +66,44 @@ type suggestionStream struct {
 
 func (st *suggestionStream) run(ctx context.Context) {
 	defer close(st.out)
+	grace := time.NewTimer(LoadingGrace)
+	defer grace.Stop()
 	for st.pending() && ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
+		case <-grace.C:
+			st.released = true
 		case o, ok := <-st.offers:
 			st.takeOffer(o, ok)
 		case a := <-st.known:
 			st.takeKnown(a)
 		}
-		st.publish(ctx)
+		if st.released {
+			st.publish(ctx)
+		}
 	}
 	if ctx.Err() != nil || !st.publish(ctx) {
-		st.drain()
-		st.log.DebugContext(ctx, "assignee suggestions cancelled", st.stats.attrs()...)
+		pending := st.drain()
+		st.log.DebugContext(ctx, "assignee suggestions cancelled", append(st.stats.attrs(), "pending_at_cancel", pending)...)
 		return
 	}
 	st.finished(ctx)
 }
 
-func (st *suggestionStream) drain() {
+func (st *suggestionStream) drain() []string {
+	var pending []string
 	if st.offers != nil {
-		for range st.offers {
+		for o := range st.offers {
+			st.stats.answered(o.Source, st.released)
+			pending = append(pending, o.Source)
 		}
 	}
 	if st.known != nil {
 		<-st.known
+		st.stats.answered(storeSource, st.released)
+		pending = append(pending, storeSource)
 	}
+	return pending
 }
 
 func (st *suggestionStream) pending() bool { return st.offers != nil || st.known != nil }
@@ -89,11 +114,13 @@ func (st *suggestionStream) takeOffer(o Offer, ok bool) {
 		return
 	}
 	st.received = append(st.received, o)
+	st.stats.answered(o.Source, st.released)
 }
 
 func (st *suggestionStream) takeKnown(a knownAnswer) {
 	st.known = nil
 	st.names, st.err = a.names, a.err
+	st.stats.answered(storeSource, st.released)
 }
 
 func (st *suggestionStream) update() SuggestionUpdate {

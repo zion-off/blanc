@@ -262,7 +262,11 @@ func TestAssignees_AStoreFailureEndsInTheLastUpdateAndKeepsThePluginRows(t *test
 	logs := &lockedBuffer{}
 	source := &fakeSource{offers: []app.Offer{offerOf("ci", 0, "ci:build")}}
 	assignees := newTestAssignees(lists, items, source, slog.New(slog.NewTextHandler(logs, nil)))
-	if final := finalUpdate(t, assignees.Suggest(context.Background(), app.Subject{}, "")); final.Err == nil || final.Loading || !slices.Equal(assigneesOf(final.All), []string{"ci:build"}) {
+	got := receiveUpdates(t, assignees.Suggest(context.Background(), app.Subject{}, ""))
+	if len(got) != 1 {
+		t.Fatalf("updates = %+v, want one", got)
+	}
+	if final := got[0]; final.Err == nil || final.Loading || !slices.Equal(assigneesOf(final.All), []string{"ci:build"}) {
 		t.Errorf("final update = %+v, want the plugin's rows and the read error", final)
 	}
 	if !strings.Contains(logs.String(), `level=ERROR msg="suggest assignees failed"`) || !strings.Contains(logs.String(), "backend exited") {
@@ -324,9 +328,32 @@ func TestAssignees_CancellingWaitsForTheStoreReadAndLogsNoError(t *testing.T) {
 	if strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), `msg="assignee suggestions cancelled"`) {
 		t.Errorf("log = %s, want the cancel at debug level and no error for the read it cut short", logs)
 	}
+	for _, want := range []string{"pending_at_grace=[]", "pending_at_cancel=[(store)]"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("cancel log lacks %q: %s", want, logs)
+		}
+	}
 }
 
-func TestAssignees_EachArrivalUpdatesTheWholeListInPluginOrder(t *testing.T) {
+func TestAssignees_SourcesAnsweringWithinTheGraceGiveASingleUpdate(t *testing.T) {
+	lists, items := storeWith("sam")
+	source := chanSource(make(chan app.Offer, 2))
+	assignees := newTestAssignees(lists, items, source, discardLog())
+	updates := assignees.Suggest(context.Background(), app.Subject{}, "")
+	source <- offerOf("late", 1, "late:b")
+	time.Sleep(50 * time.Millisecond)
+	source <- offerOf("early", 0, "early:a")
+	close(source)
+	got := receiveUpdates(t, updates)
+	if len(got) != 1 {
+		t.Fatalf("updates = %+v, want one when every source answers within the grace", got)
+	}
+	if want := []string{"early:a", "late:b", "sam"}; got[0].Loading || !slices.Equal(assigneesOf(got[0].All), want) {
+		t.Errorf("update = %+v, want %v without loading", got[0], want)
+	}
+}
+
+func TestAssignees_ASlowSourceShowsLoadingAtTheGraceAndThenItsRows(t *testing.T) {
 	lists, items := storeWith("sam")
 	source := chanSource(make(chan app.Offer, 2))
 	logs := &lockedBuffer{}
@@ -334,22 +361,26 @@ func TestAssignees_EachArrivalUpdatesTheWholeListInPluginOrder(t *testing.T) {
 	updates := assignees.Suggest(context.Background(), app.Subject{}, "")
 	source <- offerOf("fast", 1, "fast:b")
 	go func() {
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(400 * time.Millisecond)
 		source <- offerOf("slow", 0, "slow:a")
 		close(source)
 	}()
 	got := receiveUpdates(t, updates)
-	sawFast := false
+	if len(got) < 2 {
+		t.Fatalf("updates = %+v, want one at the grace and more as the slow source answers", got)
+	}
+	first, last := got[0], got[len(got)-1]
+	if first.at < 100*time.Millisecond || first.at > 350*time.Millisecond || !first.Loading {
+		t.Errorf("first update came after %v loading=%t, want a loading update at about 150ms", first.at, first.Loading)
+	}
+	if want := []string{"fast:b", "sam"}; !slices.Equal(assigneesOf(first.All), want) {
+		t.Errorf("first update = %v, want what had answered: %v", assigneesOf(first.All), want)
+	}
 	for _, u := range got[:len(got)-1] {
 		if !u.Loading {
 			t.Errorf("update %+v before the last one is not loading", u)
 		}
-		sawFast = sawFast || slices.Equal(assigneesOf(u.All), []string{"fast:b", "sam"})
 	}
-	if !sawFast {
-		t.Errorf("updates = %+v, want the fast source's rows before the slow one answers", got)
-	}
-	last := got[len(got)-1]
 	if want := []string{"slow:a", "fast:b", "sam"}; last.Loading || last.Err != nil || !slices.Equal(assigneesOf(last.All), want) {
 		t.Errorf("last update = %+v, want %v in plugin order without loading", last, want)
 	}
@@ -359,7 +390,7 @@ func TestAssignees_EachArrivalUpdatesTheWholeListInPluginOrder(t *testing.T) {
 			line = l
 		}
 	}
-	for _, want := range []string{"offered=2", "merged=3", "updates=" + strconv.Itoa(len(got)), "first_update=", "took="} {
+	for _, want := range []string{"offered=2", "merged=3", "updates=" + strconv.Itoa(len(got)), "first_update=", "took=", "pending_at_grace=[slow]"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("stream log lacks %q: %q", want, line)
 		}
@@ -383,11 +414,79 @@ func TestAssignees_CancellingClosesTheStreamOnceItsSourcesHaveEnded(t *testing.T
 		t.Fatalf("the stream sent %+v (open %t) while its source was still running", u, ok)
 	default:
 	}
+	source <- offerOf("slow", 0)
 	close(source)
 	if got := receiveUpdates(t, updates); len(got) != 0 {
 		t.Errorf("updates after the cancel = %+v", got)
 	}
-	if !strings.Contains(logs.String(), `msg="assignee suggestions cancelled"`) || strings.Contains(logs.String(), "level=ERROR") {
+	line := logs.String()
+	if !strings.Contains(line, `msg="assignee suggestions cancelled"`) || strings.Contains(line, "level=ERROR") {
 		t.Errorf("log = %s, want the cancel at debug level and no error", logs)
+	}
+	for _, want := range []string{"updates=1", "pending_at_grace=[slow]", "pending_at_cancel=[slow]"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("cancel log lacks %q: %s", want, line)
+		}
+	}
+}
+
+func TestAssignees_ACancelBeforeTheGraceNamesNoSourcePendingAtTheGrace(t *testing.T) {
+	lists, items := storeWith("sam")
+	source := chanSource(make(chan app.Offer))
+	logs := &lockedBuffer{}
+	assignees := newTestAssignees(lists, items, source, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	ctx, cancel := context.WithCancel(context.Background())
+	updates := assignees.Suggest(ctx, app.Subject{}, "")
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	go func() {
+		source <- offerOf("slow", 0)
+		close(source)
+	}()
+	if got := receiveUpdates(t, updates); len(got) != 0 {
+		t.Errorf("updates = %+v, want none before the grace", got)
+	}
+	for _, want := range []string{"updates=0", "pending_at_grace=[]", "pending_at_cancel=[slow]"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("cancel log lacks %q: %s", want, logs)
+		}
+	}
+}
+
+func TestAssignees_AStoreReadPendingAtTheGraceIsNamed(t *testing.T) {
+	release := make(chan struct{})
+	lists := allListsFunc(func(ctx context.Context) ([]domain.List, error) {
+		<-ctx.Done()
+		<-release
+		return nil, ctx.Err()
+	})
+	logs := &lockedBuffer{}
+	assignees := newTestAssignees(lists, byListFunc(nil), &fakeSource{}, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	ctx, cancel := context.WithCancel(context.Background())
+	updates := assignees.Suggest(ctx, app.Subject{}, "")
+	if first := nextUpdate(t, updates); !first.Loading {
+		t.Fatalf("first update = %+v, want loading while the store reads", first)
+	}
+	cancel()
+	close(release)
+	receiveUpdates(t, updates)
+	for _, want := range []string{"pending_at_grace=[(store)]", "pending_at_cancel=[(store)]"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("cancel log lacks %q: %s", want, logs)
+		}
+	}
+}
+
+func TestAssignees_TheStoreIsNamedApartFromAnyPlugin(t *testing.T) {
+	lists := allListsFunc(func(context.Context) ([]domain.List, error) {
+		time.Sleep(300 * time.Millisecond)
+		return nil, nil
+	})
+	logs := &lockedBuffer{}
+	source := &fakeSource{offers: []app.Offer{offerOf("store", 0, "store:x")}}
+	assignees := newTestAssignees(lists, byListFunc(nil), source, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	finalUpdate(t, assignees.Suggest(context.Background(), app.Subject{}, ""))
+	if !strings.Contains(logs.String(), "pending_at_grace=[(store)]") {
+		t.Errorf("a slow store read is not named apart from a plugin called store: %s", logs)
 	}
 }
