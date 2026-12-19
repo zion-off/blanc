@@ -1,0 +1,41 @@
+package plugindist
+
+import "strings"
+
+const (
+	EnvAPIURL  = "BLANC_API_URL"
+	EnvToken   = "GITHUB_TOKEN"
+	DefaultAPI = "https://api.github.com"
+	Repository = "zion-off/blanc"
+)
+
+type Endpoint struct {
+	API   string
+	Repo  string
+	Token string
+}
+
+func EndpointFrom(getenv func(string) string) Endpoint {
+	return Endpoint{API: getenv(EnvAPIURL), Token: getenv(EnvToken)}
+}
+
+func (e Endpoint) WithRepo(repo string) Endpoint {
+	e.Repo = repo
+	return e
+}
+
+func (e Endpoint) api() string {
+	if e.API == "" {
+		return DefaultAPI
+	}
+	return strings.TrimRight(e.API, "/")
+}
+
+func (e Endpoint) repo() string {
+	if e.Repo == "" {
+		return Repository
+	}
+	return e.Repo
+}
+
+func (e Endpoint) insecure() bool { return strings.HasPrefix(e.api(), "http://") }
