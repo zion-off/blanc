@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -124,7 +125,7 @@ type racer struct {
 // newRacer opens two stores on one database, as two blanc processes would.
 // svc runs on the first through hooks that let a test make other write
 // between svc's read and its write.
-func newRacer(t *testing.T) *racer {
+func newRacer(t *testing.T, opts ...app.Option) *racer {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "blanc.db")
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -142,7 +143,7 @@ func newRacer(t *testing.T) *racer {
 	h := &hooks{}
 	raw := open()
 	return &racer{
-		svc:   app.NewServices(hookedStore{open(), h}, clock, log),
+		svc:   app.NewServices(hookedStore{open(), h}, clock, log, opts...),
 		other: app.NewServices(raw, clock, quiet),
 		raw:   raw,
 		hooks: h,
@@ -307,6 +308,63 @@ func TestLists_UpdateKeepsConcurrentChange(t *testing.T) {
 	}
 	if got.Name != name || got.Assignee != assignee {
 		t.Errorf("list = %+v, want it named %q and assigned to %q", got, name, assignee)
+	}
+}
+
+func TestItems_UpdateKeepsMetadataKeysSetByAConcurrentWriter(t *testing.T) {
+	ctx := context.Background()
+	r := newRacer(t)
+	list, err := r.svc.Lists.Create(ctx, "Work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	it := addItems(t, r.svc, list.ID, "task")[0]
+	r.hooks.set(func(h *hooks) {
+		h.itemRead = once(func() {
+			patch := domain.ItemPatch{Meta: domain.MetaPatch{Set: domain.Meta{"ci": "green"}}}
+			if _, err := r.other.Items.Update(ctx, it.ID, patch); err != nil {
+				t.Error(err)
+			}
+		})
+	})
+	patch := domain.ItemPatch{Meta: domain.MetaPatch{Set: domain.Meta{"pr": "12"}}}
+	if _, err := r.svc.Items.Update(ctx, it.ID, patch); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.other.Items.Get(ctx, it.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (domain.Meta{"ci": "green", "pr": "12"}); !maps.Equal(got.Meta, want) {
+		t.Errorf("meta = %v, want %v", got.Meta, want)
+	}
+}
+
+func TestLists_UpdateKeepsMetadataKeysSetByAConcurrentWriter(t *testing.T) {
+	ctx := context.Background()
+	r := newRacer(t)
+	list, err := r.svc.Lists.Create(ctx, "Work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.hooks.set(func(h *hooks) {
+		h.listRead = once(func() {
+			patch := domain.ListPatch{Meta: domain.MetaPatch{Set: domain.Meta{"mark.run": "7"}}}
+			if _, err := r.other.Lists.Update(ctx, list.ID, patch); err != nil {
+				t.Error(err)
+			}
+		})
+	})
+	patch := domain.ListPatch{Meta: domain.MetaPatch{Set: domain.Meta{"claude.session": "abc"}}}
+	if _, err := r.svc.Lists.Update(ctx, list.ID, patch); err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.other.Lists.Get(ctx, list.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (domain.Meta{"mark.run": "7", "claude.session": "abc"}); !maps.Equal(got.Meta, want) {
+		t.Errorf("meta = %v, want %v", got.Meta, want)
 	}
 }
 

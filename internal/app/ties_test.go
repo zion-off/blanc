@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/rank"
 )
@@ -274,5 +275,38 @@ func TestItems_MoveBesideTieKeepsOrderUntilTheMove(t *testing.T) {
 				t.Errorf("order after the move = %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestItems_RespacingTiesKeepsTheLastAuthorOfTheRenumberedItems(t *testing.T) {
+	ctx := context.Background()
+	mark := author(t, "mark:7")
+	r := newRacer(t, app.WithAuthor(mark))
+	list, err := r.other.Lists.Create(ctx, "Work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tied := addItems(t, r.other, list.ID, "a", "b", "c")
+	r.setRank(t, "a0", tied...)
+	added, err := r.svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "MID"}, domain.PlaceAfter(tied[0].ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if added.CreatedBy != mark {
+		t.Errorf("added item created_by = %q, want %s", added.CreatedBy, mark)
+	}
+	ranks := map[string]bool{}
+	for _, it := range tied {
+		got, err := r.other.Items.Get(ctx, it.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.UpdatedBy != domain.UserAuthor {
+			t.Errorf("item %q updated_by = %q after its rank was renumbered, want user", got.Title, got.UpdatedBy)
+		}
+		ranks[got.Rank] = true
+	}
+	if len(ranks) != len(tied) {
+		t.Errorf("tied items still share ranks: %v", ranks)
 	}
 }
