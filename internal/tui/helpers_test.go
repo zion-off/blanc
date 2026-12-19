@@ -435,7 +435,13 @@ type harness struct {
 	be    *fakeBackend
 	sub   *fakeSub
 	clock time.Time
+	late  chan tea.Msg
 }
+
+const (
+	lateBuffer  = 64
+	awaitWithin = 5 * time.Second
+)
 
 type harnessOpts struct {
 	overrides map[string][]string
@@ -455,7 +461,7 @@ func newHarness(t *testing.T, be *fakeBackend, overrides map[string][]string) *h
 
 func newHarnessWith(t *testing.T, be *fakeBackend, o harnessOpts) *harness {
 	t.Helper()
-	h := &harness{t: t, be: be, sub: newFakeSub(), clock: testTime}
+	h := &harness{t: t, be: be, sub: newFakeSub(), clock: testTime, late: make(chan tea.Msg, lateBuffer)}
 	if o.theme == "" {
 		o.theme = themeDark
 	}
@@ -511,6 +517,52 @@ func execute(cmd tea.Cmd) []tea.Msg {
 	case <-time.After(30 * time.Millisecond):
 		return nil
 	}
+}
+
+func (h *harness) async(cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	go func() {
+		msg := cmd()
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			for _, c := range batch {
+				h.async(c)
+			}
+			return
+		}
+		if msg != nil {
+			h.late <- msg
+		}
+	}()
+}
+
+func (h *harness) await(wanted func(tea.Msg) bool) {
+	h.t.Helper()
+	timeout := time.After(awaitWithin)
+	for {
+		select {
+		case msg := <-h.late:
+			_, cmd := h.m.Update(msg)
+			h.async(cmd)
+			if wanted(msg) {
+				return
+			}
+		case <-timeout:
+			h.t.Fatal("the awaited message never arrived")
+		}
+	}
+}
+
+func is[T tea.Msg](msg tea.Msg) bool {
+	_, ok := msg.(T)
+	return ok
+}
+
+func (h *harness) pressAsync(key string) {
+	h.t.Helper()
+	_, cmd := h.m.Update(keyMsg(key))
+	h.async(cmd)
 }
 
 func (h *harness) keys(keys ...string) {

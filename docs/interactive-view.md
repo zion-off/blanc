@@ -51,7 +51,7 @@ Press `A` to set the assignee of the selected item, or `@` for the focused list.
 
 ### Plugin actions
 
-A [plugin](/plugins) can offer actions on the items and lists assigned to it, such as opening the session behind an assignee. Press `p` on an item, or `P` on a list, to see them. If the plugin takes a moment, the menu opens with "Loading…", followed by the plugin's newest progress report, and fills when its answer arrives. Each is named after its plugin, as in `claude: Open session`. An action that needs text asks for it first. An action runs in the background while you keep using the view, and its result appears at the bottom of the window.
+A [plugin](/plugins) can offer actions on the items and lists assigned to it, such as opening the session behind an assignee. Press `p` on an item, or `P` on a list, to see them. If the plugin takes a moment, the menu opens with "Loading…", followed by the plugin's newest progress report, and fills when its answer arrives. Each is named after its plugin, as in `claude: Open session`. An action that needs text asks for it first. An action runs in the background while you keep using the view. While it runs, a notice at the bottom of the window says "Running “Open session”…" and stays up however long the action takes. Each progress report from the plugin replaces that text, after the action's label, as in `Open session: Sending the brief`. A notice that appears in the meantime shows for its usual 4 seconds, and then the running notice comes back. When the action ends, its result takes the place of the running notice.
 
 ## Mouse
 

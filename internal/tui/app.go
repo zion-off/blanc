@@ -130,6 +130,8 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		return m.ctl.showPickerProgress(msg)
 	case actionsMsg:
 		return m.ctl.applyActions(msg)
+	case runningActionProgressMsg:
+		return m.ctl.showRunningActionProgress(msg)
 	case actionDoneMsg:
 		return m.ctl.applyActionDone(msg)
 	case changeMsg:

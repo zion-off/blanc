@@ -22,7 +22,7 @@ func TestLoadingRows_EndWithTheNewestReport(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			be := slowActions(openAction)
-			be.actions.progress = []app.Report{{Source: "claude", Text: "Checking session abc"}, {Source: "claude", Text: "Sending the brief"}}
+			be.actions.listProgress = []app.Report{{Source: "claude", Text: "Checking session abc"}, {Source: "claude", Text: "Sending the brief"}}
 			be.assignees.stream(app.SuggestionUpdate{Loading: true, Progress: app.Report{Source: "claude", Text: "Looking up sessions"}})
 			h := newHarnessWith(t, be, harnessOpts{width: 160, height: 40})
 			h.requireText("w1")
