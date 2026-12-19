@@ -174,6 +174,11 @@ func (p *pointer) scrollTo(y int) {
 
 func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 	t := p.hits.at(x, y)
+	if t.kind == hitInspectorSuggestion {
+		if menu := p.ov.editor.menu(); menu != nil && menu.scroll(dir) {
+			return nil
+		}
+	}
 	if inInspector(t.kind) {
 		if cd, ok := p.ws.cards[t.list]; ok {
 			cd.inspector.by(dir * wheelStep)

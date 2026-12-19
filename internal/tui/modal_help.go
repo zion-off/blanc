@@ -62,6 +62,8 @@ func newHelpModal(th *theme, sections []helpSection, maxRows, maxWidth int) *hel
 	return m
 }
 
+func (*helpModal) centeredOnWindow() {}
+
 func (m *helpModal) render(query string) []string {
 	th, surface := m.th, m.surface
 	var lines []string

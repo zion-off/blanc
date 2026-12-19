@@ -25,6 +25,7 @@ type theme struct {
 	corners   corners
 	res       tokens.Resolved
 	warnings  []string
+	dlg       *theme
 
 	bg, card, line, lineOnBg, text, dim, faint color.Color
 	accent, accentText, hover, hoverOnBg, fill color.Color
@@ -72,6 +73,18 @@ func (t *theme) rebuild() {
 	t.hover, t.hoverOnBg, t.fill, t.fillOnCard = c(r.Hover), c(r.HoverOnBg), c(r.Fill), c(r.FillOnCard)
 	t.selInactive, t.onAccent = c(r.SelInactive), c(r.OnAccent)
 	t.open, t.prog, t.review, t.blocked, t.closed = c(r.Open), c(r.Prog), c(r.Review), c(r.Blocked), c(r.Closed)
+	t.rebuildDialog()
+}
+
+func (t *theme) rebuildDialog() {
+	if t.dlg == nil {
+		t.dlg = &theme{}
+	}
+	d := t.dlg
+	*d = *t
+	d.dlg = d
+	d.card, d.fillOnCard = t.fillOnCard, t.card
+	d.hover = d.hoverOn(d.card)
 }
 
 func (t *theme) noColor() bool { return t.depth == tokens.Mono }
@@ -153,6 +166,53 @@ func (t *theme) paint(fg, bg color.Color, a attr, s string) string {
 		return ""
 	}
 	return t.style(fg, bg, a).Render(s)
+}
+
+const (
+	menuLighten = 0.08
+	menuDarken  = 0.05
+)
+
+func (t *theme) dialog() *theme { return t.dlg }
+
+func (t *theme) menuSurface() color.Color {
+	field := t.fillOnCard
+	if t.depth == tokens.Color16 || t.noColor() {
+		return field
+	}
+	menu := lipgloss.Darken(field, menuDarken)
+	if brightness(field) >= brightness(t.card) {
+		if lighter := lipgloss.Lighten(field, menuLighten); !colorsEqual(lighter, field) {
+			menu = lighter
+		}
+	}
+	return lipgloss.Color(tokens.Distinct(rgbaOf(menu), t.depth, rgbaOf(field), rgbaOf(t.card)).String())
+}
+
+func (t *theme) hoverOn(surface color.Color) color.Color {
+	if t.depth != tokens.Color16 {
+		return t.glow(surface)
+	}
+	if colorsEqual(surface, t.bg) {
+		return t.fill
+	}
+	return t.bg
+}
+
+func rgbaOf(c color.Color) tokens.RGBA {
+	r, g, b, _ := c.RGBA()
+	return tokens.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 255}
+}
+
+func colorsEqual(a, b color.Color) bool {
+	ar, ag, ab, _ := a.RGBA()
+	br, bg, bb, _ := b.RGBA()
+	return ar == br && ag == bg && ab == bb
+}
+
+func brightness(c color.Color) uint32 {
+	r, g, b, _ := c.RGBA()
+	return r + g + b
 }
 
 func (t *theme) glow(c color.Color) color.Color {

@@ -97,6 +97,13 @@ func newInlineEditor(th *theme, saves itemSaves, source itemSource, suggest *sug
 
 func (e *inlineEditor) active() bool { return e.s != nil }
 
+func (e *inlineEditor) menu() *suggestionMenu {
+	if e.s == nil {
+		return nil
+	}
+	return e.s.menu
+}
+
 func (e *inlineEditor) at(t editTarget) (*editSession, bool) {
 	if e.s == nil || e.s.target != t {
 		return nil, false

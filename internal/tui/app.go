@@ -250,7 +250,7 @@ func (m *model) modalRect() rect {
 		return rect{}
 	}
 	view := top.view()
-	return m.ws.modalRect(m.w, m.h, textWidthMax(view), lineCount(view))
+	return placeModal(m.ws, top, m.w, m.h, textWidthMax(view), lineCount(view))
 }
 
 func (m *model) onModalMouse(kind mouseKind, mouse tea.Mouse) tea.Cmd {

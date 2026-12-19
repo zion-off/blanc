@@ -59,7 +59,7 @@ func (s *screen) compose() string {
 	}
 	if top := s.ov.modals.top(); top != nil {
 		view := clipBlock(top.view(), s.w, s.h)
-		r := s.ws.modalRect(s.w, s.h, lipgloss.Width(view), lipgloss.Height(view))
+		r := placeModal(s.ws, top, s.w, s.h, lipgloss.Width(view), lipgloss.Height(view))
 		layers = append(layers, lipgloss.NewLayer(view).X(r.x).Y(r.y).Z(3))
 	}
 	if text, isErr := s.toast.current(); text != "" {

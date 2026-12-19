@@ -97,7 +97,7 @@ func (c *controller) promptNewItem(a action) tea.Cmd {
 		}
 	}
 	c.ws.setFocus(listID)
-	c.ov.modals.push(newInputModal(c.th, "New item in “"+truncate(cd.list.Name, 28)+"”", "", "", false, func(title string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th.dialog(), "New item in “"+truncate(cd.list.Name, 28)+"”", "", "", false, func(title string) tea.Cmd {
 		return c.ops.addItem(listID, title, at)
 	}))
 	return nil
@@ -108,7 +108,7 @@ func (c *controller) promptEditTitle(a action) tea.Cmd {
 }
 
 func (c *controller) titleDialog(cd *card, it domain.Item) tea.Cmd {
-	c.ov.modals.push(newInputModal(c.th, "Edit title", "", it.Title, false, func(title string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th.dialog(), "Edit title", "", it.Title, false, func(title string) tea.Cmd {
 		return c.ops.setTitle(cd.list.ID, it.ID, title)
 	}))
 	return nil
@@ -120,12 +120,12 @@ func (c *controller) promptEditNotes(a action) tea.Cmd {
 
 func (c *controller) notesDialog(cd *card, it domain.Item) tea.Cmd {
 	save := func(notes string) tea.Cmd { return c.ops.setNotes(cd.list.ID, it.ID, notes) }
-	c.ov.modals.push(newNotesModal(c.th, "Notes — "+truncate(it.Title, 40), it.Notes, save, c.confirmDiscard))
+	c.ov.modals.push(newNotesModal(c.th.dialog(), "Notes — "+truncate(it.Title, 40), it.Notes, save, c.confirmDiscard))
 	return nil
 }
 
 func (c *controller) confirmDiscard(editor modal) {
-	c.ov.modals.push(newConfirmModal(c.th, "Discard changes?", "The notes have unsaved changes. Discard them?", "Discard", func() tea.Cmd {
+	c.ov.modals.push(newConfirmModal(c.th.dialog(), "Discard changes?", "The notes have unsaved changes. Discard them?", "Discard", func() tea.Cmd {
 		c.ov.modals.remove(editor)
 		return nil
 	}))
@@ -143,7 +143,7 @@ func (c *controller) assignDialog(cd *card, it domain.Item) tea.Cmd {
 
 func (c *controller) promptDelete(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
-		c.ov.modals.push(newConfirmModal(c.th, "Delete item", "Delete “"+it.Title+"”?", "Delete", func() tea.Cmd {
+		c.ov.modals.push(newConfirmModal(c.th.dialog(), "Delete item", "Delete “"+it.Title+"”?", "Delete", func() tea.Cmd {
 			return c.ops.deleteItem(cd.list.ID, it.ID)
 		}))
 		return nil
@@ -187,7 +187,7 @@ func (c *controller) moveToList(a action) tea.Cmd {
 	for i, l := range targets {
 		options[i] = pickerOption{label: l.Name, glyph: "▸", color: c.th.accentText}
 	}
-	c.ov.modals.push(newPickerModal(c.th, "Move “"+truncate(it.Title, 22)+"” to", options, 0, func(idx int) tea.Cmd {
+	c.ov.modals.push(newPickerModal(c.th.dialog(), "Move “"+truncate(it.Title, 22)+"” to", options, 0, func(idx int) tea.Cmd {
 		return c.sendToList(cd, it, targets[idx].ID, domain.PlaceBottom())
 	}))
 	return nil
@@ -233,7 +233,7 @@ func (c *controller) pickStatus(p *statusPopover, idx int) tea.Cmd {
 }
 
 func (c *controller) promptNewStatus(listID, itemID int64) tea.Cmd {
-	c.ov.modals.push(newInputModal(c.th, "New status", "Name, e.g. In review", "", false, func(name string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th.dialog(), "New status", "Name, e.g. In review", "", false, func(name string) tea.Cmd {
 		return c.promptStatusCategory(listID, itemID, name)
 	}))
 	return nil
@@ -259,7 +259,7 @@ func (c *controller) promptStatusCategory(listID, itemID int64, name string) tea
 		}
 		options[i] = pickerOption{label: cat.label, glyph: "●", color: fg}
 	}
-	c.ov.modals.push(newPickerModal(c.th, "Category of “"+truncate(name, 20)+"”", options, 0, func(idx int) tea.Cmd {
+	c.ov.modals.push(newPickerModal(c.th.dialog(), "Category of “"+truncate(name, 20)+"”", options, 0, func(idx int) tea.Cmd {
 		return c.ops.addStatusAndApply(listID, itemID, name, categories[idx].value)
 	}))
 	return nil
