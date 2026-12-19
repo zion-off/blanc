@@ -152,3 +152,119 @@ func TestSuggestionMenu_LabelKeepsMostOfANarrowRow(t *testing.T) {
 		t.Fatalf("a row without a label or detail = %q", plain)
 	}
 }
+
+func manySuggestions(n int) []app.Suggestion {
+	out := make([]app.Suggestion, n)
+	for i := range out {
+		out[i] = app.Suggestion{Assignee: "agent-" + itoa(i)}
+	}
+	return out
+}
+
+func TestSuggestionMenu_ShowsAScrollbarOnlyWhenThereAreMoreMatchesThanRows(t *testing.T) {
+	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
+	menu.offer(manySuggestions(3))
+	for _, line := range menu.lines(30, noHover) {
+		if strings.Contains(ansi.Strip(line), scrollThumb) {
+			t.Fatalf("a menu that fits shows a scrollbar: %q", ansi.Strip(line))
+		}
+	}
+	menu.offer(manySuggestions(20))
+	thumbs := 0
+	for _, line := range menu.lines(30, noHover) {
+		if textWidth(line) != 30 {
+			t.Fatalf("row is %d columns wide, want 30", textWidth(line))
+		}
+		thumbs += strings.Count(ansi.Strip(line), scrollThumb)
+	}
+	if thumbs == 0 {
+		t.Fatal("a menu with more matches than rows needs a scrollbar")
+	}
+}
+
+func TestSuggestionMenu_TheThumbMovesDownAsTheMenuScrolls(t *testing.T) {
+	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
+	menu.offer(manySuggestions(20))
+	first := thumbRow(menu)
+	menu.scroll(100)
+	last := thumbRow(menu)
+	if first != 0 || last != menu.rows()-1 {
+		t.Fatalf("thumb at row %d, then %d; want the first and the last of %d rows", first, last, menu.rows())
+	}
+}
+
+func thumbRow(menu *suggestionMenu) int {
+	for i, line := range menu.lines(30, noHover) {
+		if strings.Contains(ansi.Strip(line), scrollThumb) {
+			return i
+		}
+	}
+	return -1
+}
+
+func TestSuggestionMenu_ScrollReportsWhetherItMoved(t *testing.T) {
+	menu := newSuggestionMenu(newTheme(themeDark, nil, cornersSquare), "")
+	menu.offer(manySuggestions(20))
+	if menu.scroll(-1) {
+		t.Fatal("scrolling up from the top moved the menu")
+	}
+	if !menu.scroll(1) {
+		t.Fatal("scrolling down did not move the menu")
+	}
+}
+
+func TestInlineAssign_WheelOverTheMenuScrollsTheMenuNotTheInspector(t *testing.T) {
+	h := inlineAssign(t, manySuggestions(20))
+	menu := h.inlineMenu()
+	row := h.regionOf(hitInspectorSuggestion, nil)
+	h.wheel(row.x+2, row.y, true)
+	if menu.vp.offset == 0 {
+		t.Fatalf("the wheel over the menu did not scroll it:\n%s", h.screen())
+	}
+	if h.m.ws.focused().inspector.offset != 0 {
+		t.Fatal("the inspector scrolled instead of the menu")
+	}
+}
+
+func TestInlineAssign_MenuRowsSitDirectlyBelowTheField(t *testing.T) {
+	h := inlineAssign(t, testSuggestions)
+	field, firstRow := -1, 1<<30
+	for _, r := range h.m.hits.regions {
+		switch r.target.kind {
+		case hitInspectorEditor:
+			field = max(field, r.area.y+r.area.h)
+		case hitInspectorSuggestion:
+			firstRow = min(firstRow, r.area.y)
+		}
+	}
+	if field < 0 || firstRow != field {
+		t.Fatalf("the menu starts at row %d, the field ends at row %d:\n%s", firstRow, field, h.screen())
+	}
+}
+
+func TestInlineAssign_WheelPastEitherEndOfTheMenuScrollsTheInspector(t *testing.T) {
+	be := threeLists()
+	be.items[0].Notes = strings.Repeat("A line of notes.\n", 30)
+	be.assignees.offer(manySuggestions(20))
+	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 24})
+	h.keys("z", "A")
+	menu := h.inlineMenu()
+	inspector := func() int { return h.m.ws.focused().inspector.offset }
+	wheelOverMenu := func(down bool) {
+		row := h.regionOf(hitInspectorSuggestion, nil)
+		h.wheel(row.x+2, row.y, down)
+	}
+	for menu.scroll(1) {
+	}
+	wheelOverMenu(true)
+	scrolled := inspector()
+	if scrolled == 0 {
+		t.Fatalf("at the bottom of the menu the wheel must scroll the inspector:\n%s", h.screen())
+	}
+	for menu.scroll(-1) {
+	}
+	wheelOverMenu(false)
+	if inspector() >= scrolled {
+		t.Fatalf("at the top of the menu the wheel must scroll the inspector back, offset %d then %d:\n%s", scrolled, inspector(), h.screen())
+	}
+}

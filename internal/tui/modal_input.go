@@ -109,7 +109,7 @@ func (m *inputModal) accept() (tea.Cmd, bool) {
 }
 
 func (m *inputModal) view() string {
-	body := append(m.field(), m.note(), "", m.bar.render())
+	body := append(m.field(false), m.note(), "", m.bar.render())
 	return modalBox(m.th, m.title, body, m.width)
 }
 
@@ -121,7 +121,7 @@ func (m *inputModal) note() string {
 	return m.th.onCard(fg, 0, fit(text, m.width))
 }
 
-func (m *inputModal) field() []string {
+func (m *inputModal) field(attached bool) []string {
 	fill := m.th.fillOnCard
 	edge := m.th.paint(nil, fill, 0, spaces(inputFieldPad))
 	rows := make([]string, 0, 1+2*inputFieldPadRows)
@@ -130,6 +130,10 @@ func (m *inputModal) field() []string {
 	}
 	rows = append(rows, edge+m.input.View()+edge)
 	for range inputFieldPadRows {
+		if attached {
+			rows = append(rows, m.th.paint(nil, fill, 0, spaces(m.width)))
+			continue
+		}
 		rows = append(rows, m.halfPadRow(fill, upperHalfBlock))
 	}
 	return rows

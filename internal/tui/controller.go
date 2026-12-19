@@ -255,7 +255,7 @@ func (c *controller) escape() tea.Cmd {
 
 func (c *controller) openChooser() {
 	snapshot := append([]domain.ListSummary(nil), c.ws.lists...)
-	c.ov.modals.push(newChooserModal(c.th, chooser{c}, snapshot))
+	c.ov.modals.push(newChooserModal(c.th.dialog(), chooser{c}, snapshot))
 }
 
 type chooser struct{ c *controller }
@@ -315,7 +315,7 @@ func (c *controller) promptRenameList(a action) tea.Cmd {
 		return c.notify("No list focused.", true)
 	}
 	list := cd.list
-	c.ov.modals.push(newInputModal(c.th, "Rename list", "New name", list.Name, false, func(name string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th.dialog(), "Rename list", "New name", list.Name, false, func(name string) tea.Cmd {
 		return c.ops.renameList(list.ID, name)
 	}))
 	return nil
@@ -343,7 +343,7 @@ func (c *controller) promptDeleteList(a action) tea.Cmd {
 
 func (c *controller) confirmDeleteList(list domain.ListSummary) {
 	message := fmt.Sprintf("Delete the list “%s” and its %d items? This cannot be undone.", list.Name, list.Total())
-	c.ov.modals.push(newConfirmModal(c.th, "Delete list", message, "Delete", func() tea.Cmd {
+	c.ov.modals.push(newConfirmModal(c.th.dialog(), "Delete list", message, "Delete", func() tea.Cmd {
 		return c.ops.deleteList(list.ID)
 	}))
 }
@@ -358,7 +358,7 @@ func (c *controller) archive(a action) tea.Cmd {
 }
 
 func (c *controller) openArchived() {
-	c.ov.modals.push(newArchivedModal(c.th, archivedLists{c}, c.size))
+	c.ov.modals.push(newArchivedModal(c.th.dialog(), archivedLists{c}, c.size))
 }
 
 type archivedLists struct{ c *controller }

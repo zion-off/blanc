@@ -25,6 +25,17 @@ type resizable interface {
 	resize(termW, termH int)
 }
 
+type windowCentered interface {
+	centeredOnWindow()
+}
+
+func placeModal(ws *workspace, m modal, termW, termH, boxW, boxH int) rect {
+	if _, ok := m.(windowCentered); ok {
+		return centeredIn(rect{0, 0, termW, termH}, termW, termH, boxW, boxH)
+	}
+	return ws.modalRect(termW, termH, boxW, boxH)
+}
+
 type modalStack struct {
 	stack []modal
 	w, h  int
@@ -129,7 +140,10 @@ func (t *theme) halfPadRow(fill, surface color.Color, block string, width int) s
 }
 
 func modalBox(t *theme, title string, body []string, cw int) string {
-	return strings.Join(t.boxLines(title, body, cw), "\n")
+	if t.noColor() {
+		return strings.Join(t.boxLines(title, body, cw), "\n")
+	}
+	return strings.Join(t.panelLines(title, body, cw, t.card), "\n")
 }
 
 func (l *ln) chip(t *theme, surface, fill, fg color.Color, a attr, label string) {

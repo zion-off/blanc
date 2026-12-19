@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,6 +12,8 @@ import (
 const (
 	suggestMaxRows = 6
 	noSelection    = -1
+	suggestPadX    = 1
+	scrollThumb    = "▐"
 )
 
 type menuOutcome int
@@ -30,10 +33,11 @@ type suggestionMenu struct {
 	selected int
 	maxRows  int
 	vp       viewport
+	padX     int
 }
 
 func newSuggestionMenu(th *theme, typed string) *suggestionMenu {
-	return &suggestionMenu{th: th, typed: typed, selected: noSelection, maxRows: suggestMaxRows}
+	return &suggestionMenu{th: th, typed: typed, selected: noSelection, maxRows: suggestMaxRows, padX: suggestPadX}
 }
 
 func (m *suggestionMenu) rows() int { return min(len(m.all), m.maxRows) }
@@ -102,7 +106,22 @@ func (m *suggestionMenu) move(delta int) {
 	}
 }
 
-func (m *suggestionMenu) scroll(delta int) { m.vp.scroll(delta, m.rows(), len(m.matches)) }
+func (m *suggestionMenu) scroll(delta int) bool {
+	before := m.vp.offset
+	m.vp.scroll(delta, m.rows(), len(m.matches))
+	return m.vp.offset != before
+}
+
+func (m *suggestionMenu) surface() color.Color { return m.th.menuSurface() }
+
+func (m *suggestionMenu) scrolls() bool { return len(m.matches) > m.rows() }
+
+func (m *suggestionMenu) thumb(row int) bool {
+	rows, total := m.rows(), len(m.matches)
+	size := max(1, rows*rows/total)
+	top := m.vp.offset * (rows - size) / max(1, total-rows)
+	return row >= top && row < top+size
+}
 
 func (m *suggestionMenu) at(row int) (int, bool) {
 	idx := m.vp.offset + row
@@ -113,18 +132,33 @@ func (m *suggestionMenu) pick(idx int) string { return m.matches[idx].Assignee }
 
 func (m *suggestionMenu) lines(width, hover int) []string {
 	rows := make([]string, m.rows())
+	bar := 0
+	if m.scrolls() {
+		bar = 1
+	}
 	for i := range rows {
 		idx := m.vp.offset + i
 		switch {
 		case idx < len(m.matches):
-			rows[i] = m.row(idx, width, hover)
+			rows[i] = m.row(idx, width-bar, hover)
 		case i == 0:
-			rows[i] = m.th.onCard(m.th.dim, 0, fit(" No matches", width))
+			rows[i] = m.th.paint(m.th.dim, m.surface(), 0, fit(spaces(m.padX)+"No matches", width))
 		default:
-			rows[i] = m.th.cardPad(width)
+			rows[i] = m.th.paint(nil, m.surface(), 0, spaces(width-bar))
+		}
+		if bar > 0 {
+			rows[i] += m.scrollbarCell(i)
 		}
 	}
 	return rows
+}
+
+func (m *suggestionMenu) scrollbarCell(row int) string {
+	t := m.th
+	if m.thumb(row) {
+		return t.paint(t.dim, m.surface(), 0, scrollThumb)
+	}
+	return t.paint(nil, m.surface(), 0, " ")
 }
 
 func (m *suggestionMenu) row(idx, width, hover int) string {
@@ -135,18 +169,18 @@ func (m *suggestionMenu) row(idx, width, hover int) string {
 		label = s.Assignee
 	}
 	meta := suggestionMeta(s, label)
-	bg, fg, metaFg, a := t.card, t.text, t.dim, attr(0)
+	bg, fg, metaFg, a := m.surface(), t.text, t.dim, attr(0)
 	switch {
 	case idx == m.selected && !t.noColor():
 		bg, fg, metaFg = t.accent, t.onAccent, t.onAccent
 	case idx == m.selected:
 		a = attrReverse
 	case idx == hover:
-		bg = t.hover
+		bg = t.hoverOn(m.surface())
 	}
-	labelW, metaW := splitWidths(textWidth(label), textWidth(meta), width-2)
+	labelW, metaW := splitWidths(textWidth(label), textWidth(meta), width-m.padX-1)
 	var l ln
-	l.put(t, fg, bg, a, " "+fit(label, labelW))
+	l.put(t, fg, bg, a, spaces(m.padX)+fit(label, labelW))
 	if metaW > 0 {
 		l.put(t, metaFg, bg, a, "  "+alignRight(meta, metaW))
 	}

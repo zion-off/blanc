@@ -106,6 +106,13 @@ func Degrade(r Resolved, d Depth) Resolved {
 	return r
 }
 
+func Distinct(c RGBA, d Depth, from ...RGBA) RGBA {
+	if d != Color256 {
+		return c
+	}
+	return separate(nearest(c, xterm256()), from...)
+}
+
 func degrade256(r Resolved) Resolved {
 	for _, c := range r.fields() {
 		*c = nearest(*c, xterm256())

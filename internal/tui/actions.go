@@ -89,7 +89,7 @@ func (c *controller) applyActions(msg actionsMsg) tea.Cmd {
 	for i, act := range msg.actions {
 		options[i] = pickerOption{label: act.Source + ": " + act.Label, glyph: "▸", color: c.th.accentText}
 	}
-	c.ov.modals.push(newPickerModal(c.th, "Actions for “"+truncate(msg.name, 20)+"”", options, 0, func(idx int) tea.Cmd {
+	c.ov.modals.push(newPickerModal(c.th.dialog(), "Actions for “"+truncate(msg.name, 20)+"”", options, 0, func(idx int) tea.Cmd {
 		return c.startAction(msg.subject, msg.actions[idx])
 	}))
 	return nil
@@ -104,7 +104,7 @@ func (c *controller) startAction(subject app.Subject, act app.Action) tea.Cmd {
 	if act.Input == nil {
 		return c.runAction(subject, act, "")
 	}
-	c.ov.modals.push(newInputModal(c.th, act.Source+": "+act.Label, act.Input.Prompt, act.Input.Default, true, func(input string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th.dialog(), act.Source+": "+act.Label, act.Input.Prompt, act.Input.Default, true, func(input string) tea.Cmd {
 		return c.runAction(subject, act, input)
 	}))
 	return nil

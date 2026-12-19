@@ -248,7 +248,7 @@ func TestInputModal_HasNoPromptAndFillsTheField(t *testing.T) {
 	if strings.Contains(view, "›") {
 		t.Errorf("input field must not show a prompt glyph:\n%s", view)
 	}
-	rows := m.field()
+	rows := m.field(false)
 	if len(rows) != 1+2*inputFieldPadRows {
 		t.Fatalf("field rows = %d", len(rows))
 	}
@@ -285,6 +285,26 @@ func TestModal_TallerThanTheCardIsCenteredOnTheTerminal(t *testing.T) {
 	box := h.m.modalRect()
 	if got, want := box.x, (150-box.w)/2; got != want {
 		t.Errorf("help x = %d, want terminal-centered %d", got, want)
+	}
+}
+
+func TestHelpModal_IsCenteredOnTheTerminalEvenWhenItFitsTheFocusedCard(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 300, height: 60})
+	h.keys("l", "l")
+	cell, ok := h.m.ws.cellFor(h.m.ws.focus)
+	if !ok {
+		t.Fatal("focused card has no cell")
+	}
+	h.keys("?")
+	box := h.m.modalRect()
+	if box.w > cell.w || box.h > cell.h {
+		t.Fatalf("the help (%dx%d) must fit the focused card (%dx%d) for this test to mean anything", box.w, box.h, cell.w, cell.h)
+	}
+	if got, want := box.x, (300-box.w)/2; got != want {
+		t.Errorf("help x = %d, want terminal-centered %d", got, want)
+	}
+	if got, want := box.y, (60-box.h)/2; got != want {
+		t.Errorf("help y = %d, want terminal-centered %d", got, want)
 	}
 }
 
@@ -493,9 +513,8 @@ func TestInputModal_FitsTheSmallestTerminals(t *testing.T) {
 				t.Fatalf("dialog is %d columns wide in a %d column terminal", got, w)
 			}
 			box := h.m.modalRect()
-			lines := splitLines(h.screen())
-			if got := ansi.Cut(lines[box.y], box.x+box.w-1, box.x+box.w); got != "┐" {
-				t.Fatalf("top right corner = %q:\n%s", got, h.screen())
+			if box.x < 0 || box.x+box.w > w {
+				t.Fatalf("dialog spans columns %d to %d in a %d column terminal:\n%s", box.x, box.x+box.w, w, h.screen())
 			}
 			h.click(box.x+boxInsetX+2, box.y+boxInsetY+inputButtonRow)
 			if h.m.ov.modals.open() {

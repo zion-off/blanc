@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zion-off/blanc/internal/app"
@@ -183,10 +182,9 @@ func TestAssign_FailedOrEmptySuggestionsLeaveThePlainInput(t *testing.T) {
 			be.assignees.err = tc.err
 			h := newHarness(t, be, nil)
 			h.keys("A")
-			plain := newInputModal(h.m.th, "Assign item", assignHint, "sam", true, func(string) tea.Cmd { return nil })
-			plain.resize(h.m.w, h.m.h)
-			if got := assignDialogOf(t, h).view(); got != plain.view() {
-				t.Fatalf("the dialog differs from the plain input:\n%s\n%s", ansi.Strip(got), ansi.Strip(plain.view()))
+			want := plainAssignView(h.m.th.dialog(), "sam", h.m.w, h.m.h)
+			if got := assignDialogOf(t, h).view(); got != want {
+				t.Fatalf("the dialog differs from the field and buttons alone:\n%s\n%s", ansi.Strip(got), ansi.Strip(want))
 			}
 			h.keys("down", "tab", "backspace", "backspace", "backspace", "enter")
 			if got := be.items[0].Assignee; got != "" {
@@ -224,8 +222,9 @@ func TestAssign_DialogFitsSmallTerminals(t *testing.T) {
 		w, h, rows int
 		want       string
 	}{
-		{minScreenWidth, minScreenHeight, 0, ""},
-		{minScreenWidth, 12, 2, "claude:abc"},
+		{minScreenWidth, assignBaseHeight, 0, ""},
+		{minScreenWidth, minScreenHeight, 1, "claude:abc"},
+		{minScreenWidth, 12, 3, "claude:abc"},
 		{60, 16, 4, "claude:abc"},
 	}
 	for _, tc := range cases {
@@ -243,8 +242,8 @@ func TestAssign_DialogFitsSmallTerminals(t *testing.T) {
 				t.Fatalf("dialog is %dx%d in a %dx%d terminal:\n%s", w, ht, tc.w, tc.h, h.screen())
 			}
 			box := h.m.modalRect()
-			if got := ansi.Cut(h.line(box.y+box.h-1), box.x, box.x+1); got != "└" {
-				t.Fatalf("bottom left corner = %q:\n%s", got, h.screen())
+			if box.y < 0 || box.y+box.h > tc.h || box.x < 0 || box.x+box.w > tc.w {
+				t.Fatalf("dialog spans %+v in a %dx%d terminal:\n%s", box, tc.w, tc.h, h.screen())
 			}
 			h.keys("down", "enter")
 			if got := be.items[0].Assignee; got != tc.want {

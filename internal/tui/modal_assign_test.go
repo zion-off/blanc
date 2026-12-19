@@ -194,7 +194,7 @@ func TestAssignModal_ShrinkingKeepsTheSelectionVisibleOrDropsIt(t *testing.T) {
 	if !strings.Contains(ansi.Strip(m.view()), "sam") {
 		t.Fatalf("the selected suggestion scrolled out of view:\n%s", ansi.Strip(m.view()))
 	}
-	m.resize(120, minScreenHeight)
+	m.resize(120, assignBaseHeight)
 	if m.menu.selected != noSelection {
 		t.Fatalf("selection %d survives a hidden menu", m.menu.selected)
 	}
@@ -219,30 +219,59 @@ func TestAssignModal_OKButtonMovesBelowTheMenu(t *testing.T) {
 	m, got := assignDialog("", testSuggestions)
 	pressAll(m, "x")
 	m.view()
-	if _, done := m.update(modalMouse{x: 3, y: inputButtonRow, kind: mousePress}); done {
-		t.Fatal("the plain input's button row is a suggestion row here")
+	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow() - 1, kind: mousePress}); done {
+		t.Fatal("the row above the buttons is not a button")
 	}
 	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
 		t.Fatalf("clicking OK assigned %q (done %t)", got.value, done)
 	}
 }
 
-func TestAssignModal_WithoutSuggestionsLooksLikeThePlainInput(t *testing.T) {
+func plainAssignView(th *theme, current string, termW, termH int) string {
+	plain := newInputModal(th, "Assign item", "", current, true, func(string) tea.Cmd { return nil })
+	plain.resize(termW, termH)
+	body := append(plain.field(false), "", plain.bar.render())
+	return modalBox(th, plain.title, body, plain.width)
+}
+
+func TestAssignModal_WithoutSuggestionsIsJustTheFieldAndButtons(t *testing.T) {
 	th := newTheme(themeDark, nil, cornersSquare)
 	for _, size := range [][2]int{{120, 40}, {minScreenWidth, minScreenHeight}} {
 		m, _ := assignDialog("sam", nil)
-		plain := newInputModal(th, "Assign item", assignHint, "sam", true, func(string) tea.Cmd { return nil })
 		m.resize(size[0], size[1])
-		plain.resize(size[0], size[1])
-		if m.view() != plain.view() {
-			t.Fatalf("%dx%d: the dialog differs from the plain input:\n%s\n%s", size[0], size[1], ansi.Strip(m.view()), ansi.Strip(plain.view()))
+		want := plainAssignView(th, "sam", size[0], size[1])
+		if m.view() != want {
+			t.Fatalf("%dx%d: the dialog differs from the field and buttons alone:\n%s\n%s", size[0], size[1], ansi.Strip(m.view()), ansi.Strip(want))
 		}
-		if m.buttonRow() != inputButtonRow {
+		if m.buttonRow() != assignMenuFirstRow+1 {
 			t.Fatalf("button row %d", m.buttonRow())
 		}
 		pressAll(m, "down", "up", "tab", "ctrl+n")
 		if v := m.prompt.input.Value(); v != "sam" {
 			t.Fatalf("menu keys changed the field to %q", v)
 		}
+	}
+}
+
+func TestAssignModal_HasNoHintLine(t *testing.T) {
+	for _, suggestions := range [][]app.Suggestion{nil, testSuggestions} {
+		m, _ := assignDialog("", suggestions)
+		m.resize(120, 40)
+		if view := ansi.Strip(m.view()); strings.Contains(view, "empty to clear") {
+			t.Fatalf("the dialog still carries the hint line:\n%s", view)
+		}
+	}
+}
+
+func TestAssignModal_TheMenuIsAttachedToTheField(t *testing.T) {
+	with, _ := assignDialog("", testSuggestions)
+	with.resize(120, 40)
+	without, _ := assignDialog("", nil)
+	without.resize(120, 40)
+	if !strings.Contains(ansi.Strip(without.view()), upperHalfBlock) {
+		t.Fatal("a lone field must close with its half-block edge")
+	}
+	if strings.Contains(ansi.Strip(with.view()), upperHalfBlock) {
+		t.Fatalf("with a menu the field must run straight into it:\n%s", ansi.Strip(with.view()))
 	}
 }

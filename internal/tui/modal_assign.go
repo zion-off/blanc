@@ -5,10 +5,10 @@ import (
 )
 
 const (
-	assignFirstBodyRow = 2
-	assignMenuFirstRow = inputButtonRow - 1
-	assignBaseHeight   = boxChromeH + inputButtonRow - assignFirstBodyRow + 1
-	assignHint         = "Assignee (empty to clear)"
+	assignFieldRows    = 2*inputFieldPadRows + 1
+	assignMenuFirstRow = 2 + assignFieldRows
+	assignBodyRows     = assignFieldRows + 2
+	assignBaseHeight   = boxChromeH + assignBodyRows
 )
 
 type assignModal struct {
@@ -18,9 +18,11 @@ type assignModal struct {
 }
 
 func newAssignModal(th *theme, title, current string, submit func(string) tea.Cmd) *assignModal {
+	menu := newSuggestionMenu(th, current)
+	menu.padX = inputFieldPad
 	return &assignModal{
-		prompt: newInputModal(th, title, assignHint, current, true, submit),
-		menu:   newSuggestionMenu(th, current),
+		prompt: newInputModal(th, title, "", current, true, submit),
+		menu:   menu,
 		hover:  noHover,
 	}
 }
@@ -94,7 +96,7 @@ func (m *assignModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 }
 
 func (m *assignModal) view() string {
-	body := append(m.prompt.field(), m.prompt.note())
+	body := m.prompt.field(m.menu.rows() > 0)
 	body = append(body, m.menu.lines(m.prompt.width, m.hover)...)
 	body = append(body, "", m.prompt.bar.render())
 	return modalBox(m.prompt.th, m.prompt.title, body, m.prompt.width)

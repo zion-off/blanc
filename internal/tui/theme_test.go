@@ -49,7 +49,7 @@ func TestPalette_GlowKeepsHoveredStatusTextReadable(t *testing.T) {
 		th := newTheme(mode, nil, cornersRounded)
 		for name, c := range map[string]tokens.RGBA{"open": th.res.Open, "prog": th.res.Prog, "closed": th.res.Closed} {
 			glowed := th.glow(stdColor{c})
-			if got := tokens.Contrast(toRGBA(glowed), th.res.Hover); got < 4.5 {
+			if got := tokens.Contrast(rgbaOf(glowed), th.res.Hover); got < 4.5 {
 				t.Errorf("%s: hovered %s contrast %.2f is below 4.5", mode, name, got)
 			}
 		}
@@ -62,19 +62,14 @@ func (s stdColor) RGBA() (r, g, b, a uint32) {
 	return uint32(s.c.R) * 0x101, uint32(s.c.G) * 0x101, uint32(s.c.B) * 0x101, 0xffff
 }
 
-func toRGBA(c color.Color) tokens.RGBA {
-	r, g, b, _ := c.RGBA()
-	return tokens.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: 255}
-}
-
-func TestCorners_RoundedAndSquareGlyphsInChipsAndDialogs(t *testing.T) {
+func TestCorners_RoundedAndSquareGlyphsInChips(t *testing.T) {
 	cases := []struct {
-		corners      string
-		chip, dialog []string
-		rejected     []string
+		corners  string
+		chip     []string
+		rejected []string
 	}{
-		{cornersRounded, []string{"◖", "◗"}, []string{"╭", "╮", "╰", "╯"}, []string{"┌", "┐", "└", "┘"}},
-		{cornersSquare, nil, []string{"┌", "┐", "└", "┘"}, []string{"╭", "╮", "╰", "╯", "◖", "◗"}},
+		{cornersRounded, []string{"◖", "◗"}, []string{"┌", "┐", "└", "┘"}},
+		{cornersSquare, nil, []string{"╭", "╮", "╰", "╯", "◖", "◗"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.corners, func(t *testing.T) {
@@ -90,10 +85,21 @@ func TestCorners_RoundedAndSquareGlyphsInChipsAndDialogs(t *testing.T) {
 					t.Errorf("unexpected %q", g)
 				}
 			}
+		})
+	}
+}
+
+func TestDialogs_HaveNoBorder(t *testing.T) {
+	for _, corners := range []string{cornersRounded, cornersSquare} {
+		t.Run(corners, func(t *testing.T) {
+			h := newHarnessWith(t, threeLists(), harnessOpts{corners: corners, width: 150, height: 30})
 			h.keys("e")
-			for _, g := range tc.dialog {
-				if !strings.Contains(h.screen(), g) {
-					t.Errorf("dialog lacks %q", g)
+			if !h.m.ov.modals.open() {
+				t.Fatal("e must open the title dialog")
+			}
+			for _, g := range []string{"╭", "╮", "╰", "╯", "┌", "┐", "└", "┘", "│", "─"} {
+				if strings.Contains(h.screen(), g) {
+					t.Errorf("the dialog draws a border glyph %q:\n%s", g, h.screen())
 				}
 			}
 		})
@@ -271,5 +277,72 @@ func TestDialogBorderIsNeutralNotAccent(t *testing.T) {
 	}
 	if strings.Contains(frame, "38;2;47;111;221") {
 		t.Errorf("dialog border uses the accent color:\n%q", frame)
+	}
+}
+
+func TestMenuSurface_DiffersFromTheFieldAndFromTheSurfaceBehindIt(t *testing.T) {
+	for _, mode := range []string{themeDark, themeLight} {
+		for _, profile := range []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256} {
+			base := newTheme(mode, nil, cornersSquare)
+			base.setProfile(profile)
+			shown := func(c color.Color) color.Color { return profile.Convert(c) }
+			for name, th := range map[string]*theme{"on a card": base, "in a dialog": base.dialog()} {
+				t.Run(mode+" "+profile.String()+" "+name, func(t *testing.T) {
+					menu := shown(th.menuSurface())
+					if colorsEqual(menu, shown(th.fillOnCard)) {
+						t.Errorf("the menu is drawn in the color of the field: %v", menu)
+					}
+					if colorsEqual(menu, shown(th.card)) {
+						t.Errorf("the menu is drawn in the color of the surface behind it: %v", menu)
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestHoveredRows_StandOutFromTheirSurfaceAndKeepTheirTextReadable(t *testing.T) {
+	cases := []struct {
+		mode    string
+		profile colorprofile.Profile
+	}{
+		{themeDark, colorprofile.TrueColor}, {themeLight, colorprofile.TrueColor},
+		{themeDark, colorprofile.ANSI256}, {themeLight, colorprofile.ANSI256},
+		{themeDark, colorprofile.ANSI},
+	}
+	for _, c := range cases {
+		base := newTheme(c.mode, nil, cornersSquare)
+		base.setProfile(c.profile)
+		d := base.dialog()
+		shown := func(col color.Color) color.Color { return c.profile.Convert(col) }
+		rows := map[string]struct {
+			th             *theme
+			surface, hover color.Color
+		}{
+			"dialog row":      {d, d.card, d.hover},
+			"card menu row":   {base, base.menuSurface(), base.hoverOn(base.menuSurface())},
+			"dialog menu row": {d, d.menuSurface(), d.hoverOn(d.menuSurface())},
+		}
+		for name, r := range rows {
+			t.Run(c.mode+" "+c.profile.String()+" "+name, func(t *testing.T) {
+				if colorsEqual(shown(r.hover), shown(r.surface)) {
+					t.Errorf("a hovered row looks like the rows around it: %v", shown(r.hover))
+				}
+				if colorsEqual(shown(r.hover), shown(r.th.text)) {
+					t.Errorf("a hovered row is filled with the color of its text: %v", shown(r.hover))
+				}
+			})
+		}
+	}
+}
+
+func TestDialogTheme_FollowsTheTerminalBackground(t *testing.T) {
+	th := newTheme(themeAuto, nil, cornersSquare)
+	d := th.dialog()
+	if !th.setBackground(false) {
+		t.Fatal("an auto theme must follow a light background")
+	}
+	if rgbaOf(d.card) != rgbaOf(th.fillOnCard) || rgbaOf(d.fillOnCard) != rgbaOf(th.card) {
+		t.Errorf("an open dialog kept the dark colors: card %v, field %v", d.card, d.fillOnCard)
 	}
 }
