@@ -40,11 +40,23 @@ func (r *recorder) Execute(_ context.Context, command string, stdin []byte, env 
 	return hooks.Result{}, r.err
 }
 
+func author(raw string) domain.Author {
+	a, err := domain.ParseAuthor(raw)
+	if err != nil {
+		panic(err)
+	}
+	return a
+}
+
 func doneItem() domain.Event {
 	return domain.Event{
-		Name:           domain.EventItemStatusChanged,
-		At:             time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-		Item:           &domain.Item{ID: 7, ListID: 3, Title: "Ship it", Status: domain.StatusDone},
+		Name:   domain.EventItemStatusChanged,
+		At:     time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		Author: author("ci-bot"),
+		Item: &domain.Item{
+			ID: 7, ListID: 3, Title: "Ship it", Status: domain.StatusDone,
+			Authorship: domain.Authorship{CreatedBy: author("alex"), UpdatedBy: author("ci-bot"), Meta: domain.Meta{"ticket": "ENG-1"}},
+		},
 		PreviousStatus: domain.StatusTodo,
 	}
 }
@@ -148,9 +160,64 @@ func TestRunner_RunsMatchingHooksWithPayloadAndEnvironment(t *testing.T) {
 		t.Errorf("payload = %v", payload)
 	}
 	env := strings.Join(rec.calls[0].env, "\n")
-	for _, want := range []string{"BLANC_EVENT=item.status_changed", "BLANC_ITEM_ID=7", "BLANC_LIST_ID=3", "BLANC_ITEM_TITLE=Ship it", "BLANC_ITEM_STATUS=done", "BLANC_ITEM_PREVIOUS_STATUS=todo", "BLANC_IN_HOOK=1"} {
+	for _, want := range []string{"BLANC_EVENT=item.status_changed", "BLANC_ITEM_ID=7", "BLANC_LIST_ID=3", "BLANC_ITEM_TITLE=Ship it", "BLANC_ITEM_STATUS=done", "BLANC_ITEM_PREVIOUS_STATUS=todo", "BLANC_EVENT_AUTHOR=ci-bot", "BLANC_IN_HOOK=1"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("environment lacks %q:\n%s", want, env)
+		}
+	}
+}
+
+func TestRunner_PayloadCarriesAuthorshipAndMetadata(t *testing.T) {
+	rec := &recorder{}
+	runner := hooks.NewRunner([]hooks.Spec{{Event: "*", Run: "audit"}}, rec, discard)
+
+	runner.Publish(context.Background(), doneItem())
+	runner.Close()
+
+	var payload struct {
+		Author string `json:"author"`
+		Item   struct {
+			Meta      map[string]string `json:"meta"`
+			CreatedBy string            `json:"created_by"`
+			UpdatedBy string            `json:"updated_by"`
+		} `json:"item"`
+	}
+	if err := json.Unmarshal(rec.calls[0].stdin, &payload); err != nil {
+		t.Fatalf("stdin is not JSON: %v", err)
+	}
+	if payload.Author != "ci-bot" || payload.Item.CreatedBy != "alex" || payload.Item.UpdatedBy != "ci-bot" || payload.Item.Meta["ticket"] != "ENG-1" {
+		t.Errorf("payload = %s", rec.calls[0].stdin)
+	}
+}
+
+func TestRunner_EmptyMetadataIsAnObjectNotNull(t *testing.T) {
+	rec := &recorder{}
+	runner := hooks.NewRunner([]hooks.Spec{{Event: "*", Run: "audit"}}, rec, discard)
+
+	runner.Publish(context.Background(), domain.Event{Name: domain.EventItemCreated, At: time.Now(), Item: &domain.Item{ID: 1}})
+	runner.Publish(context.Background(), domain.Event{Name: domain.EventListCreated, At: time.Now(), List: &domain.List{ID: 2, Authorship: domain.Authorship{Meta: domain.Meta{}}}})
+	runner.Close()
+
+	if len(rec.calls) != 2 {
+		t.Fatalf("ran %d hooks, want 2", len(rec.calls))
+	}
+	for _, call := range rec.calls {
+		if !strings.Contains(string(call.stdin), `"meta":{}`) {
+			t.Errorf("payload has no empty meta object: %s", call.stdin)
+		}
+	}
+}
+
+func TestRunner_DoesNotSetTheAuthorInputVariable(t *testing.T) {
+	rec := &recorder{}
+	runner := hooks.NewRunner([]hooks.Spec{{Event: "*", Run: "audit"}}, rec, discard)
+
+	runner.Publish(context.Background(), doneItem())
+	runner.Close()
+
+	for _, entry := range rec.calls[0].env {
+		if strings.HasPrefix(entry, "BLANC_AUTHOR=") {
+			t.Errorf("hook environment sets %q", entry)
 		}
 	}
 }

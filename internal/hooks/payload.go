@@ -9,22 +9,24 @@ import (
 )
 
 type listPayload struct {
-	ID        int64     `json:"id"`
-	Name      string    `json:"name"`
-	Assignee  string    `json:"assignee"`
-	Archived  bool      `json:"archived"`
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Assignee string `json:"assignee"`
+	Archived bool   `json:"archived"`
+	domain.Authorship
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type itemPayload struct {
-	ID        int64     `json:"id"`
-	ListID    int64     `json:"list_id"`
-	Title     string    `json:"title"`
-	Notes     string    `json:"notes"`
-	Status    string    `json:"status"`
-	Assignee  string    `json:"assignee"`
-	Rank      string    `json:"rank"`
+	ID       int64  `json:"id"`
+	ListID   int64  `json:"list_id"`
+	Title    string `json:"title"`
+	Notes    string `json:"notes"`
+	Status   string `json:"status"`
+	Assignee string `json:"assignee"`
+	Rank     string `json:"rank"`
+	domain.Authorship
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -39,6 +41,7 @@ type statusPayload struct {
 type eventPayload struct {
 	Event          string         `json:"event"`
 	Time           time.Time      `json:"time"`
+	Author         string         `json:"author"`
 	List           *listPayload   `json:"list,omitempty"`
 	Item           *itemPayload   `json:"item,omitempty"`
 	Status         *statusPayload `json:"status,omitempty"`
@@ -47,14 +50,18 @@ type eventPayload struct {
 }
 
 func encode(e domain.Event) ([]byte, error) {
-	p := eventPayload{Event: e.Name, Time: e.At.UTC(), PreviousStatus: e.PreviousStatus, PreviousListID: e.PreviousListID}
+	p := eventPayload{Event: e.Name, Time: e.At.UTC(), Author: e.Author.String(), PreviousStatus: e.PreviousStatus, PreviousListID: e.PreviousListID}
 	if l := e.List; l != nil {
-		p.List = &listPayload{ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived, CreatedAt: l.CreatedAt.UTC(), UpdatedAt: l.UpdatedAt.UTC()}
+		p.List = &listPayload{
+			ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived, Authorship: l.Authorship,
+			CreatedAt: l.CreatedAt.UTC(), UpdatedAt: l.UpdatedAt.UTC(),
+		}
 	}
 	if it := e.Item; it != nil {
 		p.Item = &itemPayload{
 			ID: it.ID, ListID: it.ListID, Title: it.Title, Notes: it.Notes, Status: it.Status,
-			Assignee: it.Assignee, Rank: it.Rank, CreatedAt: it.CreatedAt.UTC(), UpdatedAt: it.UpdatedAt.UTC(),
+			Assignee: it.Assignee, Rank: it.Rank, Authorship: it.Authorship,
+			CreatedAt: it.CreatedAt.UTC(), UpdatedAt: it.UpdatedAt.UTC(),
 		}
 	}
 	if s := e.Status; s != nil {
@@ -64,7 +71,7 @@ func encode(e domain.Event) ([]byte, error) {
 }
 
 func environment(e domain.Event) []string {
-	env := []string{"BLANC_EVENT=" + e.Name, EnvInHook + "=1"}
+	env := []string{"BLANC_EVENT=" + e.Name, "BLANC_EVENT_AUTHOR=" + e.Author.String(), EnvInHook + "=1"}
 	if l := e.List; l != nil {
 		env = append(env, "BLANC_LIST_ID="+strconv.FormatInt(l.ID, 10), "BLANC_LIST_NAME="+l.Name)
 	}
