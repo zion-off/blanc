@@ -112,13 +112,29 @@ func TestMaximize_InspectorTruncatesAuthorshipAndMetadataAtTheMinimumWidth(t *te
 	width := inspectorMin + 2*gridMarginX
 	h := newHarnessWith(t, be, harnessOpts{width: width, height: 24})
 	h.keys("z")
-	for _, want := range []string{"CREATED BY", "a-very-long-author-…", "PIPELINE.R…", "build-number-123456…"} {
+	for _, want := range []string{"CREATED BY", "a-very-long-author-…", "PIPELINE.…", "build-number-123456…"} {
 		h.requireText(want)
 	}
 	for y, line := range splitLines(h.screen()) {
 		if textWidth(line) > width {
 			t.Fatalf("line %d is %d columns wide, over %d: %q", y, textWidth(line), width, line)
 		}
+	}
+}
+
+func TestMaximize_InspectorLabelsNeverTouchTheirValues(t *testing.T) {
+	for _, label := range []string{"ci.pipeline.id", "claude.session", "created by", "x"} {
+		cell := labelCell(label)
+		if textWidth(cell) != inspectorLabelW || !strings.HasSuffix(cell, " ") {
+			t.Errorf("label cell %q is %d columns and does not end in a space", cell, textWidth(cell))
+		}
+	}
+	be := threeLists()
+	be.items[0].Meta = domain.Meta{"claude.session": "7f3a91c2", "ci.pipeline": "88123"}
+	h := newHarnessWith(t, be, harnessOpts{width: inspectorMin + 2*gridMarginX, height: 24})
+	h.keys("z")
+	for _, want := range []string{"CLAUDE.SE… 7f3a91c2", "CI.PIPELI… 88123"} {
+		h.requireText(want)
 	}
 }
 
