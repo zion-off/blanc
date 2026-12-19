@@ -250,7 +250,7 @@ func TestItemShowTerminalAndJSON(t *testing.T) {
 	h := seeded(t).terminal()
 	h.must("item", "add", "Work", "a", "-n", "line one\nline two")
 	out := h.must("item", "show", "1")
-	for _, want := range []string{"ID:", "List:", "Work", "Title:", "Notes:     line one", "line two"} {
+	for _, want := range []string{"ID:", "List:", "Work", "Title:", "Notes:       line one", "line two", "Created by:  user", "Updated by:  user"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("show lacks %q:\n%s", want, out)
 		}
@@ -261,6 +261,9 @@ func TestItemShowTerminalAndJSON(t *testing.T) {
 	}
 	if got["notes"] != "line one\nline two" || got["list_id"].(float64) != 1 {
 		t.Errorf("json = %v", got)
+	}
+	if meta, ok := got["meta"].(map[string]any); !ok || len(meta) != 0 || got["created_by"] != "user" || got["updated_by"] != "user" {
+		t.Errorf("json must carry an empty meta object and the authors: %v", got)
 	}
 }
 
@@ -356,4 +359,22 @@ func TestItemAddFromStdinPrintsCreatedIDsWhenALaterLineFails(t *testing.T) {
 	if got := titles(t, h, "Work"); !sameOrder(got, "ok1") {
 		t.Errorf("items = %v", got)
 	}
+}
+
+func TestAuthorFlagIsRecordedOnTheItem(t *testing.T) {
+	h := seeded(t)
+	var created, edited map[string]any
+	if err := json.Unmarshal([]byte(h.must("--author", "claude:abc", "item", "add", "Work", "a", "--json")), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created["created_by"] != "claude:abc" || created["updated_by"] != "claude:abc" {
+		t.Errorf("created = %v", created)
+	}
+	if err := json.Unmarshal([]byte(h.must("--author", "mark:7", "item", "edit", "1", "--title", "b", "--json")), &edited); err != nil {
+		t.Fatal(err)
+	}
+	if edited["created_by"] != "claude:abc" || edited["updated_by"] != "mark:7" {
+		t.Errorf("edited = %v", edited)
+	}
+	h.expectExit(cli.ExitUsage, "--author", "two\nlines", "item", "ls", "Work")
 }

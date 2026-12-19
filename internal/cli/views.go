@@ -7,10 +7,11 @@ import (
 )
 
 type listView struct {
-	ID        int64     `json:"id"`
-	Name      string    `json:"name"`
-	Assignee  string    `json:"assignee"`
-	Archived  bool      `json:"archived"`
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Assignee string `json:"assignee"`
+	Archived bool   `json:"archived"`
+	domain.Authorship
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -24,13 +25,14 @@ type listSummaryView struct {
 }
 
 type itemView struct {
-	ID        int64     `json:"id"`
-	ListID    int64     `json:"list_id"`
-	Title     string    `json:"title"`
-	Notes     string    `json:"notes"`
-	Status    string    `json:"status"`
-	Assignee  string    `json:"assignee"`
-	Rank      string    `json:"rank"`
+	ID       int64  `json:"id"`
+	ListID   int64  `json:"list_id"`
+	Title    string `json:"title"`
+	Notes    string `json:"notes"`
+	Status   string `json:"status"`
+	Assignee string `json:"assignee"`
+	Rank     string `json:"rank"`
+	domain.Authorship
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -50,7 +52,10 @@ type changeView struct {
 }
 
 func newListView(l domain.List) listView {
-	return listView{ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived, CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt}
+	return listView{
+		ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived, Authorship: l.Authorship,
+		CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt,
+	}
 }
 
 func newListSummaryView(s domain.ListSummary) listSummaryView {
@@ -60,7 +65,8 @@ func newListSummaryView(s domain.ListSummary) listSummaryView {
 func newItemView(it domain.Item) itemView {
 	return itemView{
 		ID: it.ID, ListID: it.ListID, Title: it.Title, Notes: it.Notes, Status: it.Status,
-		Assignee: it.Assignee, Rank: it.Rank, CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt,
+		Assignee: it.Assignee, Rank: it.Rank, Authorship: it.Authorship,
+		CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt,
 	}
 }
 
