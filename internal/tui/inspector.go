@@ -228,7 +228,7 @@ func (p *inspectorPane) assignee(it domain.Item) {
 		p.editor(it, labelCell("assignee"))
 		return
 	}
-	who := "unassigned"
+	who := unassignedLabel
 	if it.Assignee != "" {
 		who = "@" + it.Assignee
 	}

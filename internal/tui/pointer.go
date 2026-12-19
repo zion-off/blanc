@@ -120,6 +120,8 @@ func (p *pointer) press(x, y int) tea.Cmd {
 			return nil
 		}
 		return do(p.lightAction(t.kind))
+	case hitCardAssignee:
+		return tea.Batch(do(actFocusCard), do(actAssignList))
 	case hitCardHeader:
 		cmd := do(actFocusCard)
 		*p.drag = dragState{kind: dragCard, list: t.list}
@@ -138,6 +140,8 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		return cmd
 	case hitRowStatus:
 		return tea.Batch(do(actSelectItem), do(actStatus))
+	case hitRowAssignee:
+		return tea.Batch(do(actSelectItem), do(actAssign))
 	case hitInspectorStatus:
 		return p.c.openInspectorStatus(t, area)
 	case hitInspectorTitle, hitInspectorAssignee, hitInspectorNotes:
@@ -180,7 +184,8 @@ func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 	case hitChip, hitTab, hitChipScroll, hitNewList, hitArchived, hitShowAll, hitHideAll, hitBack:
 		p.ws.chipOff = max(0, p.ws.chipOff+dir*chipScrollStep)
 		return nil
-	case hitRow, hitRowStatus, hitCardBody, hitCardTop, hitAdd, hitCardHeader:
+	}
+	if onRow(t.kind) || onHeader(t.kind) || t.kind == hitCardBody || t.kind == hitCardTop || t.kind == hitAdd {
 		if cd, ok := p.ws.cards[t.list]; ok {
 			before := cd.vp.offset
 			cd.scroll(dir * wheelStep)
@@ -220,16 +225,16 @@ func (p *pointer) dragItemTo(t hitTarget, x, y int) {
 		d.gridEdge = 1
 	}
 	d.edge = 0
-	switch t.kind {
-	case hitRow, hitRowStatus:
+	switch {
+	case onRow(t.kind):
 		d.overList, d.overIndex = t.list, t.index
-	case hitCardHeader, hitCardHide, hitCardArchive, hitCardMaximize, hitCardTop:
+	case onHeader(t.kind), onLight(t.kind), t.kind == hitCardTop:
 		d.overList, d.overIndex = t.list, 0
-	case hitCardBody, hitAdd, hitFilterClear:
+	case t.kind == hitCardBody, t.kind == hitAdd, t.kind == hitFilterClear:
 		if cd, ok := p.ws.cards[t.list]; ok {
 			d.overList, d.overIndex = t.list, len(cd.rows)
 		}
-	case hitChip, hitTab:
+	case t.kind == hitChip, t.kind == hitTab:
 		d.overList, d.overIndex = t.list, 1<<30
 	default:
 		d.overList, d.overIndex = 0, 0
@@ -254,12 +259,12 @@ func (p *pointer) rowEdge(t hitTarget) int {
 	if !ok {
 		return 0
 	}
-	switch t.kind {
-	case hitCardHeader, hitCardHide, hitCardArchive, hitCardMaximize, hitCardTop:
+	switch {
+	case onHeader(t.kind), onLight(t.kind), t.kind == hitCardTop:
 		return -1
-	case hitAdd:
+	case t.kind == hitAdd:
 		return 1
-	case hitRow, hitRowStatus:
+	case onRow(t.kind):
 		rel := t.index - cd.vp.offset
 		switch {
 		case rel <= edgeReach-1:

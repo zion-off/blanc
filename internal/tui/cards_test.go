@@ -448,3 +448,79 @@ func lastCellOf(line, sub string) int {
 	}
 	return textWidth(line[:i])
 }
+
+func TestRow_HoveringAnUnassignedItemOffersToAssignIt(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	if h.contains(unassignedLabel) {
+		t.Fatalf("no row is hovered, so none offers to assign:\n%s", h.screen())
+	}
+	id := be.items[0].ID
+	row := h.rowOf("w1")
+	h.hoverAt(4, row)
+	if !strings.Contains(h.line(row), unassignedLabel) {
+		t.Fatalf("the hovered unassigned row must say %q:\n%s", unassignedLabel, h.screen())
+	}
+	h.hoverAt(4, h.rowOf("w2"))
+	if strings.Contains(h.line(h.rowOf("w1")), unassignedLabel) {
+		t.Fatalf("a row that is no longer hovered must stop offering:\n%s", h.screen())
+	}
+	h.hoverAt(4, h.rowOf("w1"))
+	if !h.hasRegion(hitRowAssignee, forItem(id)) {
+		t.Fatal("the label must be clickable")
+	}
+	h.clickRegion(hitRowAssignee, forItem(id))
+	if !h.m.ov.modals.open() {
+		t.Fatalf("clicking the label must open the assignee dialog:\n%s", h.screen())
+	}
+}
+
+func TestRow_AnAssignedItemKeepsItsAssigneeWhenHoveredAndOpensTheDialogOnClick(t *testing.T) {
+	be := threeLists()
+	be.items[0].Assignee = "sam"
+	h := newHarness(t, be, nil)
+	row := h.rowOf("w1")
+	if !strings.Contains(h.line(row), "@sam") {
+		t.Fatalf("the assignee must show:\n%s", h.screen())
+	}
+	h.hoverAt(4, row)
+	line := h.line(row)
+	if !strings.Contains(line, "@sam") || strings.Contains(line, unassignedLabel) {
+		t.Fatalf("hovering must not replace an assignee: %q", line)
+	}
+	h.clickRegion(hitRowAssignee, forItem(be.items[0].ID))
+	if !h.m.ov.modals.open() {
+		t.Fatalf("clicking an assignee must open the assignee dialog too:\n%s", h.screen())
+	}
+}
+
+func TestHeader_HoveringAnUnassignedListOffersToAssignIt(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 150, height: 30})
+	id := h.m.ws.focus
+	if h.contains(unassignedLabel) {
+		t.Fatalf("no header is hovered, so none offers to assign:\n%s", h.screen())
+	}
+	header := h.regionOf(hitCardHeader, forList(id))
+	h.hoverAt(header.x+header.w-3, header.y)
+	if !strings.Contains(h.line(header.y), unassignedLabel) {
+		t.Fatalf("the hovered unassigned list must say %q:\n%s", unassignedLabel, h.screen())
+	}
+	h.clickRegion(hitCardAssignee, forList(id))
+	if !h.m.ov.modals.open() {
+		t.Fatalf("clicking the label must open the assignee dialog:\n%s", h.screen())
+	}
+}
+
+func TestHeader_AnAssignedListOpensTheDialogWhenItsAssigneeIsClicked(t *testing.T) {
+	be := threeLists()
+	be.lists[0].Assignee = "sam"
+	h := newHarnessWith(t, be, harnessOpts{width: 150, height: 30})
+	id := be.lists[0].ID
+	if !h.contains("@sam") {
+		t.Fatalf("the list assignee must show:\n%s", h.screen())
+	}
+	h.clickRegion(hitCardAssignee, forList(id))
+	if !h.m.ov.modals.open() {
+		t.Fatalf("clicking the assignee must open the dialog:\n%s", h.screen())
+	}
+}

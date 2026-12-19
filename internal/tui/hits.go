@@ -34,6 +34,7 @@ const (
 	hitTab
 	hitChipScroll
 	hitCardHeader
+	hitCardAssignee
 	hitCardArchive
 	hitCardMaximize
 	hitCardHide
@@ -41,6 +42,7 @@ const (
 	hitCardTop
 	hitRow
 	hitRowStatus
+	hitRowAssignee
 	hitAdd
 	hitFilterClear
 	hitInspectorPane
@@ -116,6 +118,30 @@ func (h *hitMap) emitter(origin rect, clip rect) emitter {
 	return func(area rect, target hitTarget) {
 		h.add(area.shift(origin.x, origin.y).intersect(clip), target)
 	}
+}
+
+func onRow(kind hitKind) bool {
+	switch kind {
+	case hitRow, hitRowStatus, hitRowAssignee:
+		return true
+	}
+	return false
+}
+
+func onHeader(kind hitKind) bool {
+	switch kind {
+	case hitCardHeader, hitCardAssignee:
+		return true
+	}
+	return false
+}
+
+func onLight(kind hitKind) bool {
+	switch kind {
+	case hitCardArchive, hitCardMaximize, hitCardHide:
+		return true
+	}
+	return false
 }
 
 func inInspector(kind hitKind) bool {
