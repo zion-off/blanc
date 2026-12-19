@@ -44,15 +44,11 @@ func (s *Suggester) Suggest(ctx context.Context, subject app.Subject, query stri
 }
 
 func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string) []app.Suggestion {
-	started := time.Now()
-	if p.menuDescribed(ctx, "suggest", started) != nil {
-		return nil
-	}
 	var kept []app.Suggestion
-	err := p.call(ctx, exchange{
+	x := exchange{
 		verb:     "suggest",
 		limit:    p.spec.MenuTimeout(),
-		since:    started,
+		since:    time.Now(),
 		input:    suggestInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject), Query: query},
 		progress: p.relay(ctx),
 		decode: func(value []byte) ([]any, error) {
@@ -73,24 +69,34 @@ func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string)
 			}
 			return countAttrs("suggestions", len(kept), dropped), nil
 		},
-	})
-	if err != nil {
+	}
+	if p.menuDescribed(ctx, x) != nil {
+		return nil
+	}
+	if err := p.call(ctx, x); err != nil {
 		return nil
 	}
 	return kept
 }
 
-func (p *plugin) menuDescribed(ctx context.Context, verb string, started time.Time) error {
-	d, err := p.descriptionBy(ctx, started.Add(p.spec.MenuTimeout()))
+func (p *plugin) menuDescribed(ctx context.Context, x exchange) error {
+	d, err := p.describedFor(ctx, x)
+	if err != nil {
+		return err
+	}
+	return d.unsupported()
+}
+
+func (p *plugin) describedFor(ctx context.Context, x exchange) (description, error) {
+	d, err := p.descriptionBy(ctx, x.since.Add(x.limit))
 	if err != nil {
 		outcome := "skipped: " + err.Error()
 		if errors.Is(ctx.Err(), context.Canceled) {
 			outcome = outcomeCancelled
 		}
-		p.log.InfoContext(ctx, "plugin call skipped", "plugin", p.spec.Name, "verb", verb, "duration", time.Since(started), "outcome", outcome)
-		return err
+		p.log.InfoContext(ctx, "plugin call skipped", "plugin", p.spec.Name, "verb", x.verb, "duration", time.Since(x.since), "outcome", outcome)
 	}
-	return d.unsupported()
+	return d, err
 }
 
 func (p *plugin) suggestion(o offeredSuggestion) (app.Suggestion, string) {
