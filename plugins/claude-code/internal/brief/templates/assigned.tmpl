@@ -1,0 +1,18 @@
+blanc assigned you {{.Kind}} {{.ID}}: {{.Title}}
+{{- if .Status}}
+Status: {{.Status}}{{end}}
+{{- if .Notes}}
+
+Notes:
+{{.Notes}}{{end}}
+
+Your identity in blanc is {{.Author}}. Pass it on every change you make, so blanc knows the change came from you and does not send it back:
+{{if eq .Kind "item"}}
+  blanc item show {{.ID}}
+  blanc item edit {{.ID}} --author {{.Author}} ...
+
+Run `blanc status ls` to see the status keys.
+{{- else}}
+  blanc item ls {{.ID}}
+  blanc list edit {{.ID}} --author {{.Author}} ...
+{{- end}}

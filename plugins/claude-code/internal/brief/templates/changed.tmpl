@@ -1,0 +1,6 @@
+{{.Kind}} {{.ID}} ("{{.Title}}") was changed by {{.ChangedBy}}:
+{{range .Changes}}
+- {{.Field}}{{if .Shown}}: {{.Before}} -> {{.After}}{{end}}
+{{- end}}
+
+Check it with `blanc {{.Kind}} {{if eq .Kind "item"}}show{{else}}ls{{end}} {{.ID}}` before you continue.
