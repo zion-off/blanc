@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -104,19 +105,21 @@ func (c *controller) promptEditTitle(a action) tea.Cmd {
 	return c.editField(a, fieldTitle, c.titleDialog)
 }
 
-func (c *controller) titleDialog(cd *card, it domain.Item) {
+func (c *controller) titleDialog(cd *card, it domain.Item) tea.Cmd {
 	c.ov.modals.push(newInputModal(c.th, "Edit title", "", it.Title, false, func(title string) tea.Cmd {
 		return c.ops.setTitle(cd.list.ID, it.ID, title)
 	}))
+	return nil
 }
 
 func (c *controller) promptEditNotes(a action) tea.Cmd {
 	return c.editField(a, fieldNotes, c.notesDialog)
 }
 
-func (c *controller) notesDialog(cd *card, it domain.Item) {
+func (c *controller) notesDialog(cd *card, it domain.Item) tea.Cmd {
 	save := func(notes string) tea.Cmd { return c.ops.setNotes(cd.list.ID, it.ID, notes) }
 	c.ov.modals.push(newNotesModal(c.th, "Notes — "+truncate(it.Title, 40), it.Notes, save, c.confirmDiscard))
+	return nil
 }
 
 func (c *controller) confirmDiscard(editor modal) {
@@ -130,10 +133,10 @@ func (c *controller) promptAssign(a action) tea.Cmd {
 	return c.editField(a, fieldAssignee, c.assignDialog)
 }
 
-func (c *controller) assignDialog(cd *card, it domain.Item) {
-	c.ov.modals.push(newInputModal(c.th, "Assign item", "Assignee (empty to clear)", it.Assignee, true, func(who string) tea.Cmd {
+func (c *controller) assignDialog(cd *card, it domain.Item) tea.Cmd {
+	return c.promptAssignee("Assign item", app.ItemSubject(it), func(who string) tea.Cmd {
 		return c.ops.setAssignee(cd.list.ID, it.ID, who)
-	}))
+	})
 }
 
 func (c *controller) promptDelete(a action) tea.Cmd {

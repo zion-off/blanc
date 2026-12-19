@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -33,6 +34,8 @@ type controller struct {
 	now   func() time.Time
 	log   *slog.Logger
 	jump  jumpMemory
+
+	suggest *suggester
 
 	digitAt time.Time
 
@@ -321,10 +324,9 @@ func (c *controller) promptAssignList(a action) tea.Cmd {
 		return c.notify("No list focused.", true)
 	}
 	list := cd.list
-	c.ov.modals.push(newInputModal(c.th, "Assign list", "Assignee (empty to clear)", list.Assignee, true, func(who string) tea.Cmd {
+	return c.promptAssignee("Assign list", app.ListSubject(list.List), func(who string) tea.Cmd {
 		return c.ops.assignList(list.ID, who)
-	}))
-	return nil
+	})
 }
 
 func (c *controller) promptDeleteList(a action) tea.Cmd {

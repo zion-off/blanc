@@ -45,6 +45,10 @@ Where there is no inspector, on the card grid or in a terminal too narrow for it
 
 Click the status of a row, or press `s`, to open a small popover beside it. It lists every status in its color and has a `New status…` row. Move with `j` and `k`, pick with `1` to `8` or Enter, close with `Esc`. The popover stays beside its row when the view is resized or reflows, and closes when the row leaves the screen, for example when the item is deleted elsewhere.
 
+### Assignees
+
+Press `A` on the card grid to set the assignee of the selected item, or `@` for the focused list. A menu under the field lists the assignees already in use and the ones your [plugins](/plugin-protocol) suggest, and narrows as you type. Press `↓` and `↑` (or `Ctrl+n` and `Ctrl+p`) to pick one, then Enter to assign it. `Tab` copies the highlighted suggestion, or the first, into the field so you can edit it. With nothing picked, Enter assigns what you typed, and an empty field clears the assignee. Click a suggestion to assign it.
+
 ## Mouse
 
 | Action | Result |

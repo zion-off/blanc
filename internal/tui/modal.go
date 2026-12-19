@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -30,6 +31,8 @@ type modalStack struct {
 }
 
 func (s *modalStack) open() bool { return len(s.stack) > 0 }
+
+func (s *modalStack) has(m modal) bool { return slices.Contains(s.stack, m) }
 
 func (s *modalStack) push(m modal) {
 	s.fit(m)

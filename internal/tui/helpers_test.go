@@ -29,6 +29,8 @@ type fakeBackend struct {
 	statuses []domain.Status
 	failWith error
 	calls    []string
+
+	assignees fakeAssignees
 }
 
 func newFakeBackend() *fakeBackend {
@@ -387,7 +389,7 @@ func (a statusAdapter) Add(_ context.Context, key, name string, category domain.
 }
 
 func (f *fakeBackend) services() Services {
-	return Services{Lists: listAdapter{f}, Items: itemAdapter{f}, Statuses: statusAdapter{f}}
+	return Services{Lists: listAdapter{f}, Items: itemAdapter{f}, Statuses: statusAdapter{f}, Assignees: &f.assignees}
 }
 
 type fakeSub struct {
@@ -442,6 +444,7 @@ type harnessOpts struct {
 	colors    map[string]map[string]string
 	width     int
 	height    int
+	assignees AssigneeService
 }
 
 func newHarness(t *testing.T, be *fakeBackend, overrides map[string][]string) *harness {
@@ -458,8 +461,12 @@ func newHarnessWith(t *testing.T, be *fakeBackend, o harnessOpts) *harness {
 	if o.width == 0 {
 		o.width, o.height = 120, 36
 	}
+	svc := be.services()
+	if o.assignees != nil {
+		svc.Assignees = o.assignees
+	}
 	h.m = newModel(appDeps{
-		ctx: context.Background(), services: be.services(), sub: h.sub, log: discardLog(),
+		ctx: context.Background(), services: svc, sub: h.sub, log: discardLog(),
 		keys: newKeymap(o.overrides, discardLog()), theme: o.theme, corners: o.corners, colors: o.colors, view: o.view,
 		now: func() time.Time { return h.clock },
 	})
