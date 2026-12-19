@@ -91,7 +91,7 @@ func startTerminal(t *testing.T, ctx context.Context, s *bootstrap.Session, view
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { sub.Close() })
-	m := newModel(appDeps{ctx: ctx, services: servicesFrom(s.Services), sub: sub, log: discardLog(),
+	m := newModel(appDeps{ctx: ctx, menus: ctx, services: servicesFrom(s.Services), sub: sub, log: discardLog(),
 		keys: newKeymap(nil, discardLog()), theme: themeDark, view: view, now: time.Now})
 	lp := newLoop(t, m)
 	lp.send(tea.WindowSizeMsg{Width: 120, Height: 36})

@@ -45,8 +45,8 @@ func TestActions_AskOnlyTheOwnerAndValidateEntries(t *testing.T) {
 	if subject := input["subject"].(map[string]any); input["protocol_version"] != 1.0 || subject["assignee_id"] != "abc" || subject["kind"] != "item" {
 		t.Errorf("input = %v", input)
 	}
-	if deadline <= 0 || deadline > menuDeadline {
-		t.Errorf("actions deadline = %v", deadline)
+	if deadline <= DefaultMenuTimeout-time.Second || deadline > DefaultMenuTimeout {
+		t.Errorf("actions deadline = %v, want the default menu_timeout of %v", deadline, DefaultMenuTimeout)
 	}
 	if verbs := exec.verbs("/p/blanc-plugin-other"); len(verbs) != 0 {
 		t.Errorf("asked a plugin that does not own the item: %q", verbs)
@@ -67,6 +67,22 @@ func TestActions_OffersIsTrueOnlyForAnAssigneeAPluginOwns(t *testing.T) {
 	}
 	if calls := exec.recorded(); len(calls) != 0 {
 		t.Errorf("asking whether actions are offered ran %d calls", len(calls))
+	}
+}
+
+func TestActions_UseTheMenuTimeoutAndNotTheCallTimeout(t *testing.T) {
+	var deadline time.Duration
+	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"actions": func(ctx context.Context, _ []byte) (result, error) {
+		d, _ := ctx.Deadline()
+		deadline = time.Until(d)
+		return result{}, nil
+	}}})
+	set, _ := testSet(exec, Spec{Name: "claude", Timeout: time.Minute, MenuLimit: time.Second})
+	if _, err := NewActions(set).Actions(context.Background(), owned("claude:abc")); err != nil {
+		t.Fatal(err)
+	}
+	if deadline <= 500*time.Millisecond || deadline > time.Second {
+		t.Errorf("actions deadline = %v, want the menu_timeout of 1s", deadline)
 	}
 }
 
@@ -179,18 +195,17 @@ func TestActions_DeadlineIncludesDescribe(t *testing.T) {
 		},
 		"actions": stdout(`{"actions":[{"id":"open","label":"Open"}]}`),
 	}})
-	set, logs := testSet(exec, Spec{Name: "claude"})
+	set, logs := testSet(exec, Spec{Name: "claude", MenuLimit: shortMenu})
 	actions := NewActions(set)
 	started := time.Now()
 	got, err := actions.Actions(context.Background(), owned("claude:abc"))
-	if elapsed := time.Since(started); err != nil || got != nil || elapsed > menuDeadline+150*time.Millisecond {
-		t.Errorf("Actions = %+v, %v after %v; a pending describe must not hold the menu past %v", got, err, elapsed, menuDeadline)
+	if elapsed := time.Since(started); err != nil || got != nil || elapsed > shortMenu+150*time.Millisecond {
+		t.Errorf("Actions = %+v, %v after %v; a pending describe must not hold the menu past %v", got, err, elapsed, shortMenu)
 	}
 	if lines := logs.calls("actions"); len(lines) != 1 || !strings.Contains(lines[0], `outcome="skipped: not yet described"`) {
 		t.Errorf("log = %q", lines)
 	}
 	close(release)
-	set.Close()
 	if got, err := actions.Actions(context.Background(), owned("claude:abc")); err != nil || len(got) != 1 {
 		t.Errorf("Actions after the describe finished = %+v, %v", got, err)
 	}
@@ -202,12 +217,12 @@ func TestActions_DeadlineIncludesDescribe(t *testing.T) {
 func TestRun_WaitsForDescribe(t *testing.T) {
 	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {
 		"describe": func(context.Context, []byte) (result, error) {
-			time.Sleep(menuDeadline + 100*time.Millisecond)
+			time.Sleep(shortMenu + 100*time.Millisecond)
 			return result{}, nil
 		},
 		"run": stdout(`{"message":"done"}`),
 	}})
-	set, _ := testSet(exec, Spec{Name: "claude"})
+	set, _ := testSet(exec, Spec{Name: "claude", MenuLimit: shortMenu})
 	if message, err := NewActions(set).Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "open"}, ""); err != nil || message != "done" {
 		t.Errorf("Run = %q, %v", message, err)
 	}

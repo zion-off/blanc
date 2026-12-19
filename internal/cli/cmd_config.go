@@ -12,7 +12,7 @@ func (c *configShow) Spec() Spec {
 	return Spec{
 		Name:    "config show",
 		Summary: "print the resolved configuration without opening the store",
-		Notes:   "Values of options whose name contains password, secret, token or key are masked. Each plugin is listed with its path, timeout, version, protocol version, subscriptions and any problem; a plugin is asked describe when its cached answer is missing or out of date.",
+		Notes:   "Values of options whose name contains password, secret, token or key are masked. Each plugin is listed with its path, timeout, menu timeout, version, protocol version, subscriptions and any problem; a plugin is asked describe when its cached answer is missing or out of date.",
 		MaxArgs: 0,
 	}
 }

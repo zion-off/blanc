@@ -87,9 +87,13 @@ func (p *plugin) describing(ctx context.Context) *describing {
 	}
 	d := &describing{key: key, done: make(chan struct{})}
 	p.latest = d
-	p.pending.Add(1)
+	if !p.calls.begin() {
+		p.log.InfoContext(ctx, "plugin call skipped", "plugin", p.spec.Name, "verb", "describe", "outcome", "closed")
+		close(d.done)
+		return d
+	}
 	go func() {
-		defer p.pending.Done()
+		defer p.calls.end()
 		d.result = p.describe(context.WithoutCancel(ctx), key)
 		close(d.done)
 	}()

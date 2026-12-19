@@ -10,8 +10,6 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-const menuDeadline = 300 * time.Millisecond
-
 type suggestInput struct {
 	ProtocolVersion int            `json:"protocol_version"`
 	Subject         subjectPayload `json:"subject"`
@@ -47,7 +45,7 @@ func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string,
 	var kept []app.Suggestion
 	err := p.call(ctx, exchange{
 		verb:  "suggest",
-		limit: menuDeadline,
+		limit: p.spec.MenuTimeout(),
 		since: started,
 		input: suggestInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject), Query: query},
 		decode: func(stdout []byte) ([]any, error) {
@@ -76,7 +74,7 @@ func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string,
 }
 
 func (p *plugin) menuReady(ctx context.Context, verb string, started time.Time) bool {
-	d, err := p.descriptionBy(ctx, started.Add(menuDeadline))
+	d, err := p.descriptionBy(ctx, started.Add(p.spec.MenuTimeout()))
 	if err != nil {
 		outcome := "skipped: " + err.Error()
 		if ctx.Err() != nil {

@@ -19,9 +19,10 @@ plugins = ["claude"]
 [plugin.claude]
 command = "blanc-plugin-claude"
 timeout = "30s"
+menu_timeout = "5s"
 ```
 
-A name is resolved to a program the way a store is: `plugin.NAME.command` if set, otherwise `blanc-plugin-NAME` on `PATH`. A name is lowercase letters, digits and `-`, starts with a letter, and is not `user` or `plugin`. `command` and `timeout` are the only keys under `[plugin.NAME]`. The blanc config registers a plugin and nothing more: a plugin that has settings of its own reads them from its own configuration, and a plugin decides for itself which events it wants (see `describe`).
+A name is resolved to a program the way a store is: `plugin.NAME.command` if set, otherwise `blanc-plugin-NAME` on `PATH`. A name is lowercase letters, digits and `-`, starts with a letter, and is not `user` or `plugin`. `command`, `timeout` and `menu_timeout` are the only keys under `[plugin.NAME]`: `timeout` bounds `event` and `run`, and `menu_timeout` bounds `suggest` and `actions`. The blanc config registers a plugin and nothing more: a plugin that has settings of its own reads them from its own configuration, and a plugin decides for itself which events it wants (see `describe`).
 
 Plugins come from the user config file only. A project `.blanc/config.toml` cannot enable one or set its command, because a repository must not be able to run programs on your machine: blanc ignores its `plugins` list and `[plugin.NAME]` tables with a warning.
 
@@ -40,7 +41,7 @@ A plugin therefore cannot offer an assignee in another plugin's namespace.
 
 blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit, a timeout, or output that is not valid JSON, has a field of the wrong type or exceeds 1 MiB is a failure: it is logged, and never fails or blocks the command that caused it.
 
-blanc reads the output until the plugin exits, and stops 100 ms later. A process the plugin leaves running should redirect its standard output and standard error (`cmd >/dev/null 2>&1 &`), or blanc stops reading what it writes. A process that must outlive a call should start its own session (`setsid`): a call that reaches its deadline is killed with its process group, and a child still holding the output open is killed with it, even when the call itself succeeded.
+blanc reads the output until the plugin exits, and stops 100 ms later. A process the plugin leaves running should redirect its standard output and standard error (`cmd >/dev/null 2>&1 &`), or blanc stops reading what it writes. A process that must outlive a call should start its own session (`setsid`): a call that reaches its deadline, or a menu call still running when blanc quits, is killed with its process group, and a child still holding the output open is killed with it, even when the call itself succeeded.
 
 Every call's JSON has `protocol_version` (`1`), except `describe`, which has no input.
 
@@ -67,7 +68,7 @@ Subject  {kind: "item", item: Item, assignee_id} | {kind: "list", list: List, as
 - An id has to stay meaningful after the thing behind it is gone, because an assignment outlives it.
 - blanc asks once, when the menu opens. The interactive view sends an empty `query` and filters the merged list itself as the user types.
 - Suggestions from all plugins are merged. blanc de-duplicates, orders and filters them, and the interactive view draws them as a typeahead menu.
-- The deadline is 300 ms, and it includes describing the plugin when its answer is not cached. A plugin that is late, fails or is not described in time adds nothing and is logged; its `describe` keeps running, so the next menu uses the answer.
+- The deadline is the plugin's `menu_timeout` (5 s by default) and includes describing the plugin when its answer is not cached, which takes at most 2 s. A plugin that is late or fails adds nothing and is logged. A `menu_timeout` shorter than that can pass while the plugin is still being described: the plugin then adds nothing this time, and its `describe` keeps running, so the next menu uses the answer.
 
 ### Events
 
@@ -110,7 +111,7 @@ The deadline is 2 s. blanc caches the answer in its state directory, keyed by th
 
 ### Actions
 
-`actions` is asked only of the plugin that owns the record's assignee, with a deadline of 300 ms that includes describing the plugin when its answer is not cached; a plugin not described in time offers nothing this time. An action whose `id`, `label` or `input.prompt` is empty or more than one line is dropped and logged. An `input` makes the front end ask for text first and pass it to `run`. `run` is asynchronous, so the front end keeps working. It is bounded by `timeout`. The first line of the `message` in the result is shown to the user as a notice, and a failure is shown as the first line of standard error, or as the timeout or exit status when the plugin wrote none. Actions from the plugin appear prefixed with its name.
+`actions` is asked only of the plugin that owns the record's assignee, with its `menu_timeout` (5 s by default) as the deadline, which includes describing the plugin when its answer is not cached; a plugin still being described when that deadline passes offers nothing this time. An action whose `id`, `label` or `input.prompt` is empty or more than one line is dropped and logged. An `input` makes the front end ask for text first and pass it to `run`. `run` is asynchronous, so the front end keeps working. It is bounded by `timeout`. The first line of the `message` in the result is shown to the user as a notice, and a failure is shown as the first line of standard error, or as the timeout or exit status when the plugin wrote none. Actions from the plugin appear prefixed with its name.
 
 ## Authors
 

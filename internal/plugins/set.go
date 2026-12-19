@@ -22,7 +22,32 @@ type Settings struct {
 type Set struct {
 	plugins []*plugin
 	log     *slog.Logger
-	pending sync.WaitGroup
+	calls   runningCalls
+}
+
+type runningCalls struct {
+	mu     sync.Mutex
+	closed bool
+	wg     sync.WaitGroup
+}
+
+func (r *runningCalls) begin() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return false
+	}
+	r.wg.Add(1)
+	return true
+}
+
+func (r *runningCalls) end() { r.wg.Done() }
+
+func (r *runningCalls) close() {
+	r.mu.Lock()
+	r.closed = true
+	r.mu.Unlock()
+	r.wg.Wait()
 }
 
 func NewSet(specs []Spec, settings Settings, log *slog.Logger) *Set {
@@ -34,7 +59,7 @@ func newSet(specs []Spec, settings Settings, log *slog.Logger, exec executor, lo
 	cache := newCache(settings.StateDir, log)
 	set := &Set{plugins: make([]*plugin, 0, len(specs)), log: log}
 	for _, spec := range specs {
-		p := &plugin{spec: spec, exec: exec, cache: cache, log: log, env: callEnv(spec.Name, settings.Env), pending: &set.pending}
+		p := &plugin{spec: spec, exec: exec, cache: cache, log: log, env: callEnv(spec.Name, settings.Env), calls: &set.calls}
 		p.path, p.missing = lookPath(spec.Program())
 		if p.missing != nil {
 			log.Warn("plugin not found", "plugin", spec.Name, "program", spec.Program(), "error", p.missing)
@@ -45,7 +70,7 @@ func newSet(specs []Spec, settings Settings, log *slog.Logger, exec executor, lo
 }
 
 func (s *Set) Close() error {
-	s.pending.Wait()
+	s.calls.close()
 	return nil
 }
 

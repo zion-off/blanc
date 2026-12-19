@@ -25,7 +25,7 @@ Add the plugin's name to `plugins` in your user configuration file:
 plugins = ["claude"]
 ```
 
-blanc runs the program `blanc-plugin-claude` from your `PATH`. The `[plugin.claude]` table can name another program and set a time limit, and [Configuration](/configuration) lists both keys. `blanc config show` lists each enabled plugin with its version.
+blanc runs the program `blanc-plugin-claude` from your `PATH`. The `[plugin.claude]` table can name another program and set its time limits, and [Configuration](/configuration) lists its keys. `blanc config show` lists each enabled plugin with its version.
 
 Only the user configuration file can enable a plugin. A configuration file inside a project cannot, so a repository cannot make blanc run a program on your machine.
 

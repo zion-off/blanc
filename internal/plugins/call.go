@@ -11,6 +11,8 @@ import (
 	"time"
 )
 
+var errClosed = errors.New("plugins are closed")
+
 type exchange struct {
 	verb   string
 	action string
@@ -38,7 +40,7 @@ type plugin struct {
 	log     *slog.Logger
 	mu      sync.Mutex
 	latest  *describing
-	pending *sync.WaitGroup
+	calls   *runningCalls
 }
 
 func (p *plugin) call(ctx context.Context, x exchange) error {
@@ -50,6 +52,11 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 		attrs = append(attrs, "action", x.action)
 	}
 	attrs = append(attrs, x.attrs...)
+	if !p.calls.begin() {
+		p.log.InfoContext(ctx, "plugin call skipped", append(attrs, "outcome", "closed")...)
+		return fmt.Errorf("%s: %w", p.spec.Name, errClosed)
+	}
+	defer p.calls.end()
 	var stdin []byte
 	if x.input != nil {
 		var err error
@@ -66,7 +73,7 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	callCtx, cancel := context.WithDeadline(ctx, since.Add(x.limit))
 	defer cancel()
 	res, err := p.exec.execute(callCtx, p.path, x.args(), stdin, p.env)
-	attrs = append(attrs, "duration", time.Since(started), "exit_code", res.exitCode)
+	attrs = append(attrs, "limit", x.limit, "duration", time.Since(started), "exit_code", res.exitCode)
 	if stderr := strings.TrimSpace(res.stderr); stderr != "" {
 		attrs = append(attrs, "stderr", stderr)
 	}

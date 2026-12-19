@@ -2,6 +2,7 @@ package plugins_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,5 +34,19 @@ func TestSpec_ProgramAndTimeoutDefaults(t *testing.T) {
 	}
 	if err := (plugins.Spec{Name: "ci", Timeout: -time.Second}).Validate(); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("negative timeout: %v", err)
+	}
+}
+
+func TestSpec_MenuTimeoutDefaultsAndStaysApartFromTheCallTimeout(t *testing.T) {
+	if got := (plugins.Spec{Name: "ci", Timeout: time.Minute}).MenuTimeout(); got != plugins.DefaultMenuTimeout {
+		t.Errorf("default menu timeout = %v, want %v", got, plugins.DefaultMenuTimeout)
+	}
+	set := plugins.Spec{Name: "ci", MenuLimit: 2 * time.Second}
+	if set.MenuTimeout() != 2*time.Second || set.CallTimeout() != plugins.DefaultTimeout {
+		t.Errorf("configured spec: menu timeout %v, call timeout %v", set.MenuTimeout(), set.CallTimeout())
+	}
+	err := (plugins.Spec{Name: "ci", MenuLimit: -time.Second}).Validate()
+	if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "menu_timeout") {
+		t.Errorf("negative menu timeout: %v", err)
 	}
 }

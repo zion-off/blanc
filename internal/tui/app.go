@@ -12,6 +12,7 @@ import (
 
 type appDeps struct {
 	ctx      context.Context
+	menus    context.Context
 	services Services
 	sub      app.Subscription
 	keys     *keymap
@@ -68,8 +69,8 @@ func newModel(d appDeps) *model {
 	m.ctl = &controller{
 		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
 		ops:     ops,
-		suggest: &suggester{ctx: d.ctx, assignees: d.services.Assignees, log: d.log},
-		actions: &actionRunner{ctx: d.ctx, actions: d.services.Actions, log: d.log, inflight: &ops.inflight},
+		suggest: &suggester{menus: d.menus, assignees: d.services.Assignees, log: d.log},
+		actions: &actionRunner{runs: d.ctx, menus: d.menus, actions: d.services.Actions, log: d.log, inflight: &ops.inflight},
 		size:    func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,
 	}
 	m.ov.editor = newInlineEditor(th, m.ctl.ops, workspaceItems{m.ws}, m.ctl.suggest, d.log)

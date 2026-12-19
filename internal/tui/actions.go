@@ -27,7 +27,8 @@ type actionDoneMsg struct {
 }
 
 type actionRunner struct {
-	ctx      context.Context
+	runs     context.Context
+	menus    context.Context
 	actions  app.ActionProvider
 	log      *slog.Logger
 	inflight *inflight
@@ -35,9 +36,7 @@ type actionRunner struct {
 
 func (r *actionRunner) list(subject app.Subject, noun, name string) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(r.ctx, serviceTimeout)
-		defer cancel()
-		actions, err := r.actions.Actions(ctx, subject)
+		actions, err := r.actions.Actions(r.menus, subject)
 		if err != nil {
 			r.log.Warn("actions unavailable", "subject", noun, "error", err)
 		} else {
@@ -50,7 +49,7 @@ func (r *actionRunner) list(subject app.Subject, noun, name string) tea.Cmd {
 func (r *actionRunner) run(subject app.Subject, action app.Action, input string) tea.Cmd {
 	return r.inflight.start(r.log, "run action", func() tea.Msg {
 		started := time.Now()
-		message, err := r.actions.Run(r.ctx, subject, action, input)
+		message, err := r.actions.Run(r.runs, subject, action, input)
 		attrs := []any{"source", action.Source, "action", action.ID, "took", time.Since(started)}
 		if err != nil {
 			r.log.Warn("action failed", append(attrs, "error", err)...)

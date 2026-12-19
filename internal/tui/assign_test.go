@@ -19,11 +19,13 @@ type fakeAssignees struct {
 	err      error
 	subjects []app.Subject
 	queries  []string
+	bounded  bool
 }
 
-func (f *fakeAssignees) Suggest(_ context.Context, subject app.Subject, query string) ([]app.Suggestion, error) {
+func (f *fakeAssignees) Suggest(ctx context.Context, subject app.Subject, query string) ([]app.Suggestion, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	_, f.bounded = ctx.Deadline()
 	f.subjects = append(f.subjects, subject)
 	f.queries = append(f.queries, query)
 	return f.offered, f.err
@@ -75,6 +77,15 @@ func TestAssign_ItemDialogOffersSuggestionsForTheItem(t *testing.T) {
 	h.keys("down", "down", "enter")
 	if got := be.items[0].Assignee; got != "ci:build" {
 		t.Fatalf("assignee = %q, want the picked suggestion", got)
+	}
+}
+
+func TestAssign_SuggestionsAreBoundedOnlyByTheirSources(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	h.keys("A")
+	if be.assignees.bounded {
+		t.Fatal("the view put its own deadline on the suggestions; the plugins and the store bound their own calls")
 	}
 }
 
@@ -208,7 +219,7 @@ func TestAssign_FailedSuggestionsStillAssignTheTypedText(t *testing.T) {
 
 func TestSuggester_LogsAFailure(t *testing.T) {
 	log, out := logCapture()
-	s := &suggester{ctx: context.Background(), assignees: &fakeAssignees{err: errors.New("store unavailable")}, log: log}
+	s := &suggester{menus: context.Background(), assignees: &fakeAssignees{err: errors.New("store unavailable")}, log: log}
 	if msg := s.load(app.Subject{}, nil, nil)(); msg != nil {
 		t.Fatalf("a failed load delivered %#v", msg)
 	}

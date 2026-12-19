@@ -16,6 +16,7 @@ plugins = ["claude", "ci"]
 [plugin.claude]
 command = "/opt/blanc-plugin-claude"
 timeout = "5s"
+menu_timeout = "2s"
 
 [plugin.unused]
 command = "elsewhere"
@@ -24,7 +25,7 @@ command = "elsewhere"
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []config.Plugin{{Name: "claude", Command: "/opt/blanc-plugin-claude", Timeout: 5 * time.Second}, {Name: "ci"}}
+	want := []config.Plugin{{Name: "claude", Command: "/opt/blanc-plugin-claude", Timeout: 5 * time.Second, MenuLimit: 2 * time.Second}, {Name: "ci"}}
 	if !slices.Equal(cfg.Plugins, want) {
 		t.Errorf("plugins = %+v, want %+v; a table alone must not enable a plugin", cfg.Plugins, want)
 	}
@@ -42,6 +43,8 @@ func TestPlugins_InvalidRegistrationsAreErrorsThatNameTheFileAndTheKey(t *testin
 		"bad timeout":      {"plugins = [\"ci\"]\n[plugin.ci]\ntimeout = \"soon\"", "plugin.ci.timeout"},
 		"negative timeout": {"plugins = [\"ci\"]\n[plugin.ci]\ntimeout = \"-1s\"", "plugin.ci"},
 		"numeric timeout":  {"plugins = [\"ci\"]\n[plugin.ci]\ntimeout = 30", "plugin.ci.timeout"},
+		"bad menu timeout": {"plugins = [\"ci\"]\n[plugin.ci]\nmenu_timeout = \"soon\"", "plugin.ci.menu_timeout"},
+		"negative menu":    {"plugins = [\"ci\"]\n[plugin.ci]\nmenu_timeout = \"-1s\"", "menu_timeout"},
 		"empty command":    {"plugins = [\"ci\"]\n[plugin.ci]\ncommand = \"\"", "plugin.ci.command"},
 		"table name":       {"[plugin.Bad]\ncommand = \"x\"", `"Bad"`},
 		"names not a list": {"plugins = \"ci\"", "plugins must be a list"},

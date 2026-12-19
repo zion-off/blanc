@@ -174,7 +174,7 @@ func TestProcessExecutor_TimeoutKillsTheProcessGroup(t *testing.T) {
 	if err == nil || err.Error() != "slow: timed out after 100ms" {
 		t.Errorf("error = %v", err)
 	}
-	if lines := logs.lines("plugin call failed"); len(lines) != 1 || !strings.Contains(lines[0], `outcome="timed out"`) {
+	if lines := logs.lines("plugin call failed"); len(lines) != 1 || !strings.Contains(lines[0], `outcome="timed out"`) || !strings.Contains(lines[0], "limit=100ms") {
 		t.Errorf("log = %s", logs)
 	}
 }

@@ -11,6 +11,8 @@ import (
 
 type Plugin = plugins.Spec
 
+const pluginKeys = "command, timeout and menu_timeout"
+
 func parsePlugins(rawEnabled, rawTables any) ([]Plugin, error) {
 	enabled, err := pluginNames(rawEnabled)
 	if err != nil {
@@ -70,7 +72,7 @@ func pluginTables(raw any) (map[string]Plugin, error) {
 	for _, name := range sortedKeys(tables) {
 		table, ok := tables[name].(map[string]any)
 		if !ok {
-			return nil, domain.Invalid("plugin.%s must be a table with command and timeout", name)
+			return nil, domain.Invalid("plugin.%s must be a table that may set %s", name, pluginKeys)
 		}
 		spec, err := parsePluginTable(name, table)
 		if err != nil {
@@ -92,18 +94,32 @@ func parsePluginTable(name string, raw map[string]any) (Plugin, error) {
 			}
 			spec.Command = command
 		case "timeout":
-			text, _ := value.(string)
-			d, err := time.ParseDuration(text)
+			d, err := pluginDuration(name, key, value)
 			if err != nil {
-				return Plugin{}, domain.Invalid("plugin.%s.timeout %v is not a duration such as 5s or 1m", name, value)
+				return Plugin{}, err
 			}
 			spec.Timeout = d
+		case "menu_timeout":
+			d, err := pluginDuration(name, key, value)
+			if err != nil {
+				return Plugin{}, err
+			}
+			spec.MenuLimit = d
 		default:
-			return Plugin{}, domain.Invalid("plugin.%s.%s: unknown key; a plugin takes only command and timeout, and reads any settings of its own from its own configuration", name, key)
+			return Plugin{}, domain.Invalid("plugin.%s.%s: unknown key; a plugin takes only %s, and reads any settings of its own from its own configuration", name, key, pluginKeys)
 		}
 	}
 	if err := spec.Validate(); err != nil {
 		return Plugin{}, err
 	}
 	return spec, nil
+}
+
+func pluginDuration(name, key string, value any) (time.Duration, error) {
+	text, _ := value.(string)
+	d, err := time.ParseDuration(text)
+	if err != nil {
+		return 0, domain.Invalid("plugin.%s.%s %v is not a duration such as 5s or 1m", name, key, value)
+	}
+	return d, nil
 }
