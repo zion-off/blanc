@@ -1,14 +1,26 @@
 PREFIX  ?= $(HOME)/.local
 VERSION ?= dev
+BINDIR  ?= bin
+DIST    ?= dist
+GOOS    ?= $(shell go env GOOS)
+GOARCH  ?= $(shell go env GOARCH)
+ARCHIVE  = blanc_$(VERSION)_$(GOOS)_$(GOARCH)
 MODULE  := github.com/zion-off/blanc
 LDFLAGS := -X main.version=$(VERSION) -X $(MODULE)/internal/store/external.ClientVersion=$(VERSION)
 BINS    := blanc blanc-store-sqlite blanc-store-check
 
-.PHONY: build test vet portability man-lint install uninstall clean
+.PHONY: build package test vet portability man-lint install uninstall clean
 
 build:
-	@mkdir -p bin
-	@for b in $(BINS); do go build -ldflags "$(LDFLAGS)" -o bin/$$b ./cmd/$$b; done
+	@mkdir -p $(BINDIR)
+	@for b in $(BINS); do go build -ldflags "$(LDFLAGS)" -o $(BINDIR)/$$b ./cmd/$$b; done
+
+package:
+	rm -rf $(DIST)/$(ARCHIVE) $(DIST)/$(ARCHIVE).tar.gz
+	GOOS=$(GOOS) GOARCH=$(GOARCH) CGO_ENABLED=0 $(MAKE) build BINDIR=$(DIST)/$(ARCHIVE)
+	install -m 0644 man/blanc.1 README.md $(DIST)/$(ARCHIVE)
+	tar -C $(DIST) -czf $(DIST)/$(ARCHIVE).tar.gz $(ARCHIVE)
+	@echo "packaged $(DIST)/$(ARCHIVE).tar.gz"
 
 test:
 	go test -race -p 4 ./...
@@ -33,4 +45,4 @@ uninstall:
 	rm -f $(addprefix $(PREFIX)/bin/,$(BINS)) $(PREFIX)/share/man/man1/blanc.1
 
 clean:
-	rm -rf bin
+	rm -rf bin $(DIST)
