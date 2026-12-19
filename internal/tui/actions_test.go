@@ -24,19 +24,20 @@ type actionRun struct {
 }
 
 type fakeActions struct {
-	mu        sync.Mutex
-	offered   []app.Action
-	listErr   error
-	listGate  chan struct{}
-	progress  []app.Report
-	cancelled int
-	message   string
-	runErr    error
-	gate      chan struct{}
-	subjects  []app.Subject
-	runs      []actionRun
-	bounded   bool
-	listCtx   context.Context
+	mu           sync.Mutex
+	offered      []app.Action
+	listErr      error
+	listGate     chan struct{}
+	listProgress []app.Report
+	runProgress  []app.Report
+	cancelled    int
+	message      string
+	runErr       error
+	gate         chan struct{}
+	subjects     []app.Subject
+	runs         []actionRun
+	bounded      bool
+	listCtx      context.Context
 }
 
 func (f *fakeActions) Offers(assignee string) bool { return strings.HasPrefix(assignee, "claude:") }
@@ -46,7 +47,7 @@ func (f *fakeActions) Actions(ctx context.Context, subject app.Subject) ([]app.A
 	f.subjects = append(f.subjects, subject)
 	_, f.bounded = ctx.Deadline()
 	f.listCtx = ctx
-	gate, progress := f.listGate, f.progress
+	gate, progress := f.listGate, f.listProgress
 	f.mu.Unlock()
 	for _, r := range progress {
 		app.ReportProgress(ctx, r)
@@ -79,12 +80,15 @@ func (f *fakeActions) cancelledWithin(d time.Duration) bool {
 	}
 }
 
-func (f *fakeActions) Run(_ context.Context, subject app.Subject, action app.Action, input string) (string, error) {
+func (f *fakeActions) Run(ctx context.Context, subject app.Subject, action app.Action, input string) (string, error) {
 	f.mu.Lock()
 	gate := f.gate
 	f.runs = append(f.runs, actionRun{subject: subject, action: action, input: input})
-	message, err := f.message, f.runErr
+	message, err, progress := f.message, f.runErr, f.runProgress
 	f.mu.Unlock()
+	for _, r := range progress {
+		app.ReportProgress(ctx, r)
+	}
 	if gate != nil {
 		<-gate
 	}
@@ -321,7 +325,7 @@ func TestActionRunner_NeverLogsTheInput(t *testing.T) {
 			actions.runErr = errors.New("exit status 1")
 		}
 		r := &actionRunner{runs: context.Background(), actions: actions, log: log, inflight: &inflight{}}
-		msg := r.run(app.Subject{}, sendNote, "the secret plan")()
+		msg := r.run(app.Subject{}, newRunningAction(sendNote, &runningNotice{}), "the secret plan")()
 		if done, ok := msg.(actionDoneMsg); !ok || (done.err != nil) != fail {
 			t.Fatalf("run returned %#v", msg)
 		}
@@ -614,5 +618,56 @@ func TestActions_AReportForAClosedPickerIsDropped(t *testing.T) {
 	}
 	if h.m.ov.modals.open() || !strings.Contains(out.String(), `msg="actions progress dropped; the picker is closed"`) {
 		t.Fatalf("open %t, log %q", h.m.ov.modals.open(), out.String())
+	}
+}
+
+func whileAnActionRuns(t *testing.T) *harness {
+	t.Helper()
+	be := withActions(openAction)
+	be.actions.gate = make(chan struct{})
+	be.actions.runProgress = []app.Report{{Source: "claude", Text: "Sending the brief"}}
+	h := newHarness(t, be, nil)
+	h.keys("p")
+	h.requireText("claude: Open session")
+	h.pressAsync("enter")
+	requireToast(t, h, "Running “Open session”…", false)
+	return h
+}
+
+func TestActions_ARunShowsItsReportsUntilItEnds(t *testing.T) {
+	h := whileAnActionRuns(t)
+	h.await(is[runningActionProgressMsg])
+	requireToast(t, h, "Open session: Sending the brief", false)
+	h.send(toastExpiredMsg{seq: h.m.toast.seq})
+	requireToast(t, h, "Open session: Sending the brief", false)
+	close(h.be.actions.gate)
+	h.await(is[actionDoneMsg])
+	requireToast(t, h, "Ran “Open session”.", false)
+	h.send(toastExpiredMsg{seq: h.m.toast.seq})
+	requireToast(t, h, "", false)
+}
+
+func TestActions_ANoticeDuringARunGivesWayToTheRunAfterItsTime(t *testing.T) {
+	h := whileAnActionRuns(t)
+	h.await(is[runningActionProgressMsg])
+	h.keys("u")
+	requireToast(t, h, "Nothing to undo.", false)
+	h.send(toastExpiredMsg{seq: h.m.toast.seq})
+	requireToast(t, h, "Open session: Sending the brief", false)
+	close(h.be.actions.gate)
+}
+
+func TestReportFeed_StopsWaitingWhenItsWorkEnds(t *testing.T) {
+	feed := newReportFeed()
+	close(feed.done)
+	got := make(chan tea.Msg, 1)
+	go func() { got <- feed.next(func(app.Report) tea.Msg { return "report" })() }()
+	select {
+	case msg := <-got:
+		if msg != nil {
+			t.Fatalf("an ended feed delivered %#v", msg)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the report loop outlived its work")
 	}
 }

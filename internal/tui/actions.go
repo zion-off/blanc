@@ -60,9 +60,28 @@ type pickerProgressMsg struct {
 }
 
 type actionDoneMsg struct {
-	label   string
+	run     *runningAction
 	message string
 	err     error
+}
+
+type runningAction struct {
+	reportFeed
+	action app.Action
+	notice *runningNotice
+}
+
+func newRunningAction(action app.Action, notice *runningNotice) *runningAction {
+	return &runningAction{reportFeed: newReportFeed(), action: action, notice: notice}
+}
+
+func (a *runningAction) nextReport() tea.Cmd {
+	return a.next(func(r app.Report) tea.Msg { return runningActionProgressMsg{run: a, text: r.Text} })
+}
+
+type runningActionProgressMsg struct {
+	run  *runningAction
+	text string
 }
 
 type actionRunner struct {
@@ -110,17 +129,19 @@ func (r *actionRunner) fetch(ctx context.Context, req actionsRequest) actionsMsg
 	return actionsMsg{actionsRequest: req, actions: actions, err: err}
 }
 
-func (r *actionRunner) run(subject app.Subject, action app.Action, input string) tea.Cmd {
+func (r *actionRunner) run(subject app.Subject, run *runningAction, input string) tea.Cmd {
+	action := run.action
 	return r.inflight.start(r.log, "run action", func() tea.Msg {
+		defer close(run.done)
 		started := time.Now()
-		message, err := r.actions.Run(r.runs, subject, action, input)
+		message, err := r.actions.Run(app.WithProgress(r.runs, run.progress.Report), subject, action, input)
 		attrs := []any{"source", action.Source, "action", action.ID, "took", time.Since(started)}
 		if err != nil {
 			r.log.Warn("action failed", append(attrs, "error", err)...)
 		} else {
 			r.log.Info("action ran", attrs...)
 		}
-		return actionDoneMsg{label: action.Label, message: message, err: err}
+		return actionDoneMsg{run: run, message: message, err: err}
 	})
 }
 
@@ -229,17 +250,24 @@ func (c *controller) startAction(subject app.Subject, act app.Action) tea.Cmd {
 }
 
 func (c *controller) runAction(subject app.Subject, act app.Action, input string) tea.Cmd {
-	return tea.Batch(c.notify("Running “"+act.Label+"”…", false), c.actions.run(subject, act, input))
+	run := newRunningAction(act, c.toast.startRunning(act.Label))
+	return tea.Batch(c.actions.run(subject, run, input), run.nextReport())
+}
+
+func (c *controller) showRunningActionProgress(msg runningActionProgressMsg) tea.Cmd {
+	c.toast.report(msg.run.notice, msg.text)
+	return msg.run.nextReport()
 }
 
 func (c *controller) applyActionDone(msg actionDoneMsg) tea.Cmd {
+	c.toast.stopRunning(msg.run.notice)
 	if msg.err != nil {
 		return c.notify(firstLine(msg.err.Error()), true)
 	}
 	if text := firstLine(msg.message); text != "" {
 		return c.notify(text, false)
 	}
-	return c.notify("Ran “"+msg.label+"”.", false)
+	return c.notify("Ran “"+msg.run.action.Label+"”.", false)
 }
 
 func firstLine(s string) string {

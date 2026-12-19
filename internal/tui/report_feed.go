@@ -15,6 +15,10 @@ func newReportFeed() reportFeed {
 	return reportFeed{progress: app.NewProgress(), done: make(chan struct{})}
 }
 
+func (f reportFeed) next(deliver func(app.Report) tea.Msg) tea.Cmd {
+	return f.until(deliver, func() tea.Msg { return nil })
+}
+
 func (f reportFeed) until(deliver func(app.Report) tea.Msg, ended func() tea.Msg) tea.Cmd {
 	return func() tea.Msg {
 		select {
