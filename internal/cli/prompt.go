@@ -11,6 +11,12 @@ import (
 
 func confirmPrompt(ctx context.Context, env Env, question string) (bool, error) {
 	fmt.Fprintf(env.Stderr, "%s [y/N] ", question)
+	line, err := readLine(ctx, env)
+	answer := strings.ToLower(strings.TrimSpace(line))
+	return answer == "y" || answer == "yes", err
+}
+
+func readLine(ctx context.Context, env Env) (string, error) {
 	answers := make(chan string, 1)
 	go func() {
 		line, _ := bufio.NewReader(env.Stdin).ReadString('\n')
@@ -19,10 +25,9 @@ func confirmPrompt(ctx context.Context, env Env, question string) (bool, error) 
 	select {
 	case <-ctx.Done():
 		fmt.Fprintln(env.Stderr)
-		return false, ctx.Err()
+		return "", ctx.Err()
 	case line := <-answers:
-		answer := strings.ToLower(strings.TrimSpace(line))
-		return answer == "y" || answer == "yes", nil
+		return strings.TrimRight(line, "\r\n"), nil
 	}
 }
 
