@@ -98,9 +98,9 @@ blanc sends an event to the plugin that owns the assignee on the new record and 
 
 - `protocol_version` is the version of this protocol that the plugin implements, `1` when absent. A plugin that asks for a version blanc does not speak is not run: blanc logs it and `blanc config show` reports it.
 - `version` is the plugin's own version, a free-form single line. blanc shows it in `blanc config show` and puts it in the log line of every call. It is for people, and blanc does not compare it with anything.
-- `subscribe` lists the event names the plugin wants. A plugin that exits `0` with no output, or does not know the verb, subscribes to nothing and receives only the events for records it owns.
+- `subscribe` lists the event names the plugin wants. Names are exact: wildcards such as `item.*` are not supported, and an unknown name is ignored. A plugin that exits `0` with no output, or does not know the verb, subscribes to nothing and receives only the events for records it owns.
 
-blanc caches the answer in its state directory, keyed by the path, size and modification time of the plugin executable, and asks again only when the executable changes, so a command that changes an item does not pay for an extra process. A failed or late `describe` is logged and counts as an empty answer. `blanc config show` lists the version and the subscriptions of each registered plugin.
+The deadline is 2 s. blanc caches the answer in its state directory, keyed by the path, size and modification time of the plugin executable, and asks again only when the executable changes, so a command that changes an item does not pay for an extra process. A failed or late `describe` is logged and counts as an empty answer until the executable changes. It is not cached, so the next blanc process asks again. `blanc config show` lists the version and the subscriptions of each registered plugin.
 
 ### Actions
 

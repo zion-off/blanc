@@ -1,0 +1,189 @@
+package plugins
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+const (
+	ProtocolVersion = 1
+	describeTimeout = 2 * time.Second
+)
+
+type answer struct {
+	ProtocolVersion *int     `json:"protocol_version,omitempty"`
+	Version         string   `json:"version,omitempty"`
+	Subscribe       []string `json:"subscribe,omitempty"`
+}
+
+type description struct {
+	protocolVersion int
+	version         string
+	subscribe       []string
+}
+
+func (d description) supported() bool { return d.protocolVersion == ProtocolVersion }
+
+func (d description) subscribes(event string) bool { return slices.Contains(d.subscribe, event) }
+
+func (p *plugin) ready(ctx context.Context) bool {
+	return p.missing == nil && p.description(ctx).supported()
+}
+
+var errNotDescribed = errors.New("not yet described")
+
+func (p *plugin) description(ctx context.Context) description {
+	d := p.describing(ctx)
+	<-d.done
+	return d.result
+}
+
+func (p *plugin) descriptionBy(ctx context.Context, deadline time.Time) (description, error) {
+	d := p.describing(ctx)
+	if d.finished() {
+		return d.result, nil
+	}
+	timer := time.NewTimer(time.Until(deadline))
+	defer timer.Stop()
+	select {
+	case <-d.done:
+		return d.result, nil
+	case <-timer.C:
+		return description{}, errNotDescribed
+	case <-ctx.Done():
+		return description{}, ctx.Err()
+	}
+}
+
+type describing struct {
+	key    cacheKey
+	done   chan struct{}
+	result description
+}
+
+func (d *describing) finished() bool {
+	select {
+	case <-d.done:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *plugin) describing(ctx context.Context) *describing {
+	key := p.cacheKey()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if d := p.latest; d != nil && (!d.finished() || d.key == key) {
+		return d
+	}
+	d := &describing{key: key, done: make(chan struct{})}
+	p.latest = d
+	p.pending.Add(1)
+	go func() {
+		defer p.pending.Done()
+		d.result = p.describe(context.WithoutCancel(ctx), key)
+		close(d.done)
+	}()
+	return d
+}
+
+func (p *plugin) known() (description, bool) {
+	p.mu.Lock()
+	d := p.latest
+	p.mu.Unlock()
+	if d == nil || !d.finished() || d.key != p.cacheKey() {
+		return description{}, false
+	}
+	return d.result, true
+}
+
+func (p *plugin) describe(ctx context.Context, key cacheKey) description {
+	if key.known() {
+		if a, ok := p.cache.lookup(key); ok {
+			d := p.accept(ctx, a)
+			p.log.DebugContext(ctx, "plugin description cached", "plugin", p.spec.Name, "version", d.version)
+			return d
+		}
+	}
+	var a answer
+	err := p.call(ctx, exchange{verb: "describe", limit: describeTimeout, decode: func(out []byte) ([]any, error) {
+		var head struct {
+			ProtocolVersion *int `json:"protocol_version"`
+		}
+		if err := decodeJSON(out, &head); err != nil {
+			return nil, err
+		}
+		a = answer{ProtocolVersion: head.ProtocolVersion}
+		if protocolOf(a) == ProtocolVersion {
+			if err := decodeJSON(out, &a); err != nil {
+				return nil, err
+			}
+		}
+		attrs := []any{"protocol_version", protocolOf(a)}
+		if version := firstLine(a.Version); version != "" {
+			attrs = append(attrs, "version", version)
+		}
+		return attrs, nil
+	}})
+	if err != nil {
+		return description{protocolVersion: ProtocolVersion}
+	}
+	if key.known() {
+		p.cache.store(key, a)
+	}
+	return p.accept(ctx, a)
+}
+
+func (p *plugin) accept(ctx context.Context, a answer) description {
+	d := description{protocolVersion: protocolOf(a), version: firstLine(a.Version)}
+	for _, name := range a.Subscribe {
+		if slices.Contains(domain.EventNames(), name) {
+			d.subscribe = append(d.subscribe, name)
+			continue
+		}
+		p.log.DebugContext(ctx, "plugin subscription ignored: unknown event", "plugin", p.spec.Name, "event", name)
+	}
+	if !d.supported() {
+		p.log.WarnContext(ctx, "plugin not run: protocol version not supported", "plugin", p.spec.Name, "version", d.version, "protocol_version", d.protocolVersion, "supported", ProtocolVersion)
+	}
+	return d
+}
+
+func protocolOf(a answer) int {
+	if a.ProtocolVersion == nil {
+		return ProtocolVersion
+	}
+	return *a.ProtocolVersion
+}
+
+func (p *plugin) cacheKey() cacheKey {
+	abs, err := filepath.Abs(p.path)
+	if err != nil {
+		return cacheKey{}
+	}
+	resolved, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		return cacheKey{}
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return cacheKey{}
+	}
+	return cacheKey{path: resolved, size: info.Size(), modTime: info.ModTime().UnixNano()}
+}
+
+func decodeJSON(out []byte, v any) error {
+	if len(bytes.TrimSpace(out)) == 0 {
+		return nil
+	}
+	return json.Unmarshal(out, v)
+}

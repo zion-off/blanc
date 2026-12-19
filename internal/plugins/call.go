@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -32,11 +33,18 @@ type plugin struct {
 	missing error
 	env     []string
 	exec    executor
+	cache   *cache
 	log     *slog.Logger
+	mu      sync.Mutex
+	latest  *describing
+	pending *sync.WaitGroup
 }
 
 func (p *plugin) call(ctx context.Context, x exchange) error {
 	attrs := []any{"plugin", p.spec.Name, "verb", x.verb}
+	if d, ok := p.known(); ok && d.version != "" {
+		attrs = append(attrs, "version", d.version)
+	}
 	if x.action != "" {
 		attrs = append(attrs, "action", x.action)
 	}
