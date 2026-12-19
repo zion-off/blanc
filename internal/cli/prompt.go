@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/spf13/pflag"
+
+	"github.com/zion-off/blanc/internal/app"
 )
 
 func confirmPrompt(ctx context.Context, env Env, question string) (bool, error) {
@@ -29,6 +31,22 @@ func readLine(ctx context.Context, env Env) (string, error) {
 	case line := <-answers:
 		return strings.TrimRight(line, "\r\n"), nil
 	}
+}
+
+func (c *Call) askInput(ctx context.Context, action string, in app.ActionInput) (string, error) {
+	if !c.Env.StdinTTY {
+		return "", usagef("action '%s' asks for input; pass --input TEXT when stdin is not a terminal", action)
+	}
+	question := in.Prompt
+	if in.Default != "" {
+		question += " [" + in.Default + "]"
+	}
+	fmt.Fprintf(c.Env.Stderr, "%s: ", question)
+	answer, err := readLine(ctx, c.Env)
+	if answer == "" {
+		return in.Default, err
+	}
+	return answer, err
 }
 
 type yesFlag struct {

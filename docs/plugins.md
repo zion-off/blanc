@@ -13,7 +13,7 @@ An enabled plugin changes three things in blanc:
 
 - The assignee menu, opened with `A` on an item or `@` on a list, also offers the plugin's assignees.
 - The plugin receives each change to an item or list that is assigned to one of its assignees, such as a new title or a new status.
-- The plugin can add actions to the menu that `p` opens on an item and `P` opens on a list.
+- The plugin can add actions to the menu that `p` opens on an item and `P` opens on a list, and to `blanc item actions` and `blanc list actions` on the command line, where `blanc item run` and `blanc list run` run them.
 
 What the plugin does with an assignment or a change is up to the plugin. The names of a plugin's assignees start with the plugin's name, as in `claude:abc`.
 

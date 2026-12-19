@@ -18,27 +18,25 @@ import (
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/cli"
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/testsupport"
 	"github.com/zion-off/blanc/internal/xdg"
 )
+
+func (s *sandbox) pluginCommand(bin string, args ...string) *exec.Cmd {
+	cmd := s.command(args...)
+	cmd.Env = slices.DeleteFunc(cmd.Env, func(entry string) bool { return strings.HasPrefix(entry, "BLANC_STORE_PATH=") })
+	cmd.Env = append(cmd.Env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return cmd
+}
 
 func (s *sandbox) withPlugins(bin string) func(args ...string) string {
 	return func(args ...string) string {
 		s.t.Helper()
-		cmd := s.command(args...)
-		cmd.Env = slices.DeleteFunc(cmd.Env, func(entry string) bool { return strings.HasPrefix(entry, "BLANC_STORE_PATH=") })
-		cmd.Env = append(cmd.Env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-		out, err := cmd.CombinedOutput()
+		out, err := s.pluginCommand(bin, args...).CombinedOutput()
 		if err != nil {
 			s.t.Fatalf("blanc %v: %v\n%s", args, err, out)
 		}
 		return string(out)
-	}
-}
-
-func installPlugin(t *testing.T, dir, name, script string) {
-	t.Helper()
-	if err := os.WriteFile(filepath.Join(dir, "blanc-plugin-"+name), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -69,7 +67,7 @@ func TestPlugin_TheExampleOfTheProtocolPageWorks(t *testing.T) {
 	}
 	s := newSandbox(t)
 	bin := t.TempDir()
-	installPlugin(t, bin, "ci", examplePlugin(t))
+	testsupport.InstallPlugin(t, bin, "ci", examplePlugin(t))
 	s.writeUserConfig(`plugins = ["ci"]` + "\n")
 	run := s.withPlugins(bin)
 	logPath := filepath.Join(s.home, "state", "blanc", "blanc.log")
@@ -168,7 +166,7 @@ func readLines(t *testing.T, path string) []string {
 func TestPlugin_ReceivesItsEventsWithTheSettingsInEffect(t *testing.T) {
 	s := newSandbox(t)
 	bin := t.TempDir()
-	installPlugin(t, bin, "rec", recordingPlugin)
+	testsupport.InstallPlugin(t, bin, "rec", recordingPlugin)
 	s.writeUserConfig("plugins = [\"rec\"]\n\n[store.sqlite]\npath = \"~/data/blanc.db\"\n")
 	run := s.withPlugins(bin)
 	run("list", "add", "Work")
@@ -285,7 +283,7 @@ func (s *sandbox) openInProcess(bin string) cli.Runtime {
 func TestPlugin_ASlowPluginsSuggestionsAreNotCutOff(t *testing.T) {
 	s := newSandbox(t)
 	bin := t.TempDir()
-	installPlugin(t, bin, "slow", slowSuggestPlugin)
+	testsupport.InstallPlugin(t, bin, "slow", slowSuggestPlugin)
 	s.writeUserConfig(`plugins = ["slow"]` + "\n")
 	rt := s.openInProcess(bin)
 
@@ -312,5 +310,38 @@ func TestPlugin_ASlowPluginsSuggestionsAreNotCutOff(t *testing.T) {
 	}
 	if strings.Contains(string(log), "plugin call failed") {
 		t.Errorf("the slow plugin was cut off:\n%s", log)
+	}
+}
+
+func TestPlugin_RunPrintsEachReportWhileThePluginWorks(t *testing.T) {
+	s := newSandbox(t)
+	bin, release := t.TempDir(), t.TempDir()
+	testsupport.InstallPlugin(t, bin, "ci", testsupport.ReportingPlugin)
+	s.writeUserConfig("plugins = [\"ci\"]\n\n[plugin.ci]\ntimeout = \"10s\"\n")
+	run := s.withPlugins(bin)
+	run("list", "add", "Work")
+	run("item", "add", "Work", "Write the report", "--assignee", "ci:abc")
+	cmd := s.pluginCommand(bin, "item", "run", "1", "go")
+	cmd.Env = append(cmd.Env, "RELEASE="+release)
+	var stdout strings.Builder
+	cmd.Stdout = &stdout
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	lines := bufio.NewScanner(stderr)
+	for _, report := range []string{"actions one", "actions two", "run one", "run two"} {
+		if !lines.Scan() || lines.Text() != "ci: "+report {
+			t.Fatalf("stderr line = %q, want the report %q while the plugin waits", lines.Text(), report)
+		}
+		if err := os.WriteFile(filepath.Join(release, report), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := cmd.Wait(); err != nil || stdout.String() != "Ran\n" {
+		t.Fatalf("blanc item run = %v, stdout %q", err, stdout.String())
 	}
 }

@@ -3,6 +3,7 @@ package cli
 import (
 	"time"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -44,6 +45,22 @@ type statusView struct {
 	Builtin  bool            `json:"builtin"`
 }
 
+type actionView struct {
+	Source string           `json:"source"`
+	ID     string           `json:"id"`
+	Label  string           `json:"label"`
+	Input  *actionInputView `json:"input,omitempty"`
+}
+
+type actionInputView struct {
+	Prompt  string `json:"prompt"`
+	Default string `json:"default"`
+}
+
+type runView struct {
+	Message string `json:"message"`
+}
+
 type changeView struct {
 	Entity domain.Entity `json:"entity"`
 	Op     domain.Op     `json:"op"`
@@ -76,6 +93,18 @@ func newStatusView(s domain.Status) statusView {
 
 func newChangeView(c domain.Change) changeView {
 	return changeView{Entity: c.Entity, Op: c.Op, ListID: c.ListID, Ref: c.Ref}
+}
+
+func actionViews(actions []app.Action) []actionView {
+	views := make([]actionView, 0, len(actions))
+	for _, a := range actions {
+		view := actionView{Source: a.Source, ID: a.ID, Label: a.Label}
+		if a.Input != nil {
+			view.Input = &actionInputView{Prompt: a.Input.Prompt, Default: a.Input.Default}
+		}
+		views = append(views, view)
+	}
+	return views
 }
 
 func itemViews(items []domain.Item) []itemView {
