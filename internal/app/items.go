@@ -27,7 +27,7 @@ type Items struct {
 }
 
 func NewItems(items ItemRepository, lists listLookup, statuses statusLookup, rec Recorder, log *slog.Logger) *Items {
-	log = log.With("component", "items")
+	log = componentLogger(log, "items", rec)
 	return &Items{
 		items:    items,
 		lists:    lists,
@@ -66,7 +66,7 @@ func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, a
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
 	}
-	s.log.InfoContext(ctx, "item added", "item_id", item.ID, "list_id", listID, "status", item.Status, "rank", item.Rank)
+	s.log.With(metaAttrs(domain.MetaPatch{Set: draft.Meta})...).InfoContext(ctx, "item added", "item_id", item.ID, "list_id", listID, "status", item.Status, "rank", item.Rank)
 	s.rec.Publish(ctx, domain.Event{Name: domain.EventItemCreated, Item: &item})
 	return item, nil
 }
@@ -110,7 +110,7 @@ func (s *Items) Update(ctx context.Context, id int64, patch domain.ItemPatch) (d
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "update item", err, "item_id", id)
 	}
-	s.updated(ctx, before.Status, item)
+	s.updated(ctx, before.Status, item, metaAttrs(patch.Meta)...)
 	return item, nil
 }
 
@@ -152,8 +152,8 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 	return before, after, err
 }
 
-func (s *Items) updated(ctx context.Context, previous string, item domain.Item) {
-	s.log.InfoContext(ctx, "item updated", "item_id", item.ID, "list_id", item.ListID, "status_from", previous, "status_to", item.Status)
+func (s *Items) updated(ctx context.Context, previous string, item domain.Item, attrs ...any) {
+	s.log.With(attrs...).InfoContext(ctx, "item updated", "item_id", item.ID, "list_id", item.ListID, "status_from", previous, "status_to", item.Status)
 	s.rec.Publish(ctx, domain.Event{Name: domain.EventItemUpdated, Item: &item, PreviousStatus: previous})
 	if previous != item.Status {
 		s.rec.Publish(ctx, domain.Event{Name: domain.EventItemStatusChanged, Item: &item, PreviousStatus: previous})

@@ -15,7 +15,7 @@ type Lists struct {
 }
 
 func NewLists(repo ListRepository, rec Recorder, log *slog.Logger) *Lists {
-	return &Lists{repo: repo, rec: rec, log: log.With("component", "lists")}
+	return &Lists{repo: repo, rec: rec, log: componentLogger(log, "lists", rec)}
 }
 
 func (s *Lists) Create(ctx context.Context, name, assignee string) (domain.List, error) {
@@ -77,7 +77,7 @@ func (s *Lists) Update(ctx context.Context, id int64, patch domain.ListPatch) (d
 	if err != nil {
 		return domain.List{}, failed(ctx, s.log, "update list", err, "list_id", id)
 	}
-	s.log.InfoContext(ctx, "list updated", "list_id", list.ID, "name", list.Name, "assignee", list.Assignee)
+	s.log.With(metaAttrs(patch.Meta)...).InfoContext(ctx, "list updated", "list_id", list.ID, "name", list.Name, "assignee", list.Assignee)
 	s.rec.Publish(ctx, domain.Event{Name: domain.EventListUpdated, List: &list})
 	return list, nil
 }

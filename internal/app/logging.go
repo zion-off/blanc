@@ -8,6 +8,21 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
+func componentLogger(log *slog.Logger, component string, rec Recorder) *slog.Logger {
+	return log.With("component", component, "author", rec.Author().String())
+}
+
+func metaAttrs(p domain.MetaPatch) []any {
+	var attrs []any
+	if len(p.Set) > 0 {
+		attrs = append(attrs, "meta_set", p.Set.Keys())
+	}
+	if len(p.Unset) > 0 {
+		attrs = append(attrs, "meta_unset", p.Unset)
+	}
+	return attrs
+}
+
 func failed(ctx context.Context, log *slog.Logger, op string, err error, attrs ...any) error {
 	level := slog.LevelError
 	if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalid) ||
