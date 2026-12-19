@@ -17,9 +17,10 @@ type Choice struct {
 }
 
 type Session struct {
-	ClaudeCommand string `toml:"claude_command"`
-	DefaultCwd    string `toml:"default_cwd"`
-	ConfigDir     string `toml:"config_dir"`
+	ClaudeCommand string   `toml:"claude_command"`
+	ClaudeArgs    []string `toml:"claude_args"`
+	DefaultCwd    string   `toml:"default_cwd"`
+	ConfigDir     string   `toml:"config_dir"`
 }
 
 type Message struct {
