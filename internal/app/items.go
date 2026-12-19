@@ -179,6 +179,7 @@ func (s *Items) MoveToList(ctx context.Context, id, listID int64, at domain.Plac
 }
 
 func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at domain.Placement) (domain.Item, error) {
+	rec := s.rec.begin()
 	var before, after domain.Item
 	err := retryOnConflict(ctx, s.log, op, func() error {
 		current, err := s.items.Get(ctx, id)
@@ -192,6 +193,11 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 		before, after = current, current
 		if target == current.ListID && at.AnchorID == id && (at.Kind == domain.PlacedBefore || at.Kind == domain.PlacedAfter) {
 			return nil
+		}
+		proposed := current
+		proposed.Place(target, "", s.rec.Author(), s.rec.Now())
+		if err := rec.check(ctx, moveEvent(current, proposed)); err != nil {
+			return err
 		}
 		unlock, err := s.locks.lock(ctx, target)
 		if err != nil {
@@ -226,7 +232,7 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 	default:
 		s.log.InfoContext(ctx, "item moved", "item_id", id, "list_id", after.ListID, "rank_from", before.Rank, "rank_to", after.Rank, "placement", at.Kind, "anchor_id", at.AnchorID)
 	}
-	s.rec.Publish(ctx, moveEvent(before, after))
+	rec.publish(ctx, moveEvent(before, after))
 	return after, nil
 }
 
@@ -254,10 +260,15 @@ func (s *Items) Delete(ctx context.Context, id int64) error {
 	if err != nil {
 		return failed(ctx, s.log, "delete item", err, "item_id", id)
 	}
+	rec := s.rec.begin()
+	deleted := itemEvent(domain.EventItemDeleted, item)
+	if err := rec.check(ctx, deleted); err != nil {
+		return failed(ctx, s.log, "delete item", err, "item_id", id)
+	}
 	if err := s.items.Delete(ctx, id); err != nil {
 		return failed(ctx, s.log, "delete item", err, "item_id", id)
 	}
 	s.log.InfoContext(ctx, "item deleted", "item_id", id, "list_id", item.ListID)
-	s.rec.Publish(ctx, domain.Event{Name: domain.EventItemDeleted, Item: &item})
+	rec.publish(ctx, deleted)
 	return nil
 }
