@@ -354,8 +354,8 @@ func TestPlugin_ACheckDecidesWhetherTheCommandSaves(t *testing.T) {
 		code   int
 	}{
 		{"accept", "Write the summary", "ci: Looking up session abc\n", 0},
-		{"refuse", "Write the report", "ci: Looking up session abc\nblanc: ci refused: Session abc has ended\n", 1},
-		{"hang", "Write the summary", "ci: Looking up session abc\n", 0},
+		{"refuse", "Write the report", "ci: Looking up session abc\nblanc: ci refused: Session abc has ended\n", 3},
+		{"hang", "Write the summary", "ci: Looking up session abc\nblanc: saved without ci's check: timed out after 500ms\n", 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.check, func(t *testing.T) {

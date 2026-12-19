@@ -8,6 +8,7 @@ import (
 	"syscall"
 	"unicode"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -15,6 +16,7 @@ const (
 	ExitOK          = 0
 	ExitFailure     = 1
 	ExitUsage       = 2
+	ExitRefused     = 3
 	ExitInterrupted = 130
 )
 
@@ -49,6 +51,7 @@ func withHint(err error, hint string) error {
 
 func exitCode(ctx context.Context, err error) int {
 	var usage *usageError
+	var refused *app.RefusedError
 	switch {
 	case err == nil:
 		if ctx.Err() != nil {
@@ -61,12 +64,22 @@ func exitCode(ctx context.Context, err error) int {
 		return ExitInterrupted
 	case errors.Is(err, errUsagePrinted), errors.As(err, &usage), errors.Is(err, domain.ErrInvalid):
 		return ExitUsage
+	case errors.As(err, &refused):
+		return ExitRefused
 	}
 	return ExitFailure
 }
 
 func silent(err error) bool {
 	return errors.Is(err, syscall.EPIPE) || errors.Is(err, errUsagePrinted) || errors.Is(err, context.Canceled)
+}
+
+func messages(err error) []string {
+	var refused *app.RefusedError
+	if !errors.As(err, &refused) {
+		return []string{message(err)}
+	}
+	return refused.Lines()
 }
 
 func message(err error) string {

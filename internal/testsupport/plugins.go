@@ -31,7 +31,7 @@ esac
 `
 
 const CheckingPlugin = `#!/bin/sh
-cat >/dev/null
+payload=$(cat)
 name=$(basename "$0")
 answer=$(printenv "ANSWER_$(echo "${name#blanc-plugin-}" | tr 'a-z-' 'A-Z_')")
 case "$1" in
@@ -40,6 +40,8 @@ check)
   echo '{"progress":"Looking up session abc"}'
   case "$answer" in
   refuse) echo '{"refuse":"Session abc has ended"}' ;;
+  refuse-2) case "$payload" in *'"item":{"id":2,'*) echo '{"refuse":"Session abc has ended"}' ;; esac ;;
+  fail) echo 'session store locked' >&2; exit 1 ;;
   hang) sleep 30 ;;
   esac ;;
 esac

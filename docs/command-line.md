@@ -26,6 +26,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | 0 | Success |
 | 1 | Failure: something was not found, already exists or is in use, or the store could not be used |
 | 2 | Usage error: unknown command or option, missing argument, invalid value, or a confirmation or an action's input was needed but standard input is not a terminal |
+| 3 | Refused: a plugin refused the change, and nothing was saved |
 | 130 | Cancelled with Ctrl+C, or a confirmation was declined |
 
 ## Lists
@@ -53,7 +54,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | `item reopen ID...` | Set finished items (any status in the closed category) back to todo. |
 | `item set-status ID STATUS` | Set the status of an item. |
 | `item mv ID` | Move an item inside its list, or to another list. |
-| `item rm ID...` | Delete items. All ids are checked before anything is deleted. A repeated id counts once. |
+| `item rm ID...` | Delete items. All ids are looked up before anything is deleted. A repeated id counts once. A refusal part-way keeps the items before it deleted (see [Plugin checks](#plugin-checks)). |
 | `item actions ID` | List the actions a plugin offers on the item. See [Plugin actions](#plugin-actions). |
 | `item run ID ACTION` | Run a plugin action on the item. |
 
@@ -112,6 +113,14 @@ Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is
 | `--input TEXT` | Answer the action's prompt with TEXT. Without it, an action that asks for input asks on the terminal with the plugin's prompt, and an empty answer takes the default. Without a terminal on standard input, `--input` is required. Giving it to an action that asks for nothing is a usage error. |
 
 While the plugin works, each progress report it prints appears on standard error as one line that starts with the plugin's name, such as `claude: Looking up session abc`. Listing is bounded by the plugin's `menu_timeout`, and running by its `timeout`. A failed action exits with status 1 and shows the plugin's error. Ctrl+C stops the plugin and exits with status 130.
+
+## Plugin checks
+
+A plugin can check a change before blanc saves it (see [Checks](/plugin-protocol#checks)). A command that changes data then waits for the check, and each progress report the plugin prints appears on standard error, such as `claude: Looking up session abc`.
+
+If a plugin refuses the change, the command saves nothing, prints one line per refusal on standard error, such as `blanc: claude refused: Session abc has ended`, and exits with status 3. With `--json`, the refusal is printed as text on standard error, like every error. A command that takes several ids, such as `item done`, stops at the first refusal, keeps the ids before it saved, and exits with status 3.
+
+If a check fails or times out, the command saves the change, prints its usual output, and warns on standard error: `blanc: saved without claude's check: timed out after 5s`.
 
 ## Statuses
 
