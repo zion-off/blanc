@@ -12,19 +12,20 @@ import (
 )
 
 type cardView struct {
-	t        *theme
-	c        *card
-	rect     rect
-	number   int
-	focused  bool
-	maxed    bool
-	hover    hitTarget
-	statuses *statusBook
-	keys     *keymap
-	drag     dragState
-	now      time.Time
-	emit     emitter
-	late     []lateHit
+	t          *theme
+	c          *card
+	rect       rect
+	number     int
+	focused    bool
+	maxed      bool
+	inspectorW int
+	hover      hitTarget
+	statuses   *statusBook
+	keys       *keymap
+	drag       dragState
+	now        time.Time
+	emit       emitter
+	late       []lateHit
 }
 
 type lateHit struct {
@@ -32,16 +33,24 @@ type lateHit struct {
 	target hitTarget
 }
 
-func panelWidthFor(cardW int, maxed bool) int {
+func inspectorWidthFor(cardW int, maxed bool) int {
 	if maxed && cardW >= inspectorMin {
-		return cardW - inspectorWide
+		return inspectorWide
 	}
-	return cardW
+	return 0
 }
 
-func (v *cardView) panelWidth() int { return panelWidthFor(v.rect.w, v.maxed) }
+func (v *cardView) panelWidth() int { return v.rect.w - v.inspectorW }
 
-func (v *cardView) hasInspector() bool { return v.maxed && v.rect.w >= inspectorMin }
+func (v *cardView) hasInspector() bool { return v.inspectorW > 0 }
+
+func (v *cardView) divider() string { return v.t.paint(v.t.line, v.t.card, 0, "│") }
+
+func (v *cardView) blankInspector() string {
+	var side ln
+	side.pad(v.t, v.t.card, v.inspectorW-1)
+	return v.divider() + side.String()
+}
 
 func (v *cardView) bodyRows() int { return max(0, v.rect.h-cardChrome) }
 
@@ -104,9 +113,7 @@ func (v *cardView) blankRows(n int) []string {
 	blank.pad(t, t.card, v.panelWidth())
 	line := blank.String()
 	if v.hasInspector() {
-		var side ln
-		side.pad(t, t.card, inspectorWide-1)
-		line += t.paint(t.line, t.card, 0, "│") + side.String()
+		line += v.blankInspector()
 	}
 	rows := make([]string, n)
 	for i := range rows {
@@ -118,8 +125,7 @@ func (v *cardView) blankRows(n int) []string {
 func (v *cardView) bodyLine(left ln, side []string, row int) string {
 	content := left.String()
 	if side != nil {
-		sep := v.t.paint(v.t.line, v.t.card, 0, "│")
-		content += sep + side[row]
+		content += v.divider() + side[row]
 	}
 	return v.frame(content)
 }
@@ -128,10 +134,7 @@ func (v *cardView) headerSide() string {
 	if !v.hasInspector() {
 		return ""
 	}
-	t := v.t
-	var l ln
-	l.pad(t, t.card, inspectorWide-1)
-	return t.paint(t.line, t.card, 0, "│") + l.String()
+	return v.blankInspector()
 }
 
 func (v *cardView) inner(build func(l *ln, cw int)) ln {
