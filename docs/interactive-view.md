@@ -51,7 +51,7 @@ Press `A` to set the assignee of the selected item, or `@` for the focused list.
 
 ### Plugin actions
 
-A [plugin](/plugins) can offer actions on the items and lists assigned to it, such as opening the session behind an assignee. Press `p` on an item, or `P` on a list, to see them. Each is named after its plugin, as in `claude: Open session`. An action that needs text asks for it first. An action runs in the background while you keep using the view, and its result appears at the bottom of the window.
+A [plugin](/plugins) can offer actions on the items and lists assigned to it, such as opening the session behind an assignee. Press `p` on an item, or `P` on a list, to see them. If the plugin takes a moment, the menu opens with "Loading…" and fills when its answer arrives. Each is named after its plugin, as in `claude: Open session`. An action that needs text asks for it first. An action runs in the background while you keep using the view, and its result appears at the bottom of the window.
 
 ## Mouse
 

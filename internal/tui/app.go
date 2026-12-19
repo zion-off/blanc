@@ -122,6 +122,10 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		return m.ctl.applyResult(msg)
 	case suggestionsMsg:
 		return m.ctl.suggest.deliver(msg)
+	case actionsLoadingMsg:
+		return m.ctl.openLoadingActions(msg)
+	case lateActionsMsg:
+		return m.ctl.fillLoadingActions(msg)
 	case actionsMsg:
 		return m.ctl.applyActions(msg)
 	case actionDoneMsg:
