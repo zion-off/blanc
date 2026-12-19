@@ -158,7 +158,29 @@ func (v *cardView) innerOn(bg color.Color, build func(l *ln, cw int)) ln {
 
 func (v *cardView) headerHovered() bool {
 	h := v.hover
-	return h.list == v.c.list.ID && (h.kind == hitCardHeader || h.kind == hitCardArchive || h.kind == hitCardMaximize || h.kind == hitCardHide)
+	return h.list == v.c.list.ID && (onHeader(h.kind) || onLight(h.kind))
+}
+
+type headerLayout struct {
+	num, name, who string
+	nameX, whoX    int
+}
+
+func (v *cardView) layoutHeader() headerLayout {
+	list := v.c.list
+	who := ""
+	switch {
+	case v.rect.w < headerAssigneeMinWidth:
+	case list.Assignee != "":
+		who = "@" + list.Assignee
+	case v.headerHovered():
+		who = unassignedLabel
+	}
+	num := itoa(v.number) + " "
+	x := cardPadX + v.lightsWidth() + headerLightsGap
+	name, who := fitHeader(list.Name, who, v.panelWidth()-cardPadX-x-textWidth(num))
+	nameX := x + textWidth(num)
+	return headerLayout{num: num, name: name, who: who, nameX: nameX, whoX: nameX + textWidth(name) + 1}
 }
 
 func (v *cardView) headerLine() string {
@@ -168,16 +190,13 @@ func (v *cardView) headerLine() string {
 	l := v.innerOn(bg, func(l *ln, cw int) {
 		v.paintLights(l, bg)
 		l.pad(t, bg, headerLightsGap)
-		num := itoa(v.number) + " "
-		name, who := list.Name, ""
-		if list.Assignee != "" && v.rect.w >= 34 {
-			who = "@" + list.Assignee
-		}
-		name, who = fitHeader(name, who, cw-l.w-textWidth(num))
-		l.put(t, t.dim, bg, 0, num)
-		l.put(t, v.nameColor(), bg, attrBold, name)
-		if who != "" {
-			l.put(t, t.dim, bg, 0, " "+who)
+		hl := v.layoutHeader()
+		l.put(t, t.dim, bg, 0, hl.num)
+		l.put(t, v.nameColor(), bg, attrBold, hl.name)
+		if hl.who != "" {
+			fg, a := t.hoverText(t.dim, v.hover.kind == hitCardAssignee && v.hover.list == list.ID)
+			l.put(t, fg, bg, 0, " ")
+			l.put(t, fg, bg, a, hl.who)
 		}
 	})
 	return l.String()
@@ -196,6 +215,8 @@ func (v *cardView) lights() []headerLight {
 		{hitCardMaximize, maximizeGlyph(v.maxed), func(t *theme) color.Color { return t.closed }},
 	}
 }
+
+func (v *cardView) lightsWidth() int { return (len(v.lights())-1)*headerLightPitch + 1 }
 
 func (v *cardView) paintLights(l *ln, surface color.Color) {
 	t := v.t
@@ -220,11 +241,12 @@ func (v *cardView) paintLights(l *ln, surface color.Color) {
 }
 
 const (
-	headerLightDot   = "●"
-	archiveGlyph     = "↧"
-	hideGlyph        = "−"
-	headerLightPitch = 2
-	headerLightsGap  = 2
+	headerLightDot         = "●"
+	archiveGlyph           = "↧"
+	hideGlyph              = "−"
+	headerAssigneeMinWidth = 34
+	headerLightPitch       = 2
+	headerLightsGap        = 2
 )
 
 func maximizeGlyph(maxed bool) string {
@@ -311,23 +333,47 @@ func (v *cardView) rowLines(n int) []ln {
 	return lines
 }
 
+const unassignedLabel = "unassigned"
+
+func (v *cardView) rowHovered(it domain.Item) bool {
+	h := v.hover
+	if h.item != it.ID || h.list != v.c.list.ID {
+		return false
+	}
+	return onRow(h.kind)
+}
+
+func (v *cardView) rowCellStyle(onAccent, hovered bool) (color.Color, attr) {
+	if onAccent {
+		return v.t.onAccent, 0
+	}
+	return v.t.hoverText(v.t.dim, hovered)
+}
+
+func (v *cardView) assigneeLabel(it domain.Item, hovered bool) string {
+	switch {
+	case it.Assignee != "":
+		return "@" + it.Assignee
+	case hovered:
+		return unassignedLabel
+	}
+	return ""
+}
+
 func (v *cardView) itemLine(idx, pw int) ln {
 	t := v.t
 	it := v.c.rows[idx]
 	st := v.statuses.get(it.Status)
 	selected := it.ID == v.c.cursorID
 	h := v.hover
-	hovered := h.item == it.ID && h.list == v.c.list.ID && (h.kind == hitRow || h.kind == hitRowStatus)
+	hovered := v.rowHovered(it)
 	bg, fg, a := v.rowBackground(selected, hovered)
 	dropRow := v.drag.draggingItem() && v.drag.overList == v.c.list.ID && v.drag.overIndex == idx
 	if dropRow {
 		bg = t.fillOnCard
 	}
 	bw := pw - 2*cardPadX
-	assignee := ""
-	if it.Assignee != "" {
-		assignee = "@" + it.Assignee
-	}
+	assignee := v.assigneeLabel(it, hovered)
 	g := planRow(bw, v.rect.w, textWidth(it.Title), textWidth(assignee), v.statuses.width, v.maxed)
 	onAccent := selected && v.focused && !t.noColor()
 
@@ -356,11 +402,8 @@ func (v *cardView) itemLine(idx, pw int) ln {
 	}
 	region.put(t, titleFg, bg, titleAttr, fit(it.Title, g.titleW))
 	if g.assignW > 0 {
-		assignFg := t.dim
-		if onAccent {
-			assignFg = t.onAccent
-		}
-		region.put(t, assignFg, bg, 0, spaces(rowGap)+fit(assignee, g.assignW))
+		assignFg, assignAttr := v.rowCellStyle(onAccent, h.kind == hitRowAssignee && h.item == it.ID)
+		region.put(t, assignFg, bg, assignAttr, spaces(rowGap)+fit(assignee, g.assignW))
 	}
 	next := g.statusX
 	if v.maxed {
@@ -469,15 +512,15 @@ func (v *cardView) emitHits() {
 	v.emit(rect{0, 0, w, v.rect.h}, hitTarget{kind: hitCardBody, list: id})
 	v.emit(rect{0, 0, w, cardBodyTop}, hitTarget{kind: hitCardTop, list: id})
 	v.emit(rect{0, top, w, 1}, hitTarget{kind: hitCardHeader, list: id})
+	if hl := v.layoutHeader(); hl.who != "" {
+		v.emit(rect{hl.whoX, top, textWidth(hl.who), 1}, hitTarget{kind: hitCardAssignee, list: id})
+	}
 	for i, light := range v.lights() {
 		v.emit(rect{cardPadX + i*headerLightPitch, top, headerLightPitch, 1}, hitTarget{kind: light.kind, list: id})
 	}
 	g := func(it domain.Item) rowGeom {
-		assignee := 0
-		if it.Assignee != "" {
-			assignee = 1 + textWidth(it.Assignee)
-		}
-		return planRow(cw, v.rect.w, textWidth(it.Title), assignee, v.statuses.width, v.maxed)
+		label := v.assigneeLabel(it, v.rowHovered(it))
+		return planRow(cw, v.rect.w, textWidth(it.Title), textWidth(label), v.statuses.width, v.maxed)
 	}
 	for i := range v.bodyRows() {
 		idx := v.c.vp.offset + i
@@ -491,6 +534,9 @@ func (v *cardView) emitHits() {
 		x0 := cardPadX
 		if geom.statusW > 0 {
 			v.emit(rect{x0 + geom.statusX, y, geom.statusW, 1}, hitTarget{kind: hitRowStatus, list: id, item: it.ID, index: idx})
+		}
+		if geom.assignW > 0 {
+			v.emit(rect{x0 + geom.assignX, y, geom.assignW, 1}, hitTarget{kind: hitRowAssignee, list: id, item: it.ID, index: idx})
 		}
 	}
 	fy := cardBodyTop + v.bodyRows()
