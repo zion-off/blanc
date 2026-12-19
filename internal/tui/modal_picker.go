@@ -25,17 +25,23 @@ type pickerModal struct {
 	options []pickerOption
 	cursor  int
 	hover   int
+	maxRows int
 	vp      viewport
 	onPick  func(index int) tea.Cmd
 }
 
 func newPickerModal(th *theme, title string, options []pickerOption, cursor int, onPick func(int) tea.Cmd) *pickerModal {
-	m := &pickerModal{th: th, title: title, options: options, cursor: clamp(cursor, 0, len(options)-1), hover: noHover, onPick: onPick}
+	m := &pickerModal{th: th, title: title, options: options, cursor: clamp(cursor, 0, len(options)-1), hover: noHover, maxRows: pickerMaxRows, onPick: onPick}
 	m.vp.reveal(m.cursor, m.rows(), len(options))
 	return m
 }
 
-func (m *pickerModal) rows() int { return min(len(m.options), pickerMaxRows) }
+func (m *pickerModal) resize(_, termH int) {
+	m.maxRows = clamp(termH-boxChromeH, 1, pickerMaxRows)
+	m.vp.reveal(m.cursor, m.rows(), len(m.options))
+}
+
+func (m *pickerModal) rows() int { return min(len(m.options), m.maxRows) }
 
 func (m *pickerModal) update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
