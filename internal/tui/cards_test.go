@@ -524,3 +524,32 @@ func TestHeader_AnAssignedListOpensTheDialogWhenItsAssigneeIsClicked(t *testing.
 		t.Fatalf("clicking the assignee must open the dialog:\n%s", h.screen())
 	}
 }
+
+func TestAssigneeTag_KeepsTheFirstTenColumnsAndAddsAnEllipsis(t *testing.T) {
+	for name, want := range map[string]string{
+		"sam":        "@sam",
+		"0123456789": "@0123456789",
+		"claude:ea9e625f-c713-4048-9ef3-09452373c0e3": "@claude:ea9…",
+		"0123456789a": "@0123456789…",
+		strings.Repeat("👨‍👩‍👧", 5) + "x": "@" + strings.Repeat("👨‍👩‍👧", 5) + "…",
+		strings.Repeat("🇯🇵", 5) + "x":    "@" + strings.Repeat("🇯🇵", 5) + "…",
+	} {
+		if got := assigneeTag(name); got != want {
+			t.Errorf("assigneeTag(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestRow_ALongAssigneeIsCutInTheRowAndTheHeader(t *testing.T) {
+	be := threeLists()
+	long := "claude:ea9e625f-c713-4048-9ef3-09452373c0e3"
+	be.items[0].Assignee = long
+	be.lists[0].Assignee = long
+	h := newHarnessWith(t, be, harnessOpts{width: 150, height: 30})
+	if h.contains(long) || h.contains("claude:ea9e625f") {
+		t.Fatalf("the full assignee is on screen:\n%s", h.screen())
+	}
+	if got := strings.Count(h.screen(), "@claude:ea9…"); got < 2 {
+		t.Fatalf("the cut assignee shows %d times, want it in the row and the header:\n%s", got, h.screen())
+	}
+}

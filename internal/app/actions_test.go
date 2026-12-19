@@ -10,6 +10,8 @@ import (
 
 type fakeActions struct{ ran string }
 
+func (f *fakeActions) Offers(assignee string) bool { return assignee == "ci:build" }
+
 func (f *fakeActions) Actions(context.Context, app.Subject) ([]app.Action, error) {
 	return []app.Action{{Source: "ci", ID: "rerun", Label: "Run again"}}, nil
 }
@@ -24,6 +26,13 @@ func TestActions_WithoutAProviderThereAreNone(t *testing.T) {
 	actions, err := svc.Actions.Actions(context.Background(), app.ItemSubject(domain.Item{Assignee: "ci:build"}))
 	if err != nil || len(actions) != 0 {
 		t.Errorf("actions = %+v, %v", actions, err)
+	}
+}
+
+func TestActions_WithoutAProviderNothingIsOffered(t *testing.T) {
+	svc, _ := newObservedServices(t)
+	if svc.Actions.Offers("ci:build") {
+		t.Error("a missing provider offers actions")
 	}
 }
 

@@ -21,6 +21,7 @@ type cardView struct {
 	inspectorW int
 	hover      hitTarget
 	statuses   *statusBook
+	offers     func(assignee string) bool
 	keys       *keymap
 	editor     *inlineEditor
 	drag       dragState
@@ -163,6 +164,7 @@ func (v *cardView) headerHovered() bool {
 
 type headerLayout struct {
 	num, name, who string
+	chip           bool
 	nameX, whoX    int
 }
 
@@ -172,15 +174,24 @@ func (v *cardView) layoutHeader() headerLayout {
 	switch {
 	case v.rect.w < headerAssigneeMinWidth:
 	case list.Assignee != "":
-		who = "@" + list.Assignee
+		who = assigneeTag(list.Assignee)
 	case v.headerHovered():
 		who = unassignedLabel
 	}
 	num := itoa(v.number) + " "
 	x := cardPadX + v.lightsWidth() + headerLightsGap
-	name, who := fitHeader(list.Name, who, v.panelWidth()-cardPadX-x-textWidth(num))
+	avail := v.panelWidth() - cardPadX - x - textWidth(num)
+	name, shown := fitHeader(list.Name, who, avail)
+	chip := who != "" && list.Assignee != "" && v.hasActions(list.Assignee) && (v.headerHovered() || v.focused)
+	if chip {
+		if n, w := fitHeader(list.Name, who, avail-chipWidth); w != "" {
+			name, shown = n, w
+		} else {
+			chip = false
+		}
+	}
 	nameX := x + textWidth(num)
-	return headerLayout{num: num, name: name, who: who, nameX: nameX, whoX: nameX + textWidth(name) + 1}
+	return headerLayout{num: num, name: name, who: shown, chip: chip, nameX: nameX, whoX: nameX + textWidth(name) + 1}
 }
 
 func (v *cardView) headerLine() string {
@@ -197,6 +208,11 @@ func (v *cardView) headerLine() string {
 			fg, a := t.hoverText(t.dim, v.hover.kind == hitCardAssignee && v.hover.list == list.ID)
 			l.put(t, fg, bg, 0, " ")
 			l.put(t, fg, bg, a, hl.who)
+			if hl.chip {
+				chipFg, chipAttr := t.hoverText(t.dim, v.hover.kind == hitCardActions && v.hover.list == list.ID)
+				l.put(t, chipFg, bg, 0, " ")
+				l.put(t, chipFg, bg, chipAttr, actionsGlyph)
+			}
 		}
 	})
 	return l.String()
@@ -333,7 +349,17 @@ func (v *cardView) rowLines(n int) []ln {
 	return lines
 }
 
-const unassignedLabel = "unassigned"
+const (
+	unassignedLabel  = "unassigned"
+	assigneeMaxWidth = 10
+)
+
+func assigneeTag(name string) string {
+	if textWidth(name) <= assigneeMaxWidth {
+		return "@" + name
+	}
+	return "@" + ansi.Truncate(name, assigneeMaxWidth, "") + "…"
+}
 
 func (v *cardView) rowHovered(it domain.Item) bool {
 	h := v.hover
@@ -341,6 +367,43 @@ func (v *cardView) rowHovered(it domain.Item) bool {
 		return false
 	}
 	return onRow(h.kind)
+}
+
+const (
+	actionsGlyph = "⋯"
+	chipWidth    = 2
+	chipMinSlot  = 4
+)
+
+type rowLayout struct {
+	label string
+	chip  bool
+	geom  rowGeom
+}
+
+func (v *cardView) hasActions(assignee string) bool { return v.offers != nil && v.offers(assignee) }
+
+func (v *cardView) layoutRow(it domain.Item, bw int) rowLayout {
+	hovered := v.rowHovered(it)
+	label := v.assigneeLabel(it, hovered)
+	chip := it.Assignee != "" && v.hasActions(it.Assignee) && (hovered || v.focused && it.ID == v.c.cursorID)
+	extra := 0
+	if chip {
+		extra = chipWidth
+	}
+	g := planRow(bw, v.rect.w, textWidth(it.Title), textWidth(label)+extra, v.statuses.width, v.maxed)
+	if chip && g.assignW < chipMinSlot {
+		chip = false
+		g = planRow(bw, v.rect.w, textWidth(it.Title), textWidth(label), v.statuses.width, v.maxed)
+	}
+	return rowLayout{label: label, chip: chip, geom: g}
+}
+
+func (g rowGeom) tagW(chip bool) int {
+	if chip {
+		return g.assignW - chipWidth
+	}
+	return g.assignW
 }
 
 func (v *cardView) rowCellStyle(onAccent, hovered bool) (color.Color, attr) {
@@ -353,7 +416,7 @@ func (v *cardView) rowCellStyle(onAccent, hovered bool) (color.Color, attr) {
 func (v *cardView) assigneeLabel(it domain.Item, hovered bool) string {
 	switch {
 	case it.Assignee != "":
-		return "@" + it.Assignee
+		return assigneeTag(it.Assignee)
 	case hovered:
 		return unassignedLabel
 	}
@@ -373,8 +436,8 @@ func (v *cardView) itemLine(idx, pw int) ln {
 		bg = t.fillOnCard
 	}
 	bw := pw - 2*cardPadX
-	assignee := v.assigneeLabel(it, hovered)
-	g := planRow(bw, v.rect.w, textWidth(it.Title), textWidth(assignee), v.statuses.width, v.maxed)
+	layout := v.layoutRow(it, bw)
+	assignee, g := layout.label, layout.geom
 	onAccent := selected && v.focused && !t.noColor()
 
 	var region ln
@@ -403,7 +466,11 @@ func (v *cardView) itemLine(idx, pw int) ln {
 	region.put(t, titleFg, bg, titleAttr, fit(it.Title, g.titleW))
 	if g.assignW > 0 {
 		assignFg, assignAttr := v.rowCellStyle(onAccent, h.kind == hitRowAssignee && h.item == it.ID)
-		region.put(t, assignFg, bg, assignAttr, spaces(rowGap)+fit(assignee, g.assignW))
+		region.put(t, assignFg, bg, assignAttr, spaces(rowGap)+fit(assignee, g.tagW(layout.chip)))
+		if layout.chip {
+			chipFg, chipAttr := v.rowCellStyle(onAccent, h.kind == hitRowActions && h.item == it.ID)
+			region.put(t, chipFg, bg, chipAttr, " "+actionsGlyph)
+		}
 	}
 	next := g.statusX
 	if v.maxed {
@@ -514,13 +581,12 @@ func (v *cardView) emitHits() {
 	v.emit(rect{0, top, w, 1}, hitTarget{kind: hitCardHeader, list: id})
 	if hl := v.layoutHeader(); hl.who != "" {
 		v.emit(rect{hl.whoX, top, textWidth(hl.who), 1}, hitTarget{kind: hitCardAssignee, list: id})
+		if hl.chip {
+			v.emit(rect{hl.whoX + textWidth(hl.who) + 1, top, 1, 1}, hitTarget{kind: hitCardActions, list: id})
+		}
 	}
 	for i, light := range v.lights() {
 		v.emit(rect{cardPadX + i*headerLightPitch, top, headerLightPitch, 1}, hitTarget{kind: light.kind, list: id})
-	}
-	g := func(it domain.Item) rowGeom {
-		label := v.assigneeLabel(it, v.rowHovered(it))
-		return planRow(cw, v.rect.w, textWidth(it.Title), textWidth(label), v.statuses.width, v.maxed)
 	}
 	for i := range v.bodyRows() {
 		idx := v.c.vp.offset + i
@@ -530,13 +596,17 @@ func (v *cardView) emitHits() {
 		it := v.c.rows[idx]
 		y := cardBodyTop + i
 		v.emit(rect{0, y, pw, 1}, hitTarget{kind: hitRow, list: id, item: it.ID, index: idx})
-		geom := g(it)
+		layout := v.layoutRow(it, cw)
+		geom := layout.geom
 		x0 := cardPadX
 		if geom.statusW > 0 {
 			v.emit(rect{x0 + geom.statusX, y, geom.statusW, 1}, hitTarget{kind: hitRowStatus, list: id, item: it.ID, index: idx})
 		}
 		if geom.assignW > 0 {
-			v.emit(rect{x0 + geom.assignX, y, geom.assignW, 1}, hitTarget{kind: hitRowAssignee, list: id, item: it.ID, index: idx})
+			v.emit(rect{x0 + geom.assignX, y, geom.tagW(layout.chip), 1}, hitTarget{kind: hitRowAssignee, list: id, item: it.ID, index: idx})
+		}
+		if layout.chip {
+			v.emit(rect{x0 + geom.assignX + geom.assignW - 1, y, 1, 1}, hitTarget{kind: hitRowActions, list: id, item: it.ID, index: idx})
 		}
 	}
 	fy := cardBodyTop + v.bodyRows()

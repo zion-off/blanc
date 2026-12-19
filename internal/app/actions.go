@@ -15,11 +15,14 @@ type ActionInput struct {
 }
 
 type ActionProvider interface {
+	Offers(assignee string) bool
 	Actions(ctx context.Context, subject Subject) ([]Action, error)
 	Run(ctx context.Context, subject Subject, action Action, input string) (string, error)
 }
 
 type noActions struct{}
+
+func (noActions) Offers(string) bool { return false }
 
 func (noActions) Actions(context.Context, Subject) ([]Action, error) { return nil, nil }
 

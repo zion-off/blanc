@@ -33,6 +33,8 @@ type Actions struct{ set *Set }
 
 func NewActions(set *Set) *Actions { return &Actions{set: set} }
 
+func (a *Actions) Offers(assignee string) bool { return a.set.owner(assignee) != nil }
+
 func (a *Actions) Actions(ctx context.Context, subject app.Subject) ([]app.Action, error) {
 	started := time.Now()
 	p := a.set.owner(subject.Assignee())

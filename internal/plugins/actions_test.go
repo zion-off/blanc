@@ -56,6 +56,20 @@ func TestActions_AskOnlyTheOwnerAndValidateEntries(t *testing.T) {
 	}
 }
 
+func TestActions_OffersIsTrueOnlyForAnAssigneeAPluginOwns(t *testing.T) {
+	exec := replying(nil)
+	set, _ := testSet(exec, Spec{Name: "claude"}, Spec{Name: "missing"})
+	actions := NewActions(set)
+	for assignee, want := range map[string]bool{"claude:abc": true, "": false, "sam": false, "other:abc": false, "missing:abc": false, "Claude:abc": false} {
+		if got := actions.Offers(assignee); got != want {
+			t.Errorf("Offers(%q) = %t, want %t", assignee, got, want)
+		}
+	}
+	if calls := exec.recorded(); len(calls) != 0 {
+		t.Errorf("asking whether actions are offered ran %d calls", len(calls))
+	}
+}
+
 func TestActions_NothingForAnUnownedSubject(t *testing.T) {
 	exec := replying(nil)
 	set, _ := testSet(exec, Spec{Name: "claude"}, Spec{Name: "missing"})
