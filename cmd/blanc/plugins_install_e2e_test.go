@@ -24,6 +24,8 @@ import (
 	"time"
 )
 
+const acmeRepo = "zion-off/blanc-plugin-acme"
+
 type published struct {
 	tag     string
 	name    string
@@ -327,6 +329,64 @@ func TestPluginsInstall_ABadChecksumLeavesTheInstalledProgramAlone(t *testing.T)
 	}
 	if entries, _ := os.ReadDir(filepath.Dir(s.programPath("claude"))); len(entries) != 1 {
 		t.Errorf("bin directory holds %d entries, want 1", len(entries))
+	}
+}
+
+func TestPluginsInstall_FromAnotherRepositoryAndItsFolder(t *testing.T) {
+	s := newSandbox(t)
+	rs := newReleaseServer(t, "0.2.0")
+	rs.publish(t, acmeRepo, "tools/acme", "acme", "0.3.0")
+	rs.publish(t, acmeRepo, "tools/acme", "acme", "0.4.0")
+	rs.publish(t, acmeRepo, "tools/beta", "beta", "1.0.0")
+
+	_, errOut, code := s.runPlugins(rs, "plugins", "install", acmeRepo+"/tools/acme")
+	if code != 2 || !strings.Contains(errOut, "refusing to install plugins from "+acmeRepo+" without --yes") {
+		t.Fatalf("without --yes: code %d stderr %q", code, errOut)
+	}
+	if _, err := os.Stat(s.programPath("acme")); !os.IsNotExist(err) || s.userConfigText() != "" {
+		t.Fatalf("something was installed without consent: %v, config %q", err, s.userConfigText())
+	}
+
+	_, errOut, code = s.runPlugins(rs, "plugins", "install", acmeRepo, "--yes")
+	if code != 2 || !strings.Contains(errOut, "publishes several plugins (acme in tools/acme, beta in tools/beta)") {
+		t.Fatalf("ambiguous repository: code %d stderr %q", code, errOut)
+	}
+
+	out, _, code := s.runPlugins(rs, "plugins", "install", acmeRepo+"/tools/acme@v0.3.0", "--yes")
+	if code != 0 || out != "acme\n" {
+		t.Fatalf("install: code %d stdout %q", code, out)
+	}
+	sources, err := os.ReadFile(filepath.Join(s.home, "state", "blanc", "plugin-sources.json"))
+	if err != nil || !strings.Contains(string(sources), `"acme": "`+acmeRepo+`"`) {
+		t.Fatalf("sources = %q, %v", sources, err)
+	}
+
+	out, _, code = s.runPlugins(rs, "plugins")
+	if code != 0 || !strings.Contains(out, "acme\t0.3.0\t0.4.0\ttrue\tupdate available\t"+acmeRepo+"\n") || !strings.Contains(out, "claude\t\t0.2.0\tfalse\tnot installed\tzion-off/blanc\n") {
+		t.Fatalf("list: code %d stdout %q", code, out)
+	}
+
+	out, _, code = s.runPlugins(rs, "plugins", "update")
+	if code != 0 || out != "acme\n" {
+		t.Fatalf("update: code %d stdout %q", code, out)
+	}
+	if got, _ := os.ReadFile(s.programPath("acme")); string(got) != stubPlugin("0.4.0") {
+		t.Errorf("program = %q", got)
+	}
+
+	rs.publish(t, "zion-off/blanc", "plugins/acme", "acme", "9.0.0")
+	_, errOut, code = s.runPlugins(rs, "plugins", "install", "acme")
+	if code != 1 || !strings.Contains(errOut, "plugin 'acme' is installed from "+acmeRepo+"; pass --replace") {
+		t.Fatalf("install from the other source: code %d stderr %q", code, errOut)
+	}
+	if out, _, code := s.runPlugins(rs, "plugins", "install", "acme", "--replace"); code != 0 || out != "acme\n" {
+		t.Fatalf("--replace: code %d stdout %q", code, out)
+	}
+	if got, _ := os.ReadFile(s.programPath("acme")); string(got) != stubPlugin("9.0.0") {
+		t.Errorf("program after --replace = %q", got)
+	}
+	if sources, _ := os.ReadFile(filepath.Join(s.home, "state", "blanc", "plugin-sources.json")); strings.Contains(string(sources), "acme") {
+		t.Errorf("sources still name acme: %q", sources)
 	}
 }
 
