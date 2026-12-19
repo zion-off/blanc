@@ -92,14 +92,19 @@ func (c *itemShow) Run(ctx context.Context, call *Call) error {
 }
 
 func itemFields(item domain.Item, list domain.List) []render.Field {
-	return []render.Field{
+	fields := []render.Field{
 		{Name: "ID", Value: formatID(item.ID)},
 		{Name: "List", Value: list.Name},
 		{Name: "Title", Value: item.Title},
 		{Name: "Status", Value: item.Status},
 		{Name: "Assignee", Value: item.Assignee},
 		{Name: "Created", Value: item.CreatedAt.Format(time.RFC3339)},
+		{Name: "Created by", Value: item.CreatedBy.String()},
 		{Name: "Updated", Value: item.UpdatedAt.Format(time.RFC3339)},
-		{Name: "Notes", Value: item.Notes},
+		{Name: "Updated by", Value: item.UpdatedBy.String()},
 	}
+	for _, key := range item.Meta.Keys() {
+		fields = append(fields, render.Field{Name: "Meta " + key, Value: item.Meta[key]})
+	}
+	return append(fields, render.Field{Name: "Notes", Value: item.Notes})
 }
