@@ -72,6 +72,54 @@ func TestPickerModal_KeysAndBounds(t *testing.T) {
 	}
 }
 
+func TestPickerModal_WhileLoadingOnlyClosesAndThenFills(t *testing.T) {
+	closed := 0
+	m := newLoadingPickerModal(newTheme(themeDark, nil, cornersRounded), "T", func() { closed++ })
+	if view := ansi.Strip(m.view()); !strings.Contains(view, "Loading…") || lineCount(view) != 1+boxChromeH {
+		t.Fatalf("loading picker:\n%s", view)
+	}
+	for _, k := range []string{"j", "k", "down", "up", "g", "G", "enter", "space"} {
+		if _, done := m.update(keyMsg(k)); done {
+			t.Fatalf("%s closed the loading picker", k)
+		}
+	}
+	if _, done := m.update(modalMouse{x: 3, y: pickerFirstRow, kind: mousePress}); done {
+		t.Fatal("clicking the loading row closed the picker")
+	}
+	stack := &modalStack{}
+	stack.push(m)
+	stack.update(keyMsg("q"))
+	if stack.open() || closed != 1 {
+		t.Fatalf("q: open %t, closed %d times", stack.open(), closed)
+	}
+	stack.push(m)
+	stack.cancelTop()
+	if stack.open() || closed != 2 {
+		t.Fatalf("a click outside: open %t, closed %d times", stack.open(), closed)
+	}
+	picked, stale := -1, 0
+	filled := newLoadingPickerModal(newTheme(themeDark, nil, cornersRounded), "T", func() { stale++ })
+	filled.fill([]pickerOption{{label: "a"}, {label: "b"}}, 0, func(i int) tea.Cmd { picked = i; return nil })
+	stack.push(filled)
+	stack.cancelTop()
+	if stale != 0 {
+		t.Fatal("closing a filled picker cancelled the work that filled it")
+	}
+	if filled.loading || filled.glyphs {
+		t.Fatalf("filled picker: loading %t, glyph column %t", filled.loading, filled.glyphs)
+	}
+	if _, done := filled.update(keyMsg("j")); done || filled.cursor != 1 {
+		t.Fatalf("j on the filled picker: cursor %d", filled.cursor)
+	}
+	if _, done := filled.update(keyMsg("enter")); !done || picked != 1 {
+		t.Fatalf("enter on the filled picker: picked %d, done %t", picked, done)
+	}
+	filled.fill([]pickerOption{{label: "a", glyph: "●"}, {label: "b"}}, 1, func(int) tea.Cmd { return nil })
+	if !filled.glyphs || filled.cursor != 1 {
+		t.Fatalf("refilled picker: glyph column %t, cursor %d", filled.glyphs, filled.cursor)
+	}
+}
+
 func TestPickerModal_ScrollsWhenLong(t *testing.T) {
 	opts := make([]pickerOption, 30)
 	for i := range opts {

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"image/color"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -10,6 +11,7 @@ const (
 	pickerContentWidth = 36
 	pickerMaxRows      = 10
 	pickerFirstRow     = 2
+	pickerPadX         = 1
 )
 
 type pickerOption struct {
@@ -19,9 +21,11 @@ type pickerOption struct {
 }
 
 type pickerModal struct {
+	closeHook
 	th      *theme
 	title   string
 	options []pickerOption
+	loading bool
 	cursor  int
 	hover   int
 	maxRows int
@@ -31,12 +35,20 @@ type pickerModal struct {
 }
 
 func newPickerModal(th *theme, title string, options []pickerOption, cursor int, onPick func(int) tea.Cmd) *pickerModal {
-	m := &pickerModal{th: th, title: title, options: options, cursor: clamp(cursor, 0, len(options)-1), hover: noHover, maxRows: pickerMaxRows, onPick: onPick}
-	for _, opt := range options {
-		m.glyphs = m.glyphs || opt.glyph != ""
-	}
-	m.vp.reveal(m.cursor, m.rows(), len(options))
+	m := &pickerModal{th: th, title: title, maxRows: pickerMaxRows}
+	m.fill(options, cursor, onPick)
 	return m
+}
+
+func newLoadingPickerModal(th *theme, title string, onClose func()) *pickerModal {
+	return &pickerModal{closeHook: closeHook(onClose), th: th, title: title, loading: true, hover: noHover, maxRows: pickerMaxRows}
+}
+
+func (m *pickerModal) fill(options []pickerOption, cursor int, onPick func(int) tea.Cmd) {
+	m.options, m.onPick, m.loading, m.closeHook = options, onPick, false, nil
+	m.cursor, m.hover, m.vp = clamp(cursor, 0, len(options)-1), noHover, viewport{}
+	m.glyphs = slices.ContainsFunc(options, func(o pickerOption) bool { return o.glyph != "" })
+	m.vp.reveal(m.cursor, m.rows(), len(options))
 }
 
 func (m *pickerModal) resize(_, termH int) {
@@ -44,7 +56,12 @@ func (m *pickerModal) resize(_, termH int) {
 	m.vp.reveal(m.cursor, m.rows(), len(m.options))
 }
 
-func (m *pickerModal) rows() int { return min(len(m.options), m.maxRows) }
+func (m *pickerModal) rows() int {
+	if m.loading {
+		return 1
+	}
+	return min(len(m.options), m.maxRows)
+}
 
 func (m *pickerModal) update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
@@ -57,6 +74,9 @@ func (m *pickerModal) update(msg tea.Msg) (tea.Cmd, bool) {
 }
 
 func (m *pickerModal) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	if m.loading {
+		return nil, msg.String() == "q" || isCancelKey(msg)
+	}
 	switch msg.String() {
 	case "j", "down", "ctrl+n":
 		m.cursor = clamp(m.cursor+1, 0, len(m.options)-1)
@@ -78,6 +98,9 @@ func (m *pickerModal) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 }
 
 func (m *pickerModal) mouse(msg modalMouse) (tea.Cmd, bool) {
+	if m.loading {
+		return nil, false
+	}
 	switch msg.kind {
 	case mouseWheelUp:
 		m.vp.scroll(-1, m.rows(), len(m.options))
@@ -101,6 +124,9 @@ func (m *pickerModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 }
 
 func (m *pickerModal) view() string {
+	if m.loading {
+		return modalBox(m.th, m.title, []string{paintLoading(m.th, m.th.card, pickerPadX, pickerContentWidth)}, pickerContentWidth)
+	}
 	body := make([]string, 0, m.rows())
 	for i := range m.rows() {
 		body = append(body, m.row(m.vp.offset+i))
@@ -125,8 +151,8 @@ func (m *pickerModal) row(idx int) string {
 		color = fg
 	}
 	var l ln
-	l.put(t, fg, bg, a, " ")
-	labelW := pickerContentWidth - 1
+	l.put(t, fg, bg, a, spaces(pickerPadX))
+	labelW := pickerContentWidth - pickerPadX
 	if m.glyphs {
 		glyph := opt.glyph
 		if glyph == "" {
