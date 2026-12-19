@@ -146,7 +146,8 @@ func (h *harness) runCtx(ctx context.Context, args ...string) int {
 	deps := cli.Deps{
 		Env: env, Opener: h.opener, Config: h.opener, Plugins: h.opener, Keys: fakeKeys{}, TUI: h.tui,
 		Registry: cli.DefaultRegistry(), Version: "1.2.3",
-		PluginRepo: func(cli.Env, *slog.Logger) cli.PluginRepo { return h.repo },
+		PluginRepo:   func(cli.Env, *slog.Logger) cli.PluginRepo { return h.repo },
+		ConfigEditor: h.opener,
 	}
 	return cli.Run(ctx, deps, args)
 }

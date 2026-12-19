@@ -41,7 +41,8 @@ func run() int {
 		Registry: cli.DefaultRegistry(),
 		Version:  version,
 
-		PluginRepo: pluginRepo(dirs),
+		PluginRepo:   pluginRepo(dirs),
+		ConfigEditor: opener,
 	}
 	return cli.Run(ctx, deps, os.Args[1:])
 }

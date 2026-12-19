@@ -23,6 +23,18 @@ func (o ConfigOpener) Load(global Global) (config.Config, error) {
 	return config.Load(src)
 }
 
+func (o ConfigOpener) EnablePlugins(global Global, names []string) (config.PluginEdit, error) {
+	return config.EnablePlugins(o.userConfigPath(global), names)
+}
+
+func (o ConfigOpener) DisablePlugins(global Global, names []string) (config.PluginEdit, error) {
+	return config.DisablePlugins(o.userConfigPath(global), names)
+}
+
+func (o ConfigOpener) userConfigPath(global Global) string {
+	return config.UserPath(o.Sources(global.Overrides()).Dirs)
+}
+
 func (o ConfigOpener) Open(ctx context.Context, req OpenRequest) (Runtime, io.Closer, error) {
 	cfg, err := o.Load(req.Global)
 	if err != nil {

@@ -79,6 +79,11 @@ type PluginRepo interface {
 	Remember(name, repo string) error
 }
 
+type ConfigEditor interface {
+	EnablePlugins(global Global, names []string) (config.PluginEdit, error)
+	DisablePlugins(global Global, names []string) (config.PluginEdit, error)
+}
+
 type PluginRepoFactory func(env Env, log *slog.Logger) PluginRepo
 
 type OpenRequest struct {
@@ -104,5 +109,6 @@ type Deps struct {
 	Registry *Registry
 	Version  string
 
-	PluginRepo PluginRepoFactory
+	PluginRepo   PluginRepoFactory
+	ConfigEditor ConfigEditor
 }

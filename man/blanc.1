@@ -360,6 +360,41 @@ then
 .B \-\-json
 Print JSON.
 .RE
+.TP
+.BI "plugins enable " NAME ...
+Add each plugin to
+.B plugins
+in the user configuration file, which is created when it does not exist.
+Only the
+.B plugins
+line changes, and the rest of the file, comments included, is kept.
+A plugin that is already listed is left alone.
+Warns when
+.BI blanc\-plugin\- name
+is not on
+.BR PATH ,
+and enables the plugin anyway.
+A project file cannot enable plugins.
+On a terminal it prints one line for each plugin; otherwise it prints the names that were added.
+.RS
+.TP
+.B \-\-json
+Print name, enabled, changed and the file as JSON.
+.RE
+.TP
+.BI "plugins disable " NAME ...
+Remove each plugin from
+.BR plugins .
+blanc stops running it.
+The program stays installed, and a
+.BI [plugin. name ]
+table stays in the file.
+A plugin that is not listed is left alone.
+.RS
+.TP
+.B \-\-json
+Print name, enabled, changed and the file as JSON.
+.RE
 .SS Settings
 .TP
 .B config show
@@ -905,11 +940,12 @@ blanc watch Work
 .RE
 .fi
 .PP
-List the plugins that are available:
+List the plugins and stop using one:
 .PP
 .nf
 .RS
 blanc plugins
+blanc plugins disable claude
 .RE
 .fi
 .PP

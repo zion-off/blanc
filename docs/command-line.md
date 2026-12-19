@@ -114,8 +114,10 @@ Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is
 | Command | Description |
 | --- | --- |
 | `plugins` | List the plugins published in the releases of the blanc repository on GitHub, and those installed from other repositories, with the installed version, the latest release for your system, whether the plugin is enabled and where it came from. The columns are name, installed, latest, enabled, status and source. |
+| `plugins enable NAME...` | Add each plugin to `plugins` in your user configuration file, creating the file if needed. Only that line changes, and comments elsewhere are kept. |
+| `plugins disable NAME...` | Remove each plugin from `plugins`. The program stays installed. |
 
-`--prefix DIR` chooses where installed programs are looked for, `DIR/bin`. The default is `$BLANC_PREFIX`, then `~/.local`. See [Plugins](/plugins).
+`--prefix DIR` chooses where installed programs are looked for, `DIR/bin`. The default is `$BLANC_PREFIX`, then `~/.local`. `enable` and `disable` edit only the `plugins` line of the user configuration file. When that line cannot be edited safely, for example because the list holds a comment, the command changes nothing and says to edit it by hand. See [Plugins](/plugins).
 
 ## Settings
 
@@ -172,6 +174,7 @@ blanc item done 12
 blanc watch Work
 
 blanc plugins
+blanc plugins disable claude
 
 blanc --store-opt path=/tmp/test.db list ls
 ```
