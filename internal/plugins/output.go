@@ -98,10 +98,14 @@ type loggedReports struct {
 	ctx   context.Context
 	log   *slog.Logger
 	attrs []any
+	relay func(text string)
 }
 
 func (r loggedReports) report(text string) {
 	r.log.DebugContext(r.ctx, "plugin reported progress", append(r.attrs, "progress", text)...)
+	if r.relay != nil {
+		r.relay(text)
+	}
 }
 
 func (r loggedReports) drop(value json.RawMessage) {

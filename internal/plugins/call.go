@@ -11,18 +11,21 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/zion-off/blanc/internal/app"
 )
 
 var errClosed = errors.New("plugins are closed")
 
 type exchange struct {
-	verb   string
-	action string
-	input  any
-	limit  time.Duration
-	since  time.Time
-	decode func(value []byte) ([]any, error)
-	attrs  []any
+	verb     string
+	action   string
+	input    any
+	limit    time.Duration
+	since    time.Time
+	decode   func(value []byte) ([]any, error)
+	progress func(text string)
+	attrs    []any
 }
 
 func (x exchange) args() []string {
@@ -75,7 +78,7 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	}
 	callCtx, cancel := context.WithDeadline(ctx, since.Add(x.limit))
 	defer cancel()
-	out := newOutput(stdoutLimit, loggedReports{ctx: ctx, log: p.log, attrs: slices.Clip(attrs)})
+	out := newOutput(stdoutLimit, loggedReports{ctx: ctx, log: p.log, attrs: slices.Clip(attrs), relay: x.progress})
 	res, err := p.exec.execute(callCtx, invocation{path: p.path, args: x.args(), stdin: stdin, env: p.env, stdout: out})
 	value, decodeErr := out.close()
 	attrs = append(attrs, "limit", x.limit, "duration", time.Since(started), "exit_code", res.exitCode)
@@ -139,6 +142,10 @@ func failureOf(ctx, callCtx context.Context, limit time.Duration, res result, er
 		return outcomeFailed, fmt.Sprintf("exited with status %d", res.exitCode)
 	}
 	return outcomeFailed, err.Error()
+}
+
+func (p *plugin) relay(ctx context.Context) func(string) {
+	return func(text string) { app.ReportProgress(ctx, app.Report{Source: p.spec.Name, Text: text}) }
 }
 
 func (p *plugin) failure(res result, reason string) error {

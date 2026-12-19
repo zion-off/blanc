@@ -50,10 +50,11 @@ func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string)
 	}
 	var kept []app.Suggestion
 	err := p.call(ctx, exchange{
-		verb:  "suggest",
-		limit: p.spec.MenuTimeout(),
-		since: started,
-		input: suggestInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject), Query: query},
+		verb:     "suggest",
+		limit:    p.spec.MenuTimeout(),
+		since:    started,
+		input:    suggestInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject), Query: query},
+		progress: p.relay(ctx),
 		decode: func(value []byte) ([]any, error) {
 			var out struct {
 				Suggestions []offeredSuggestion `json:"suggestions"`
