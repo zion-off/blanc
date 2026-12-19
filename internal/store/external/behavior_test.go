@@ -299,7 +299,7 @@ func TestConcurrentCalls(t *testing.T) {
 	t.Cleanup(func() { st.Close() })
 
 	ctx := context.Background()
-	list, _ := domain.NewList("busy", "", time.Now())
+	list, _ := domain.NewList("busy", "", domain.UserAuthor, time.Now())
 	if err := st.Lists().Create(ctx, &list); err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +312,7 @@ func TestConcurrentCalls(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := range perWorker {
-				item, err := domain.NewItem(list.ID, domain.ItemDraft{Title: fmt.Sprintf("w%d-%d", w, i)}, fmt.Sprintf("a%d%02d", w, i), time.Now())
+				item, err := domain.NewItem(list.ID, domain.ItemDraft{Title: fmt.Sprintf("w%d-%d", w, i)}, fmt.Sprintf("a%d%02d", w, i), domain.UserAuthor, time.Now())
 				if err != nil {
 					errs <- err
 					continue
@@ -408,7 +408,7 @@ func TestRegistryDiscoversBackendOnPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open discovered backend: %v", err)
 	}
-	list, _ := domain.NewList("via path", "", time.Now())
+	list, _ := domain.NewList("via path", "", domain.UserAuthor, time.Now())
 	if err := st.Lists().Create(context.Background(), &list); err != nil || list.ID == 0 {
 		t.Errorf("create through discovered backend: %v", err)
 	}

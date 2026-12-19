@@ -66,7 +66,7 @@ func (a rankAllocator) spreadTie(ctx context.Context, listID int64, all []domain
 	for _, i := range orderPreservingWrites(keys, tie) {
 		it := group[i]
 		next := it
-		next.Place(it.ListID, keys[i], now)
+		next.Rerank(keys[i], now)
 		if err := a.items.Update(ctx, next, it.UpdatedAt); err != nil {
 			if errors.Is(err, domain.ErrNotFound) && it.ID != anchorID {
 				return domain.Conflict("item", strconv.FormatInt(it.ID, 10))

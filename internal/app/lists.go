@@ -9,23 +9,17 @@ import (
 )
 
 type Lists struct {
-	repo  ListRepository
-	clock Clock
-	sink  EventSink
-	log   *slog.Logger
+	repo ListRepository
+	rec  Recorder
+	log  *slog.Logger
 }
 
-func NewLists(repo ListRepository, clock Clock, sink EventSink, log *slog.Logger) *Lists {
-	return &Lists{repo: repo, clock: clock, sink: sink, log: log.With("component", "lists")}
-}
-
-func (s *Lists) publish(ctx context.Context, e domain.Event) {
-	e.At = s.clock.Now()
-	s.sink.Publish(ctx, e)
+func NewLists(repo ListRepository, rec Recorder, log *slog.Logger) *Lists {
+	return &Lists{repo: repo, rec: rec, log: log.With("component", "lists")}
 }
 
 func (s *Lists) Create(ctx context.Context, name, assignee string) (domain.List, error) {
-	list, err := domain.NewList(name, assignee, s.clock.Now())
+	list, err := domain.NewList(name, assignee, s.rec.Author(), s.rec.Now())
 	if err != nil {
 		return domain.List{}, failed(ctx, s.log, "create list", err, "name", name)
 	}
@@ -33,7 +27,7 @@ func (s *Lists) Create(ctx context.Context, name, assignee string) (domain.List,
 		return domain.List{}, failed(ctx, s.log, "create list", err, "name", list.Name)
 	}
 	s.log.InfoContext(ctx, "list created", "list_id", list.ID, "name", list.Name, "assignee", list.Assignee)
-	s.publish(ctx, domain.Event{Name: domain.EventListCreated, List: &list})
+	s.rec.Publish(ctx, domain.Event{Name: domain.EventListCreated, List: &list})
 	return list, nil
 }
 
@@ -78,13 +72,13 @@ func (s *Lists) Summaries(ctx context.Context) ([]domain.ListSummary, error) {
 
 func (s *Lists) Update(ctx context.Context, id int64, patch domain.ListPatch) (domain.List, error) {
 	list, _, err := s.modify(ctx, "update list", id, func(l *domain.List) (bool, error) {
-		return true, l.Apply(patch, s.clock.Now())
+		return true, l.Apply(patch, s.rec.Author(), s.rec.Now())
 	})
 	if err != nil {
 		return domain.List{}, failed(ctx, s.log, "update list", err, "list_id", id)
 	}
 	s.log.InfoContext(ctx, "list updated", "list_id", list.ID, "name", list.Name, "assignee", list.Assignee)
-	s.publish(ctx, domain.Event{Name: domain.EventListUpdated, List: &list})
+	s.rec.Publish(ctx, domain.Event{Name: domain.EventListUpdated, List: &list})
 	return list, nil
 }
 
@@ -93,7 +87,7 @@ func (s *Lists) SetArchived(ctx context.Context, id int64, archived bool) (domai
 		if l.Archived == archived {
 			return false, nil
 		}
-		l.SetArchived(archived, s.clock.Now())
+		l.SetArchived(archived, s.rec.Author(), s.rec.Now())
 		return true, nil
 	})
 	if err != nil {
@@ -107,7 +101,7 @@ func (s *Lists) SetArchived(ctx context.Context, id int64, archived bool) (domai
 		event = domain.EventListArchived
 	}
 	s.log.InfoContext(ctx, "list archive state changed", "list_id", list.ID, "name", list.Name, "archived", archived)
-	s.publish(ctx, domain.Event{Name: event, List: &list})
+	s.rec.Publish(ctx, domain.Event{Name: event, List: &list})
 	return list, nil
 }
 
@@ -144,6 +138,6 @@ func (s *Lists) Delete(ctx context.Context, id int64) error {
 		return failed(ctx, s.log, "delete list", err, "list_id", id)
 	}
 	s.log.InfoContext(ctx, "list deleted", "list_id", id, "name", list.Name)
-	s.publish(ctx, domain.Event{Name: domain.EventListDeleted, List: &list})
+	s.rec.Publish(ctx, domain.Event{Name: domain.EventListDeleted, List: &list})
 	return nil
 }

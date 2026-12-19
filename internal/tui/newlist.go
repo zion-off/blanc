@@ -55,7 +55,7 @@ func (f *newListField) text() (before, after string) {
 }
 
 func validateListName(name string, active, archived []domain.ListSummary) error {
-	if _, err := domain.NewList(name, "", time.Time{}); err != nil {
+	if _, err := domain.NewList(name, "", domain.UserAuthor, time.Time{}); err != nil {
 		return err
 	}
 	name = strings.TrimSpace(name)

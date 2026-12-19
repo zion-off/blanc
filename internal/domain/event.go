@@ -28,6 +28,7 @@ func EventNames() []string {
 type Event struct {
 	Name           string
 	At             time.Time
+	Author         Author
 	List           *List
 	Item           *Item
 	Status         *Status

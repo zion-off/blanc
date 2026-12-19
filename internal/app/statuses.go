@@ -8,18 +8,17 @@ import (
 )
 
 type Statuses struct {
-	repo  StatusRepository
-	clock Clock
-	sink  EventSink
-	log   *slog.Logger
+	repo StatusRepository
+	rec  Recorder
+	log  *slog.Logger
 }
 
-func NewStatuses(repo StatusRepository, clock Clock, sink EventSink, log *slog.Logger) *Statuses {
-	return &Statuses{repo: repo, clock: clock, sink: sink, log: log.With("component", "statuses")}
+func NewStatuses(repo StatusRepository, rec Recorder, log *slog.Logger) *Statuses {
+	return &Statuses{repo: repo, rec: rec, log: log.With("component", "statuses")}
 }
 
 func (s *Statuses) publish(ctx context.Context, name string, status domain.Status) {
-	s.sink.Publish(ctx, domain.Event{Name: name, At: s.clock.Now(), Status: &status})
+	s.rec.Publish(ctx, domain.Event{Name: name, Status: &status})
 }
 
 func (s *Statuses) All(ctx context.Context) ([]domain.Status, error) {

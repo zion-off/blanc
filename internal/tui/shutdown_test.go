@@ -232,7 +232,7 @@ func TestOperations_WaitCoversArchiveAndUnarchive(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			be := threeLists()
 			id := be.lists[0].ID
-			be.lists[0].SetArchived(!tc.archived, testTime)
+			be.lists[0].SetArchived(!tc.archived, domain.UserAuthor, testTime)
 			gate := gatedArchive{ListService: listAdapter{be}, release: make(chan struct{})}
 			ops := &operations{ctx: context.Background(), lists: gate, log: discardLog()}
 			tc.start(ops, id)

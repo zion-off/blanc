@@ -29,7 +29,7 @@ func testItemRules(t *testing.T, connect Connect) {
 	t.Cleanup(func() { st.Close() })
 	list := newList(t, st, "Work")
 
-	stray, err := domain.NewItem(list.ID, domain.ItemDraft{Title: "stray", Status: "no-such-status"}, "a0", epoch)
+	stray, err := domain.NewItem(list.ID, domain.ItemDraft{Title: "stray", Status: "no-such-status"}, "a0", domain.UserAuthor, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func testItemRules(t *testing.T, connect Connect) {
 	readAt := item.UpdatedAt
 	later := epoch.Add(time.Hour)
 	title := "renamed"
-	if err := item.Apply(domain.ItemPatch{Title: &title}, later); err != nil {
+	if err := item.Apply(domain.ItemPatch{Title: &title}, domain.UserAuthor, later); err != nil {
 		t.Fatal(err)
 	}
 	item.CreatedAt = later

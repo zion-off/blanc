@@ -24,6 +24,7 @@ type ItemDraft struct {
 	Notes    string
 	Status   string
 	Assignee string
+	Meta     Meta
 }
 
 type ItemPatch struct {
@@ -31,6 +32,11 @@ type ItemPatch struct {
 	Notes    *string
 	Status   *string
 	Assignee *string
+	Meta     MetaPatch
+}
+
+func (p ItemPatch) Empty() bool {
+	return p.Title == nil && p.Notes == nil && p.Status == nil && p.Assignee == nil && p.Meta.Empty()
 }
 
 type ItemFilter struct {
@@ -39,21 +45,22 @@ type ItemFilter struct {
 	Text     string
 }
 
-func NewItem(listID int64, draft ItemDraft, rank string, now time.Time) (Item, error) {
+func NewItem(listID int64, draft ItemDraft, rank string, by Author, now time.Time) (Item, error) {
 	status := strings.TrimSpace(draft.Status)
 	if status == "" {
 		status = StatusTodo
 	}
 	it := Item{ListID: listID, Rank: rank}
-	patch := ItemPatch{Title: &draft.Title, Notes: &draft.Notes, Status: &status, Assignee: &draft.Assignee}
-	if err := it.Apply(patch, now); err != nil {
+	patch := ItemPatch{Title: &draft.Title, Notes: &draft.Notes, Status: &status, Assignee: &draft.Assignee, Meta: MetaPatch{Set: draft.Meta}}
+	if err := it.Apply(patch, by, now); err != nil {
 		return Item{}, err
 	}
+	it.create(by)
 	it.CreatedAt, it.UpdatedAt = now, now
 	return it, nil
 }
 
-func (it *Item) Apply(p ItemPatch, now time.Time) error {
+func (it *Item) Apply(p ItemPatch, by Author, now time.Time) error {
 	next := *it
 	if p.Title != nil {
 		title, err := singleLine("title", *p.Title, MaxTitleLen, true)
@@ -82,12 +89,21 @@ func (it *Item) Apply(p ItemPatch, now time.Time) error {
 		}
 		next.Assignee = assignee
 	}
+	if err := next.amend(p.Meta, by); err != nil {
+		return err
+	}
 	next.UpdatedAt = revised(it.UpdatedAt, now)
 	*it = next
 	return nil
 }
 
-func (it *Item) Place(listID int64, rank string, now time.Time) {
+func (it *Item) Rerank(rank string, now time.Time) {
+	it.Rank = rank
+	it.UpdatedAt = revised(it.UpdatedAt, now)
+}
+
+func (it *Item) Place(listID int64, rank string, by Author, now time.Time) {
 	it.ListID, it.Rank = listID, rank
+	it.touch(by)
 	it.UpdatedAt = revised(it.UpdatedAt, now)
 }

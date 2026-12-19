@@ -67,7 +67,7 @@ func capturingLogger() (*slog.Logger, *syncBuffer) {
 
 func newList(t *testing.T) domain.List {
 	t.Helper()
-	l, err := domain.NewList("restart", "", time.Now())
+	l, err := domain.NewList("restart", "", domain.UserAuthor, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

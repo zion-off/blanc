@@ -37,12 +37,12 @@ func testConflicts(t *testing.T, connect Connect) {
 	stale := list.UpdatedAt
 	renamed, assignee := "Office", "sam"
 	theirs := list
-	theirs.Apply(domain.ListPatch{Name: &renamed}, epoch.Add(time.Minute))
+	theirs.Apply(domain.ListPatch{Name: &renamed}, domain.UserAuthor, epoch.Add(time.Minute))
 	if err := second.Lists().Update(ctx, theirs, stale); err != nil {
 		t.Fatalf("list update with the read updated_at: %v", err)
 	}
 	ours := list
-	ours.Apply(domain.ListPatch{Assignee: &assignee}, epoch.Add(time.Minute))
+	ours.Apply(domain.ListPatch{Assignee: &assignee}, domain.UserAuthor, epoch.Add(time.Minute))
 	if err := first.Lists().Update(ctx, ours, stale); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("list update with a stale updated_at: got %v, want ErrConflict", err)
 	}
@@ -59,12 +59,12 @@ func testConflicts(t *testing.T, connect Connect) {
 	stale = item.UpdatedAt
 	done, title := domain.StatusDone, "renamed task"
 	theirItem := item
-	theirItem.Apply(domain.ItemPatch{Status: &done}, epoch.Add(time.Minute))
+	theirItem.Apply(domain.ItemPatch{Status: &done}, domain.UserAuthor, epoch.Add(time.Minute))
 	if err := second.Items().Update(ctx, theirItem, stale); err != nil {
 		t.Fatalf("item update with the read updated_at: %v", err)
 	}
 	ourItem := item
-	ourItem.Apply(domain.ItemPatch{Title: &title}, epoch.Add(time.Minute))
+	ourItem.Apply(domain.ItemPatch{Title: &title}, domain.UserAuthor, epoch.Add(time.Minute))
 	if err := first.Items().Update(ctx, ourItem, stale); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("item update with a stale updated_at: got %v, want ErrConflict", err)
 	}
@@ -76,7 +76,7 @@ func testConflicts(t *testing.T, connect Connect) {
 		t.Fatal(err)
 	}
 	readAt := fresh.UpdatedAt
-	fresh.Apply(domain.ItemPatch{Title: &title}, epoch.Add(time.Minute))
+	fresh.Apply(domain.ItemPatch{Title: &title}, domain.UserAuthor, epoch.Add(time.Minute))
 	if err := first.Items().Update(ctx, fresh, readAt); err != nil {
 		t.Errorf("item update after re-reading: %v", err)
 	}
