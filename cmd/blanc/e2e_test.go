@@ -55,7 +55,12 @@ func newSandbox(t *testing.T) *sandbox {
 func (s *sandbox) command(args ...string) *exec.Cmd {
 	cmd := exec.Command(binary, args...)
 	cmd.Dir = s.work
-	cmd.Env = []string{
+	cmd.Env = s.env()
+	return cmd
+}
+
+func (s *sandbox) env() []string {
+	return []string{
 		"HOME=" + s.home,
 		"PATH=" + os.Getenv("PATH"),
 		"TERM=dumb",
@@ -64,7 +69,6 @@ func (s *sandbox) command(args ...string) *exec.Cmd {
 		"XDG_STATE_HOME=" + filepath.Join(s.home, "state"),
 		"BLANC_STORE_PATH=" + s.db,
 	}
-	return cmd
 }
 
 func (s *sandbox) run(stdin string, args ...string) (stdout, stderr string, code int) {
