@@ -24,14 +24,21 @@ func metaAttrs(p domain.MetaPatch) []any {
 }
 
 func failed(ctx context.Context, log *slog.Logger, op string, err error, attrs ...any) error {
-	level := slog.LevelError
-	if errors.Is(err, domain.ErrNotFound) || errors.Is(err, domain.ErrInvalid) ||
-		errors.Is(err, domain.ErrAlreadyExists) || errors.Is(err, domain.ErrInUse) ||
-		errors.Is(err, domain.ErrConflict) {
-		level = slog.LevelWarn
-	}
-	log.Log(ctx, level, op+" failed", append(attrs, "error", err)...)
+	log.Log(ctx, failureLevel(err), op+" failed", append(attrs, "error", err)...)
 	return err
+}
+
+func failureLevel(err error) slog.Level {
+	var refused *RefusedError
+	switch {
+	case errors.Is(err, context.Canceled):
+		return slog.LevelInfo
+	case errors.Is(err, domain.ErrNotFound), errors.Is(err, domain.ErrInvalid),
+		errors.Is(err, domain.ErrAlreadyExists), errors.Is(err, domain.ErrInUse),
+		errors.Is(err, domain.ErrConflict), errors.As(err, &refused):
+		return slog.LevelWarn
+	}
+	return slog.LevelError
 }
 
 func retryOnConflict(ctx context.Context, log *slog.Logger, op string, attempt func() error, attrs ...any) error {

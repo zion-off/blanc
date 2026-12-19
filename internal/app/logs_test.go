@@ -10,6 +10,7 @@ import (
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/testsupport"
 )
 
 func loggedServices(t *testing.T, opts ...app.Option) (*app.Services, *bytes.Buffer) {
@@ -91,5 +92,31 @@ func TestLogs_NameTheMetadataKeysOfAnUpdateButNeverTheValues(t *testing.T) {
 		if strings.Contains(out, secret) {
 			t.Errorf("logs leak the metadata value %q:\n%s", secret, out)
 		}
+	}
+}
+
+func TestLogs_ARefusalIsAWarningAndACancelledCheckIsNotAnError(t *testing.T) {
+	cases := []struct {
+		name    string
+		arrange func(t *testing.T, c *testsupport.Checker) context.Context
+		line    string
+	}{
+		{"refused", refusedByClaude, `level=WARN msg="update item failed"`},
+		{"cancelled", cancelledWhileChecking, `level=INFO msg="update item failed"`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			checker := &testsupport.Checker{}
+			svc, logs := loggedServices(t, app.WithChangeChecker(checker))
+			list, _ := svc.Lists.Create(context.Background(), "Work", "")
+			item := addItems(t, svc, list.ID, "a")[0]
+			title := "b"
+			if _, err := svc.Items.Update(tc.arrange(t, checker), item.ID, domain.ItemPatch{Title: &title}); err == nil {
+				t.Fatal("the update was saved")
+			}
+			if !strings.Contains(logs.String(), tc.line) {
+				t.Errorf("log lacks %s:\n%s", tc.line, logs)
+			}
+		})
 	}
 }
