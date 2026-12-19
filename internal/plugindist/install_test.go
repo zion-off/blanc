@@ -214,3 +214,34 @@ func TestInstaller_CancellationStopsTheInstall(t *testing.T) {
 		t.Errorf("directory holds %d entries, want none", len(entries))
 	}
 }
+
+func TestInstaller_InstallsFromAPrivateRepositoryWithAToken(t *testing.T) {
+	const repo = "acme/private-plugin"
+	f := newFakeGitHub(t)
+	name, data := pluginArchive(t, "claude", "0.1.0", "linux", "amd64", stubProgram("0.1.0"))
+	f.publishIn(repo, "v0.1.0", map[string][]byte{name: data})
+	f.private[repo] = true
+	endpoint := f.endpoint().WithRepo(repo)
+
+	if _, err := NewReleaseClient(endpoint, quietLog()).Releases(context.Background()); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Fatalf("without a token err = %v, want a 404", err)
+	}
+
+	endpoint.Fallback = func(context.Context) string { return "from-gh" }
+	list, err := NewReleaseClient(endpoint, quietLog()).Releases(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog := Catalog(list.Releases, "linux", "amd64")
+	if len(catalog) != 1 {
+		t.Fatalf("catalog = %v", catalog)
+	}
+	installer := NewInstaller(NewDownloader(endpoint, quietLog()), quietLog())
+	path, err := installer.Install(context.Background(), catalog[0], t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode()&0o111 == 0 {
+		t.Fatalf("installed program = %v, %v", info, err)
+	}
+}

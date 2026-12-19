@@ -16,8 +16,9 @@ const (
 )
 
 type Asset struct {
-	Name string `json:"name"`
-	URL  string `json:"browser_download_url"`
+	Name   string `json:"name"`
+	URL    string `json:"browser_download_url"`
+	APIURL string `json:"url"`
 }
 
 type Release struct {
@@ -85,5 +86,19 @@ func (c *ReleaseClient) page(ctx context.Context, page int, token string) ([]Rel
 	if err := json.NewDecoder(resp.Body).Decode(&batch); err != nil {
 		return nil, err
 	}
+	if token != "" {
+		c.useAPIAssets(batch)
+	}
 	return batch, nil
+}
+
+func (c *ReleaseClient) useAPIAssets(releases []Release) {
+	prefix := fmt.Sprintf("%s/repos/%s/releases/assets/", c.endpoint.api(), c.endpoint.repo())
+	for i := range releases {
+		for j := range releases[i].Assets {
+			if asset := &releases[i].Assets[j]; hasPrefixFold(asset.APIURL, prefix) {
+				asset.URL = asset.APIURL
+			}
+		}
+	}
 }
