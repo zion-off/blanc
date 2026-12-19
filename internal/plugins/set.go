@@ -21,6 +21,7 @@ type Settings struct {
 
 type Set struct {
 	plugins []*plugin
+	log     *slog.Logger
 	pending sync.WaitGroup
 }
 
@@ -31,7 +32,7 @@ func NewSet(specs []Spec, settings Settings, log *slog.Logger) *Set {
 func newSet(specs []Spec, settings Settings, log *slog.Logger, exec executor, lookPath func(string) (string, error)) *Set {
 	log = log.With("component", "plugins")
 	cache := newCache(settings.StateDir, log)
-	set := &Set{plugins: make([]*plugin, 0, len(specs))}
+	set := &Set{plugins: make([]*plugin, 0, len(specs)), log: log}
 	for _, spec := range specs {
 		p := &plugin{spec: spec, exec: exec, cache: cache, log: log, env: callEnv(spec.Name, settings.Env), pending: &set.pending}
 		p.path, p.missing = lookPath(spec.Program())

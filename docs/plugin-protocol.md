@@ -48,7 +48,7 @@ Every call's JSON has `protocol_version` (`1`), except `describe`, which has no 
 | --- | --- | --- | --- |
 | `describe` | blanc needs to know what the plugin is and which events it wants, and the cached answer is missing or out of date. | nothing | `{protocol_version?, version?, subscribe?: [event name]}` |
 | `suggest` | The user opens the assignee menu. Asked of every plugin. | `{subject, query}` | `{suggestions: [{id, label?, detail?}]}` |
-| `event` | An item or list changes and the plugin owns the assignee before or after. | `Event` | nothing |
+| `event` | An item or list changes and the plugin owns its assignee before or after, or an event the plugin subscribed to happens. | `Event` | nothing |
 | `actions` | The user opens the actions menu on something the plugin owns. | `{subject}` | `{actions: [{id, label, input?: {prompt, default?}}]}` |
 | `run ACTION` | The user picks one of the plugin's actions. | `{subject, input?}` | `{message?}` |
 
@@ -81,12 +81,17 @@ The payload has the keys of a [hook](/hooks) payload, plus:
  "protocol_version":1}
 ```
 
-- `before` holds the item or list as it was, for updates, status changes and moves. It is absent for created and deleted events.
+- `before` holds the item or list as it was, for updates, status changes, moves, archiving and unarchiving. It is absent for created and deleted events.
 - `changed` lists the fields that differ: `title`, `notes`, `status`, `assignee`, `list_id`, `rank`, `name`, `archived`, `meta`. The plugin does not compare the records itself.
 - `assignee_id` and `before_assignee_id` are the ids the plugin owns on the new and old record, or empty. Assigning to the plugin is `before_assignee_id == ""` with `assignee_id != ""`. Reassigning away from it is the reverse. Both are empty in an event the plugin receives only because it subscribed.
 - There is no separate event for assigning. It is an `item.updated` or `list.updated` with `assignee` in `changed`.
+- A status change sends `item.updated` and then `item.status_changed`, both with `status` in `changed`. A plugin should act on one of them.
 
 blanc sends an event to the plugin that owns the assignee on the new record and to the one that owns it on the old record. It also sends an event whose name the plugin has subscribed to, whoever owns the record. Only the assignee of the record itself counts: a change to an item is not sent to the owner of the item's list. A plugin that wants the changes of a list it owns subscribes to `list.updated` and `item.created`, and reads the rest with the `blanc` command. Anything that wants every event, such as a notifier, is a [hook](/hooks).
+
+A plugin is not told about its own changes. An event whose author is `plugin:NAME` is not sent to the plugin `NAME`. An event whose author is the assignee of the record after the change is not sent to the plugin that owns that assignee, because that is an agent editing its own item. An agent that hands its item to someone else is still told, with `before_assignee_id` set. Other plugins that subscribed to the event still receive it.
+
+Events are delivered like hooks: after the change is saved, in the process that made the change, at most once, and never blocking the command. A plugin receives its events one at a time, in the order they happened. Each `event` call is bounded by the plugin's `timeout` (30s by default) and is killed with its whole process group, or its whole process tree on Windows, when the time runs out. Closing blanc waits for the events that are running or still queued. When blanc is interrupted, for example with Ctrl-C, the queued ones are skipped and logged.
 
 ### Describing the plugin
 
