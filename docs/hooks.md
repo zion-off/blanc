@@ -59,7 +59,7 @@ The command runs through `sh -c` (`cmd /C` on Windows). The event is written to 
 
 The JSON on standard input has the keys `event`, `time`, `author`, and one of `list`, `item` or `status`. A list or item also has `created_by`, `updated_by` and `meta`, the object of metadata keys, which is `{}` when there are none. The payload has `previous_status` and `previous_list_id` when they apply.
 
-```
+```json
 {"event":"item.status_changed","time":"2026-03-04T05:06:07Z","author":"user",
  "item":{"id":12,"list_id":1,"title":"Write the report","status":"done",
          "meta":{},"created_by":"user","updated_by":"user", ...},

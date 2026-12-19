@@ -52,7 +52,7 @@ Every call's JSON has `protocol_version` (`1`), except `describe`, which has no 
 | `actions` | The user opens the actions menu on something the plugin owns. | `{subject}` | `{actions: [{id, label, input?: {prompt, default?}}]}` |
 | `run ACTION` | The user picks one of the plugin's actions. | `{subject, input?}` | `{message?}` |
 
-```
+```text
 Item     {id, list_id, title, notes, status, assignee, rank, meta, created_by, updated_by, created_at, updated_at}
 List     {id, name, assignee, archived, meta, created_by, updated_by, created_at, updated_at}
 Subject  {kind: "item", item: Item, assignee_id} | {kind: "list", list: List, assignee_id}
@@ -73,7 +73,7 @@ Subject  {kind: "item", item: Item, assignee_id} | {kind: "list", list: List, as
 
 The payload has the keys of a [hook](/hooks) payload, plus:
 
-```
+```json
 {"event":"item.updated","time":"2026-03-04T05:06:07Z","author":"user",
  "item":{"id":12,"list_id":1,"title":"Write the report","assignee":"claude:abc", ...},
  "before":{"item":{"id":12,"list_id":1,"title":"Write the report","assignee":"", ...}},
@@ -98,7 +98,7 @@ Events are delivered like hooks: after the change is saved, in the process that 
 
 `describe` is how a plugin says what it is. Every field is optional:
 
-```
+```json
 {"protocol_version":1,"version":"0.3.1","subscribe":["list.updated","item.created"]}
 ```
 

@@ -25,7 +25,7 @@ Prefer an external program unless the store has to be part of the `blanc` binary
 3. Put the program on `PATH` as `blanc-store-NAME`, or point `store.NAME.command` at it.
 4. Test it:
 
-```
+```sh
 blanc-store-check ./blanc-store-yours
 blanc-store-check --option dsn=postgres://localhost/test ./blanc-store-yours
 ```
