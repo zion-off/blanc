@@ -5,12 +5,14 @@ import (
 	"context"
 	"os"
 	"time"
+
+	"github.com/zion-off/blanc/internal/proc"
 )
 
 const (
-	EnvInHook     = "BLANC_IN_HOOK"
-	outputLimit   = 16 << 10
-	killWaitDelay = 2 * time.Second
+	EnvInHook   = "BLANC_IN_HOOK"
+	outputLimit = 16 << 10
+	waitDelay   = 2 * time.Second
 )
 
 type Result struct {
@@ -28,24 +30,9 @@ func (ShellExecutor) Execute(ctx context.Context, command string, stdin []byte, 
 	cmd := shellCommand(ctx, command)
 	cmd.Env = append(os.Environ(), env...)
 	cmd.Stdin = bytes.NewReader(stdin)
-	out := &limitedBuffer{limit: outputLimit}
+	out := proc.NewBuffer(outputLimit)
 	cmd.Stdout, cmd.Stderr = out, out
-	cmd.WaitDelay = killWaitDelay
-	killProcessGroup(cmd)
+	proc.Contain(cmd, waitDelay)
 	err := cmd.Run()
 	return Result{Output: out.String(), ExitCode: cmd.ProcessState.ExitCode()}, err
 }
-
-type limitedBuffer struct {
-	buf   bytes.Buffer
-	limit int
-}
-
-func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if room := b.limit - b.buf.Len(); room > 0 {
-		b.buf.Write(p[:min(room, len(p))])
-	}
-	return len(p), nil
-}
-
-func (b *limitedBuffer) String() string { return b.buf.String() }
