@@ -37,7 +37,19 @@ func (v *cardView) panelWidth() int { return v.rect.w - v.inspectorW }
 
 func (v *cardView) hasInspector() bool { return v.inspectorW > 0 }
 
-func (v *cardView) divider() string { return v.t.paint(v.t.line, v.t.card, 0, "│") }
+func (v *cardView) dividerHot() bool {
+	if v.drag.resizingInspector() {
+		return v.drag.list == v.c.list.ID
+	}
+	return v.hover.kind == hitInspectorDivider && v.hover.list == v.c.list.ID
+}
+
+func (v *cardView) divider() string {
+	if v.dividerHot() {
+		return v.t.paint(v.t.accent, v.t.card, attrBold, "┃")
+	}
+	return v.t.paint(v.t.line, v.t.card, 0, "│")
+}
 
 func (v *cardView) blankInspector() string {
 	var side ln
@@ -440,6 +452,12 @@ func (v *cardView) filterField(l *ln, cw int) {
 	l.put(t, t.dim, t.card, 0, count)
 }
 
+func (v *cardView) emitDivider() {
+	if v.hasInspector() {
+		v.emit(rect{v.panelWidth(), 0, 1, v.rect.h}, hitTarget{kind: hitInspectorDivider, list: v.c.list.ID})
+	}
+}
+
 func (v *cardView) emitHits() {
 	w, id := v.rect.w, v.c.list.ID
 	pw := v.panelWidth()
@@ -480,6 +498,7 @@ func (v *cardView) emitHits() {
 	if v.c.query != "" && !v.c.filtering {
 		v.emit(rect{end - 2, fy, 3, 1}, hitTarget{kind: hitFilterClear, list: id})
 	}
+	v.emitDivider()
 	for _, h := range v.late {
 		v.emit(h.area, h.target)
 	}
