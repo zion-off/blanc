@@ -1,6 +1,11 @@
 package tui
 
-import "strings"
+import (
+	"slices"
+	"strings"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
 
 const (
 	inspectorMaxTitle = 5
@@ -23,6 +28,30 @@ func (v *cardView) editHint() string {
 		}
 	}
 	return "Edit: " + strings.Join(parts, " · ")
+}
+
+type inspectorRow struct {
+	label string
+	value string
+}
+
+func authorshipRows(it domain.Item) []inspectorRow {
+	var rows []inspectorRow
+	if !it.CreatedBy.IsZero() {
+		rows = append(rows, inspectorRow{"created by", it.CreatedBy.String()})
+	}
+	if !it.UpdatedBy.IsZero() {
+		rows = append(rows, inspectorRow{"updated by", it.UpdatedBy.String()})
+	}
+	return rows
+}
+
+func metadataRows(meta domain.Meta) []inspectorRow {
+	rows := make([]inspectorRow, 0, len(meta))
+	for _, key := range meta.Keys() {
+		rows = append(rows, inspectorRow{key, meta[key]})
+	}
+	return rows
 }
 
 func (v *cardView) inspectorLines(n int) []string {
@@ -56,6 +85,9 @@ func (v *cardView) inspectorLines(n int) []string {
 				value(l)
 			})
 		}
+		plain := func(value string) func(l *ln) {
+			return func(l *ln) { l.put(t, t.text, t.card, 0, fit(value, cw-inspectorLabelW)) }
+		}
 		statusRow = len(rows)
 		hovered := v.hover.kind == hitInspectorStatus && v.hover.list == v.c.list.ID
 		sfg, sa := t.hoverText(t.statusColor(st), hovered)
@@ -64,9 +96,12 @@ func (v *cardView) inspectorLines(n int) []string {
 		if it.Assignee != "" {
 			who = "@" + it.Assignee
 		}
-		kv("assignee", func(l *ln) { l.put(t, t.text, t.card, 0, fit(who, cw-inspectorLabelW)) })
+		kv("assignee", plain(who))
 		kv("updated", func(l *ln) { l.put(t, t.text, t.card, 0, updatedLabel(v.now, it.UpdatedAt)) })
-		kv("list", func(l *ln) { l.put(t, t.text, t.card, 0, fit(v.c.list.Name, cw-inspectorLabelW)) })
+		kv("list", plain(v.c.list.Name))
+		for _, row := range slices.Concat(authorshipRows(it), metadataRows(it.Meta)) {
+			kv(row.label, plain(row.value))
+		}
 		blank()
 		add(func(l *ln) { l.put(t, t.line, t.card, 0, strings.Repeat("─", cw)) })
 		if strings.TrimSpace(it.Notes) == "" {

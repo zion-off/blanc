@@ -4,7 +4,18 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/zion-off/blanc/internal/domain"
 )
+
+func author(t *testing.T, raw string) domain.Author {
+	t.Helper()
+	a, err := domain.ParseAuthor(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
 
 func TestMaximize_ZTogglesAndEscRestores(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
@@ -51,6 +62,66 @@ func TestMaximize_InspectorHiddenOnNarrowTerminals(t *testing.T) {
 		t.Fatalf("inspector must be hidden below %d columns:\n%s", inspectorMin, h.screen())
 	}
 	h.requireText("w1")
+}
+
+func TestMaximize_InspectorShowsAuthorshipAndSortedMetadata(t *testing.T) {
+	be := threeLists()
+	be.items[0].CreatedBy = author(t, "alex")
+	be.items[0].UpdatedBy = author(t, "ci-bot")
+	be.items[0].Meta = domain.Meta{"ticket": "ENG-1", "branch": "main"}
+	h := newHarness(t, be, nil)
+	h.keys("z")
+	for _, want := range []string{"CREATED BY", "alex", "UPDATED BY", "ci-bot", "BRANCH", "main", "TICKET", "ENG-1"} {
+		h.requireText(want)
+	}
+	screen := h.screen()
+	if strings.Index(screen, "BRANCH") > strings.Index(screen, "TICKET") {
+		t.Fatalf("metadata must be sorted by key:\n%s", screen)
+	}
+}
+
+func TestMaximize_InspectorOmitsMetadataRowsWhenThereIsNone(t *testing.T) {
+	be := threeLists()
+	be.items[0].CreatedBy = author(t, "alex")
+	be.items[0].UpdatedBy = author(t, "alex")
+	be.items[1].Meta = domain.Meta{"ticket": "ENG-1"}
+	h := newHarness(t, be, nil)
+	h.keys("z")
+	h.requireText("CREATED BY")
+	if h.contains("TICKET") {
+		t.Fatalf("metadata of another item is shown:\n%s", h.screen())
+	}
+	h.keys("j")
+	h.requireText("TICKET")
+}
+
+func TestMaximize_InspectorTruncatesAuthorshipAndMetadataAtTheMinimumWidth(t *testing.T) {
+	be := threeLists()
+	be.items[0].CreatedBy = author(t, "a-very-long-author-name-indeed")
+	be.items[0].UpdatedBy = author(t, "ci-bot")
+	be.items[0].Meta = domain.Meta{"pipeline.run.identifier": "build-number-123456789-and-more"}
+	width := inspectorMin + 2*gridMarginX
+	h := newHarnessWith(t, be, harnessOpts{width: width, height: 24})
+	h.keys("z")
+	for _, want := range []string{"CREATED BY", "a-very-long-author-…", "PIPELINE.R…", "build-number-123456…"} {
+		h.requireText(want)
+	}
+	for y, line := range splitLines(h.screen()) {
+		if textWidth(line) > width {
+			t.Fatalf("line %d is %d columns wide, over %d: %q", y, textWidth(line), width, line)
+		}
+	}
+}
+
+func TestMaximize_AuthorshipHiddenWithTheInspectorBelowTheMinimumWidth(t *testing.T) {
+	be := threeLists()
+	be.items[0].CreatedBy = author(t, "alex")
+	be.items[0].Meta = domain.Meta{"ticket": "ENG-1"}
+	h := newHarnessWith(t, be, harnessOpts{width: inspectorMin + 2*gridMarginX - 1, height: 24})
+	h.keys("z")
+	if h.contains("CREATED BY") || h.contains("TICKET") {
+		t.Fatalf("authorship shown without the inspector:\n%s", h.screen())
+	}
 }
 
 func TestMaximize_RowsGainAnUpdatedColumn(t *testing.T) {
