@@ -44,7 +44,7 @@ A project-level `.blanc/config.toml` cannot set any option of a backend that is 
 
 Timestamps are RFC 3339 strings in UTC with up to nanosecond precision (`2026-03-04T05:06:07.123456Z`). A backend must keep at least microsecond precision. Identifiers of lists and items are 64-bit integers assigned by the backend.
 
-```
+```text
 List        {id, name, assignee, archived, meta, created_by, updated_by, created_at, updated_at}
 ListSummary List fields plus {open, active, closed}      // item counts by status category
 Item        {id, list_id, title, notes, status, assignee, rank, meta, created_by, updated_by, created_at, updated_at}
@@ -154,7 +154,7 @@ A `Change` has `entity` (`list`, `item` or `status`), `op` (`created`, `updated`
 
 ## Example session
 
-```
+```text
 → {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":1,"client":{"name":"blanc","version":"1.0.0"},"options":{"dsn":"postgres://..."},"builtin_statuses":[{"key":"todo","name":"To do","category":"open","builtin":true,"position":0}]}}
 ← {"jsonrpc":"2.0","id":1,"result":{"protocol_version":1,"name":"postgres","capabilities":{"changes":true}}}
 → {"jsonrpc":"2.0","id":2,"method":"lists.create","params":{"list":{"id":0,"name":"Work","assignee":"","archived":false,"created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
@@ -262,13 +262,13 @@ Save it as `blanc-store-memory` on `PATH` (executable) and run `blanc --backend 
 
 `blanc-store-check` runs blanc's conformance suite against any backend executable. It needs no Go toolchain and no `go test`:
 
-```
+```sh
 blanc-store-check [-v] [--run REGEX] [--option KEY=VALUE]... [--timeout DURATION] COMMAND [ARG]...
 ```
 
 It starts `COMMAND` (with the optional `ARG`s) the way blanc does, once per connection, and runs every case from `internal/store/storetest` through it: lists, items, statuses, moving items between lists, text search, Unicode case folding, stale writes, the change feed (that case opens two connections to one store, so it exercises two processes sharing data) and the remaining rules above: item rules, list order, deleting a missing status, the destination list of a move, duplicate subscription ids, and several processes starting at once against a store that already has the built-in statuses, which must keep its statuses and items; the suite does not race the first starts of a new store. It prints one line per case as soon as it finishes:
 
-```
+```text
 PASS lists (30ms)
 FAIL items (12ms)
     contract.go:152: position 0 = "third", want id 5
@@ -291,6 +291,6 @@ A backend in this repository can also call `storetest.Run` from its own `go test
 
 Without the tool, a quick smoke test is one line:
 
-```
+```sh
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":1,"options":{},"builtin_statuses":[]}}' | ./blanc-store-yours
 ```

@@ -18,7 +18,7 @@ blanc is a Go program that you build from source. Linux and macOS are supported.
 
 From a checkout of the repository:
 
-```
+```sh
 make install
 ```
 
@@ -32,13 +32,13 @@ This builds three programs and installs them, together with the man page:
 
 Everything goes under `~/.local` by default: programs in `~/.local/bin` and the man page in `~/.local/share/man/man1`. Make sure `~/.local/bin` is on your `PATH`. To install somewhere else, set `PREFIX`:
 
-```
+```sh
 make install PREFIX=/usr/local
 ```
 
 ## Check the installation
 
-```
+```sh
 blanc --version
 blanc --help
 man blanc
@@ -56,7 +56,7 @@ The locations follow `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CONFIG_HOME`. Se
 
 ## Uninstall
 
-```
+```sh
 make uninstall
 ```
 

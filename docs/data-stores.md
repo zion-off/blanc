@@ -26,7 +26,7 @@ For one command, use `blanc --store-opt path=/tmp/test.db list ls`.
 
 Select another backend by name:
 
-```
+```sh
 blanc --backend postgres list ls
 ```
 
@@ -62,14 +62,14 @@ The interactive view updates when another process changes the data. The store re
 
 A store program can run anywhere, as long as blanc can talk to it over standard input and output. For a remote machine, put `ssh` in front of it with a small wrapper script on the local machine:
 
-```
+```sh
 #!/bin/sh
 exec ssh -T -o BatchMode=yes myserver blanc-store-sqlite
 ```
 
 Save it as `blanc-store-myserver` somewhere on `PATH`, make it executable, then:
 
-```
+```sh
 blanc --backend myserver list ls
 ```
 

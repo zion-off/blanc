@@ -147,7 +147,7 @@ Flags win over environment variables, which win over the config file.
 
 ## Examples
 
-```
+```sh
 blanc list add Work
 blanc item add Work "Write the report" --status in-progress
 printf 'one\ntwo\n' | blanc item add Work -

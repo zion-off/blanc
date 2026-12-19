@@ -113,7 +113,7 @@ To change a key, add it to the `[keys]` table of your [configuration](/configura
 
 A view decides which lists a terminal shows. Two terminals can run `blanc` at the same time with different views and stay in sync, because the data is shared.
 
-```
+```sh
 blanc --lists Work,Home        # only these lists
 blanc --view work              # a view named in your config
 blanc --max Work               # start with the Work card maximized

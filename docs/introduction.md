@@ -13,7 +13,7 @@ You and your agents work from the same lists. You use the interactive view, wher
 
 blanc has no AI built in. Any agent that can run a shell command can use it, and so can your scripts.
 
-```
+```sh
 blanc                                                        # open the interactive view
 blanc item add Backlog "Fix the flaky login test" --assignee claude
 blanc item ls Backlog --assignee claude --json               # what the agent reads

@@ -32,7 +32,7 @@ The tests use real SQLite files in temporary directories, real child processes f
 
 The files in `docs/*.md` are the pages, and the file name is the address of the page. Each starts with a front-matter block:
 
-```
+```text
 ---
 title: Hooks
 summary: Run a shell command when something changes.
@@ -43,7 +43,7 @@ order: 1
 
 `title` appears in the navigation and `summary` describes the page. `section` is the heading it appears under in the sidebar, and `order` sorts it inside that section. The sections and their order are defined in `website/src/docs/sections.ts`; a page with an unknown section fails the build. The site reads the folder when it builds, so adding a page means adding a file.
 
-```
+```sh
 cd website
 pnpm install
 pnpm dev        # http://localhost:5173
