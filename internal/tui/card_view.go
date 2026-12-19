@@ -21,6 +21,7 @@ type cardView struct {
 	inspectorW int
 	hover      hitTarget
 	statuses   *statusBook
+	marks      *markBoard
 	offers     func(assignee string) bool
 	keys       *keymap
 	editor     *inlineEditor
@@ -378,6 +379,7 @@ const (
 type rowLayout struct {
 	label string
 	chip  bool
+	mark  savingMark
 	geom  rowGeom
 }
 
@@ -387,16 +389,21 @@ func (v *cardView) layoutRow(it domain.Item, bw int) rowLayout {
 	hovered := v.rowHovered(it)
 	label := v.assigneeLabel(it, hovered)
 	chip := it.Assignee != "" && v.hasActions(it.Assignee) && (hovered || v.focused && it.ID == v.c.cursorID)
+	mark := savingMark(v.marks.shown(rowMark(it.ID)))
+	statusW := v.statuses.width
+	if mark {
+		statusW = max(statusW, textWidth(v.statuses.get(it.Status).Name)+pendingGap)
+	}
 	extra := 0
 	if chip {
 		extra = chipWidth
 	}
-	g := planRow(bw, v.rect.w, textWidth(it.Title), textWidth(label)+extra, v.statuses.width, v.maxed)
+	g := planRow(bw, v.rect.w, textWidth(it.Title), textWidth(label)+extra, statusW, v.maxed)
 	if chip && g.assignW < chipMinSlot {
 		chip = false
-		g = planRow(bw, v.rect.w, textWidth(it.Title), textWidth(label), v.statuses.width, v.maxed)
+		g = planRow(bw, v.rect.w, textWidth(it.Title), textWidth(label), statusW, v.maxed)
 	}
-	return rowLayout{label: label, chip: chip, geom: g}
+	return rowLayout{label: label, chip: chip, mark: mark, geom: g}
 }
 
 func (g rowGeom) tagW(chip bool) int {
@@ -463,13 +470,14 @@ func (v *cardView) itemLine(idx, pw int) ln {
 	if hovered && t.noColor() {
 		titleAttr |= attrUnderline
 	}
-	region.put(t, titleFg, bg, titleAttr, fit(it.Title, g.titleW))
+	put := layout.mark.painter(&region, t, bg)
+	put(titleFg, titleAttr, fit(it.Title, g.titleW))
 	if g.assignW > 0 {
 		assignFg, assignAttr := v.rowCellStyle(onAccent, h.kind == hitRowAssignee && h.item == it.ID)
-		region.put(t, assignFg, bg, assignAttr, spaces(rowGap)+fit(assignee, g.tagW(layout.chip)))
+		put(assignFg, assignAttr, spaces(rowGap)+fit(assignee, g.tagW(layout.chip)))
 		if layout.chip {
 			chipFg, chipAttr := v.rowCellStyle(onAccent, h.kind == hitRowActions && h.item == it.ID)
-			region.put(t, chipFg, bg, chipAttr, " "+actionsGlyph)
+			put(chipFg, chipAttr, " "+actionsGlyph)
 		}
 	}
 	next := g.statusX
@@ -478,7 +486,7 @@ func (v *cardView) itemLine(idx, pw int) ln {
 	}
 	region.pad(t, bg, 1+next-region.w)
 	if v.maxed {
-		region.put(t, t.dim, bg, 0, alignRight(updatedAgo(v.now, it.UpdatedAt), rowUpdatedWidth-1)+" ")
+		put(t.dim, 0, alignRight(updatedAgo(v.now, it.UpdatedAt), rowUpdatedWidth-1)+" ")
 	}
 	if g.statusW > 0 {
 		stFg, sa := t.statusColor(st), attr(0)
@@ -488,7 +496,12 @@ func (v *cardView) itemLine(idx, pw int) ln {
 		case h.kind == hitRowStatus && h.item == it.ID:
 			stFg, sa = t.hoverText(stFg, true)
 		}
-		region.put(t, stFg, bg, sa, alignRight(st.Name, g.statusW))
+		name := alignRight(st.Name, g.statusW)
+		if layout.mark {
+			name = st.Name
+			region.putPending(t, bg, alignRight(pendingGlyph+" ", g.statusW-textWidth(name)))
+		}
+		put(stFg, sa, name)
 	}
 	region.fillTo(t, bg, bw+2)
 

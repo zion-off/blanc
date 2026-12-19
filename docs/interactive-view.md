@@ -61,6 +61,8 @@ Dialogs that save stay open until the save ends. If the save takes longer than 1
 
 The title, assignee, notes and metadata fields of the inspector work the same way. A field stays open while it saves. After 150 ms it shows "Saving…" and the newest progress report on a line of its own below the field, or below the assignee menu when the menu is open. A refusal shows in red on that line, and the field keeps your text. `Esc` cancels the save.
 
+Changes that need no dialog mark what they change while they save. If the save takes longer than 150 ms, the row of an item that you mark done, give a status or move goes dim, with a dim `…` before its status. The mark clears when the board shows the change. If a plugin refuses the change, an error notice gives the reason and the row keeps its old value. You can change the row again while it saves, and the mark stays until every change has saved.
+
 When a plugin's check fails or times out, blanc saves the change anyway and a notice says so, such as "Saved without claude's check: timed out after 5s".
 
 ## Mouse

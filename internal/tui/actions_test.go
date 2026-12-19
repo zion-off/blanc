@@ -410,7 +410,7 @@ func TestActionsChip_ListHeaderNeverTradesTheAssigneeForAnEllipsis(t *testing.T)
 		c := h.m.ws.cards[be.lists[0].ID]
 		c.setBody(8)
 		view := &cardView{
-			t: h.m.th, c: c, rect: rect{0, 0, width, 12}, number: 1, focused: focused, statuses: h.m.ws.statuses,
+			t: h.m.th, c: c, rect: rect{0, 0, width, 12}, number: 1, focused: focused, statuses: h.m.ws.statuses, marks: h.m.ws.marks,
 			keys: h.m.keys, now: testTime, offers: h.m.scr.offers, emit: h.m.hits.emitter(rect{}, rect{}),
 		}
 		return strings.TrimRight(ansi.Strip(view.lines()[cardPadY]), " ")

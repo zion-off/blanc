@@ -56,6 +56,10 @@ const jumpUndoWindow = 300 * time.Millisecond
 
 func (c *controller) notify(text string, isErr bool) tea.Cmd { return c.toast.show(text, isErr) }
 
+func (c *controller) marking(k markKey) *operations {
+	return c.ops.by(pendingMark{board: c.ws.marks, key: k})
+}
+
 func (c *controller) card(a action) (*card, bool) {
 	if a.ListID != 0 {
 		cd, ok := c.ws.cards[a.ListID]

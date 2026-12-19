@@ -28,12 +28,13 @@ type workspace struct {
 	area        rect
 	chipOff     int
 	statuses    *statusBook
+	marks       *markBoard
 	revealFocus bool
 	chipReveal  bool
 }
 
 func newWorkspace(th *theme) *workspace {
-	return &workspace{th: th, cards: map[int64]*card{}, seen: map[int64]bool{}, statuses: newStatusBook(nil)}
+	return &workspace{th: th, cards: map[int64]*card{}, seen: map[int64]bool{}, statuses: newStatusBook(nil), marks: newMarkBoard()}
 }
 
 func (w *workspace) init(summaries []domain.ListSummary, ids []int64, maxID int64, follow bool) {

@@ -15,11 +15,15 @@ import (
 )
 
 const (
-	report  = "claude: Looking up session abc"
-	refused = "claude refused: Session abc has ended"
+	report    = "claude: Looking up session abc"
+	refused   = "claude refused: Session abc has ended"
+	unchecked = "Saved without claude's check: timed out after 5s"
 )
 
-var refusal = app.Verdict{Refusals: []app.Refusal{{Source: "claude", Reason: "Session abc has ended"}}}
+var (
+	refusal     = app.Verdict{Refusals: []app.Refusal{{Source: "claude", Reason: "Session abc has ended"}}}
+	failedCheck = app.Verdict{Failures: []app.FailedCheck{{Source: "claude", Reason: "timed out after 5s"}}}
+)
 
 func named(t testing.TB, rows []savingDialog, name string) savingDialog {
 	t.Helper()
@@ -348,7 +352,7 @@ func checkSavingOutcomes(t *testing.T, d savingDialog) {
 	t.Run("refusal", func(t *testing.T) {
 		h := newCheckedHarness(t, harnessOpts{})
 		d.open(h)
-		h.submitAnswered(app.Verdict{Refusals: []app.Refusal{{Source: "claude", Reason: "Session abc has ended"}}}, d.submit...)
+		h.submitAnswered(refusal, d.submit...)
 		if !d.isOpen(h) || d.saved(h) {
 			t.Fatalf("open %v, saved %v; a refusal keeps the dialog open and saves nothing", d.isOpen(h), d.saved(h))
 		}
@@ -369,11 +373,13 @@ func checkSavingOutcomes(t *testing.T, d savingDialog) {
 	t.Run("failed check", func(t *testing.T) {
 		h := newCheckedHarness(t, harnessOpts{})
 		d.open(h)
-		h.submitAnswered(app.Verdict{Failures: []app.FailedCheck{{Source: "claude", Reason: "timed out after 5s"}}}, d.submit...)
+		h.submitAnswered(failedCheck, d.submit...)
 		if d.isOpen(h) || !d.saved(h) {
 			t.Fatalf("open %v, saved %v; a failed check saves and closes", d.isOpen(h), d.saved(h))
 		}
-		h.requireText("Saved without claude's check: timed out after 5s")
+		if got := h.notice(); got != unchecked {
+			t.Errorf("notice = %q, want %q", got, unchecked)
+		}
 	})
 	t.Run("esc", func(t *testing.T) {
 		h := newCheckedHarness(t, harnessOpts{})
