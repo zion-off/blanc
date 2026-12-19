@@ -1,0 +1,175 @@
+package tui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/zion-off/blanc/internal/app"
+)
+
+const (
+	suggestMaxRows = 6
+	noSelection    = -1
+)
+
+type menuOutcome int
+
+const (
+	menuPass menuOutcome = iota
+	menuMoved
+	menuComplete
+	menuPick
+)
+
+type suggestionMenu struct {
+	th       *theme
+	all      []app.Suggestion
+	matches  []app.Suggestion
+	typed    string
+	selected int
+	maxRows  int
+	vp       viewport
+}
+
+func newSuggestionMenu(th *theme, typed string) *suggestionMenu {
+	return &suggestionMenu{th: th, typed: typed, selected: noSelection, maxRows: suggestMaxRows}
+}
+
+func (m *suggestionMenu) rows() int { return min(len(m.all), m.maxRows) }
+
+func (m *suggestionMenu) offer(all []app.Suggestion) {
+	m.all = all
+	m.refilter()
+}
+
+func (m *suggestionMenu) filter(text string) {
+	if text != m.typed {
+		m.typed = text
+		m.refilter()
+	}
+}
+
+func (m *suggestionMenu) refilter() {
+	m.matches = app.MatchSuggestions(m.all, m.typed)
+	m.selected, m.vp = noSelection, viewport{}
+}
+
+func (m *suggestionMenu) limit(rows int) {
+	m.maxRows = clamp(rows, 0, suggestMaxRows)
+	if m.rows() == 0 {
+		m.selected = noSelection
+	}
+	m.vp.clamp(m.rows(), len(m.matches))
+	if m.selected != noSelection {
+		m.vp.reveal(m.selected, m.rows(), len(m.matches))
+	}
+}
+
+func (m *suggestionMenu) key(msg tea.KeyPressMsg) (menuOutcome, string) {
+	if m.rows() == 0 || len(m.matches) == 0 {
+		return menuPass, ""
+	}
+	switch msg.String() {
+	case "down", "ctrl+n":
+		m.move(1)
+		return menuMoved, ""
+	case "up", "ctrl+p":
+		m.move(-1)
+		return menuMoved, ""
+	case "tab":
+		return menuComplete, m.matches[max(m.selected, 0)].Assignee
+	case "enter":
+		if m.selected != noSelection {
+			return menuPick, m.matches[m.selected].Assignee
+		}
+	}
+	return menuPass, ""
+}
+
+func (m *suggestionMenu) move(delta int) {
+	n := len(m.matches)
+	switch {
+	case delta > 0:
+		m.selected = min(m.selected+1, n-1)
+	case m.selected == noSelection:
+		m.selected = n - 1
+	default:
+		m.selected--
+	}
+	if m.selected != noSelection {
+		m.vp.reveal(m.selected, m.rows(), n)
+	}
+}
+
+func (m *suggestionMenu) scroll(delta int) { m.vp.scroll(delta, m.rows(), len(m.matches)) }
+
+func (m *suggestionMenu) at(row int) (int, bool) {
+	idx := m.vp.offset + row
+	return idx, row >= 0 && row < m.rows() && idx < len(m.matches)
+}
+
+func (m *suggestionMenu) pick(idx int) string { return m.matches[idx].Assignee }
+
+func (m *suggestionMenu) lines(width, hover int) []string {
+	rows := make([]string, m.rows())
+	for i := range rows {
+		idx := m.vp.offset + i
+		switch {
+		case idx < len(m.matches):
+			rows[i] = m.row(idx, width, hover)
+		case i == 0:
+			rows[i] = m.th.onCard(m.th.dim, 0, fit(" No matches", width))
+		default:
+			rows[i] = m.th.cardPad(width)
+		}
+	}
+	return rows
+}
+
+func (m *suggestionMenu) row(idx, width, hover int) string {
+	t := m.th
+	s := m.matches[idx]
+	label := s.Label
+	if label == "" {
+		label = s.Assignee
+	}
+	meta := suggestionMeta(s, label)
+	bg, fg, metaFg, a := t.card, t.text, t.dim, attr(0)
+	switch {
+	case idx == m.selected && !t.noColor():
+		bg, fg, metaFg = t.accent, t.onAccent, t.onAccent
+	case idx == m.selected:
+		a = attrReverse
+	case idx == hover:
+		bg = t.hover
+	}
+	labelW, metaW := splitWidths(textWidth(label), textWidth(meta), width-2)
+	var l ln
+	l.put(t, fg, bg, a, " "+fit(label, labelW))
+	if metaW > 0 {
+		l.put(t, metaFg, bg, a, "  "+alignRight(meta, metaW))
+	}
+	l.fillTo(t, bg, width)
+	return l.String()
+}
+
+func suggestionMeta(s app.Suggestion, label string) string {
+	var parts []string
+	if s.Assignee != label {
+		parts = append(parts, s.Assignee)
+	}
+	if s.Detail != "" {
+		parts = append(parts, s.Detail)
+	}
+	return strings.Join(parts, " · ")
+}
+
+func splitWidths(labelW, metaW, avail int) (int, int) {
+	const gap, minMeta = 2, 4
+	metaW = min(metaW, avail-gap-min(labelW, avail*2/3))
+	if metaW < minMeta {
+		return avail, 0
+	}
+	return avail - gap - metaW, metaW
+}
