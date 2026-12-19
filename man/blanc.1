@@ -431,6 +431,24 @@ An archived list is not shown; the
 chip opens a dialog to restore or delete archived lists.
 One card can be maximized to fill the window and restored again.
 A maximized card shows an inspector beside its rows; dragging the border between them with the mouse resizes it.
+The inspector edits the title, assignee, notes and metadata of the selected item in place: click a value, or press
+.BR e ", " A ", " N " or " M .
+.B Enter
+saves a single\-line field, and
+.B Ctrl+s
+saves the notes, where
+.B Enter
+adds a line.
+.B Esc
+cancels, and clicking anywhere else saves.
+A value that blanc rejects is explained under the field, and the field stays open.
+Metadata is shown in its own section with a key per entry; each key has a button that removes it, and
+.B + add
+starts a new key.
+The wheel scrolls a long inspector.
+Where there is no inspector, the same keys open dialogs, except
+.B M
+which says that metadata is edited in the maximized view.
 Changing the status of an item opens a status popover beside it, where a new status can be added too.
 The popover stays beside its row when the view is resized and closes when the row leaves the screen.
 .PP
