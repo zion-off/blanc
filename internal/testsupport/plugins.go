@@ -29,3 +29,18 @@ suggest|actions|run|check)
   esac ;;
 esac
 `
+
+const CheckingPlugin = `#!/bin/sh
+cat >/dev/null
+name=$(basename "$0")
+answer=$(printenv "ANSWER_$(echo "${name#blanc-plugin-}" | tr 'a-z-' 'A-Z_')")
+case "$1" in
+describe) echo '{"check":["item.updated"]}' ;;
+check)
+  echo '{"progress":"Looking up session abc"}'
+  case "$answer" in
+  refuse) echo '{"refuse":"Session abc has ended"}' ;;
+  hang) sleep 30 ;;
+  esac ;;
+esac
+`

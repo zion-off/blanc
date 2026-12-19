@@ -19,7 +19,7 @@ flowchart TD
     TUI["Interactive view"] --> Services
     Services["Use cases<br/>Lists, Items, Statuses"] --> Ports
     Services --> Domain
-    Ports["Ports<br/>repositories, change feed, event sink,<br/>suggestion source, action provider"] --> Domain
+    Ports["Ports<br/>repositories, change feed, event sink,<br/>suggestion source, action provider,<br/>change checker"] --> Domain
     Domain["Domain<br/>entities, rules, events"]
     SQLite["SQLite store"] --> Ports
     External["External store client"] --> Ports
@@ -31,7 +31,7 @@ Both front ends call the same use cases, so the command line and the interactive
 
 A store implements the repository ports. The core never imports a store, which is why a new store needs no change to anything else. The hook runner is an adapter too: it implements the event sink port and receives every domain event.
 
-The plugin runner is another. It implements the event sink, the suggestion source and the action provider, and runs a plugin program once for each call. The core never learns that a suggestion or an action came from a separate program. The [Plugin protocol](/plugin-protocol) page has the details.
+The plugin runner is another. It implements the event sink, the suggestion source, the action provider and the change checker, and runs a plugin program once for each call. The core never learns that a suggestion, an action or a refusal came from a separate program. The [Plugin protocol](/plugin-protocol) page has the details.
 
 ## How the pieces are wired
 
@@ -52,7 +52,7 @@ flowchart LR
     Bootstrap --> Plugins["Plugin runner"]
     Bootstrap --> Services["Use cases"]
     Runner -. "event sink" .-> Services
-    Plugins -. "event sink, suggestions, actions" .-> Services
+    Plugins -. "event sink, suggestions, actions, checks" .-> Services
 ```
 
 The registry knows the built-in store by name. Any other name falls back to looking for a program called `blanc-store-NAME`. Flags win over the environment, which wins over the project file, which wins over the user file.
@@ -66,6 +66,7 @@ sequenceDiagram
     participant CLI
     participant Boot as Bootstrap
     participant Items as Items use case
+    participant Plugins as Plugin runner
     participant Store
     participant Hooks as Hook runner
 
@@ -75,6 +76,8 @@ sequenceDiagram
     Boot-->>CLI: services
     CLI->>Items: set item 12 to done
     Items->>Items: validate
+    Items->>Plugins: check the change (item.updated)
+    Plugins-->>Items: no refusal
     Items->>Store: save item
     Items->>Hooks: item.status_changed
     Hooks-)Hooks: run matching commands
@@ -84,7 +87,7 @@ sequenceDiagram
     Boot->>Store: close
 ```
 
-The use case validates first, so a store only ever sees values that passed the domain rules. The event goes out after the save succeeds. Closing the session waits for hooks that are still running.
+The use case validates first, so a store only ever sees values that passed the domain rules. Then the plugins that check the change can refuse it, and a refused change is never saved. The event goes out after the save succeeds. Closing the session waits for hooks that are still running.
 
 ## Live updates
 
@@ -127,4 +130,4 @@ If the program exits, the supervisor starts it again and replays the handshake. 
 
 ## Logging
 
-All components log through `log/slog`, with the component name on every line. The services also put the author of the running command on every line, and log the metadata keys an update set or removed, never their values. The log level and file come from the configuration. A log line shows which backend was opened, which hook ran, and which store request failed or was restarted. The plugin runner writes one line for each call, with the plugin, the verb, the plugin's version, the duration and the outcome. At debug level it also writes each progress report a plugin prints, with the plugin, the verb and the action. It never logs metadata values, the input it sends to a plugin or the environment a plugin runs with. Of a plugin's output it logs the progress reports, and the first 80 characters of a report it drops.
+All components log through `log/slog`, with the component name on every line. The services also put the author of the running command on every line, and log the metadata keys an update set or removed, never their values. The log level and file come from the configuration. A log line shows which backend was opened, which hook ran, and which store request failed or was restarted. The plugin runner writes one line for each call, with the plugin, the verb, the plugin's version, the duration and the outcome. At debug level it also writes each progress report a plugin prints, with the plugin, the verb and the action. For each checked change it writes one more line at debug level, with the record, how many plugins checked it, how many refused or failed, and how long the checks took. It never logs metadata values, the input it sends to a plugin or the environment a plugin runs with. Of a plugin's output it logs the progress reports, and the first 80 characters of a report it drops.
