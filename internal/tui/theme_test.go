@@ -261,3 +261,15 @@ func TestNoColor_HoveredLightsAreDistinguishable(t *testing.T) {
 		seen[drawn] = kind
 	}
 }
+
+func TestDialogBorderIsNeutralNotAccent(t *testing.T) {
+	th := newTheme(themeDark, nil, cornersRounded)
+	th.setProfile(colorprofile.TrueColor)
+	frame := strings.Join(th.boxLines("Title", []string{"body"}, 12), "\n")
+	if !strings.Contains(frame, "38;2;99;99;102") {
+		t.Errorf("dialog border does not use the faint color:\n%q", frame)
+	}
+	if strings.Contains(frame, "38;2;47;111;221") {
+		t.Errorf("dialog border uses the accent color:\n%q", frame)
+	}
+}

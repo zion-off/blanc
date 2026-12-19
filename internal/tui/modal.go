@@ -92,7 +92,7 @@ func (t *theme) onCard(fg color.Color, a attr, s string) string { return t.paint
 func (t *theme) cardPad(n int) string { return t.paint(nil, t.card, 0, spaces(n)) }
 
 func (t *theme) boxLines(title string, body []string, cw int) []string {
-	border := t.accent
+	border := t.faint
 	side := t.paint(border, t.card, 0, t.corners.v)
 	row := func(content string) string {
 		return side + t.cardPad(1) + content + t.cardPad(cw-textWidth(content)) + t.cardPad(1) + side
