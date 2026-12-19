@@ -3,10 +3,11 @@ package domain
 import "time"
 
 type List struct {
-	ID        int64
-	Name      string
-	Assignee  string
-	Archived  bool
+	ID       int64
+	Name     string
+	Assignee string
+	Archived bool
+	Authorship
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
