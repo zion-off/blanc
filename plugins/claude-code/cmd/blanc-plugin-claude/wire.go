@@ -3,12 +3,22 @@ package main
 import (
 	"fmt"
 	"log/slog"
+	"os"
 
+	"github.com/zion-off/blanc/plugins/claude-code/internal/blanc"
+	"github.com/zion-off/blanc/plugins/claude-code/internal/brief"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/config"
+	"github.com/zion-off/blanc/plugins/claude-code/internal/dispatch"
+	"github.com/zion-off/blanc/plugins/claude-code/internal/execx"
+	"github.com/zion-off/blanc/plugins/claude-code/internal/inbox"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/session"
+	"github.com/zion-off/blanc/plugins/claude-code/internal/terminal"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/text"
+	"github.com/zion-off/blanc/plugins/claude-code/internal/uuid"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/verb"
 )
+
+const defaultBlancBin = "blanc"
 
 func newRouter(log *slog.Logger, env config.Environment) (verb.Router, error) {
 	cfg, err := config.Load(env)
@@ -25,10 +35,39 @@ func newRouter(log *slog.Logger, env config.Environment) (verb.Router, error) {
 		return verb.Router{}, fmt.Errorf("locate the home directory: %w", err)
 	}
 	shorten := func(path string) string { return text.ShortenHome(path, home) }
+	expand := func(path string) string { return text.ExpandHome(path, home) }
+
+	runner := execx.OSRunner{}
+	blancBin := env.Getenv("BLANC_BIN")
+	if blancBin == "" {
+		blancBin = defaultBlancBin
+	}
+	blancClient := blanc.NewClient(blancBin, runner, log)
+	renderer, err := brief.NewRenderer(os.DirFS(cfg.TemplatesDir()), cfg.Message.MaxNotes)
+	if err != nil {
+		return verb.Router{}, err
+	}
+	claude := terminal.Claude{Bin: cfg.Session.ClaudeCommand, Args: cfg.Session.ClaudeArgs}
+	starter, err := terminal.Select(cfg, []terminal.Provider{
+		terminal.TmuxProvider(claude, runner, env.Getenv, log),
+		terminal.BackgroundProvider(claude, runner, os.Environ, registry, terminal.DefaultPolling, log),
+	}, log)
+	if err != nil {
+		return verb.Router{}, err
+	}
+
+	recorder := dispatch.NewDeliveryRecorder(blancClient, log)
+	courier := dispatch.NewCourier(registry, inbox.SocketSender{}, uuid.New, cfg.Message.FromName, log)
+	deliverer := dispatch.NewDeliverer(courier, renderer, recorder, log)
+	cwd := dispatch.NewWorkingDirectory(blancClient, cfg.Session.DefaultCwd, expand)
+	planner := dispatch.NewPlanner(cwd, renderer, uuid.New)
+	spawner := dispatch.NewSpawner(planner, dispatch.NewLauncher(starter, courier), blancClient, recorder, log)
+	dispatcher := dispatch.NewRouter(deliverer, spawner, log)
 
 	router := verb.NewRouter(log, map[string]verb.Verb{
 		"describe": verb.NewDescribe(version),
 		"suggest":  verb.NewSuggest(registry, shorten, log),
+		"event":    verb.NewEvent(dispatcher, log),
 	})
 	if err := cfg.Unknown(); err != nil {
 		return verb.Router{}, fmt.Errorf("%s: %w", cfg.Dir, err)
