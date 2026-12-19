@@ -97,7 +97,7 @@ func (c *controller) promptNewItem(a action) tea.Cmd {
 		}
 	}
 	c.ws.setFocus(listID)
-	c.ov.modals.push(newInputModal(c.th.dialog(), "New item in “"+truncate(cd.list.Name, 28)+"”", "", "", false, func(title string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th.dialog(), inputSpec{title: "New item in “" + truncate(cd.list.Name, 28) + "”"}, func(title string) tea.Cmd {
 		return c.ops.addItem(listID, title, at)
 	}))
 	return nil
@@ -108,7 +108,7 @@ func (c *controller) promptEditTitle(a action) tea.Cmd {
 }
 
 func (c *controller) titleDialog(cd *card, it domain.Item) tea.Cmd {
-	c.ov.modals.push(newInputModal(c.th.dialog(), "Edit title", "", it.Title, false, func(title string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th.dialog(), inputSpec{title: "Edit title", initial: it.Title}, func(title string) tea.Cmd {
 		return c.ops.setTitle(cd.list.ID, it.ID, title)
 	}))
 	return nil
@@ -233,7 +233,7 @@ func (c *controller) pickStatus(p *statusPopover, idx int) tea.Cmd {
 }
 
 func (c *controller) promptNewStatus(listID, itemID int64) tea.Cmd {
-	c.ov.modals.push(newInputModal(c.th.dialog(), "New status", "Name, e.g. In review", "", false, func(name string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th.dialog(), inputSpec{title: "New status", hint: "Name, e.g. In review"}, func(name string) tea.Cmd {
 		return c.promptStatusCategory(listID, itemID, name)
 	}))
 	return nil

@@ -243,7 +243,7 @@ func (c *controller) startAction(subject app.Subject, act app.Action) tea.Cmd {
 	if act.Input == nil {
 		return c.runAction(subject, act, "")
 	}
-	c.ov.modals.push(newInputModal(c.th.dialog(), act.Source+": "+act.Label, act.Input.Prompt, act.Input.Default, true, func(input string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th.dialog(), inputSpec{title: act.Source + ": " + act.Label, hint: act.Input.Prompt, initial: act.Input.Default, allowEmpty: true}, func(input string) tea.Cmd {
 		return c.runAction(subject, act, input)
 	}))
 	return nil

@@ -315,7 +315,7 @@ func (c *controller) promptRenameList(a action) tea.Cmd {
 		return c.notify("No list focused.", true)
 	}
 	list := cd.list
-	c.ov.modals.push(newInputModal(c.th.dialog(), "Rename list", "New name", list.Name, false, func(name string) tea.Cmd {
+	c.ov.modals.push(newInputModal(c.th.dialog(), inputSpec{title: "Rename list", hint: "New name", initial: list.Name}, func(name string) tea.Cmd {
 		return c.ops.renameList(list.ID, name)
 	}))
 	return nil

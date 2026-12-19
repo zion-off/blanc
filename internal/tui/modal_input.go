@@ -19,24 +19,29 @@ const (
 	inputButtonRow    = 5 + 2*inputFieldPadRows
 )
 
-type inputModal struct {
-	th         *theme
+type inputSpec struct {
 	title      string
-	hintText   string
-	input      textinput.Model
+	hint       string
+	initial    string
 	allowEmpty bool
-	errText    string
-	bar        *buttonBar
-	submit     func(string) tea.Cmd
-	width      int
 }
 
-func newInputModal(th *theme, title, hintText, initial string, allowEmpty bool, submit func(string) tea.Cmd) *inputModal {
-	input := newLineInput(th, initial)
+type inputModal struct {
+	th      *theme
+	spec    inputSpec
+	input   textinput.Model
+	errText string
+	bar     *buttonBar
+	submit  func(string) tea.Cmd
+	width   int
+}
+
+func newInputModal(th *theme, spec inputSpec, submit func(string) tea.Cmd) *inputModal {
+	input := newLineInput(th, spec.initial)
 	input.CharLimit = inputCharLimit
 	input.Focus()
 	m := &inputModal{
-		th: th, title: title, hintText: hintText, input: input, allowEmpty: allowEmpty,
+		th: th, spec: spec, input: input,
 		bar: newButtonBar(th, "OK", "Cancel"), submit: submit,
 	}
 	m.setWidth(inputContentWidth)
@@ -101,7 +106,7 @@ func (m *inputModal) update(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *inputModal) accept() (tea.Cmd, bool) {
 	value := strings.TrimSpace(m.input.Value())
-	if value == "" && !m.allowEmpty {
+	if value == "" && !m.spec.allowEmpty {
 		m.errText = "This cannot be empty."
 		return nil, false
 	}
@@ -110,11 +115,11 @@ func (m *inputModal) accept() (tea.Cmd, bool) {
 
 func (m *inputModal) view() string {
 	body := append(m.field(false), m.note(), "", m.bar.render())
-	return modalBox(m.th, m.title, body, m.width)
+	return modalBox(m.th, m.spec.title, body, m.width)
 }
 
 func (m *inputModal) note() string {
-	text, fg := m.hintText, m.th.dim
+	text, fg := m.spec.hint, m.th.dim
 	if m.errText != "" {
 		text, fg = m.errText, m.th.blocked
 	}

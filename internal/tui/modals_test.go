@@ -15,7 +15,7 @@ import (
 
 func TestInputModal_TrimsAndValidates(t *testing.T) {
 	var got string
-	m := newInputModal(newTheme(themeDark, nil, cornersRounded), "T", "h", "  ", false, func(v string) tea.Cmd { got = v; return nil })
+	m := newInputModal(newTheme(themeDark, nil, cornersRounded), inputSpec{title: "T", hint: "h", initial: "  "}, func(v string) tea.Cmd { got = v; return nil })
 	if _, done := m.update(keyMsg("enter")); done || m.errText == "" {
 		t.Fatal("blank input must be rejected with a message")
 	}
@@ -31,7 +31,7 @@ func TestInputModal_TrimsAndValidates(t *testing.T) {
 
 func TestInputModal_AllowEmptyForClearing(t *testing.T) {
 	called := false
-	m := newInputModal(newTheme(themeDark, nil, cornersRounded), "T", "h", "x", true, func(v string) tea.Cmd { called = v == ""; return nil })
+	m := newInputModal(newTheme(themeDark, nil, cornersRounded), inputSpec{title: "T", hint: "h", initial: "x", allowEmpty: true}, func(v string) tea.Cmd { called = v == ""; return nil })
 	m.update(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if _, done := m.update(keyMsg("enter")); !done || !called {
 		t.Error("empty value should be accepted when allowed")
@@ -291,7 +291,7 @@ func TestNotes_EditorKeepsAllKeysForTyping(t *testing.T) {
 
 func TestInputModal_HasNoPromptAndFillsTheField(t *testing.T) {
 	th := newTheme(themeDark, nil, cornersSquare)
-	m := newInputModal(th, "New item", "", "", false, func(string) tea.Cmd { return nil })
+	m := newInputModal(th, inputSpec{title: "New item"}, func(string) tea.Cmd { return nil })
 	view := ansi.Strip(m.view())
 	if strings.Contains(view, "›") {
 		t.Errorf("input field must not show a prompt glyph:\n%s", view)

@@ -25,7 +25,7 @@ func newAssignModal(th *theme, title, current string, submit func(string) tea.Cm
 	menu := newSuggestionMenu(th, current)
 	menu.padX = inputFieldPad
 	m := &assignModal{
-		prompt: newInputModal(th, title, "", current, true, submit),
+		prompt: newInputModal(th, inputSpec{title: title, initial: current, allowEmpty: true}, submit),
 		menu:   menu,
 		log:    log,
 	}
@@ -122,5 +122,5 @@ func (m *assignModal) view() string {
 	body := m.prompt.field(m.menu.rows() > 0)
 	body = append(body, m.menu.lines(m.prompt.width, m.menu.pointed())...)
 	body = append(body, "", m.prompt.bar.render())
-	return modalBox(m.prompt.th, m.prompt.title, body, m.prompt.width)
+	return modalBox(m.prompt.th, m.prompt.spec.title, body, m.prompt.width)
 }
