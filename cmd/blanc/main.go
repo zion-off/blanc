@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -26,16 +27,7 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	dirs := xdg.System()
-	opener := cli.ConfigOpener{
-		Sources: configSources,
-		Opener: bootstrap.Opener{
-			Registry: bootstrap.DefaultRegistry(dirs),
-			Clock:    app.SystemClock{},
-			StateDir: filepath.Join(dirs.StateHome(), "blanc"),
-		},
-		Stderr: os.Stderr,
-	}
+	opener := newOpener(xdg.System(), os.Stderr)
 	deps := cli.Deps{
 		Env:      systemEnv(),
 		Opener:   opener,
@@ -47,6 +39,18 @@ func run() int {
 		Version:  version,
 	}
 	return cli.Run(ctx, deps, os.Args[1:])
+}
+
+func newOpener(dirs xdg.Dirs, stderr io.Writer) cli.ConfigOpener {
+	return cli.ConfigOpener{
+		Sources: configSources,
+		Opener: bootstrap.Opener{
+			Registry: bootstrap.DefaultRegistry(dirs),
+			Clock:    app.SystemClock{},
+			StateDir: filepath.Join(dirs.StateHome(), "blanc"),
+		},
+		Stderr: stderr,
+	}
 }
 
 func configSources(overrides config.Overrides) config.Sources {
