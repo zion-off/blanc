@@ -26,6 +26,10 @@ func singleLine(field, value string, max int, required bool) (string, error) {
 	return value, nil
 }
 
+func ParseAssignee(raw string) (string, error) {
+	return singleLine("assignee", raw, MaxAssigneeLen, false)
+}
+
 func IsDigits(s string) bool {
 	if s == "" {
 		return false
