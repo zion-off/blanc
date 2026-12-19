@@ -18,8 +18,9 @@ func (discardSink) Publish(context.Context, domain.Event) {}
 type Option func(*options)
 
 type options struct {
-	sink   EventSink
-	author domain.Author
+	sink        EventSink
+	author      domain.Author
+	suggestions SuggestionSource
 }
 
 func WithEventSink(sink EventSink) Option {
@@ -30,8 +31,12 @@ func WithAuthor(author domain.Author) Option {
 	return func(o *options) { o.author = author }
 }
 
+func WithSuggestionSource(source SuggestionSource) Option {
+	return func(o *options) { o.suggestions = source }
+}
+
 func resolveOptions(opts []Option) options {
-	o := options{sink: discardSink{}}
+	o := options{sink: discardSink{}, suggestions: noSuggestions{}}
 	for _, apply := range opts {
 		apply(&o)
 	}
