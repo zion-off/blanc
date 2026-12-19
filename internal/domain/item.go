@@ -7,13 +7,14 @@ import (
 )
 
 type Item struct {
-	ID        int64
-	ListID    int64
-	Title     string
-	Notes     string
-	Status    string
-	Assignee  string
-	Rank      string
+	ID       int64
+	ListID   int64
+	Title    string
+	Notes    string
+	Status   string
+	Assignee string
+	Rank     string
+	Authorship
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
