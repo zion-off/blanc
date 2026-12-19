@@ -118,7 +118,9 @@ func TestInlineAssign_TabCompletesAndEscCancels(t *testing.T) {
 
 func TestInlineAssign_ClickingASuggestionPicksItAndElsewhereSavesTheText(t *testing.T) {
 	h := inlineAssign(t, testSuggestions)
-	h.clickRegion(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 1 })
+	second := h.regionOf(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 1 })
+	h.hoverAt(second.x+2, second.y)
+	h.click(second.x+2, second.y)
 	if got := h.be.items[0].Assignee; got != "ci:build" {
 		t.Fatalf("clicking the second suggestion saved %q", got)
 	}
@@ -153,9 +155,14 @@ func TestInlineAssign_ClickingAnEmptyMenuRowSavesTheTypedText(t *testing.T) {
 func TestInlineAssign_HoverHighlightsAMenuRowWithoutClosing(t *testing.T) {
 	h := inlineAssign(t, testSuggestions)
 	r := h.regionOf(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 2 })
+	plain := strings.Split(h.m.frame, "\n")
 	h.hoverAt(r.x+2, r.y)
 	if !h.editorOpen() || h.m.hover.kind != hitInspectorSuggestion || h.m.hover.index != 2 {
 		t.Fatalf("hover = %+v, editor open %t", h.m.hover, h.editorOpen())
+	}
+	lit := strings.Split(h.m.frame, "\n")
+	if lit[r.y] == plain[r.y] || lit[r.y-1] != plain[r.y-1] {
+		t.Fatalf("hovering the third suggestion did not paint its row alone:\n%q\n%q", plain[r.y-1:r.y+1], lit[r.y-1:r.y+1])
 	}
 }
 
@@ -199,5 +206,49 @@ func TestInlineAssign_OtherFieldsGetNoMenu(t *testing.T) {
 	h.keys("esc", "e")
 	if h.inlineMenu() != nil || h.contains("Build bot") {
 		t.Fatal("the title editor shows assignee suggestions")
+	}
+}
+
+func TestInlineAssign_AClickAfterTheRowsMovedPointsInsteadOfPicking(t *testing.T) {
+	h := inlineAssign(t, []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
+	r := h.regionOf(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 1 })
+	h.hoverAt(r.x+2, r.y)
+	h.inlineMenu().update([]app.Suggestion{{Assignee: "claude:abc"}, {Assignee: "alex"}, {Assignee: "sam"}}, false)
+	h.m.refresh()
+	h.click(r.x+2, r.y)
+	if got := h.be.items[0].Assignee; got != "" || !h.editorOpen() {
+		t.Fatalf("a click on a row that changed under the pointer assigned %q", got)
+	}
+	h.click(r.x+2, r.y)
+	if got := h.be.items[0].Assignee; got != "alex" {
+		t.Fatalf("the next click assigned %q, want what is now under the pointer", got)
+	}
+}
+
+func TestInlineAssign_ASuggestionThatGrewUnderAStillPointerIsNotPicked(t *testing.T) {
+	h := inlineAssign(t, []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
+	last := h.regionOf(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 1 })
+	below := last.y + 1
+	h.hoverAt(last.x+2, below)
+	h.inlineMenu().update([]app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}, {Assignee: "zoe"}, {Assignee: "max"}}, false)
+	h.m.refresh()
+	if !h.hasRegion(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 2 }) {
+		t.Fatalf("the menu did not grow under the pointer:\n%s", h.screen())
+	}
+	h.click(last.x+2, below)
+	if got := h.be.items[0].Assignee; got != "" || !h.editorOpen() {
+		t.Fatalf("a click on a suggestion that grew under a still pointer assigned %q", got)
+	}
+}
+
+func TestInlineAssign_ARowThatKeepsItsAssigneeIsPickedAtOnce(t *testing.T) {
+	h := inlineAssign(t, []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
+	r := h.regionOf(hitInspectorSuggestion, func(t hitTarget) bool { return t.index == 1 })
+	h.hoverAt(r.x+2, r.y)
+	h.inlineMenu().update([]app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}, {Assignee: "zoe"}}, false)
+	h.m.refresh()
+	h.click(r.x+2, r.y)
+	if got := h.be.items[0].Assignee; got != "sam" {
+		t.Fatalf("a click on the assignee still under the pointer saved %q", got)
 	}
 }

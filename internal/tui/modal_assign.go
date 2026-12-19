@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"log/slog"
+
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -14,16 +16,16 @@ const (
 type assignModal struct {
 	prompt *inputModal
 	menu   *suggestionMenu
-	hover  int
+	log    *slog.Logger
 }
 
-func newAssignModal(th *theme, title, current string, submit func(string) tea.Cmd) *assignModal {
+func newAssignModal(th *theme, title, current string, submit func(string) tea.Cmd, log *slog.Logger) *assignModal {
 	menu := newSuggestionMenu(th, current)
 	menu.padX = inputFieldPad
 	return &assignModal{
 		prompt: newInputModal(th, title, "", current, true, submit),
 		menu:   menu,
-		hover:  noHover,
+		log:    log,
 	}
 }
 
@@ -77,17 +79,11 @@ func (m *assignModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 		m.menu.scroll(1)
 		return nil, false
 	}
-	m.hover, m.prompt.bar.hover = noHover, noHover
+	m.prompt.bar.hover = noHover
 	if row := msg.y - assignMenuFirstRow; row >= 0 && row < m.menu.rows() {
-		idx, ok := m.menu.at(row)
-		switch {
-		case ok && msg.kind == mousePress:
-			return m.prompt.submit(m.menu.pick(idx)), true
-		case ok:
-			m.hover = idx
-		}
-		return nil, false
+		return m.menuMouse(msg, row)
 	}
+	m.menu.pointAt(noHover)
 	if msg.y != m.buttonRow() {
 		return nil, false
 	}
@@ -95,9 +91,26 @@ func (m *assignModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 	return m.prompt.update(msg)
 }
 
+func (m *assignModal) menuMouse(msg modalMouse, row int) (tea.Cmd, bool) {
+	idx, ok := m.menu.at(row)
+	switch {
+	case !ok:
+		m.menu.pointAt(noHover)
+	case msg.kind != mousePress:
+		m.menu.pointAt(idx)
+	default:
+		assignee, picked := m.menu.pickAt(idx)
+		if picked {
+			return m.prompt.submit(assignee), true
+		}
+		m.menu.refusePick(m.log, idx)
+	}
+	return nil, false
+}
+
 func (m *assignModal) view() string {
 	body := m.prompt.field(m.menu.rows() > 0)
-	body = append(body, m.menu.lines(m.prompt.width, m.hover)...)
+	body = append(body, m.menu.lines(m.prompt.width, m.menu.pointed())...)
 	body = append(body, "", m.prompt.bar.render())
 	return modalBox(m.prompt.th, m.prompt.title, body, m.prompt.width)
 }
