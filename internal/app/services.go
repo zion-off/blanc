@@ -13,7 +13,7 @@ type Services struct {
 
 func NewServices(st Store, clock Clock, log *slog.Logger, opts ...Option) *Services {
 	o := resolveOptions(opts)
-	rec := NewRecorder(clock, o.author, o.sink)
+	rec := NewRecorder(clock, o.author, o.sink).checkedBy(o.checker)
 	statuses := NewStatuses(st.Statuses(), rec, log)
 	lists := NewLists(st.Lists(), rec, log)
 	return &Services{

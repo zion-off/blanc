@@ -47,18 +47,21 @@ func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, a
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
 	}
-	var item domain.Item
+	item, err := domain.NewItem(listID, draft, "", s.rec.Author(), s.rec.Now())
+	if err != nil {
+		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
+	}
+	rec := s.rec.begin()
+	if err := rec.check(ctx, itemEvent(domain.EventItemCreated, item)); err != nil {
+		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
+	}
 	err = retryOnConflict(ctx, s.log, "add item", func() error {
 		unlock, err := s.locks.lock(ctx, listID)
 		if err != nil {
 			return err
 		}
 		defer unlock()
-		key, _, err := s.ranks.allocate(ctx, listID, at, 0)
-		if err != nil {
-			return err
-		}
-		if item, err = domain.NewItem(listID, draft, key, s.rec.Author(), s.rec.Now()); err != nil {
+		if item.Rank, _, err = s.ranks.allocate(ctx, listID, at, 0); err != nil {
 			return err
 		}
 		return s.items.Create(ctx, &item)
@@ -67,8 +70,12 @@ func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, a
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
 	}
 	s.log.With(metaAttrs(domain.MetaPatch{Set: draft.Meta})...).InfoContext(ctx, "item added", "item_id", item.ID, "list_id", listID, "status", item.Status, "rank", item.Rank)
-	s.rec.Publish(ctx, domain.Event{Name: domain.EventItemCreated, Item: &item})
+	rec.publish(ctx, itemEvent(domain.EventItemCreated, item))
 	return item, nil
+}
+
+func itemEvent(name string, item domain.Item) domain.Event {
+	return domain.Event{Name: name, Item: &item}
 }
 
 func (s *Items) withKnownStatus(ctx context.Context, draft domain.ItemDraft) (domain.ItemDraft, error) {
@@ -124,6 +131,7 @@ func (s *Items) Toggle(ctx context.Context, id int64) (domain.Item, error) {
 }
 
 func (s *Items) modify(ctx context.Context, op string, id int64, change func(*domain.Item) error, attrs ...any) (domain.Item, error) {
+	rec := s.rec.begin()
 	var before, after domain.Item
 	err := retryOnConflict(ctx, s.log, op, func() error {
 		current, err := s.items.Get(ctx, id)
@@ -132,6 +140,9 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 		}
 		next := current
 		if err := change(&next); err != nil {
+			return err
+		}
+		if err := rec.check(ctx, updateEvents(current, next)...); err != nil {
 			return err
 		}
 		if err := s.items.Update(ctx, next, current.UpdatedAt); err != nil {
@@ -144,9 +155,7 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 		return domain.Item{}, failed(ctx, s.log, op, err, "item_id", id)
 	}
 	s.log.With(attrs...).InfoContext(ctx, "item updated", "item_id", after.ID, "list_id", after.ListID, "status_from", before.Status, "status_to", after.Status)
-	for _, e := range updateEvents(before, after) {
-		s.rec.Publish(ctx, e)
-	}
+	rec.publish(ctx, updateEvents(before, after)...)
 	return after, nil
 }
 
