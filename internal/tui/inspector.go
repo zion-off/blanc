@@ -2,7 +2,6 @@ package tui
 
 import (
 	"image/color"
-	"slices"
 	"strings"
 
 	"github.com/zion-off/blanc/internal/domain"
@@ -43,14 +42,6 @@ func authorshipRows(it domain.Item) []inspectorRow {
 	}
 	if !it.UpdatedBy.IsZero() {
 		rows = append(rows, inspectorRow{"updated by", it.UpdatedBy.String()})
-	}
-	return rows
-}
-
-func metadataRows(meta domain.Meta) []inspectorRow {
-	rows := make([]inspectorRow, 0, len(meta))
-	for _, key := range meta.Keys() {
-		rows = append(rows, inspectorRow{key, meta[key]})
 	}
 	return rows
 }
@@ -129,6 +120,8 @@ func (p *inspectorPane) build() {
 	p.blank()
 	p.text(p.t.line, 0, strings.Repeat("─", p.contentW()))
 	p.notes(it)
+	p.blank()
+	p.meta(it)
 	p.blank()
 	for _, line := range wrapText(p.v.editHint(), p.contentW()) {
 		p.text(p.t.dim, 0, line)
@@ -227,7 +220,7 @@ func (p *inspectorPane) fields(it domain.Item) {
 	p.assignee(it)
 	p.kv("updated", func(l *ln) { l.put(t, t.text, t.card, 0, updatedLabel(v.now, it.UpdatedAt)) })
 	p.plain("list", v.c.list.Name)
-	for _, r := range slices.Concat(authorshipRows(it), metadataRows(it.Meta)) {
+	for _, r := range authorshipRows(it) {
 		p.plain(r.label, r.value)
 	}
 }
