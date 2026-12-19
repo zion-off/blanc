@@ -733,6 +733,8 @@ lists the actions for the selected item, and
 those for the focused list; the menu shows a Loading row with the plugin's newest progress report until a slow plugin answers.
 An action runs in the background, and a notice at the bottom of the window shows its newest progress report until it ends, and then its result.
 .PP
+When a plugin's check fails or times out, blanc saves the change anyway, and a notice says so.
+.PP
 The view follows changes made by other processes without polling.
 A view that shows all lists listens to every list.
 A view with an explicit set of lists listens to those lists only, so the chips of hidden lists show no counts.

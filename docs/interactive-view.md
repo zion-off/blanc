@@ -57,6 +57,8 @@ A [plugin](/plugins) can offer actions on the items and lists assigned to it, su
 
 A save gives up after 10 seconds. When a [plugin](/plugins) checks changes before they are saved, a save waits up to 10 seconds plus the longest `check_timeout` among the plugins that check, so the store keeps its 10 seconds however long the check takes. Adding a status from the status menu saves twice, the status and then the item, so its deadline allows for two checks.
 
+When a plugin's check fails or times out, blanc saves the change anyway and a notice says so, such as "Saved without claude's check: timed out after 5s".
+
 ## Mouse
 
 | Action | Result |

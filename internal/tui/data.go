@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"errors"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -114,7 +117,7 @@ func (c *controller) applyResult(msg opResultMsg) tea.Cmd {
 		if c.ov.editor.reject(msg.op, msg.err) {
 			return nil
 		}
-		return c.notify(msg.err.Error(), true)
+		return c.notify(errorText(msg.err), true)
 	}
 	c.ov.editor.accept(msg.op)
 	if msg.selectList != 0 {
@@ -124,8 +127,31 @@ func (c *controller) applyResult(msg opResultMsg) tea.Cmd {
 		c.pendingItem = msg.selectItem
 	}
 	cmds := []tea.Cmd{c.reload(msg.plan)}
-	if msg.toast != "" {
+	switch {
+	case len(msg.unchecked) > 0:
+		cmds = append(cmds, c.notify(uncheckedNotice(msg.unchecked), false))
+	case msg.toast != "":
 		cmds = append(cmds, c.notify(msg.toast, false))
 	}
 	return tea.Batch(cmds...)
+}
+
+const oneLineJoin = " · "
+
+func uncheckedNotice(unchecked []app.FailedCheck) string {
+	var checks []string
+	for _, f := range unchecked {
+		if check := f.Check(); !slices.Contains(checks, check) {
+			checks = append(checks, check)
+		}
+	}
+	return "Saved without " + strings.Join(checks, oneLineJoin)
+}
+
+func errorText(err error) string {
+	var refused *app.RefusedError
+	if !errors.As(err, &refused) {
+		return err.Error()
+	}
+	return strings.Join(refused.Lines(), oneLineJoin)
 }
