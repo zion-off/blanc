@@ -47,7 +47,7 @@ Click the status of a row, or press `s`, to open a small popover beside it. It l
 
 ### Assignees
 
-Press `A` to set the assignee of the selected item, or `@` for the focused list. On the card grid `A` opens a dialog; in the maximized view you edit the assignee in the inspector. In both, a menu under the field lists the assignees already in use and the ones your [plugins](/plugins) suggest, and narrows as you type. Press `↓` and `↑` (or `Ctrl+n` and `Ctrl+p`) to pick one, then Enter to assign it. `Tab` copies the highlighted suggestion, or the first, into the field so you can edit it. With nothing picked, Enter assigns what you typed, and an empty field clears the assignee. Click a suggestion to assign it. If suggestions arrive and a different one moves under the pointer while it rests, the first click only highlights it and the next click chooses it, so nothing is chosen by mistake.
+Press `A` to set the assignee of the selected item, or `@` for the focused list. On the card grid `A` opens a dialog; in the maximized view you edit the assignee in the inspector. In both, a menu under the field lists the assignees already in use and the ones your [plugins](/plugins) suggest, and narrows as you type. Press `↓` and `↑` (or `Ctrl+n` and `Ctrl+p`) to pick one, then Enter to assign it. `Tab` copies the highlighted suggestion, or the first, into the field so you can edit it. With nothing picked, Enter assigns what you typed, and an empty field clears the assignee. Click a suggestion to assign it. If suggestions arrive and a different one moves under the pointer while it rests, the first click only highlights it and the next click chooses it, so nothing is chosen by mistake. The same goes for a dialog button that may have moved.
 
 ### Plugin actions
 
