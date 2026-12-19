@@ -13,13 +13,26 @@ The `internal/domain` package has no dependencies and does no I/O. Every rule ab
 
 | Type | Fields |
 | --- | --- |
-| `List` | `ID`, `Name`, `Assignee`, `Archived`, `CreatedAt`, `UpdatedAt` |
-| `Item` | `ID`, `ListID`, `Title`, `Notes`, `Status`, `Assignee`, `Rank`, `CreatedAt`, `UpdatedAt` |
+| `List` | `ID`, `Name`, `Assignee`, `Archived`, `Authorship`, `CreatedAt`, `UpdatedAt` |
+| `Item` | `ID`, `ListID`, `Title`, `Notes`, `Status`, `Assignee`, `Rank`, `Authorship`, `CreatedAt`, `UpdatedAt` |
 | `Status` | `Key`, `Name`, `Category`, `Builtin`, `Position` |
+| `Authorship` | `Meta`, `CreatedBy`, `UpdatedBy` (embedded in `List` and `Item`) |
 
 Constructors such as `NewList`, `NewItem` and `NewStatus` validate their input and return a value or an error. A repository only ever stores values that passed validation.
 
 A new list or item has `UpdatedAt` equal to `CreatedAt`. Every change after that (`Apply`, `SetArchived`, `Place`) moves `UpdatedAt` forward by at least one microsecond, even when the clock stands still or steps back, and keeps it at microsecond precision. A store saves an update only if the stored `UpdatedAt` is still the one the service read, so a service never overwrites a change it did not see; on a conflict it reads the record again and reapplies its change once.
+
+### Authors
+
+An `Author` is a single-line label of at most 100 characters without control characters. It names whoever made a change: `user` for a person, or something an agent or plugin chooses, such as `claude:abc`. `Author` is an opaque type, so `ParseAuthor` is the only way to make one; its zero value means no author, and a service replaces it with `user`.
+
+Every change takes an author. `NewItem` and `NewList` store it as `CreatedBy` and `UpdatedBy`. `Apply`, `SetArchived` and `Place` store it as `UpdatedBy` and never change `CreatedBy`. Renumbering the ranks of tied items (`Rerank`) keeps `UpdatedBy`, because it changes no content. The author is chosen per process: `--author` or `BLANC_AUTHOR` for the command line, and always `user` for the interactive view.
+
+### Metadata
+
+`Meta` is a map of string keys to string values on lists and items, for data that belongs to a record but is not part of blanc, such as the id of an agent session or the address of a pull request. A key is 1 to 64 characters of lowercase letters, digits, `.`, `_` and `-`, starting with a letter or digit. A value is at most 1,024 characters on one line without control characters. A record holds at most 32 keys.
+
+Metadata changes one key at a time. An `ItemPatch` or `ListPatch` carries a `MetaPatch` with keys to set and keys to remove. `Meta.With` returns a new map without changing the old one, returns the receiver when the patch is empty, and rejects a key that the patch both sets and removes. Two writers that change different keys therefore do not overwrite each other, because a service reads the record again and reapplies its patch on a conflict. By convention a plugin prefixes its keys with its own name, such as `claude.session`. blanc does not enforce the prefix.
 
 ### Statuses and categories
 
@@ -33,7 +46,7 @@ Failures are typed so that front ends and adapters can react to them. `domain.In
 
 ## Events
 
-Services publish a `domain.Event` after each successful change. The event has a name, a time, and the entities involved.
+Services publish a `domain.Event` after each successful change. The event has a name, a time, the author of the change, and the entities involved.
 
 | Name | Constant |
 | --- | --- |
@@ -46,7 +59,7 @@ Services publish a `domain.Event` after each successful change. The event has a 
 
 `item.updated` is the generic event. Changing the assignee, for example, publishes `item.updated`, not an event of its own. Events carry `PreviousStatus` and `PreviousListID` when they apply, so a consumer does not have to look them up.
 
-Events go to an `EventSink`. The hook runner is one. Services use a discarding sink when none is given.
+Events go to an `EventSink`. The hook runner is one. Services use a discarding sink when none is given. A `Recorder` stamps every event with the time and the author, so a service never fills them in itself.
 
 ## Placement and ordering
 
