@@ -38,7 +38,7 @@ func (m Meta) With(p MetaPatch) (Meta, error) {
 	next := make(Meta, len(m)+len(p.Set))
 	maps.Copy(next, m)
 	for _, key := range p.Unset {
-		if err := validMetaKey(key); err != nil {
+		if err := ValidateMetaKey(key); err != nil {
 			return nil, err
 		}
 		if _, both := p.Set[key]; both {
@@ -48,7 +48,7 @@ func (m Meta) With(p MetaPatch) (Meta, error) {
 	}
 	for _, key := range p.Set.Keys() {
 		value := p.Set[key]
-		if err := validMetaKey(key); err != nil {
+		if err := ValidateMetaKey(key); err != nil {
 			return nil, err
 		}
 		if err := validMetaValue(key, value); err != nil {
@@ -62,7 +62,7 @@ func (m Meta) With(p MetaPatch) (Meta, error) {
 	return next, nil
 }
 
-func validMetaKey(key string) error {
+func ValidateMetaKey(key string) error {
 	if key == "" || len(key) > MaxMetaKeyLen {
 		return Invalid("metadata key %q must be 1 to %d characters", key, MaxMetaKeyLen)
 	}
