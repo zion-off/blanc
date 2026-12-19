@@ -242,3 +242,36 @@ func TestDelivery_NamesTheRecordInTheLog(t *testing.T) {
 		})
 	}
 }
+
+func TestChecker_LimitIsTheLongestCheckTimeoutOfThePluginsThatMayCheck(t *testing.T) {
+	describing := make(chan struct{})
+	defer close(describing)
+	exec := replying(map[string]verbReplies{
+		"blanc-plugin-claude": {"describe": stdout(`{"check":["item.updated"]}`)},
+		"blanc-plugin-ci":     {"describe": stdout(`{"subscribe":["item.updated"]}`)},
+		"blanc-plugin-slow": {"describe": func(context.Context, []byte) (fakeReply, error) {
+			<-describing
+			return fakeReply{}, nil
+		}},
+	})
+	cases := []struct {
+		name  string
+		specs []Spec
+		want  time.Duration
+	}{
+		{"only a plugin that lists events counts", []Spec{{Name: "claude", CheckLimit: 7 * time.Second}, {Name: "ci", CheckLimit: 20 * time.Second}, {Name: "missing", CheckLimit: 30 * time.Second}}, 7 * time.Second},
+		{"a plugin not described yet counts", []Spec{{Name: "slow", CheckLimit: 9 * time.Second}, {Name: "claude", CheckLimit: 7 * time.Second}}, 9 * time.Second},
+		{"no plugin that checks", []Spec{{Name: "ci", CheckLimit: 20 * time.Second}}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			set, _ := testSet(exec, tc.specs...)
+			for _, p := range set.found() {
+				p.descriptionBy(context.Background(), time.Now().Add(200*time.Millisecond))
+			}
+			if got := NewChecker(set).Limit(); got != tc.want {
+				t.Errorf("limit = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

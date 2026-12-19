@@ -44,6 +44,21 @@ func (c *Checker) Check(ctx context.Context, events []domain.Event) app.Verdict 
 	return verdict
 }
 
+func (c *Checker) Limit() time.Duration {
+	var longest time.Duration
+	for _, p := range c.set.found() {
+		if p.mayCheck() {
+			longest = max(longest, p.spec.CheckTimeout())
+		}
+	}
+	return longest
+}
+
+func (p *plugin) mayCheck() bool {
+	d, known := p.known()
+	return !known || len(d.check) > 0
+}
+
 func countTrue(values []bool) int {
 	n := 0
 	for _, v := range values {

@@ -13,6 +13,7 @@ import (
 	"github.com/zion-off/blanc/internal/bootstrap"
 	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/plugins"
 	"github.com/zion-off/blanc/internal/testsupport"
 	"github.com/zion-off/blanc/internal/xdg"
 )
@@ -132,6 +133,14 @@ func TestSession_PluginsReceiveEventsSuggestAndOfferActions(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(s.state, "plugins.json")); err != nil {
 		t.Errorf("describe was not cached in the state directory: %v", err)
+	}
+}
+
+func TestSession_ThePluginsThatCheckLengthenTheSaveDeadline(t *testing.T) {
+	s := openWithScript(t, context.Background(), noEnv, "#!/bin/sh\n[ \"$1\" = describe ] && echo '{\"check\":[\"item.updated\"]}'\nexit 0\n")
+	defer s.Close()
+	if got := s.Services.CheckLimit(); got != plugins.DefaultCheckTimeout {
+		t.Errorf("limit = %v, want the plugin's check_timeout %v", got, plugins.DefaultCheckTimeout)
 	}
 }
 

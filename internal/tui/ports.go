@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"time"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
@@ -36,14 +37,15 @@ type AssigneeService interface {
 }
 
 type Services struct {
-	Lists     ListService
-	Items     ItemService
-	Statuses  StatusService
-	Assignees AssigneeService
-	Actions   app.ActionProvider
-	Changes   app.ChangeFeed
+	Lists      ListService
+	Items      ItemService
+	Statuses   StatusService
+	Assignees  AssigneeService
+	Actions    app.ActionProvider
+	CheckLimit func() time.Duration
+	Changes    app.ChangeFeed
 }
 
 func servicesFrom(svc *app.Services) Services {
-	return Services{Lists: svc.Lists, Items: svc.Items, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, Changes: svc.Changes}
+	return Services{Lists: svc.Lists, Items: svc.Items, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, CheckLimit: svc.CheckLimit, Changes: svc.Changes}
 }

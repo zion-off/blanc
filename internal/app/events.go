@@ -23,6 +23,7 @@ type options struct {
 	suggestions SuggestionSource
 	actions     ActionProvider
 	checker     ChangeChecker
+	limit       func() time.Duration
 }
 
 func WithEventSink(sink EventSink) Option {
@@ -45,8 +46,12 @@ func WithChangeChecker(checker ChangeChecker) Option {
 	return func(o *options) { o.checker = checker }
 }
 
+func WithCheckLimit(limit func() time.Duration) Option {
+	return func(o *options) { o.limit = limit }
+}
+
 func resolveOptions(opts []Option) options {
-	o := options{sink: discardSink{}, suggestions: noSuggestions{}, actions: noActions{}, checker: noChecks{}}
+	o := options{sink: discardSink{}, suggestions: noSuggestions{}, actions: noActions{}, checker: noChecks{}, limit: noCheckLimit}
 	for _, apply := range opts {
 		apply(&o)
 	}

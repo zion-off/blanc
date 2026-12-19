@@ -1,0 +1,75 @@
+package tui
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
+
+type deadlineItems struct {
+	ItemService
+	left chan time.Duration
+}
+
+func (d deadlineItems) observe(ctx context.Context) {
+	deadline, _ := ctx.Deadline()
+	d.left <- time.Until(deadline)
+}
+
+func (d deadlineItems) Toggle(ctx context.Context, id int64) (domain.Item, error) {
+	d.observe(ctx)
+	return d.ItemService.Toggle(ctx, id)
+}
+
+func (d deadlineItems) Update(ctx context.Context, id int64, patch domain.ItemPatch) (domain.Item, error) {
+	d.observe(ctx)
+	return d.ItemService.Update(ctx, id, patch)
+}
+
+func (d deadlineItems) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
+	d.observe(ctx)
+	return d.ItemService.ByList(ctx, listID, filter)
+}
+
+func TestDeadlines_ASaveGetsTheLongestCheckTimeoutOnTopOfItsOwn(t *testing.T) {
+	cases := []struct {
+		name  string
+		limit time.Duration
+		start func(ops *operations, loads *loader, listID, itemID int64) tea.Cmd
+		want  time.Duration
+	}{
+		{"a save that plugins check", 5 * time.Second, func(ops *operations, _ *loader, listID, itemID int64) tea.Cmd {
+			return ops.toggle(listID, itemID)
+		}, serviceTimeout + 5*time.Second},
+		{"adding a status and giving it to the item, two saves that plugins check", 5 * time.Second, func(ops *operations, _ *loader, listID, itemID int64) tea.Cmd {
+			return ops.addStatusAndApply(listID, itemID, "Review", domain.CategoryActive)
+		}, serviceTimeout + 10*time.Second},
+		{"a save that no plugin checks", 0, func(ops *operations, _ *loader, listID, itemID int64) tea.Cmd {
+			return ops.toggle(listID, itemID)
+		}, serviceTimeout},
+		{"a reload", 5 * time.Second, func(_ *operations, loads *loader, listID, _ int64) tea.Cmd {
+			return loads.load(plan(false, listID), []itemQuery{{listID: listID}})
+		}, serviceTimeout},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			be := threeLists()
+			items := deadlineItems{ItemService: itemAdapter{be}, left: make(chan time.Duration, 1)}
+			ops := &operations{ctx: context.Background(), items: items, statuses: statusAdapter{be}, checkLimit: checkLimit(tc.limit), log: discardLog()}
+			loads := &loader{ctx: context.Background(), items: items, log: discardLog()}
+			go tc.start(ops, loads, be.lists[0].ID, be.items[0].ID)()
+			select {
+			case left := <-items.left:
+				if left > tc.want || left < tc.want-time.Second {
+					t.Errorf("deadline in %v, want %v", left, tc.want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the service was never called")
+			}
+		})
+	}
+}
