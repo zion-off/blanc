@@ -94,7 +94,13 @@ The terminal UI and the command line are two front ends on one core. A third, su
 
 ## Install
 
-blanc needs Go 1.26 or newer and `make`, and runs on Linux and macOS.
+blanc runs on Linux and macOS. The script installs the latest release under `~/.local`. Run it again to update.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zion-off/blanc/main/install.sh | sh
+```
+
+To build from source instead, you need Go 1.26 or newer and `make`:
 
 ```sh
 make install
