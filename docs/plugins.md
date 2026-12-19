@@ -17,6 +17,38 @@ An enabled plugin changes three things in blanc:
 
 What the plugin does with an assignment or a change is up to the plugin. The names of a plugin's assignees start with the plugin's name, as in `claude:abc`.
 
+## Install a plugin
+
+List the plugins in the blanc repository, then install one:
+
+```sh
+blanc plugins
+blanc plugins install claude
+```
+
+`blanc plugins` shows each plugin with its installed version, its latest release, whether it is enabled and where it came from. `blanc plugins install NAME` downloads the latest release for your system, checks it against the checksums published with the release, installs it as `blanc-plugin-NAME` in `~/.local/bin` and enables it. If the plugin is already at its latest release, it does nothing except enable it.
+
+Use `--prefix DIR` or `BLANC_PREFIX` to install into `DIR/bin` instead. blanc warns when that directory is not on your `PATH`, because blanc runs plugins from `PATH`. Pass `--no-enable` to install a plugin without enabling it.
+
+### Choose a version
+
+```sh
+blanc plugins install claude@0.1.0
+blanc plugins install claude@v0.1.0
+blanc plugins install claude@latest
+```
+
+A version after `@`, with or without the `v`, installs exactly that release over whatever is installed, so it also downgrades and reinstalls. `@latest` is the same as no version.
+
+### Update
+
+```sh
+blanc plugins update
+blanc plugins update claude
+```
+
+`update` always replaces a plugin with its latest release, even when it is already at that release, is a newer build or is a build of your own. Without a name it updates every installed plugin. It does not change which plugins are enabled.
+
 ## Enable and disable a plugin
 
 `blanc plugins enable NAME` and `blanc plugins disable NAME` add a plugin to `plugins` in your user configuration file and remove it again. They change only that line. If the file does not exist, they create it, and if the list cannot be edited safely, for example because it holds a comment, they change nothing and tell you to edit it by hand. Disabling a plugin leaves its program installed.

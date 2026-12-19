@@ -11,15 +11,13 @@ The Claude Code [plugin](/plugins) assigns items and lists to the Claude Code se
 
 ## Install
 
-Build and install the plugin from the `plugins/claude-code` directory of the blanc repository, then enable it in your user configuration file:
+Install the plugin. This also adds `claude` to `plugins` in your user configuration file:
 
 ```sh
-make -C plugins/claude-code install
+blanc plugins install claude
 ```
 
-```toml
-plugins = ["claude"]
-```
+Run `blanc plugins update` to get a newer release, and `blanc plugins disable claude` to stop using the plugin. To build the plugin from source instead, run `make -C plugins/claude-code install` in a checkout of the blanc repository, then run `blanc plugins enable claude`.
 
 The plugin only reaches sessions on the machine where blanc runs.
 
