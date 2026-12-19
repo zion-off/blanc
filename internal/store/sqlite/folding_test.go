@@ -32,7 +32,7 @@ func openStore(t *testing.T, path string) *sqlite.Store {
 
 func createList(t *testing.T, st *sqlite.Store, name string) domain.List {
 	t.Helper()
-	l, err := domain.NewList(name, "", epoch)
+	l, err := domain.NewList(name, "", domain.UserAuthor, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func createList(t *testing.T, st *sqlite.Store, name string) domain.List {
 
 func createItem(t *testing.T, st *sqlite.Store, listID int64, draft domain.ItemDraft, rank string) domain.Item {
 	t.Helper()
-	it, err := domain.NewItem(listID, draft, rank, epoch)
+	it, err := domain.NewItem(listID, draft, rank, domain.UserAuthor, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestListNamesConflictAcrossUnicodeCase(t *testing.T) {
 	st := openStore(t, filepath.Join(t.TempDir(), "blanc.db"))
 
 	createList(t, st, "Über")
-	dup, _ := domain.NewList("über", "", epoch)
+	dup, _ := domain.NewList("über", "", domain.UserAuthor, epoch)
 	if err := st.Lists().Create(ctx, &dup); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("create über while Über exists: got %v, want ErrAlreadyExists", err)
 	}
@@ -86,7 +86,7 @@ func TestListNamesConflictAcrossUnicodeCase(t *testing.T) {
 	if got, err := st.Lists().FindByName(ctx, "ölung"); err != nil || got.ID != other.ID {
 		t.Errorf("FindByName(ölung) after rename = %+v, %v; want list %d", got, err, other.ID)
 	}
-	reuse, _ := domain.NewList("other", "", epoch)
+	reuse, _ := domain.NewList("other", "", domain.UserAuthor, epoch)
 	if err := st.Lists().Create(ctx, &reuse); err != nil {
 		t.Errorf("create other after Other was renamed away: %v", err)
 	}
@@ -158,7 +158,7 @@ func TestConcurrentCreateOfCaseVariantsAdmitsOne(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				l, err := domain.NewList(name, "", epoch)
+				l, err := domain.NewList(name, "", domain.UserAuthor, epoch)
 				if err != nil {
 					errs[i] = err
 					return
@@ -242,7 +242,7 @@ func TestMigrationFoldsExistingListNames(t *testing.T) {
 	if strings.Contains(logs.String(), "level=WARN") {
 		t.Errorf("reopening renamed lists again:\n%s", logs)
 	}
-	dup, _ := domain.NewList("über", "", epoch)
+	dup, _ := domain.NewList("über", "", domain.UserAuthor, epoch)
 	if err := reopened.Lists().Create(ctx, &dup); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("create über after migration: got %v, want ErrAlreadyExists", err)
 	}

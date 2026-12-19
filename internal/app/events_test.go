@@ -42,7 +42,7 @@ func (c *captured) reset() {
 	c.events = nil
 }
 
-func newObservedServices(t *testing.T) (*app.Services, *captured) {
+func newObservedServices(t *testing.T, opts ...app.Option) (*app.Services, *captured) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	st, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "blanc.db"), log)
@@ -52,7 +52,7 @@ func newObservedServices(t *testing.T) (*app.Services, *captured) {
 	t.Cleanup(func() { st.Close() })
 	sink := &captured{}
 	clock := &fixedClock{now: time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)}
-	return app.NewServices(st, clock, log, app.WithEventSink(sink)), sink
+	return app.NewServices(st, clock, log, append([]app.Option{app.WithEventSink(sink)}, opts...)...), sink
 }
 
 func TestEvents_EmittedForEveryMutation(t *testing.T) {
@@ -171,5 +171,73 @@ func TestLists_SetArchivedFailsForMissingList(t *testing.T) {
 	}
 	if names := sink.names(); len(names) != 0 {
 		t.Errorf("failed archive published %v", names)
+	}
+}
+
+func author(t *testing.T, raw string) domain.Author {
+	t.Helper()
+	a, err := domain.ParseAuthor(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func changeEverything(t *testing.T, svc *app.Services) {
+	t.Helper()
+	ctx := context.Background()
+	list, err := svc.Lists.Create(ctx, "Work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Items.Toggle(ctx, item.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Lists.SetArchived(ctx, list.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Statuses.Add(ctx, "later", "", domain.CategoryOpen); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEvents_AuthorDefaultsToTheUser(t *testing.T) {
+	svc, sink := newObservedServices(t)
+	changeEverything(t, svc)
+	if len(sink.events) == 0 {
+		t.Fatal("no events")
+	}
+	for _, e := range sink.events {
+		if e.Author != domain.UserAuthor {
+			t.Errorf("event %s author = %q, want user", e.Name, e.Author)
+		}
+	}
+}
+
+func TestEvents_CarryTheConfiguredAuthor(t *testing.T) {
+	claude := author(t, "claude:abc")
+	svc, sink := newObservedServices(t, app.WithAuthor(claude))
+	changeEverything(t, svc)
+	if len(sink.events) == 0 {
+		t.Fatal("no events")
+	}
+	for _, e := range sink.events {
+		if e.Author != claude {
+			t.Errorf("event %s author = %q, want %s", e.Name, e.Author, claude)
+		}
+	}
+}
+
+func TestEvents_UnsetAuthorFallsBackToTheUser(t *testing.T) {
+	svc, sink := newObservedServices(t, app.WithAuthor(domain.Author{}))
+	changeEverything(t, svc)
+	for _, e := range sink.events {
+		if e.Author != domain.UserAuthor {
+			t.Errorf("event %s author = %q, want user", e.Name, e.Author)
+		}
 	}
 }

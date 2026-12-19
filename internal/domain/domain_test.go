@@ -12,12 +12,12 @@ import (
 var now = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 func TestNewList(t *testing.T) {
-	l, err := domain.NewList("  Groceries ", " sam ", now)
+	l, err := domain.NewList("  Groceries ", " sam ", domain.UserAuthor, now)
 	if err != nil || l.Name != "Groceries" || l.Assignee != "sam" || !l.UpdatedAt.Equal(now) {
 		t.Fatalf("NewList = %+v, %v", l, err)
 	}
 	for _, bad := range []string{"", "  ", "42", "a\nb", strings.Repeat("x", domain.MaxNameLen+1)} {
-		if _, err := domain.NewList(bad, "", now); !errors.Is(err, domain.ErrInvalid) {
+		if _, err := domain.NewList(bad, "", domain.UserAuthor, now); !errors.Is(err, domain.ErrInvalid) {
 			t.Errorf("NewList(%q): got %v, want ErrInvalid", bad, err)
 		}
 	}
@@ -32,9 +32,9 @@ func TestIsDigits(t *testing.T) {
 }
 
 func TestListApply_IsAtomic(t *testing.T) {
-	l, _ := domain.NewList("Work", "sam", now)
+	l, _ := domain.NewList("Work", "sam", domain.UserAuthor, now)
 	badName, goodAssignee := "", "alex"
-	if err := l.Apply(domain.ListPatch{Name: &badName, Assignee: &goodAssignee}, now.Add(time.Hour)); err == nil {
+	if err := l.Apply(domain.ListPatch{Name: &badName, Assignee: &goodAssignee}, domain.UserAuthor, now.Add(time.Hour)); err == nil {
 		t.Fatal("expected error")
 	}
 	if l.Assignee != "sam" || !l.UpdatedAt.Equal(now) {
@@ -43,21 +43,21 @@ func TestListApply_IsAtomic(t *testing.T) {
 }
 
 func TestListSetArchived(t *testing.T) {
-	l, _ := domain.NewList("Work", "", now)
+	l, _ := domain.NewList("Work", "", domain.UserAuthor, now)
 	later := now.Add(time.Hour)
-	l.SetArchived(true, later)
+	l.SetArchived(true, domain.UserAuthor, later)
 	if !l.Archived || l.UpdatedAt.Before(later) {
 		t.Errorf("SetArchived(true) = %+v", l)
 	}
-	l.SetArchived(false, later.Add(time.Hour))
+	l.SetArchived(false, domain.UserAuthor, later.Add(time.Hour))
 	if l.Archived {
 		t.Errorf("SetArchived(false) left the list archived: %+v", l)
 	}
 }
 
 func TestChangesAlwaysAdvanceUpdatedAt(t *testing.T) {
-	l, _ := domain.NewList("Work", "", now)
-	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "task"}, "a0", now)
+	l, _ := domain.NewList("Work", "", domain.UserAuthor, now)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "task"}, "a0", domain.UserAuthor, now)
 	if !l.UpdatedAt.Equal(l.CreatedAt) || !it.UpdatedAt.Equal(it.CreatedAt) {
 		t.Fatalf("a new record must have UpdatedAt == CreatedAt: %+v, %+v", l, it)
 	}
@@ -66,10 +66,10 @@ func TestChangesAlwaysAdvanceUpdatedAt(t *testing.T) {
 		stamp  func() time.Time
 		change func(at time.Time)
 	}{
-		"list apply":     {func() time.Time { return l.UpdatedAt }, func(at time.Time) { l.Apply(domain.ListPatch{Name: &name}, at) }},
-		"list archive":   {func() time.Time { return l.UpdatedAt }, func(at time.Time) { l.SetArchived(!l.Archived, at) }},
-		"item apply":     {func() time.Time { return it.UpdatedAt }, func(at time.Time) { it.Apply(domain.ItemPatch{Title: &title}, at) }},
-		"item placement": {func() time.Time { return it.UpdatedAt }, func(at time.Time) { it.Place(2, "a1", at) }},
+		"list apply":     {func() time.Time { return l.UpdatedAt }, func(at time.Time) { l.Apply(domain.ListPatch{Name: &name}, domain.UserAuthor, at) }},
+		"list archive":   {func() time.Time { return l.UpdatedAt }, func(at time.Time) { l.SetArchived(!l.Archived, domain.UserAuthor, at) }},
+		"item apply":     {func() time.Time { return it.UpdatedAt }, func(at time.Time) { it.Apply(domain.ItemPatch{Title: &title}, domain.UserAuthor, at) }},
+		"item placement": {func() time.Time { return it.UpdatedAt }, func(at time.Time) { it.Place(2, "a1", domain.UserAuthor, at) }},
 	}
 	clocks := map[string]time.Time{
 		"same instant":    now,
@@ -106,17 +106,17 @@ func TestPartitionArchived(t *testing.T) {
 }
 
 func TestNewItem(t *testing.T) {
-	it, err := domain.NewItem(3, domain.ItemDraft{Title: " Write tests ", Notes: " some\nnotes "}, "a0", now)
+	it, err := domain.NewItem(3, domain.ItemDraft{Title: " Write tests ", Notes: " some\nnotes "}, "a0", domain.UserAuthor, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if it.Title != "Write tests" || it.Status != domain.StatusTodo || it.Notes != "some\nnotes" || it.ListID != 3 || it.Rank != "a0" {
 		t.Errorf("NewItem = %+v", it)
 	}
-	if _, err := domain.NewItem(3, domain.ItemDraft{Title: "x", Assignee: "a\nb"}, "a0", now); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := domain.NewItem(3, domain.ItemDraft{Title: "x", Assignee: "a\nb"}, "a0", domain.UserAuthor, now); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("multi-line assignee: got %v", err)
 	}
-	if _, err := domain.NewItem(3, domain.ItemDraft{Title: strings.Repeat("x", domain.MaxTitleLen+1)}, "a0", now); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := domain.NewItem(3, domain.ItemDraft{Title: strings.Repeat("x", domain.MaxTitleLen+1)}, "a0", domain.UserAuthor, now); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("long title: got %v", err)
 	}
 }

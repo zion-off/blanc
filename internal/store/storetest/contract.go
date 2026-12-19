@@ -44,7 +44,7 @@ func Run(t *testing.T, newBackend Backend) {
 
 func newList(t *testing.T, st app.Store, name string) domain.List {
 	t.Helper()
-	l, err := domain.NewList(name, "", epoch)
+	l, err := domain.NewList(name, "", domain.UserAuthor, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func newList(t *testing.T, st app.Store, name string) domain.List {
 
 func newItem(t *testing.T, st app.Store, listID int64, title, status, rank string) domain.Item {
 	t.Helper()
-	it, err := domain.NewItem(listID, domain.ItemDraft{Title: title, Status: status}, rank, epoch)
+	it, err := domain.NewItem(listID, domain.ItemDraft{Title: title, Status: status}, rank, domain.UserAuthor, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func testLists(t *testing.T, connect Connect) {
 		t.Fatalf("FindByName is not case-insensitive: %+v, %v", byName, err)
 	}
 
-	dup, _ := domain.NewList("WORK", "", epoch)
+	dup, _ := domain.NewList("WORK", "", domain.UserAuthor, epoch)
 	if err := st.Lists().Create(ctx, &dup); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("duplicate name: got %v, want ErrAlreadyExists", err)
 	}
@@ -98,14 +98,14 @@ func testLists(t *testing.T, connect Connect) {
 	home := newList(t, st, "Home")
 	name := "Household"
 	assignee := "sam"
-	if err := home.Apply(domain.ListPatch{Name: &name, Assignee: &assignee}, epoch.Add(time.Hour)); err != nil {
+	if err := home.Apply(domain.ListPatch{Name: &name, Assignee: &assignee}, domain.UserAuthor, epoch.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Lists().Update(ctx, home, listReadAt(t, st, home.ID)); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
 	for i, want := range []bool{true, false, true} {
-		home.SetArchived(want, epoch.Add(time.Duration(2+i)*time.Hour))
+		home.SetArchived(want, domain.UserAuthor, epoch.Add(time.Duration(2+i)*time.Hour))
 		if err := st.Lists().Update(ctx, home, listReadAt(t, st, home.ID)); err != nil {
 			t.Fatalf("Update archived=%v: %v", want, err)
 		}
@@ -199,7 +199,7 @@ func testItems(t *testing.T, connect Connect) {
 	}
 
 	who := "Sam"
-	second.Apply(domain.ItemPatch{Assignee: &who}, epoch)
+	second.Apply(domain.ItemPatch{Assignee: &who}, domain.UserAuthor, epoch)
 	if err := st.Items().Update(ctx, second, itemReadAt(t, st, second.ID)); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func testItems(t *testing.T, connect Connect) {
 	if err := st.Items().Update(ctx, bad, itemReadAt(t, st, bad.ID)); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown status on update: got %v, want ErrInvalid", err)
 	}
-	orphan, _ := domain.NewItem(9999, domain.ItemDraft{Title: "x"}, "a0", epoch)
+	orphan, _ := domain.NewItem(9999, domain.ItemDraft{Title: "x"}, "a0", domain.UserAuthor, epoch)
 	if err := st.Items().Create(ctx, &orphan); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown list on create: got %v, want ErrInvalid", err)
 	}
@@ -307,7 +307,7 @@ func testFeed(t *testing.T, connect Connect) {
 	}
 
 	done := domain.StatusDone
-	wanted.Apply(domain.ItemPatch{Status: &done}, epoch)
+	wanted.Apply(domain.ItemPatch{Status: &done}, domain.UserAuthor, epoch)
 	if err := writer.Items().Update(ctx, wanted, itemReadAt(t, writer, wanted.ID)); err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func testTextSearch(t *testing.T, connect Connect) {
 	other := newList(t, st, "Other")
 
 	report := newItem(t, st, list.ID, "Write the Quarterly report", domain.StatusTodo, "a0")
-	notes, _ := domain.NewItem(list.ID, domain.ItemDraft{Title: "Plan", Notes: "mention the REPORT deadline"}, "a1", epoch)
+	notes, _ := domain.NewItem(list.ID, domain.ItemDraft{Title: "Plan", Notes: "mention the REPORT deadline"}, "a1", domain.UserAuthor, epoch)
 	st.Items().Create(ctx, &notes)
 	newItem(t, st, list.ID, "Unrelated", domain.StatusTodo, "a2")
 	newItem(t, st, list.ID, "100% done_ish", domain.StatusTodo, "a3")

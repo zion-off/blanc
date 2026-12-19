@@ -22,28 +22,21 @@ type Items struct {
 	statuses statusLookup
 	ranks    rankAllocator
 	locks    *listLocks
-	clock    Clock
-	sink     EventSink
+	rec      Recorder
 	log      *slog.Logger
 }
 
-func NewItems(items ItemRepository, lists listLookup, statuses statusLookup, clock Clock, sink EventSink, log *slog.Logger) *Items {
+func NewItems(items ItemRepository, lists listLookup, statuses statusLookup, rec Recorder, log *slog.Logger) *Items {
 	log = log.With("component", "items")
 	return &Items{
 		items:    items,
 		lists:    lists,
 		statuses: statuses,
-		ranks:    rankAllocator{items: items, clock: clock, log: log},
+		ranks:    rankAllocator{items: items, clock: rec, log: log},
 		locks:    &listLocks{},
-		clock:    clock,
-		sink:     sink,
+		rec:      rec,
 		log:      log,
 	}
-}
-
-func (s *Items) publish(ctx context.Context, e domain.Event) {
-	e.At = s.clock.Now()
-	s.sink.Publish(ctx, e)
 }
 
 func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {
@@ -65,7 +58,7 @@ func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, a
 		if err != nil {
 			return err
 		}
-		if item, err = domain.NewItem(listID, draft, key, s.clock.Now()); err != nil {
+		if item, err = domain.NewItem(listID, draft, key, s.rec.Author(), s.rec.Now()); err != nil {
 			return err
 		}
 		return s.items.Create(ctx, &item)
@@ -74,7 +67,7 @@ func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, a
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
 	}
 	s.log.InfoContext(ctx, "item added", "item_id", item.ID, "list_id", listID, "status", item.Status, "rank", item.Rank)
-	s.publish(ctx, domain.Event{Name: domain.EventItemCreated, Item: &item})
+	s.rec.Publish(ctx, domain.Event{Name: domain.EventItemCreated, Item: &item})
 	return item, nil
 }
 
@@ -112,7 +105,7 @@ func (s *Items) Update(ctx context.Context, id int64, patch domain.ItemPatch) (d
 		}
 	}
 	before, item, err := s.modify(ctx, "update item", id, func(it *domain.Item) error {
-		return it.Apply(patch, s.clock.Now())
+		return it.Apply(patch, s.rec.Author(), s.rec.Now())
 	})
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "update item", err, "item_id", id)
@@ -131,7 +124,7 @@ func (s *Items) Toggle(ctx context.Context, id int64) (domain.Item, error) {
 		if current.Closed() {
 			next = domain.StatusTodo
 		}
-		return it.Apply(domain.ItemPatch{Status: &next}, s.clock.Now())
+		return it.Apply(domain.ItemPatch{Status: &next}, s.rec.Author(), s.rec.Now())
 	})
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "toggle item", err, "item_id", id)
@@ -161,9 +154,9 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 
 func (s *Items) updated(ctx context.Context, previous string, item domain.Item) {
 	s.log.InfoContext(ctx, "item updated", "item_id", item.ID, "list_id", item.ListID, "status_from", previous, "status_to", item.Status)
-	s.publish(ctx, domain.Event{Name: domain.EventItemUpdated, Item: &item, PreviousStatus: previous})
+	s.rec.Publish(ctx, domain.Event{Name: domain.EventItemUpdated, Item: &item, PreviousStatus: previous})
 	if previous != item.Status {
-		s.publish(ctx, domain.Event{Name: domain.EventItemStatusChanged, Item: &item, PreviousStatus: previous})
+		s.rec.Publish(ctx, domain.Event{Name: domain.EventItemStatusChanged, Item: &item, PreviousStatus: previous})
 	}
 }
 
@@ -208,7 +201,7 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 			}
 		}
 		next := current
-		next.Place(target, key, s.clock.Now())
+		next.Place(target, key, s.rec.Author(), s.rec.Now())
 		if err := s.items.Update(ctx, next, current.UpdatedAt); err != nil {
 			return err
 		}
@@ -222,10 +215,10 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 	case after.UpdatedAt.Equal(before.UpdatedAt):
 	case after.ListID != before.ListID:
 		s.log.InfoContext(ctx, "item moved to another list", "item_id", id, "list_from", before.ListID, "list_to", after.ListID, "rank", after.Rank)
-		s.publish(ctx, domain.Event{Name: domain.EventItemMoved, Item: &after, PreviousListID: before.ListID})
+		s.rec.Publish(ctx, domain.Event{Name: domain.EventItemMoved, Item: &after, PreviousListID: before.ListID})
 	default:
 		s.log.InfoContext(ctx, "item moved", "item_id", id, "list_id", after.ListID, "rank_from", before.Rank, "rank_to", after.Rank, "placement", at.Kind, "anchor_id", at.AnchorID)
-		s.publish(ctx, domain.Event{Name: domain.EventItemMoved, Item: &after})
+		s.rec.Publish(ctx, domain.Event{Name: domain.EventItemMoved, Item: &after})
 	}
 	return after, nil
 }
@@ -250,6 +243,6 @@ func (s *Items) Delete(ctx context.Context, id int64) error {
 		return failed(ctx, s.log, "delete item", err, "item_id", id)
 	}
 	s.log.InfoContext(ctx, "item deleted", "item_id", id, "list_id", item.ListID)
-	s.publish(ctx, domain.Event{Name: domain.EventItemDeleted, Item: &item})
+	s.rec.Publish(ctx, domain.Event{Name: domain.EventItemDeleted, Item: &item})
 	return nil
 }

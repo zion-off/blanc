@@ -159,7 +159,7 @@ func (r *racer) setRank(t *testing.T, key string, items ...domain.Item) {
 			t.Fatal(err)
 		}
 		next := stored
-		next.Place(stored.ListID, key, stored.UpdatedAt)
+		next.Place(stored.ListID, key, domain.UserAuthor, stored.UpdatedAt)
 		if err := r.raw.Items().Update(ctx, next, stored.UpdatedAt); err != nil {
 			t.Fatalf("set rank of item %d to %q: %v", it.ID, key, err)
 		}

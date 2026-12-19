@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -138,5 +139,106 @@ func TestMetaWith_Limits(t *testing.T) {
 	}}
 	if _, err := (domain.Meta{}).With(ok); err != nil {
 		t.Errorf("boundary values rejected: %v", err)
+	}
+}
+
+func TestNewItem_RecordsCreatorAndInitialMetadata(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	claude := author(t, "claude:abc")
+	it, err := domain.NewItem(1, domain.ItemDraft{Title: "t", Meta: domain.Meta{"pr": "12"}}, "a0", claude, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it.CreatedBy != claude || it.UpdatedBy != claude || it.Meta["pr"] != "12" {
+		t.Errorf("NewItem = %+v", it)
+	}
+	if _, err := domain.NewItem(1, domain.ItemDraft{Title: "t", Meta: domain.Meta{"Bad Key": "x"}}, "a0", domain.UserAuthor, at); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("NewItem with a bad metadata key: got %v, want ErrInvalid", err)
+	}
+}
+
+func TestItemApply_RecordsTheLastAuthorAndMergesMetadataPerKey(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mark := author(t, "mark:7")
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t", Meta: domain.Meta{"a": "1", "b": "2"}}, "a0", domain.UserAuthor, at)
+	title := "renamed"
+	patch := domain.ItemPatch{Title: &title, Meta: domain.MetaPatch{Set: domain.Meta{"b": "3"}, Unset: []string{"a"}}}
+	if err := it.Apply(patch, mark, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if it.CreatedBy != domain.UserAuthor || it.UpdatedBy != mark || len(it.Meta) != 1 || it.Meta["b"] != "3" {
+		t.Errorf("Apply = %+v", it)
+	}
+}
+
+func TestItemApply_RejectedMetadataChangesNothing(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
+	title := "renamed"
+	bad := domain.ItemPatch{Title: &title, Meta: domain.MetaPatch{Set: domain.Meta{"Bad Key": "x"}}}
+	if err := it.Apply(bad, author(t, "mark:7"), at.Add(time.Hour)); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("Apply: got %v, want ErrInvalid", err)
+	}
+	if it.Title != "t" || it.UpdatedBy != domain.UserAuthor || !it.UpdatedAt.Equal(at) {
+		t.Errorf("a rejected patch must leave the item alone: %+v", it)
+	}
+}
+
+func TestItemApply_WithoutMetadataKeepsTheMetadata(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
+	status := domain.StatusDone
+	if err := it.Apply(domain.ItemPatch{Status: &status}, domain.UserAuthor, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if it.Meta != nil {
+		t.Errorf("Meta = %#v, want it left nil", it.Meta)
+	}
+}
+
+func TestItemPlace_RecordsTheAuthorButRerankKeepsTheLastOne(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mark, claude := author(t, "mark:7"), author(t, "claude:abc")
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
+	title := "renamed"
+	if err := it.Apply(domain.ItemPatch{Title: &title}, mark, at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	it.Rerank("a1", at.Add(2*time.Minute))
+	if it.Rank != "a1" || it.UpdatedBy != mark || !it.UpdatedAt.After(at.Add(time.Minute)) {
+		t.Errorf("Rerank = %+v", it)
+	}
+	it.Place(2, "b0", claude, at.Add(time.Hour))
+	if it.ListID != 2 || it.Rank != "b0" || it.UpdatedBy != claude || it.CreatedBy != domain.UserAuthor {
+		t.Errorf("Place = %+v", it)
+	}
+}
+
+func TestListApply_RecordsAuthorshipAndMetadata(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mark, claude := author(t, "mark:7"), author(t, "claude:abc")
+	l, err := domain.NewList("Work", "", domain.UserAuthor, at)
+	if err != nil || l.CreatedBy != domain.UserAuthor || l.UpdatedBy != domain.UserAuthor {
+		t.Fatalf("NewList = %+v, %v", l, err)
+	}
+	if err := l.Apply(domain.ListPatch{Meta: domain.MetaPatch{Set: domain.Meta{"mark.run": "7"}}}, mark, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if l.UpdatedBy != mark || l.Meta["mark.run"] != "7" || l.CreatedBy != domain.UserAuthor {
+		t.Errorf("Apply = %+v", l)
+	}
+	l.SetArchived(true, claude, at.Add(2*time.Hour))
+	if !l.Archived || l.UpdatedBy != claude {
+		t.Errorf("SetArchived = %+v", l)
+	}
+}
+
+func TestPatchEmpty(t *testing.T) {
+	title := "t"
+	if !(domain.ItemPatch{}).Empty() || (domain.ItemPatch{Title: &title}).Empty() || (domain.ItemPatch{Meta: domain.MetaPatch{Unset: []string{"k"}}}).Empty() {
+		t.Error("ItemPatch.Empty is wrong")
+	}
+	if !(domain.ListPatch{}).Empty() || (domain.ListPatch{Name: &title}).Empty() || (domain.ListPatch{Meta: domain.MetaPatch{Set: map[string]string{"k": "v"}}}).Empty() {
+		t.Error("ListPatch.Empty is wrong")
 	}
 }

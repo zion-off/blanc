@@ -38,7 +38,7 @@ func (c *itemEdit) patch(call *Call) (domain.ItemPatch, error) {
 	set("notes", &patch.Notes, &c.notes)
 	set("status", &patch.Status, &c.status)
 	set("assignee", &patch.Assignee, &c.assignee)
-	if patch == (domain.ItemPatch{}) {
+	if patch.Empty() {
 		return patch, usagef("item edit: nothing to change; pass --title, --notes, --status or --assignee")
 	}
 	return patch, nil

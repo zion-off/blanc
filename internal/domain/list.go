@@ -15,6 +15,11 @@ type List struct {
 type ListPatch struct {
 	Name     *string
 	Assignee *string
+	Meta     MetaPatch
+}
+
+func (p ListPatch) Empty() bool {
+	return p.Name == nil && p.Assignee == nil && p.Meta.Empty()
 }
 
 type ListSummary struct {
@@ -37,16 +42,17 @@ func PartitionArchived(summaries []ListSummary) (active, archived []ListSummary)
 	return active, archived
 }
 
-func NewList(name, assignee string, now time.Time) (List, error) {
+func NewList(name, assignee string, by Author, now time.Time) (List, error) {
 	var l List
-	if err := l.Apply(ListPatch{Name: &name, Assignee: &assignee}, now); err != nil {
+	if err := l.Apply(ListPatch{Name: &name, Assignee: &assignee}, by, now); err != nil {
 		return List{}, err
 	}
+	l.create(by)
 	l.CreatedAt, l.UpdatedAt = now, now
 	return l, nil
 }
 
-func (l *List) Apply(p ListPatch, now time.Time) error {
+func (l *List) Apply(p ListPatch, by Author, now time.Time) error {
 	next := *l
 	if p.Name != nil {
 		name, err := singleLine("list name", *p.Name, MaxNameLen, true)
@@ -65,12 +71,16 @@ func (l *List) Apply(p ListPatch, now time.Time) error {
 		}
 		next.Assignee = assignee
 	}
+	if err := next.amend(p.Meta, by); err != nil {
+		return err
+	}
 	next.UpdatedAt = revised(l.UpdatedAt, now)
 	*l = next
 	return nil
 }
 
-func (l *List) SetArchived(archived bool, now time.Time) {
+func (l *List) SetArchived(archived bool, by Author, now time.Time) {
 	l.Archived = archived
+	l.touch(by)
 	l.UpdatedAt = revised(l.UpdatedAt, now)
 }

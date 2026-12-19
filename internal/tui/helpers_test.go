@@ -120,7 +120,7 @@ func (f *fakeBackend) Create(_ context.Context, name, assignee string) (domain.L
 func (f *fakeBackend) updateList(id int64, patch domain.ListPatch) (domain.List, error) {
 	for i := range f.lists {
 		if f.lists[i].ID == id {
-			if err := f.lists[i].Apply(patch, testTime); err != nil {
+			if err := f.lists[i].Apply(patch, domain.UserAuthor, testTime); err != nil {
 				return domain.List{}, err
 			}
 			return f.lists[i], nil
@@ -148,7 +148,7 @@ func (a listAdapter) SetArchived(_ context.Context, id int64, archived bool) (do
 	}
 	for i := range a.lists {
 		if a.lists[i].ID == id {
-			a.lists[i].SetArchived(archived, testTime)
+			a.lists[i].SetArchived(archived, domain.UserAuthor, testTime)
 			return a.lists[i], nil
 		}
 	}
@@ -278,7 +278,7 @@ func (a itemAdapter) Add(_ context.Context, listID int64, draft domain.ItemDraft
 		return domain.Item{}, err
 	}
 	a.nextItem++
-	item, err := domain.NewItem(listID, draft, "a", testTime)
+	item, err := domain.NewItem(listID, draft, "a", domain.UserAuthor, testTime)
 	if err != nil {
 		return domain.Item{}, err
 	}
@@ -306,7 +306,7 @@ func (a itemAdapter) Update(_ context.Context, id int64, patch domain.ItemPatch)
 	if err != nil {
 		return domain.Item{}, err
 	}
-	if err := a.items[i].Apply(patch, testTime); err != nil {
+	if err := a.items[i].Apply(patch, domain.UserAuthor, testTime); err != nil {
 		return domain.Item{}, err
 	}
 	return a.items[i], nil

@@ -203,7 +203,7 @@ func TestBar_ScrollMarksAreWideAndReactToHover(t *testing.T) {
 func withArchived(be *fakeBackend, n int) *fakeBackend {
 	for i := range n {
 		l := be.seedList("Old " + itoa(i+1))
-		be.lists[len(be.lists)-1].SetArchived(true, l.UpdatedAt)
+		be.lists[len(be.lists)-1].SetArchived(true, domain.UserAuthor, l.UpdatedAt)
 	}
 	return be
 }

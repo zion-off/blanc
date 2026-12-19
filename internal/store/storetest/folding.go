@@ -14,7 +14,7 @@ func testFolding(t *testing.T, connect Connect) {
 	t.Cleanup(func() { st.Close() })
 
 	uber := newList(t, st, "Über")
-	dup, _ := domain.NewList("über", "", epoch)
+	dup, _ := domain.NewList("über", "", domain.UserAuthor, epoch)
 	if err := st.Lists().Create(ctx, &dup); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("create über while Über exists: got %v, want ErrAlreadyExists (names compare with Unicode case folding)", err)
 	}
@@ -25,7 +25,7 @@ func testFolding(t *testing.T, connect Connect) {
 		}
 	}
 
-	zoe, _ := domain.NewItem(uber.ID, domain.ItemDraft{Title: "Read the ΟΔΥΣΣΕΥΣ chapter", Assignee: "ZOË"}, "a0", epoch)
+	zoe, _ := domain.NewItem(uber.ID, domain.ItemDraft{Title: "Read the ΟΔΥΣΣΕΥΣ chapter", Assignee: "ZOË"}, "a0", domain.UserAuthor, epoch)
 	if err := st.Items().Create(ctx, &zoe); err != nil {
 		t.Fatalf("create item: %v", err)
 	}
