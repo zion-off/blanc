@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/zion-off/blanc/internal/domain"
@@ -17,8 +18,8 @@ func NewStatuses(repo StatusRepository, rec Recorder, log *slog.Logger) *Statuse
 	return &Statuses{repo: repo, rec: rec, log: componentLogger(log, "statuses", rec)}
 }
 
-func (s *Statuses) publish(ctx context.Context, name string, status domain.Status) {
-	s.rec.Publish(ctx, domain.Event{Name: name, Status: &status})
+func statusEvent(name string, status domain.Status) domain.Event {
+	return domain.Event{Name: name, Status: &status}
 }
 
 func (s *Statuses) All(ctx context.Context) ([]domain.Status, error) {
@@ -42,6 +43,13 @@ func (s *Statuses) Add(ctx context.Context, key, name string, category domain.Ca
 	if err != nil {
 		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", key)
 	}
+	if err := s.keyFree(ctx, status.Key); err != nil {
+		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", status.Key)
+	}
+	rec := s.rec.begin()
+	if err := rec.check(ctx, statusEvent(domain.EventStatusCreated, status)); err != nil {
+		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", status.Key)
+	}
 	if err := s.repo.Create(ctx, status); err != nil {
 		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", status.Key)
 	}
@@ -50,8 +58,19 @@ func (s *Statuses) Add(ctx context.Context, key, name string, category domain.Ca
 	if err != nil {
 		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", status.Key)
 	}
-	s.publish(ctx, domain.EventStatusCreated, stored)
+	rec.publish(ctx, statusEvent(domain.EventStatusCreated, stored))
 	return stored, nil
+}
+
+func (s *Statuses) keyFree(ctx context.Context, key string) error {
+	_, err := s.repo.Get(ctx, key)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	}
+	return domain.AlreadyExists("status", key)
 }
 
 func (s *Statuses) Remove(ctx context.Context, key string) error {
@@ -62,10 +81,15 @@ func (s *Statuses) Remove(ctx context.Context, key string) error {
 	if status.Builtin {
 		return failed(ctx, s.log, "remove status", domain.Invalid("built-in status %q cannot be removed", key), "key", key)
 	}
+	rec := s.rec.begin()
+	deleted := statusEvent(domain.EventStatusDeleted, status)
+	if err := rec.check(ctx, deleted); err != nil {
+		return failed(ctx, s.log, "remove status", err, "key", key)
+	}
 	if err := s.repo.Delete(ctx, key); err != nil {
 		return failed(ctx, s.log, "remove status", err, "key", key)
 	}
 	s.log.InfoContext(ctx, "status removed", "key", key)
-	s.publish(ctx, domain.EventStatusDeleted, status)
+	rec.publish(ctx, deleted)
 	return nil
 }

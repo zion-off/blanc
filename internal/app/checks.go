@@ -85,7 +85,7 @@ func (c *recording) check(ctx context.Context, events ...domain.Event) error {
 
 func (c *recording) publish(ctx context.Context, events ...domain.Event) {
 	for _, e := range events {
-		c.rec.Publish(ctx, e)
+		c.rec.sink.Publish(ctx, c.rec.stamp(e))
 	}
 	for _, f := range c.failures {
 		reportFailedCheck(ctx, f)

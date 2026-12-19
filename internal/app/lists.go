@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strconv"
 
@@ -23,11 +24,18 @@ func (s *Lists) Create(ctx context.Context, name, assignee string) (domain.List,
 	if err != nil {
 		return domain.List{}, failed(ctx, s.log, "create list", err, "name", name)
 	}
+	if err := s.nameFree(ctx, list.Name, 0); err != nil {
+		return domain.List{}, failed(ctx, s.log, "create list", err, "name", list.Name)
+	}
+	rec := s.rec.begin()
+	if err := rec.check(ctx, listEvent(domain.EventListCreated, list)); err != nil {
+		return domain.List{}, failed(ctx, s.log, "create list", err, "name", list.Name)
+	}
 	if err := s.repo.Create(ctx, &list); err != nil {
 		return domain.List{}, failed(ctx, s.log, "create list", err, "name", list.Name)
 	}
 	s.log.InfoContext(ctx, "list created", "list_id", list.ID, "name", list.Name, "assignee", list.Assignee)
-	s.rec.Publish(ctx, domain.Event{Name: domain.EventListCreated, List: &list})
+	rec.publish(ctx, listEvent(domain.EventListCreated, list))
 	return list, nil
 }
 
@@ -71,58 +79,89 @@ func (s *Lists) Summaries(ctx context.Context) ([]domain.ListSummary, error) {
 }
 
 func (s *Lists) Update(ctx context.Context, id int64, patch domain.ListPatch) (domain.List, error) {
-	before, list, _, err := s.modify(ctx, "update list", id, func(l *domain.List) (bool, error) {
-		return true, l.Apply(patch, s.rec.Author(), s.rec.Now())
+	return s.modify(ctx, listEdit{op: "update list", done: "list updated", attrs: metaAttrs(patch.Meta)}, id, func(l *domain.List) (string, bool, error) {
+		return domain.EventListUpdated, true, l.Apply(patch, s.rec.Author(), s.rec.Now())
 	})
-	if err != nil {
-		return domain.List{}, failed(ctx, s.log, "update list", err, "list_id", id)
-	}
-	s.log.With(metaAttrs(patch.Meta)...).InfoContext(ctx, "list updated", "list_id", list.ID, "name", list.Name, "assignee", list.Assignee)
-	s.rec.Publish(ctx, domain.Event{Name: domain.EventListUpdated, List: &list, PreviousList: &before})
-	return list, nil
 }
 
 func (s *Lists) SetArchived(ctx context.Context, id int64, archived bool) (domain.List, error) {
-	before, list, changed, err := s.modify(ctx, "archive list", id, func(l *domain.List) (bool, error) {
+	return s.modify(ctx, listEdit{op: "archive list", done: "list archive state changed", attrs: []any{"archived", archived}}, id, func(l *domain.List) (string, bool, error) {
 		if l.Archived == archived {
-			return false, nil
+			return "", false, nil
 		}
 		l.SetArchived(archived, s.rec.Author(), s.rec.Now())
-		return true, nil
+		if archived {
+			return domain.EventListArchived, true, nil
+		}
+		return domain.EventListUnarchived, true, nil
 	})
-	if err != nil {
-		return domain.List{}, failed(ctx, s.log, "archive list", err, "list_id", id, "archived", archived)
-	}
-	if !changed {
-		return list, nil
-	}
-	event := domain.EventListUnarchived
-	if archived {
-		event = domain.EventListArchived
-	}
-	s.log.InfoContext(ctx, "list archive state changed", "list_id", list.ID, "name", list.Name, "archived", archived)
-	s.rec.Publish(ctx, domain.Event{Name: event, List: &list, PreviousList: &before})
-	return list, nil
 }
 
-func (s *Lists) modify(ctx context.Context, op string, id int64, change func(*domain.List) (bool, error)) (before, after domain.List, changed bool, err error) {
-	err = retryOnConflict(ctx, s.log, op, func() error {
+type listEdit struct {
+	op    string
+	done  string
+	attrs []any
+}
+
+func (s *Lists) modify(ctx context.Context, edit listEdit, id int64, change func(*domain.List) (event string, changed bool, err error)) (domain.List, error) {
+	rec := s.rec.begin()
+	var event string
+	var changed bool
+	var before, after domain.List
+	err := retryOnConflict(ctx, s.log, edit.op, func() error {
 		current, err := s.repo.Get(ctx, id)
 		if err != nil {
 			return err
 		}
 		next := current
-		if changed, err = change(&next); err != nil || !changed {
-			before, after = current, next
+		before, after = current, current
+		if event, changed, err = change(&next); err != nil || !changed {
+			return err
+		}
+		if next.Name != current.Name {
+			if err := s.nameFree(ctx, next.Name, id); err != nil {
+				return err
+			}
+		}
+		if err := rec.check(ctx, listChange(event, current, next)); err != nil {
 			return err
 		}
 		if err := s.repo.Update(ctx, next, current.UpdatedAt); err != nil {
 			return err
 		}
-		before, after = current, next
+		after = next
 		return nil
 	}, "list_id", id)
-	return before, after, changed, err
+	if err != nil {
+		return domain.List{}, failed(ctx, s.log, edit.op, err, append([]any{"list_id", id}, edit.attrs...)...)
+	}
+	if !changed {
+		return after, nil
+	}
+	s.log.With(edit.attrs...).InfoContext(ctx, edit.done, "list_id", after.ID, "name", after.Name, "assignee", after.Assignee)
+	rec.publish(ctx, listChange(event, before, after))
+	return after, nil
+}
+
+func (s *Lists) nameFree(ctx context.Context, name string, except int64) error {
+	other, err := s.repo.FindByName(ctx, name)
+	switch {
+	case errors.Is(err, domain.ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	case other.ID != except:
+		return domain.AlreadyExists("list", name)
+	}
+	return nil
+}
+
+func listEvent(name string, list domain.List) domain.Event {
+	return domain.Event{Name: name, List: &list}
+}
+
+func listChange(name string, before, after domain.List) domain.Event {
+	return domain.Event{Name: name, List: &after, PreviousList: &before}
 }
 
 func (s *Lists) Delete(ctx context.Context, id int64) error {
@@ -130,10 +169,15 @@ func (s *Lists) Delete(ctx context.Context, id int64) error {
 	if err != nil {
 		return failed(ctx, s.log, "delete list", err, "list_id", id)
 	}
+	rec := s.rec.begin()
+	deleted := listEvent(domain.EventListDeleted, list)
+	if err := rec.check(ctx, deleted); err != nil {
+		return failed(ctx, s.log, "delete list", err, "list_id", id)
+	}
 	if err := s.repo.Delete(ctx, id); err != nil {
 		return failed(ctx, s.log, "delete list", err, "list_id", id)
 	}
 	s.log.InfoContext(ctx, "list deleted", "list_id", id, "name", list.Name)
-	s.rec.Publish(ctx, domain.Event{Name: domain.EventListDeleted, List: &list})
+	rec.publish(ctx, deleted)
 	return nil
 }
