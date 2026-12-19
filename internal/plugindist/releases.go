@@ -45,12 +45,13 @@ func NewReleaseClient(endpoint Endpoint, log *slog.Logger) *ReleaseClient {
 func (c *ReleaseClient) Releases(ctx context.Context) (ReleaseList, error) {
 	ctx, cancel := context.WithTimeout(ctx, releasesWindow)
 	defer cancel()
-	if c.endpoint.Token != "" && c.endpoint.insecure() {
+	token := c.endpoint.token(ctx)
+	if token != "" && c.endpoint.insecure() {
 		c.log.WarnContext(ctx, "github token sent over plain http", "api", c.endpoint.api())
 	}
 	var list ReleaseList
 	for page := 1; page <= maxPages; page++ {
-		batch, err := c.page(ctx, page)
+		batch, err := c.page(ctx, page, token)
 		if err != nil {
 			return ReleaseList{}, fmt.Errorf("read the release list: %w", err)
 		}
@@ -65,15 +66,15 @@ func (c *ReleaseClient) Releases(ctx context.Context) (ReleaseList, error) {
 	return list, nil
 }
 
-func (c *ReleaseClient) page(ctx context.Context, page int) ([]Release, error) {
+func (c *ReleaseClient) page(ctx context.Context, page int, token string) ([]Release, error) {
 	url := fmt.Sprintf("%s/repos/%s/releases?per_page=%d&page=%d", c.endpoint.api(), c.endpoint.repo(), releasesPage, page)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
-	if c.endpoint.Token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.endpoint.Token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	resp, err := send(ctx, c.http, req, c.log)
 	if err != nil {

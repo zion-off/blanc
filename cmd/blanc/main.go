@@ -62,7 +62,7 @@ func newOpener(dirs xdg.Dirs, stderr io.Writer) cli.ConfigOpener {
 func pluginRepo(dirs xdg.Dirs) cli.PluginRepoFactory {
 	originsPath := filepath.Join(dirs.StateHome(), "blanc", "plugin-sources.json")
 	return func(env cli.Env, log *slog.Logger) cli.PluginRepo {
-		return plugindist.NewRepo(plugindist.EndpointFrom(env.Getenv), originsPath, log)
+		return plugindist.NewRepo(plugindist.EndpointFrom(env.Getenv, log), originsPath, log)
 	}
 }
 
