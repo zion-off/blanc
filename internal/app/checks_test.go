@@ -182,18 +182,26 @@ func refusedBy(err *app.RefusedError) []app.Refusal {
 }
 
 type itemFixture struct {
-	work  domain.List
-	first domain.Item
+	work, later domain.List
+	first, last domain.Item
 }
 
 func newItemFixture(t *testing.T, svc *app.Services) itemFixture {
 	t.Helper()
-	work, _ := svc.Lists.Create(context.Background(), "Work", "")
-	return itemFixture{work: work, first: addItems(t, svc, work.ID, "first")[0]}
+	ctx := context.Background()
+	work, _ := svc.Lists.Create(ctx, "Work", "")
+	later, _ := svc.Lists.Create(ctx, "Later", "")
+	items := addItems(t, svc, work.ID, "first", "last")
+	return itemFixture{work: work, later: later, first: items[0], last: items[1]}
 }
 
 func addNew(ctx context.Context, svc *app.Services, f itemFixture) error {
 	_, err := svc.Items.Add(ctx, f.work.ID, domain.ItemDraft{Title: "new"}, domain.PlaceTop())
+	return err
+}
+
+func moveLastToTop(ctx context.Context, svc *app.Services, f itemFixture) error {
+	_, err := svc.Items.Move(ctx, f.last.ID, domain.PlaceTop())
 	return err
 }
 
@@ -241,6 +249,41 @@ func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing
 				}
 			},
 		},
+		{
+			name:   "move",
+			change: moveLastToTop,
+			events: []string{domain.EventItemMoved},
+			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+				if e.Item.Rank != "" || e.PreviousItem.Rank != f.last.Rank || e.PreviousListID != 0 {
+					t.Errorf("item = %+v, before = %+v, previous list %d; want no rank yet and the old rank before", e.Item, e.PreviousItem, e.PreviousListID)
+				}
+			},
+		},
+		{
+			name: "move to another list",
+			change: func(ctx context.Context, svc *app.Services, f itemFixture) error {
+				_, err := svc.Items.MoveToList(ctx, f.first.ID, f.later.ID, domain.PlaceBottom())
+				return err
+			},
+			events: []string{domain.EventItemMoved},
+			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+				if e.Item.ListID != f.later.ID || e.Item.Rank != "" || e.PreviousListID != f.work.ID {
+					t.Errorf("item = %+v, previous list %d", e.Item, e.PreviousListID)
+				}
+			},
+		},
+		{
+			name: "delete",
+			change: func(ctx context.Context, svc *app.Services, f itemFixture) error {
+				return svc.Items.Delete(ctx, f.last.ID)
+			},
+			events: []string{domain.EventItemDeleted},
+			inspect: func(t *testing.T, f itemFixture, e domain.Event) {
+				if e.Item.ID != f.last.ID || e.Item.Title != "last" {
+					t.Errorf("item = %+v", e.Item)
+				}
+			},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -282,6 +325,32 @@ func TestChecks_EachItemChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing
 	}
 }
 
+func TestChecks_AChangeThatPublishesNoEventIsNotChecked(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(ctx context.Context, svc *app.Services, f itemFixture) error
+	}{
+		{"move to the place it has", func(ctx context.Context, svc *app.Services, f itemFixture) error {
+			_, err := svc.Items.Move(ctx, f.first.ID, domain.PlaceAfter(f.first.ID))
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newChecked(t)
+			f := newItemFixture(t, c.svc)
+			c.checker.Answer(app.Verdict{Refusals: []app.Refusal{refusal}})
+			before := len(c.checker.Asked())
+			if err := tc.change(context.Background(), c.svc, f); err != nil {
+				t.Fatalf("error = %v; a change that is not checked cannot be refused", err)
+			}
+			if asked := c.checker.Asked()[before:]; len(asked) != 0 {
+				t.Errorf("asked about %v", asked)
+			}
+		})
+	}
+}
+
 func TestChecks_ASaveThatRacesAnotherIsCheckedAgainstTheRecordItReads(t *testing.T) {
 	ctx := context.Background()
 	r := newCheckedRace(t)
@@ -313,6 +382,7 @@ func TestChecks_AddingAndMovingAreCheckedBeforeTheListIsLocked(t *testing.T) {
 		change func(ctx context.Context, svc *app.Services, f itemFixture) error
 	}{
 		{"add", addNew},
+		{"move", moveLastToTop},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
