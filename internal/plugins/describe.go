@@ -23,12 +23,14 @@ type answer struct {
 	ProtocolVersion *int     `json:"protocol_version,omitempty"`
 	Version         string   `json:"version,omitempty"`
 	Subscribe       []string `json:"subscribe,omitempty"`
+	Check           []string `json:"check,omitempty"`
 }
 
 type description struct {
 	protocolVersion int
 	version         string
 	subscribe       []string
+	check           []string
 }
 
 func (d description) supported() bool { return d.protocolVersion == ProtocolVersion }
@@ -149,18 +151,28 @@ func (p *plugin) describe(ctx context.Context, key cacheKey) description {
 }
 
 func (p *plugin) accept(ctx context.Context, a answer) description {
-	d := description{protocolVersion: protocolOf(a), version: firstLine(a.Version)}
-	for _, name := range a.Subscribe {
-		if slices.Contains(domain.EventNames(), name) {
-			d.subscribe = append(d.subscribe, name)
-			continue
-		}
-		p.log.DebugContext(ctx, "plugin subscription ignored: unknown event", "plugin", p.spec.Name, "event", name)
+	d := description{
+		protocolVersion: protocolOf(a),
+		version:         firstLine(a.Version),
+		subscribe:       p.knownEvents(ctx, "subscription", a.Subscribe),
+		check:           p.knownEvents(ctx, "check", a.Check),
 	}
 	if !d.supported() {
 		p.log.WarnContext(ctx, "plugin not run: protocol version not supported", "plugin", p.spec.Name, "version", d.version, "protocol_version", d.protocolVersion, "supported", ProtocolVersion)
 	}
 	return d
+}
+
+func (p *plugin) knownEvents(ctx context.Context, field string, names []string) []string {
+	var known []string
+	for _, name := range names {
+		if slices.Contains(domain.EventNames(), name) {
+			known = append(known, name)
+			continue
+		}
+		p.log.DebugContext(ctx, "plugin "+field+" ignored: unknown event", "plugin", p.spec.Name, "event", name)
+	}
+	return known
 }
 
 func parseAnswer(out []byte) (answer, error) {

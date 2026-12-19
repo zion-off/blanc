@@ -69,7 +69,7 @@ func pluginStatuses(statuses []plugins.Status) []PluginStatus {
 	for i, s := range statuses {
 		converted[i] = PluginStatus{
 			Name: s.Name, Path: s.Path, Timeout: s.Timeout, MenuTimeout: s.MenuTimeout, CheckTimeout: s.CheckTimeout, Version: s.Version,
-			ProtocolVersion: s.ProtocolVersion, Subscribe: s.Subscribe, Problem: s.Problem,
+			ProtocolVersion: s.ProtocolVersion, Subscribe: s.Subscribe, Check: s.Check, Problem: s.Problem,
 		}
 	}
 	return converted
