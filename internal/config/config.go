@@ -17,6 +17,7 @@ const (
 	DefaultLogLevel = "info"
 	DefaultTheme    = "auto"
 
+	EnvAuthor      = "BLANC_AUTHOR"
 	EnvBackend     = "BLANC_BACKEND"
 	EnvLogLevel    = "BLANC_LOG_LEVEL"
 	EnvLogFile     = "BLANC_LOG_FILE"
@@ -30,6 +31,7 @@ const (
 type Hook = hooks.Spec
 
 type Config struct {
+	Author   domain.Author
 	Backend  string
 	Store    map[string]string
 	LogLevel slog.Level
@@ -45,6 +47,7 @@ type Config struct {
 }
 
 type Overrides struct {
+	Author       string
 	Backend      string
 	StoreOptions []string
 	LogLevel     string
@@ -80,6 +83,10 @@ func Load(src Sources) (Config, error) {
 	merged := user.overlay(project)
 	env := parseEnv(src.Environ)
 
+	author, err := domain.ParseAuthor(first(src.Overrides.Author, env[EnvAuthor], domain.UserAuthor.String()))
+	if err != nil {
+		return Config{}, err
+	}
 	backend := first(src.Overrides.Backend, env[EnvBackend], merged.backend, DefaultBackend)
 	level, err := parseLevel(first(src.Overrides.LogLevel, env[EnvLogLevel], merged.logLevel, DefaultLogLevel))
 	if err != nil {
@@ -105,6 +112,7 @@ func Load(src Sources) (Config, error) {
 		return Config{}, err
 	}
 	return Config{
+		Author:   author,
 		Backend:  backend,
 		Store:    options,
 		LogLevel: level,

@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/zion-off/blanc/internal/cli"
+	"github.com/zion-off/blanc/internal/config"
+	"github.com/zion-off/blanc/internal/domain"
 )
 
 func TestHelpGoesToStdoutAndExitsZero(t *testing.T) {
@@ -227,5 +229,25 @@ func TestVersionAfterACommand(t *testing.T) {
 	}
 	if _, err := os.Stat(h.dbPath); !os.IsNotExist(err) {
 		t.Errorf("database was created by --version: %v", err)
+	}
+}
+
+func TestInteractiveViewAlwaysRecordsTheUserAsAuthor(t *testing.T) {
+	h := newHarness(t).terminal()
+	h.opener.Sources = withEnviron(h.opener.Sources, "BLANC_AUTHOR=claude:abc")
+	h.must("--author", "mark:7")
+	if h.tui.launched != 1 {
+		t.Fatal("TUI was not launched")
+	}
+	if got := h.tui.runtime.Config.Author; got != domain.UserAuthor {
+		t.Errorf("TUI author = %q, want user", got)
+	}
+}
+
+func withEnviron(sources func(config.Overrides) config.Sources, extra ...string) func(config.Overrides) config.Sources {
+	return func(o config.Overrides) config.Sources {
+		src := sources(o)
+		src.Environ = append(src.Environ, extra...)
+		return src
 	}
 }

@@ -53,7 +53,7 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 		return nil, err
 	}
 	session := &Session{store: st}
-	var opts []app.Option
+	opts := []app.Option{app.WithAuthor(cfg.Author)}
 	if runner := o.hookRunner(ctx, cfg, log); runner != nil {
 		session.hooks = runner
 		opts = append(opts, app.WithEventSink(runner))
