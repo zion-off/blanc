@@ -21,6 +21,16 @@ type hookView struct {
 	Timeout string `json:"timeout"`
 }
 
+type pluginView struct {
+	Name            string   `json:"name"`
+	Path            string   `json:"path"`
+	Timeout         string   `json:"timeout"`
+	Version         string   `json:"version"`
+	ProtocolVersion int      `json:"protocol_version"`
+	Subscribe       []string `json:"subscribe"`
+	Problem         string   `json:"problem"`
+}
+
 type viewView struct {
 	All       bool     `json:"all"`
 	Lists     []string `json:"lists"`
@@ -39,11 +49,12 @@ type configView struct {
 	Views       map[string]viewView          `json:"views"`
 	ConfigFiles []string                     `json:"config_files"`
 	Hooks       []hookView                   `json:"hooks"`
+	Plugins     []pluginView                 `json:"plugins"`
 	Keys        map[string][]string          `json:"keys"`
 	Warnings    []string                     `json:"warnings"`
 }
 
-func newConfigView(cfg config.Config) configView {
+func newConfigView(cfg config.Config, statuses []PluginStatus) configView {
 	return configView{
 		User:        cfg.User.String(),
 		Backend:     cfg.Backend,
@@ -56,6 +67,7 @@ func newConfigView(cfg config.Config) configView {
 		Views:       viewViews(cfg.Views),
 		ConfigFiles: nonNil(cfg.Files),
 		Hooks:       hookViews(cfg.Hooks),
+		Plugins:     pluginViews(statuses),
 		Keys:        nonNilKeys(cfg.Keys),
 		Warnings:    nonNil(cfg.Warnings),
 	}
@@ -94,6 +106,17 @@ func hookViews(specs []config.Hook) []hookView {
 	return views
 }
 
+func pluginViews(statuses []PluginStatus) []pluginView {
+	views := make([]pluginView, 0, len(statuses))
+	for _, s := range statuses {
+		views = append(views, pluginView{
+			Name: s.Name, Path: s.Path, Timeout: s.Timeout.String(), Version: s.Version,
+			ProtocolVersion: s.ProtocolVersion, Subscribe: nonNil(s.Subscribe), Problem: s.Problem,
+		})
+	}
+	return views
+}
+
 func nonNil(values []string) []string {
 	if values == nil {
 		return []string{}
@@ -121,10 +144,45 @@ func (v configView) fields() []render.Field {
 		render.Field{Name: "Config files", Value: listOrNone(v.ConfigFiles)},
 		render.Field{Name: "Hooks", Value: v.hookSummary()},
 	)
+	fields = append(fields, v.pluginFields()...)
 	for _, action := range sortedKeys(v.Keys) {
 		fields = append(fields, render.Field{Name: "Keys " + action, Value: strings.Join(v.Keys[action], ", ")})
 	}
 	return append(append(fields, v.colorFields()...), v.viewFields()...)
+}
+
+func (v configView) pluginFields() []render.Field {
+	names := make([]string, len(v.Plugins))
+	fields := make([]render.Field, 0, len(v.Plugins)+1)
+	for i, p := range v.Plugins {
+		names[i] = p.Name
+	}
+	fields = append(fields, render.Field{Name: "Plugins", Value: listOrNone(names)})
+	for _, p := range v.Plugins {
+		fields = append(fields, render.Field{Name: "Plugin " + p.Name, Value: p.summary()})
+	}
+	return fields
+}
+
+func (p pluginView) summary() string {
+	var parts []string
+	if p.Path != "" {
+		parts = append(parts, p.Path)
+	}
+	if p.Version != "" {
+		parts = append(parts, "version "+p.Version)
+	}
+	if p.ProtocolVersion != 0 {
+		parts = append(parts, fmt.Sprintf("protocol %d", p.ProtocolVersion))
+	}
+	parts = append(parts, "timeout "+p.Timeout)
+	if len(p.Subscribe) > 0 {
+		parts = append(parts, "subscribes "+strings.Join(p.Subscribe, ", "))
+	}
+	if p.Problem != "" {
+		parts = append(parts, "problem: "+p.Problem)
+	}
+	return strings.Join(parts, "; ")
 }
 
 func (v configView) colorFields() []render.Field {

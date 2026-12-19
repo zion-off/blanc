@@ -334,7 +334,13 @@ Print one JSON object per line.
 .SS Settings
 .TP
 .B config show
-Print the resolved configuration without opening the store: user name, backend, store options, log level, log file, theme, corners, color overrides, views, the config files that were read, the number and events of the hooks, and key overrides.
+Print the resolved configuration without opening the store: user name, backend, store options, log level, log file, theme, corners, color overrides, views, the config files that were read, the number and events of the hooks, key overrides, and each plugin with its path, timeout, version, protocol version and subscriptions.
+A plugin that cannot run, because its program is not found or it asks for a protocol version blanc does not speak, is reported with the reason.
+To learn the version and subscriptions,
+.B config show
+runs the plugin's
+.B describe
+unless its cached answer is current.
 The values of store options whose name contains password, secret, token or key are masked.
 Hook commands are not printed.
 Warnings about ignored settings go to standard error.

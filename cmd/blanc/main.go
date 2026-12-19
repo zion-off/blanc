@@ -40,6 +40,7 @@ func run() int {
 		Env:      systemEnv(),
 		Opener:   opener,
 		Config:   opener,
+		Plugins:  opener,
 		Keys:     tuiKeys{},
 		TUI:      tuiLauncher{},
 		Registry: cli.DefaultRegistry(),

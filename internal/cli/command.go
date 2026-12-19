@@ -34,6 +34,7 @@ type Call struct {
 	Env     Env
 	session *session
 	loader  ConfigLoader
+	plugins PluginCatalog
 	keys    KeyCatalog
 }
 
@@ -47,6 +48,10 @@ func (c *Call) Services(ctx context.Context) (*app.Services, error) {
 func (c *Call) LoadConfig() (config.Config, error) { return c.loader.Load(c.Global) }
 
 func (c *Call) KeyCatalog() KeyCatalog { return c.keys }
+
+func (c *Call) Plugins(ctx context.Context, cfg config.Config) []PluginStatus {
+	return c.plugins.Plugins(ctx, cfg)
+}
 
 func (c *Call) Changed(flag string) bool { return c.Flags.Changed(flag) }
 
