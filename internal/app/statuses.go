@@ -14,7 +14,7 @@ type Statuses struct {
 }
 
 func NewStatuses(repo StatusRepository, rec Recorder, log *slog.Logger) *Statuses {
-	return &Statuses{repo: repo, rec: rec, log: log.With("component", "statuses")}
+	return &Statuses{repo: repo, rec: rec, log: componentLogger(log, "statuses", rec)}
 }
 
 func (s *Statuses) publish(ctx context.Context, name string, status domain.Status) {
