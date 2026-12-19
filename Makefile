@@ -19,7 +19,7 @@ vet:
 
 portability:
 	@for os in darwin windows; do GOOS=$$os GOARCH=amd64 go vet ./... || exit 1; done
-	@GOOS=plan9 GOARCH=amd64 go vet ./internal/hooks/
+	@GOOS=plan9 GOARCH=amd64 go vet ./internal/hooks/ ./internal/proc/
 
 man-lint:
 	{ groff -man -ww -z man/blanc.1 2>&1 || echo "groff exited with status $$?"; } | (! grep .)

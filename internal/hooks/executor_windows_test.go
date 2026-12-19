@@ -17,7 +17,7 @@ func TestShellExecutor_TimeoutKillsTheWholeProcessTreeOnWindows(t *testing.T) {
 	if err == nil {
 		t.Fatal("a hook killed at its timeout returned no error")
 	}
-	if elapsed >= killWaitDelay {
-		t.Errorf("Execute took %v: the ping started by cmd.exe outlived it and held the output open until the %v wait delay", elapsed, killWaitDelay)
+	if elapsed >= waitDelay {
+		t.Errorf("Execute took %v: the ping started by cmd.exe outlived it and held the output open until the %v wait delay", elapsed, waitDelay)
 	}
 }
