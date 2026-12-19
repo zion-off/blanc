@@ -54,11 +54,11 @@ func (p *plugin) suggest(ctx context.Context, subject app.Subject, query string)
 		limit: p.spec.MenuTimeout(),
 		since: started,
 		input: suggestInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject), Query: query},
-		decode: func(stdout []byte) ([]any, error) {
+		decode: func(value []byte) ([]any, error) {
 			var out struct {
 				Suggestions []offeredSuggestion `json:"suggestions"`
 			}
-			if err := decodeJSON(stdout, &out); err != nil {
+			if err := decodeJSON(value, &out); err != nil {
 				return nil, err
 			}
 			var dropped []string

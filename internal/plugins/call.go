@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/zion-off/blanc/internal/proc"
 )
 
 var errClosed = errors.New("plugins are closed")
@@ -21,7 +21,7 @@ type exchange struct {
 	input  any
 	limit  time.Duration
 	since  time.Time
-	decode func(stdout []byte) ([]any, error)
+	decode func(value []byte) ([]any, error)
 	attrs  []any
 }
 
@@ -75,8 +75,9 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 	}
 	callCtx, cancel := context.WithDeadline(ctx, since.Add(x.limit))
 	defer cancel()
-	stdout := proc.NewBuffer(stdoutLimit)
-	res, err := p.exec.execute(callCtx, invocation{path: p.path, args: x.args(), stdin: stdin, env: p.env, stdout: stdout})
+	out := newOutput(stdoutLimit, loggedReports{ctx: ctx, log: p.log, attrs: slices.Clip(attrs)})
+	res, err := p.exec.execute(callCtx, invocation{path: p.path, args: x.args(), stdin: stdin, env: p.env, stdout: out})
+	value, decodeErr := out.close()
 	attrs = append(attrs, "limit", x.limit, "duration", time.Since(started), "exit_code", res.exitCode)
 	if stderr := strings.TrimSpace(res.stderr); stderr != "" {
 		attrs = append(attrs, "stderr", stderr)
@@ -89,15 +90,18 @@ func (p *plugin) call(ctx context.Context, x exchange) error {
 		p.log.Log(ctx, failureLevel(outcome), "plugin call failed", append(attrs, "outcome", outcome)...)
 		return p.failure(res, reason)
 	}
-	if stdout.Truncated() {
+	if out.cut {
 		reason := fmt.Sprintf("output exceeds %d MiB", stdoutLimit>>20)
 		p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", outcomeInvalidOutput, "error", reason)...)
 		return fmt.Errorf("%s: %s", p.spec.Name, reason)
 	}
 	if x.decode != nil {
-		counts, err := x.decode(stdout.Bytes())
-		if err != nil {
-			reason := describeOutputError(err)
+		var counts []any
+		if decodeErr == nil {
+			counts, decodeErr = x.decode(value)
+		}
+		if decodeErr != nil {
+			reason := describeOutputError(decodeErr)
 			p.log.WarnContext(ctx, "plugin call failed", append(attrs, "outcome", outcomeInvalidOutput, "error", reason)...)
 			return fmt.Errorf("%s: %s", p.spec.Name, reason)
 		}
@@ -157,6 +161,8 @@ func describeOutputError(err error) string {
 		return fmt.Sprintf("output is not valid JSON (offset %d)", syntax.Offset)
 	case errors.As(err, &typed):
 		return fmt.Sprintf("output field %q is not a %s", typed.Field, typed.Type)
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return "output is not valid JSON (it ends inside a value)"
 	}
 	return err.Error()
 }

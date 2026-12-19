@@ -103,7 +103,7 @@ func (p *Prober) Probe(ctx context.Context, dir string, releases []Plugin) Entry
 		return entry
 	}
 	entry.Installed = true
-	described, err := plugins.Describe(ctx, entry.Path, []string{EnvToken + "="})
+	described, err := plugins.Describe(ctx, entry.Path, []string{EnvToken + "="}, p.log)
 	switch {
 	case err != nil:
 		p.log.WarnContext(ctx, "installed plugin version unknown", "plugin", name, "path", entry.Path, "error", err)
