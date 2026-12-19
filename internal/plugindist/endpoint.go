@@ -1,6 +1,10 @@
 package plugindist
 
-import "strings"
+import (
+	"context"
+	"log/slog"
+	"strings"
+)
 
 const (
 	EnvAPIURL  = "BLANC_API_URL"
@@ -10,13 +14,28 @@ const (
 )
 
 type Endpoint struct {
-	API   string
-	Repo  string
-	Token string
+	API      string
+	Repo     string
+	Token    string
+	Fallback func(ctx context.Context) string
 }
 
-func EndpointFrom(getenv func(string) string) Endpoint {
-	return Endpoint{API: getenv(EnvAPIURL), Token: getenv(EnvToken)}
+func EndpointFrom(getenv func(string) string, log *slog.Logger) Endpoint {
+	endpoint := Endpoint{API: getenv(EnvAPIURL), Token: getenv(EnvToken)}
+	if endpoint.Token == "" && endpoint.API == "" {
+		endpoint.Fallback = newGHToken(ghAuthToken, log).Get
+	}
+	return endpoint
+}
+
+func (e Endpoint) token(ctx context.Context) string {
+	if e.Token != "" {
+		return e.Token
+	}
+	if e.Fallback != nil {
+		return e.Fallback(ctx)
+	}
+	return ""
 }
 
 func (e Endpoint) WithRepo(repo string) Endpoint {
