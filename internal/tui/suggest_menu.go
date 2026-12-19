@@ -30,6 +30,7 @@ type suggestionMenu struct {
 	th       *theme
 	all      []app.Suggestion
 	matches  []app.Suggestion
+	loading  bool
 	typed    string
 	selected int
 	maxRows  int
@@ -41,11 +42,24 @@ func newSuggestionMenu(th *theme, typed string) *suggestionMenu {
 	return &suggestionMenu{th: th, typed: typed, selected: noSelection, maxRows: suggestMaxRows, padX: suggestPadX}
 }
 
-func (m *suggestionMenu) rows() int { return min(len(m.all), m.maxRows) }
+func (m *suggestionMenu) rows() int { return min(len(m.all)+m.loadingRows(), m.maxRows) }
 
-func (m *suggestionMenu) update(all []app.Suggestion) {
+func (m *suggestionMenu) loadingRows() int {
+	if m.loading {
+		return 1
+	}
+	return 0
+}
+
+func (m *suggestionMenu) matchRows() int { return max(0, m.rows()-m.loadingRows()) }
+
+func (m *suggestionMenu) visibleMatches() int {
+	return clamp(len(m.matches)-m.vp.offset, 0, m.matchRows())
+}
+
+func (m *suggestionMenu) update(all []app.Suggestion, loading bool) {
 	kept := m.selectedAssignee()
-	m.all = all
+	m.all, m.loading = all, loading
 	m.matches = app.MatchSuggestions(m.all, m.typed)
 	m.selected = m.indexOf(kept)
 	m.keepInView()
@@ -81,21 +95,21 @@ func (m *suggestionMenu) indexOf(assignee string) int {
 
 func (m *suggestionMenu) limit(rows int) {
 	m.maxRows = clamp(rows, 0, suggestMaxRows)
-	if m.rows() == 0 {
+	if m.matchRows() == 0 {
 		m.selected = noSelection
 	}
 	m.keepInView()
 }
 
 func (m *suggestionMenu) keepInView() {
-	m.vp.clamp(m.rows(), len(m.matches))
+	m.vp.clamp(m.matchRows(), len(m.matches))
 	if m.selected != noSelection {
-		m.vp.reveal(m.selected, m.rows(), len(m.matches))
+		m.vp.reveal(m.selected, m.matchRows(), len(m.matches))
 	}
 }
 
 func (m *suggestionMenu) key(msg tea.KeyPressMsg) (menuOutcome, string) {
-	if m.rows() == 0 || len(m.matches) == 0 {
+	if m.matchRows() == 0 || len(m.matches) == 0 {
 		return menuPass, ""
 	}
 	switch msg.String() {
@@ -126,22 +140,22 @@ func (m *suggestionMenu) move(delta int) {
 		m.selected--
 	}
 	if m.selected != noSelection {
-		m.vp.reveal(m.selected, m.rows(), n)
+		m.vp.reveal(m.selected, m.matchRows(), len(m.matches))
 	}
 }
 
 func (m *suggestionMenu) scroll(delta int) bool {
 	before := m.vp.offset
-	m.vp.scroll(delta, m.rows(), len(m.matches))
+	m.vp.scroll(delta, m.matchRows(), len(m.matches))
 	return m.vp.offset != before
 }
 
 func (m *suggestionMenu) surface() color.Color { return m.th.menuSurface() }
 
-func (m *suggestionMenu) scrolls() bool { return len(m.matches) > m.rows() }
+func (m *suggestionMenu) scrolls() bool { return m.matchRows() > 0 && len(m.matches) > m.matchRows() }
 
 func (m *suggestionMenu) thumb(row int) bool {
-	rows, total := m.rows(), len(m.matches)
+	rows, total := m.matchRows(), len(m.matches)
 	size := max(1, rows*rows/total)
 	top := m.vp.offset * (rows - size) / max(1, total-rows)
 	return row >= top && row < top+size
@@ -149,7 +163,7 @@ func (m *suggestionMenu) thumb(row int) bool {
 
 func (m *suggestionMenu) at(row int) (int, bool) {
 	idx := m.vp.offset + row
-	return idx, row >= 0 && row < m.rows() && idx < len(m.matches)
+	return idx, row >= 0 && row < m.visibleMatches()
 }
 
 func (m *suggestionMenu) pick(idx int) string { return m.matches[idx].Assignee }
@@ -160,12 +174,14 @@ func (m *suggestionMenu) lines(width, hover int) []string {
 	if m.scrolls() {
 		bar = 1
 	}
+	visible := m.visibleMatches()
 	for i := range rows {
-		idx := m.vp.offset + i
 		switch {
-		case idx < len(m.matches):
-			rows[i] = m.row(idx, width-bar, hover)
-		case i == 0:
+		case i < visible:
+			rows[i] = m.row(m.vp.offset+i, width-bar, hover)
+		case i == visible && m.loading:
+			rows[i] = paintLoading(m.th, m.surface(), m.padX, width-bar)
+		case i == 0 && !m.loading:
 			rows[i] = m.th.paint(m.th.dim, m.surface(), 0, fit(spaces(m.padX)+"No matches", width))
 		default:
 			rows[i] = m.th.paint(nil, m.surface(), 0, spaces(width-bar))

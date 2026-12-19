@@ -1,8 +1,15 @@
 package tui
 
-import "strings"
+import (
+	"image/color"
+	"strings"
+)
 
 const noHover = -1
+
+func paintLoading(t *theme, surface color.Color, padX, width int) string {
+	return t.paint(t.dim, surface, 0, fit(spaces(padX)+"Loading…", width))
+}
 
 type span struct{ start, end int }
 

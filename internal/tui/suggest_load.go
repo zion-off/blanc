@@ -39,5 +39,5 @@ func (s *suggester) deliver(msg suggestionsMsg) {
 		s.log.Debug("assignee suggestions dropped; the field is closed", "count", len(msg.all))
 		return
 	}
-	msg.to.update(msg.all)
+	msg.to.update(msg.all, false)
 }

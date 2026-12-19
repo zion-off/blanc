@@ -368,7 +368,7 @@ func (e *inlineEditor) menuLines(width, maxRows, hover int) (lines []string, fir
 	}
 	menu.limit(maxRows)
 	lines = menu.lines(width, hover)
-	return lines, menu.vp.offset, clamp(len(menu.matches)-menu.vp.offset, 0, len(lines))
+	return lines, menu.vp.offset, menu.visibleMatches()
 }
 
 type workspaceItems struct{ ws *workspace }
