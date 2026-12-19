@@ -86,6 +86,27 @@ func TestPickerModal_ScrollsWhenLong(t *testing.T) {
 	}
 }
 
+func TestPickerModal_FitsShortTerminalsAndKeepsTheCursorVisible(t *testing.T) {
+	be := manyLists(16)
+	h := newHarnessWith(t, be, harnessOpts{width: minScreenWidth, height: minScreenHeight})
+	h.keys("m")
+	picker, ok := h.m.ov.modals.top().(*pickerModal)
+	if !ok {
+		t.Fatalf("top dialog is %T", h.m.ov.modals.top())
+	}
+	if n := lineCount(picker.view()); n > minScreenHeight {
+		t.Fatalf("picker is %d rows tall in a %d row terminal", n, minScreenHeight)
+	}
+	h.keys("G")
+	if !strings.Contains(modalText(h), picker.options[len(picker.options)-1].label) {
+		t.Fatalf("the last option is not visible after G:\n%s", h.screen())
+	}
+	h.send(tea.WindowSizeMsg{Width: 120, Height: 40})
+	if picker.rows() != pickerMaxRows {
+		t.Fatalf("rows = %d after growing, want %d", picker.rows(), pickerMaxRows)
+	}
+}
+
 func TestHelpModal_Scrolls(t *testing.T) {
 	km := newKeymap(nil, discardLog())
 	m := newHelpModal(newTheme(themeDark, nil, cornersRounded), km.helpSections(), 8, 120)
