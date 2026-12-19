@@ -556,10 +556,32 @@ is dumb or the output is not a terminal.
 .B PATH
 Where
 .BI blanc\-store\- name
-backend programs are looked up.
+backend programs and
+.BI blanc\-plugin\- name
+plugin programs are looked up.
 .TP
 .BR XDG_CONFIG_HOME ", " XDG_DATA_HOME ", " XDG_STATE_HOME
 Base directories for the files below.
+.PP
+A plugin runs with the environment of blanc and these variables, which replace inherited values:
+.B BLANC_AUTHOR
+set to
+.BI plugin: name ,
+.B BLANC_BACKEND
+and one
+.BI BLANC_STORE_ KEY
+for each option of the selected backend, a token included,
+.B BLANC_IN_HOOK
+set to 1, and
+.BR BLANC_BIN ,
+the path of the running blanc.
+A
+.B blanc
+command that the plugin runs therefore uses the same store, records the plugin as its author and runs no hooks.
+The
+.B path
+option is passed as an absolute path.
+An option whose name is not lowercase letters, digits and _ is not passed, with a warning in the log, and reaches a child blanc only from the config file.
 .SH FILES
 .TP
 .I $XDG_CONFIG_HOME/blanc/config.toml

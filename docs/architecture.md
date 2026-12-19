@@ -19,20 +19,23 @@ flowchart TD
     TUI["Interactive view"] --> Services
     Services["Use cases<br/>Lists, Items, Statuses"] --> Ports
     Services --> Domain
-    Ports["Ports<br/>repositories, change feed, event sink"] --> Domain
+    Ports["Ports<br/>repositories, change feed, event sink,<br/>suggestion source, action provider"] --> Domain
     Domain["Domain<br/>entities, rules, events"]
     SQLite["SQLite store"] --> Ports
     External["External store client"] --> Ports
     Hooks["Hook runner"] --> Ports
+    Plugins["Plugin runner"] --> Ports
 ```
 
 Both front ends call the same use cases, so the command line and the interactive view cannot disagree about a rule. The interactive view does not run `blanc` as a subprocess.
 
 A store implements the repository ports. The core never imports a store, which is why a new store needs no change to anything else. The hook runner is an adapter too: it implements the event sink port and receives every domain event.
 
+The plugin runner is another. It implements the event sink, the suggestion source and the action provider, and runs a plugin program once for each call. The core never learns that a suggestion or an action came from a separate program. The [Plugin protocol](/plugin-protocol) page has the details.
+
 ## How the pieces are wired
 
-One package, `bootstrap`, knows about all of them. It reads the configuration, picks a store, starts hooks and builds the use cases.
+One package, `bootstrap`, knows about all of them. It reads the configuration, picks a store, starts hooks and plugins, and builds the use cases.
 
 ```mermaid
 flowchart LR
@@ -46,8 +49,10 @@ flowchart LR
     Registry --> Builtin["SQLite<br/>(in process)"]
     Registry --> Program["External program<br/>(blanc-store-NAME)"]
     Bootstrap --> Runner["Hook runner"]
+    Bootstrap --> Plugins["Plugin runner"]
     Bootstrap --> Services["Use cases"]
     Runner -. "event sink" .-> Services
+    Plugins -. "event sink, suggestions, actions" .-> Services
 ```
 
 The registry knows the built-in store by name. Any other name falls back to looking for a program called `blanc-store-NAME`. Flags win over the environment, which wins over the project file, which wins over the user file.

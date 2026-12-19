@@ -42,7 +42,7 @@ func environmentLines() [][2]string {
 		{config.EnvTheme, "interactive view theme: auto, light or dark (default auto)"},
 		{config.EnvCorners, "corners of chips, buttons and dialogs: rounded or square (default square)"},
 		{"NO_COLOR", "disable color"},
-		{"PATH", "where 'blanc-store-<name>' backend programs are looked up"},
+		{"PATH", "where 'blanc-store-<name>' backends and 'blanc-plugin-<name>' plugins are looked up"},
 		{"XDG_CONFIG_HOME", "config in $XDG_CONFIG_HOME/blanc/config.toml (default ~/.config)"},
 		{"XDG_DATA_HOME", "sqlite data in $XDG_DATA_HOME/blanc/blanc.db (default ~/.local/share)"},
 	}

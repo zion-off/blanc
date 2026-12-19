@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"golang.org/x/term"
@@ -25,11 +26,13 @@ func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	dirs := xdg.System()
 	opener := cli.ConfigOpener{
 		Sources: configSources,
 		Opener: bootstrap.Opener{
-			Registry: bootstrap.DefaultRegistry(xdg.System()),
+			Registry: bootstrap.DefaultRegistry(dirs),
 			Clock:    app.SystemClock{},
+			StateDir: filepath.Join(dirs.StateHome(), "blanc"),
 		},
 		Stderr: os.Stderr,
 	}
