@@ -43,10 +43,11 @@ func (a *Actions) Actions(ctx context.Context, subject app.Subject) ([]app.Actio
 	}
 	var actions []app.Action
 	err := p.call(ctx, exchange{
-		verb:  "actions",
-		limit: p.spec.MenuTimeout(),
-		since: started,
-		input: actionsInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject)},
+		verb:     "actions",
+		limit:    p.spec.MenuTimeout(),
+		since:    started,
+		input:    actionsInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject)},
+		progress: p.relay(ctx),
 		decode: func(value []byte) ([]any, error) {
 			var out struct {
 				Actions []offeredAction `json:"actions"`
@@ -106,10 +107,11 @@ func (a *Actions) Run(ctx context.Context, subject app.Subject, action app.Actio
 	}
 	var message string
 	err := p.call(ctx, exchange{
-		verb:   "run",
-		action: action.ID,
-		limit:  p.spec.CallTimeout(),
-		input:  in,
+		verb:     "run",
+		action:   action.ID,
+		limit:    p.spec.CallTimeout(),
+		input:    in,
+		progress: p.relay(ctx),
 		decode: func(value []byte) ([]any, error) {
 			var out struct {
 				Message string `json:"message"`
