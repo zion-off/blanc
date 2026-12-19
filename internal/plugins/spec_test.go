@@ -37,16 +37,29 @@ func TestSpec_ProgramAndTimeoutDefaults(t *testing.T) {
 	}
 }
 
-func TestSpec_MenuTimeoutDefaultsAndStaysApartFromTheCallTimeout(t *testing.T) {
-	if got := (plugins.Spec{Name: "ci", Timeout: time.Minute}).MenuTimeout(); got != plugins.DefaultMenuTimeout {
-		t.Errorf("default menu timeout = %v, want %v", got, plugins.DefaultMenuTimeout)
+func TestSpec_EachLimitHasItsOwnDefaultAndStaysApartFromTheCallTimeout(t *testing.T) {
+	cases := []struct {
+		key      string
+		get      func(plugins.Spec) time.Duration
+		fallback time.Duration
+	}{
+		{"menu_timeout", plugins.Spec.MenuTimeout, plugins.DefaultMenuTimeout},
+		{"check_timeout", plugins.Spec.CheckTimeout, plugins.DefaultCheckTimeout},
 	}
-	set := plugins.Spec{Name: "ci", MenuLimit: 2 * time.Second}
-	if set.MenuTimeout() != 2*time.Second || set.CallTimeout() != plugins.DefaultTimeout {
-		t.Errorf("configured spec: menu timeout %v, call timeout %v", set.MenuTimeout(), set.CallTimeout())
-	}
-	err := (plugins.Spec{Name: "ci", MenuLimit: -time.Second}).Validate()
-	if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "menu_timeout") {
-		t.Errorf("negative menu timeout: %v", err)
+	for _, tc := range cases {
+		t.Run(tc.key, func(t *testing.T) {
+			if got := tc.get(plugins.Spec{Name: "ci", Timeout: time.Minute}); got != tc.fallback {
+				t.Errorf("default = %v, want %v", got, tc.fallback)
+			}
+			spec := plugins.Spec{Name: "ci"}
+			spec.SetLimit(tc.key, 2*time.Second)
+			if got := tc.get(spec); got != 2*time.Second || spec.CallTimeout() != plugins.DefaultTimeout {
+				t.Errorf("configured spec: %s %v, call timeout %v", tc.key, got, spec.CallTimeout())
+			}
+			spec.SetLimit(tc.key, -time.Second)
+			if err := spec.Validate(); !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), tc.key) {
+				t.Errorf("negative %s: %v", tc.key, err)
+			}
+		})
 	}
 }

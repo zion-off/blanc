@@ -17,6 +17,7 @@ plugins = ["claude", "ci"]
 command = "/opt/blanc-plugin-claude"
 timeout = "5s"
 menu_timeout = "2s"
+check_timeout = "3s"
 
 [plugin.unused]
 command = "elsewhere"
@@ -25,7 +26,7 @@ command = "elsewhere"
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []config.Plugin{{Name: "claude", Command: "/opt/blanc-plugin-claude", Timeout: 5 * time.Second, MenuLimit: 2 * time.Second}, {Name: "ci"}}
+	want := []config.Plugin{{Name: "claude", Command: "/opt/blanc-plugin-claude", Timeout: 5 * time.Second, MenuLimit: 2 * time.Second, CheckLimit: 3 * time.Second}, {Name: "ci"}}
 	if !slices.Equal(cfg.Plugins, want) {
 		t.Errorf("plugins = %+v, want %+v; a table alone must not enable a plugin", cfg.Plugins, want)
 	}
@@ -36,22 +37,24 @@ command = "elsewhere"
 
 func TestPlugins_InvalidRegistrationsAreErrorsThatNameTheFileAndTheKey(t *testing.T) {
 	bad := map[string]struct{ content, mention string }{
-		"unknown key":      {"plugins = [\"ci\"]\n[plugin.ci]\noptions = { model = \"x\" }", "plugin.ci.options: unknown key; a plugin takes only command, timeout and menu_timeout,"},
-		"invalid name":     {"plugins = [\"Claude\"]", `"Claude"`},
-		"reserved name":    {"plugins = [\"user\"]", `"user"`},
-		"listed twice":     {"plugins = [\"ci\", \"ci\"]", `"ci"`},
-		"bad timeout":      {"plugins = [\"ci\"]\n[plugin.ci]\ntimeout = \"soon\"", "plugin.ci.timeout"},
-		"negative timeout": {"plugins = [\"ci\"]\n[plugin.ci]\ntimeout = \"-1s\"", "plugin.ci"},
-		"numeric timeout":  {"plugins = [\"ci\"]\n[plugin.ci]\ntimeout = 30", "plugin.ci.timeout"},
-		"bad menu timeout": {"plugins = [\"ci\"]\n[plugin.ci]\nmenu_timeout = \"soon\"", "plugin.ci.menu_timeout"},
-		"negative menu":    {"plugins = [\"ci\"]\n[plugin.ci]\nmenu_timeout = \"-1s\"", "menu_timeout"},
-		"empty command":    {"plugins = [\"ci\"]\n[plugin.ci]\ncommand = \"\"", "plugin.ci.command"},
-		"table name":       {"[plugin.Bad]\ncommand = \"x\"", `"Bad"`},
-		"names not a list": {"plugins = \"ci\"", "plugins must be a list"},
-		"name not a text":  {"plugins = [1]", "plugins must be a list"},
-		"plugin a value":   {"plugin = 5", "[plugin.NAME]"},
-		"entry a value":    {"plugins = [\"ci\"]\n[plugin]\nci = \"/tmp/x\"", "plugin.ci must be a table"},
-		"entry an array":   {"plugins = [\"ci\"]\n[[plugin.ci]]\ncommand = \"/tmp/x\"", "plugin.ci must be a table"},
+		"unknown key":       {"plugins = [\"ci\"]\n[plugin.ci]\noptions = { model = \"x\" }", "plugin.ci.options: unknown key; a plugin takes only command, timeout, menu_timeout and check_timeout,"},
+		"invalid name":      {"plugins = [\"Claude\"]", `"Claude"`},
+		"reserved name":     {"plugins = [\"user\"]", `"user"`},
+		"listed twice":      {"plugins = [\"ci\", \"ci\"]", `"ci"`},
+		"bad timeout":       {"plugins = [\"ci\"]\n[plugin.ci]\ntimeout = \"soon\"", "plugin.ci.timeout"},
+		"negative timeout":  {"plugins = [\"ci\"]\n[plugin.ci]\ntimeout = \"-1s\"", "plugin.ci"},
+		"numeric timeout":   {"plugins = [\"ci\"]\n[plugin.ci]\ntimeout = 30", "plugin.ci.timeout"},
+		"bad menu timeout":  {"plugins = [\"ci\"]\n[plugin.ci]\nmenu_timeout = \"soon\"", "plugin.ci.menu_timeout"},
+		"negative menu":     {"plugins = [\"ci\"]\n[plugin.ci]\nmenu_timeout = \"-1s\"", "menu_timeout"},
+		"bad check timeout": {"plugins = [\"ci\"]\n[plugin.ci]\ncheck_timeout = \"soon\"", "plugin.ci.check_timeout"},
+		"negative check":    {"plugins = [\"ci\"]\n[plugin.ci]\ncheck_timeout = \"-1s\"", "check_timeout"},
+		"empty command":     {"plugins = [\"ci\"]\n[plugin.ci]\ncommand = \"\"", "plugin.ci.command"},
+		"table name":        {"[plugin.Bad]\ncommand = \"x\"", `"Bad"`},
+		"names not a list":  {"plugins = \"ci\"", "plugins must be a list"},
+		"name not a text":   {"plugins = [1]", "plugins must be a list"},
+		"plugin a value":    {"plugin = 5", "[plugin.NAME]"},
+		"entry a value":     {"plugins = [\"ci\"]\n[plugin]\nci = \"/tmp/x\"", "plugin.ci must be a table"},
+		"entry an array":    {"plugins = [\"ci\"]\n[[plugin.ci]]\ncommand = \"/tmp/x\"", "plugin.ci must be a table"},
 	}
 	for name, tc := range bad {
 		_, err := config.Load(layered("/", map[string]string{userFile: tc.content}))

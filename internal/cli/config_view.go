@@ -26,6 +26,7 @@ type pluginView struct {
 	Path            string   `json:"path"`
 	Timeout         string   `json:"timeout"`
 	MenuTimeout     string   `json:"menu_timeout"`
+	CheckTimeout    string   `json:"check_timeout"`
 	Version         string   `json:"version"`
 	ProtocolVersion int      `json:"protocol_version"`
 	Subscribe       []string `json:"subscribe"`
@@ -111,7 +112,7 @@ func pluginViews(statuses []PluginStatus) []pluginView {
 	views := make([]pluginView, 0, len(statuses))
 	for _, s := range statuses {
 		views = append(views, pluginView{
-			Name: s.Name, Path: s.Path, Timeout: s.Timeout.String(), MenuTimeout: s.MenuTimeout.String(), Version: s.Version,
+			Name: s.Name, Path: s.Path, Timeout: s.Timeout.String(), MenuTimeout: s.MenuTimeout.String(), CheckTimeout: s.CheckTimeout.String(), Version: s.Version,
 			ProtocolVersion: s.ProtocolVersion, Subscribe: nonNil(s.Subscribe), Problem: s.Problem,
 		})
 	}
@@ -176,7 +177,7 @@ func (p pluginView) summary() string {
 	if p.ProtocolVersion != 0 {
 		parts = append(parts, fmt.Sprintf("protocol %d", p.ProtocolVersion))
 	}
-	parts = append(parts, "timeout "+p.Timeout, "menu timeout "+p.MenuTimeout)
+	parts = append(parts, "timeout "+p.Timeout, "menu timeout "+p.MenuTimeout, "check timeout "+p.CheckTimeout)
 	if len(p.Subscribe) > 0 {
 		parts = append(parts, "subscribes "+strings.Join(p.Subscribe, ", "))
 	}
