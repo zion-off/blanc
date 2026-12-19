@@ -21,6 +21,7 @@ type options struct {
 	sink        EventSink
 	author      domain.Author
 	suggestions SuggestionSource
+	actions     ActionProvider
 }
 
 func WithEventSink(sink EventSink) Option {
@@ -35,8 +36,12 @@ func WithSuggestionSource(source SuggestionSource) Option {
 	return func(o *options) { o.suggestions = source }
 }
 
+func WithActionProvider(provider ActionProvider) Option {
+	return func(o *options) { o.actions = provider }
+}
+
 func resolveOptions(opts []Option) options {
-	o := options{sink: discardSink{}, suggestions: noSuggestions{}}
+	o := options{sink: discardSink{}, suggestions: noSuggestions{}, actions: noActions{}}
 	for _, apply := range opts {
 		apply(&o)
 	}

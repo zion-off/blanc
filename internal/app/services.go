@@ -7,6 +7,7 @@ type Services struct {
 	Items     *Items
 	Statuses  *Statuses
 	Assignees *Assignees
+	Actions   ActionProvider
 	Changes   ChangeFeed
 }
 
@@ -20,6 +21,7 @@ func NewServices(st Store, clock Clock, log *slog.Logger, opts ...Option) *Servi
 		Items:     NewItems(st.Items(), st.Lists(), statuses, rec, log),
 		Statuses:  statuses,
 		Assignees: NewAssignees(st.Lists(), st.Items(), o.suggestions, rec, log),
+		Actions:   o.actions,
 		Changes:   st.Changes(),
 	}
 }
