@@ -101,7 +101,7 @@ func (c *controller) promptNewItem(a action) tea.Cmd {
 func (c *controller) promptEditTitle(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
 		c.ov.modals.push(newInputModal(c.th, "Edit title", "", it.Title, false, func(title string) tea.Cmd {
-			return c.ops.patchItem("edit title", cd.list.ID, it.ID, domain.ItemPatch{Title: &title})
+			return c.ops.setTitle(cd.list.ID, it.ID, title)
 		}))
 		return nil
 	})
@@ -110,7 +110,7 @@ func (c *controller) promptEditTitle(a action) tea.Cmd {
 func (c *controller) promptEditNotes(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
 		save := func(notes string) tea.Cmd {
-			return c.ops.patchItem("edit notes", cd.list.ID, it.ID, domain.ItemPatch{Notes: &notes})
+			return c.ops.setNotes(cd.list.ID, it.ID, notes)
 		}
 		c.ov.modals.push(newNotesModal(c.th, "Notes — "+truncate(it.Title, 40), it.Notes, save, c.confirmDiscard))
 		return nil
@@ -127,7 +127,7 @@ func (c *controller) confirmDiscard(editor modal) {
 func (c *controller) promptAssign(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
 		c.ov.modals.push(newInputModal(c.th, "Assign item", "Assignee (empty to clear)", it.Assignee, true, func(who string) tea.Cmd {
-			return c.ops.patchItem("assign item", cd.list.ID, it.ID, domain.ItemPatch{Assignee: &who})
+			return c.ops.setAssignee(cd.list.ID, it.ID, who)
 		}))
 		return nil
 	})
