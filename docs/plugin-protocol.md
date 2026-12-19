@@ -38,7 +38,9 @@ A plugin therefore cannot offer an assignee in another plugin's namespace.
 
 ## Calls
 
-blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit or a timeout is a failure: it is logged, and never fails or blocks the command that caused it.
+blanc runs the program once per call, with a verb as its first argument, JSON on standard input and JSON on standard output. Standard error is free-form: blanc logs it, and shows its first line when a user-facing call fails. Exit `0` with no output means "nothing to say"; a plugin that does not care about a verb simply exits `0`. A non-zero exit, a timeout, or output that is not valid JSON, has a field of the wrong type or exceeds 1 MiB is a failure: it is logged, and never fails or blocks the command that caused it.
+
+blanc reads the output until the plugin exits, and stops 100 ms later. A process the plugin leaves running should redirect its standard output and standard error (`cmd >/dev/null 2>&1 &`), or blanc stops reading what it writes. A process that must outlive a call should start its own session (`setsid`): a call that reaches its deadline is killed with its process group, and a child still holding the output open is killed with it, even when the call itself succeeded.
 
 Every call's JSON has `protocol_version` (`1`), except `describe`, which has no input.
 
