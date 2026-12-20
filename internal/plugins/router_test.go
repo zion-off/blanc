@@ -120,8 +120,8 @@ func TestRouter_CreatedEventHasNoBeforeOrChanged(t *testing.T) {
 
 func TestRouter_ChangedListsEveryDifferingField(t *testing.T) {
 	before := domain.Item{ID: 1, ListID: 1, Title: "a", Notes: "n", Status: "todo", Rank: "a0", Assignee: "claude:abc"}
-	after := domain.Item{ID: 1, ListID: 2, Title: "b", Notes: "m", Status: "done", Rank: "b0", Assignee: "claude:abc", Authorship: domain.Authorship{Meta: domain.Meta{"k": "v"}}}
-	if got := strings.Join(itemChanges(before, after), ","); got != "title,notes,status,list_id,rank,meta" {
+	after := domain.Item{ID: 1, ListID: 2, Title: "b", Notes: "m", Status: "done", Rank: "b0", Assignee: "claude:abc", Authorship: domain.Authorship{Meta: domain.Meta{"k": "v"}, CreatedBy: domain.UserAuthor}}
+	if got := strings.Join(itemChanges(before, after), ","); got != "title,notes,status,list_id,rank,created_by,meta" {
 		t.Errorf("item changes = %s", got)
 	}
 	if got := itemChanges(before, before); got == nil || len(got) != 0 {

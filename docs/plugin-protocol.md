@@ -105,7 +105,7 @@ The payload has the keys of a [hook](/hooks) payload, plus:
 ```
 
 - `before` holds the item or list as it was, for updates, status changes, moves, archiving and unarchiving. It is absent for created and deleted events.
-- `changed` lists the fields that differ: `title`, `notes`, `status`, `assignee`, `list_id`, `rank`, `name`, `archived`, `meta`. The plugin does not compare the records itself.
+- `changed` lists the fields that differ: `title`, `notes`, `status`, `assignee`, `list_id`, `rank`, `created_by`, `name`, `archived`, `meta`. The plugin does not compare the records itself.
 - `assignee_id` and `before_assignee_id` are the ids the plugin owns on the new and old record, or empty. Assigning to the plugin is `before_assignee_id == ""` with `assignee_id != ""`. Reassigning away from it is the reverse. Both are empty in an event the plugin receives only because it subscribed.
 - There is no separate event for assigning. It is an `item.updated` or `list.updated` with `assignee` in `changed`.
 - A status change sends `item.updated` and then `item.status_changed`, both with `status` in `changed`. A plugin should act on one of them.
