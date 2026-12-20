@@ -131,6 +131,9 @@ func (r *listRepo) Summaries(ctx context.Context) ([]domain.ListSummary, error) 
 }
 
 func (r *listRepo) Update(ctx context.Context, l domain.List, readAt time.Time) (domain.List, error) {
+	if err := domain.ValidateListUpdate(readAt); err != nil {
+		return domain.List{}, err
+	}
 	meta, err := encodeMeta(l.Meta)
 	if err != nil {
 		return domain.List{}, err

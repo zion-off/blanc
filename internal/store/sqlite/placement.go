@@ -17,9 +17,6 @@ func (b *itemBatch) move(ctx context.Context, it domain.Item, target int64, at *
 	if at != nil {
 		placement = *at
 	}
-	if (placement.Kind == domain.PlacedBefore || placement.Kind == domain.PlacedAfter) && placement.AnchorID == it.ID {
-		return "", domain.Invalid("item %d cannot be placed next to itself", it.ID)
-	}
 	if target != it.ListID {
 		if err := b.requireList(ctx, target); err != nil {
 			return "", err

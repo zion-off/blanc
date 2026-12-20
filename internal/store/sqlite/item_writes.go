@@ -11,8 +11,8 @@ import (
 )
 
 func (r *itemRepo) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.Item) (domain.ItemsWritten, error) {
-	if len(items) == 0 {
-		return domain.ItemsWritten{}, domain.Invalid("items.create needs at least one item")
+	if err := domain.ValidateItemsCreate(at, items); err != nil {
+		return domain.ItemsWritten{}, err
 	}
 	var out domain.ItemsWritten
 	err := r.w.write(ctx, func(tx *sql.Tx) error {
@@ -39,12 +39,12 @@ func (r *itemRepo) Create(ctx context.Context, listID int64, at domain.Placement
 }
 
 func (r *itemRepo) Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error) {
+	if err := domain.ValidateItemsUpdate(updates); err != nil {
+		return domain.ItemsWritten{}, err
+	}
 	ids := make([]int64, len(updates))
 	for i, u := range updates {
 		ids[i] = u.Item.ID
-	}
-	if err := checkBatch("items.update", ids); err != nil {
-		return domain.ItemsWritten{}, err
 	}
 	var out domain.ItemsWritten
 	err := r.w.write(ctx, func(tx *sql.Tx) error {
@@ -61,7 +61,7 @@ func (r *itemRepo) Update(ctx context.Context, updates []domain.ItemUpdate) (dom
 }
 
 func (r *itemRepo) Delete(ctx context.Context, ids []int64) error {
-	if err := checkBatch("items.delete", ids); err != nil {
+	if err := domain.ValidateItemsDelete(ids); err != nil {
 		return err
 	}
 	return r.w.write(ctx, func(tx *sql.Tx) error {
@@ -76,22 +76,6 @@ func (r *itemRepo) Delete(ctx context.Context, ids []int64) error {
 		}
 		return nil
 	})
-}
-
-// checkBatch rejects an empty batch, and an id named twice, reporting the
-// second entry that names it.
-func checkBatch(method string, ids []int64) error {
-	if len(ids) == 0 {
-		return domain.Invalid("%s needs at least one item", method)
-	}
-	seen := make(map[int64]bool, len(ids))
-	for i, id := range ids {
-		if seen[id] {
-			return domain.InEntry(i, id, domain.Invalid("item %d appears more than once", id))
-		}
-		seen[id] = true
-	}
-	return nil
 }
 
 // itemBatch is a batch write of items in progress inside its transaction.

@@ -56,8 +56,8 @@ func jsonIDs(ids []int64) string {
 }
 
 func (r *itemRepo) Get(ctx context.Context, ids []int64) ([]domain.Item, error) {
-	if len(ids) == 0 {
-		return nil, domain.Invalid("items.get needs at least one id")
+	if err := domain.ValidateItemsGet(ids); err != nil {
+		return nil, err
 	}
 	rows, err := r.query(ctx, "SELECT "+itemColumns+" FROM items WHERE id IN (SELECT value FROM json_each(?))", jsonIDs(ids))
 	if err != nil {
