@@ -48,7 +48,7 @@ type statusRecord struct {
 
 // attachRecord decodes the record of a change row into the field of c that
 // matches its entity.
-func attachRecord(c *domain.Change, raw string) error {
+func attachRecord(c *domain.Change, raw []byte) error {
 	var err error
 	switch c.Entity {
 	case domain.EntityList:
@@ -64,9 +64,9 @@ func attachRecord(c *domain.Change, raw string) error {
 	return nil
 }
 
-func decodeRecord[R, T any](raw string, convert func(R) (T, error)) (*T, error) {
+func decodeRecord[R, T any](raw []byte, convert func(R) (T, error)) (*T, error) {
 	var r R
-	if err := json.Unmarshal([]byte(raw), &r); err != nil {
+	if err := json.Unmarshal(raw, &r); err != nil {
 		return nil, err
 	}
 	v, err := convert(r)

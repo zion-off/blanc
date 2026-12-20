@@ -43,7 +43,7 @@ func (f *feed) Subscribe(ctx context.Context) (app.Subscription, error) {
 		return nil, fmt.Errorf("watch %s: %w", filepath.Dir(f.path), err)
 	}
 	var cursor int64
-	if err := f.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(seq), 0) FROM changes").Scan(&cursor); err != nil {
+	if err := f.db.QueryRowContext(ctx, "SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'changes'), 0)").Scan(&cursor); err != nil {
 		watcher.Close()
 		return nil, fmt.Errorf("read change cursor: %w", err)
 	}
@@ -169,56 +169,83 @@ func (s *subscription) databaseGone(event fsnotify.Event) bool {
 }
 
 func (s *subscription) deliver(ctx context.Context) {
-	changes, err := s.pending(ctx)
-	if err != nil {
+	from := s.cursor
+	changes, read, err := s.pending(ctx, s.currentScope())
+	switch {
+	case errors.Is(err, errTrimmed):
+		s.log.Warn("the change log was trimmed past changes not yet delivered; asking for a resync", "cursor", from, "skipped_to", s.cursor)
+		s.send(ctx, domain.Change{Op: domain.OpResync})
+		return
+	case err != nil:
 		s.log.Error("read pending changes failed", "error", err)
+		if s.cursor != from {
+			s.send(ctx, domain.Change{Op: domain.OpResync})
+		}
 		return
 	}
-	s.mu.RLock()
-	scope := s.scope
-	s.mu.RUnlock()
-
-	delivered := 0
 	for _, change := range changes {
-		if !change.InScope(scope) {
-			continue
-		}
 		if !s.send(ctx, change) {
 			return
 		}
-		delivered++
 	}
-	s.log.Debug("changes delivered", "read", len(changes), "delivered", delivered)
+	s.log.Debug("changes delivered", "read", read, "delivered", len(changes))
 }
 
-// pending reads the changes committed after the cursor and moves the
-// cursor past them.
-func (s *subscription) pending(ctx context.Context) ([]domain.Change, error) {
+func (s *subscription) currentScope() domain.ChangeScope {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.scope
+}
+
+// errTrimmed reports that the change log was trimmed past changes the
+// subscription had not read.
+var errTrimmed = errors.New("change log trimmed past the cursor")
+
+// pending reads the changes committed after the cursor, moves the cursor
+// past them, and returns those in scope with their records. Sequence
+// numbers have no holes, so a change that does not follow the cursor means
+// the log was trimmed past it: the cursor then skips to the newest change
+// and pending returns errTrimmed.
+func (s *subscription) pending(ctx context.Context, scope domain.ChangeScope) (changes []domain.Change, read int, err error) {
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT seq, entity, op, list_id, ref, previous_list_id, COALESCE(record, '') FROM changes WHERE seq > ? ORDER BY seq", s.cursor)
+		"SELECT seq, entity, op, list_id, ref, previous_list_id, record FROM changes WHERE seq > ? ORDER BY seq", s.cursor)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer rows.Close()
-	var changes []domain.Change
 	for rows.Next() {
 		var (
 			seq    int64
 			c      domain.Change
-			record string
+			record sql.RawBytes
 		)
 		if err := rows.Scan(&seq, &c.Entity, &c.Op, &c.ListID, &c.Ref, &c.PreviousListID, &record); err != nil {
-			return nil, err
+			return nil, read, err
+		}
+		if seq != s.cursor+1 {
+			rows.Close()
+			return nil, read, s.skipTrimmed(ctx)
 		}
 		s.cursor = seq
-		if record != "" {
+		read++
+		if !c.InScope(scope) {
+			continue
+		}
+		if len(record) > 0 {
 			if err := attachRecord(&c, record); err != nil {
-				return nil, err
+				return nil, read, err
 			}
 		}
 		changes = append(changes, c)
 	}
-	return changes, rows.Err()
+	return changes, read, rows.Err()
+}
+
+func (s *subscription) skipTrimmed(ctx context.Context) error {
+	if err := s.db.QueryRowContext(ctx, "SELECT MAX(seq) FROM changes").Scan(&s.cursor); err != nil {
+		return err
+	}
+	return errTrimmed
 }
 
 func (s *subscription) send(ctx context.Context, change domain.Change) bool {

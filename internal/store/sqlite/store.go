@@ -22,7 +22,6 @@ const (
 	Name            = "sqlite"
 	OptionPath      = "path"
 	defaultFileName = "blanc.db"
-	retainedChanges = 10000
 )
 
 type Store struct {
@@ -62,7 +61,7 @@ func Open(ctx context.Context, path string, builtins []domain.Status, log *slog.
 		removeDirs(created, log)
 		return nil, fmt.Errorf("create data directory: %w", err)
 	}
-	s, err := open(ctx, abs, builtins, log)
+	s, err := open(ctx, abs, builtins, retention{keep: retainedChanges, log: log}, log)
 	if err != nil {
 		log.Error("open database failed", "error", err)
 		removeDirs(created, log)
@@ -71,13 +70,13 @@ func Open(ctx context.Context, path string, builtins []domain.Status, log *slog.
 	return s, nil
 }
 
-func open(ctx context.Context, path string, builtins []domain.Status, log *slog.Logger) (*Store, error) {
+func open(ctx context.Context, path string, builtins []domain.Status, changes retention, log *slog.Logger) (*Store, error) {
 	db, err := sql.Open("sqlite", dsn(path))
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
-	w := &writer{db: db}
-	if err := prepare(ctx, w, builtins, log); err != nil {
+	w := &writer{db: db, beforeCommit: changes.trim}
+	if err := prepare(ctx, w, builtins, changes, log); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -92,7 +91,7 @@ func open(ctx context.Context, path string, builtins []domain.Status, log *slog.
 	}, nil
 }
 
-func prepare(ctx context.Context, w *writer, builtins []domain.Status, log *slog.Logger) error {
+func prepare(ctx context.Context, w *writer, builtins []domain.Status, changes retention, log *slog.Logger) error {
 	if err := w.db.PingContext(ctx); err != nil {
 		return fmt.Errorf("connect to database: %w", err)
 	}
@@ -102,7 +101,7 @@ func prepare(ctx context.Context, w *writer, builtins []domain.Status, log *slog
 	if err := seedBuiltins(ctx, w, builtins); err != nil {
 		return err
 	}
-	return pruneChanges(ctx, w.db, log)
+	return changes.trim(ctx, w.db)
 }
 
 func dsn(path string) string {
@@ -122,23 +121,6 @@ func uriPath(abs string) string {
 		return "/" + path
 	}
 	return path
-}
-
-func pruneChanges(ctx context.Context, db *sql.DB, log *slog.Logger) error {
-	var count int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM changes").Scan(&count); err != nil {
-		return fmt.Errorf("count changes: %w", err)
-	}
-	if count <= retainedChanges*2 {
-		return nil
-	}
-	res, err := db.ExecContext(ctx, "DELETE FROM changes WHERE seq <= (SELECT MAX(seq) FROM changes) - ?", retainedChanges)
-	if err != nil {
-		return fmt.Errorf("prune changes: %w", err)
-	}
-	removed, _ := res.RowsAffected()
-	log.Info("change log pruned", "removed", removed)
-	return nil
 }
 
 func (s *Store) Lists() app.ListRepository { return s.lists }
