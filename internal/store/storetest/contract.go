@@ -83,6 +83,7 @@ func cases() []contractCase {
 		{name: "feed-records", run: connected(testFeedRecords)},
 		{name: "version", run: testVersion},
 		{name: "protocol", run: testProtocol},
+		{name: "many-ids", run: connected(testManyIDs)},
 	}
 }
 
