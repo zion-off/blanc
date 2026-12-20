@@ -132,7 +132,7 @@ The input has the keys of the event payload, built from the change as it would b
 ```
 
 - A new item or list has `id` `0`.
-- `rank` is empty for `item.created` and `item.moved`, because blanc checks those changes before it picks the rank. For a move, `before` keeps the old rank. The new rank is not known when the check runs.
+- `rank` is empty for `item.created` and `item.moved`, because blanc checks those changes before the store picks the rank. For a move, `before` keeps the old rank. The new rank is not known when the check runs.
 - `assignee_id`, `before_assignee_id`, `before` and `changed` mean the same as in an event, and a status event carries `status`.
 - A change is checked once, even when it publishes two events. A status change publishes `item.updated` and `item.status_changed`, so a plugin that lists either name is asked once, and `event` is `item.updated`. A change that publishes no event, such as moving an item to the place it already has, is not checked.
 

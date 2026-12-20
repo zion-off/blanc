@@ -26,7 +26,7 @@ A new list or item has `UpdatedAt` equal to `CreatedAt`. Every change after that
 
 An `Author` is a single-line label of at most 100 characters without control characters. It names whoever made a change: `user` for a person, or something an agent or plugin chooses, such as `claude:abc`. `Author` is an opaque type, so `ParseAuthor` is the only way to make one; its zero value means no author, and a service replaces it with `user`.
 
-Every change takes an author. `NewItem` and `NewList` store it as `CreatedBy` and `UpdatedBy`. `Apply`, `SetArchived` and `Place` store it as `UpdatedBy`. Only `Item.Apply` with `ItemPatch.Creator` changes `CreatedBy`, and it refuses an empty author; a list never changes its `CreatedBy`. Renumbering the ranks of tied items (`Rerank`) keeps `UpdatedBy`, because it changes no content. The author is chosen per process: `--author` or `BLANC_AUTHOR` for the command line, and always the configured user name for the interactive view. The user name is the `user` setting of the config file and defaults to `user`.
+Every change takes an author. `NewItem` and `NewList` store it as `CreatedBy` and `UpdatedBy`. `Apply`, `SetArchived` and `Place` store it as `UpdatedBy`. Only `Item.Apply` with `ItemPatch.Creator` changes `CreatedBy`, and it refuses an empty author; a list never changes its `CreatedBy`. The author is chosen per process: `--author` or `BLANC_AUTHOR` for the command line, and always the configured user name for the interactive view. The user name is the `user` setting of the config file and defaults to `user`.
 
 ### Metadata
 
@@ -65,14 +65,14 @@ Events go to an `EventSink`. The hook runner is one. Services use a discarding s
 
 Items are kept in a manual order with a fractional index. Each item has a `Rank`, a string over the characters `0-9A-Za-z`. Ranks are compared bytewise, and the items of a list are ordered by `(rank, id)`.
 
-To put an item between two others, the `rank` package creates a string that sorts between their ranks. Usually only the moved item is written. Placing an item at the top creates a rank before the first one, and the bottom creates one after the last.
+A `Placement` (`PlaceTop`, `PlaceBottom`, `PlaceBefore(id)`, `PlaceAfter(id)`) describes where an item should go. The store turns it into a rank, in the same transaction as the write, so two writes never pick the same rank. Every store does this with the `rank` package: `rank.Place` takes the other items of the list and the placement, and returns the ranks for the new items. Usually only the placed items are written. Placing an item at the top creates a rank before the first one, and the bottom creates one after the last.
 
 ```go
-between, err := rank.Between(before.Rank, after.Rank)
+plan, err := rank.Place(siblings, rank.Placement{Position: rank.After, AnchorID: 12}, 1)
 ```
 
-A `Placement` (`PlaceTop`, `PlaceBottom`, `PlaceBefore(id)`, `PlaceAfter(id)`) describes where an item should go, and the service turns it into a rank from the items directly before and after the anchor. Within one process, placements in the same list take turns, so two of them never pick the same rank.
+Two items can still share a rank when the data was written some other way. They stay in `id` order, but there is no rank between them. When an item has to go next to such a tie, `rank.Place` also gives the tied items distinct ranks in their current order, and the store writes them with the item. A store that renumbers the ranks of tied items keeps their `UpdatedBy`, because it changes no content. `rank.Place` validates only the ranks on either side of the place, or on either side of a tied run across it, and replaces the tied ranks themselves. A stored rank that is not a valid key therefore fails a placement right beside it, gets a fresh rank when it is part of such a tie, and gets one too when its item moves.
 
-Two processes adding to a list at the same moment can still give two items the same rank. They stay in `id` order, but there is no rank between them. When an item has to go next to such a tie, the service first gives the tied items distinct ranks in their current order (`rank.Spread`) and then places the item. Each of those writes is checked against the `UpdatedAt` it read, and they go out in an order that keeps the list in the same visible order after every single write, so a failure halfway leaves nothing out of place. A stored rank that is not a valid key fails the placement with an error naming the list; moving that item gives it a fresh rank.
+A store in another language ports the `rank` package and checks the port against the test vectors in `internal/rank/testdata`.
 
-Because ranks are compared as bytes, a store must use a binary collation for the column that holds them. The [store protocol](/store-protocol#what-a-backend-must-guarantee) states this rule, and the contract suite checks it.
+Because ranks are compared as bytes, a store must use a binary collation for the column that holds them. The [store protocol](/store-protocol#keys) states this rule, and the contract suite checks it.

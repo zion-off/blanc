@@ -103,13 +103,13 @@ sequenceDiagram
     View->>Store: watch lists 1 and 3
     Script->>Store: add item to list 3
     Store->>Store: record the change
-    Store-)View: item created in list 3
-    View->>Store: reload list 3
+    Store-)View: item created in list 3, with the item
+    View->>View: add the item to list 3
     Script->>Store: add item to list 7
     Note over Store,View: List 7 is not on screen,<br/>so nothing is sent
 ```
 
-The change is the signal; the view reloads the list instead of patching it from the event. Changes to lists and statuses always arrive, whatever the scope. If a store drops events, it sends a `resync` change and the view reloads everything.
+Each change carries the record as the store saved it, so the view updates its copy without asking the store again, and drops the changes it made itself. Changes to lists and statuses always arrive, whatever the scope. If a store drops events, it sends a `resync` change and the view reloads everything.
 
 The SQLite store records each change in a table with triggers, so a change made by any process is visible to the others, and it watches the database file instead of polling. External stores report changes over the protocol.
 
