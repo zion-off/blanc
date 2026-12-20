@@ -21,6 +21,8 @@ The `internal/domain` package does no I/O and depends on nothing but the `rank` 
 
 Constructors such as `NewList`, `NewItem` and `NewStatus` validate their input and return a value or an error. Text must be valid UTF-8. A repository only ever stores values that passed validation.
 
+A list reference names a list by its id when it is all digits, and by its name otherwise. List names compare case-insensitively, with Unicode simple case folding. `ListRefID`, `SameListName` and `List.MatchesRef` hold these rules, so the command line and the view resolve a reference the same way.
+
 A new list or item has `UpdatedAt` equal to `CreatedAt`. Every change after that (`Apply`, `SetArchived`, `MoveTo`) moves `UpdatedAt` forward by at least one microsecond, even when the clock stands still or steps back, and keeps it at microsecond precision. A store saves an update only if the stored `UpdatedAt` is still the one the caller read, so a service never overwrites a change it did not see. A service writes the record its caller holds without reading it first; on a conflict it reads the record again and reapplies its change once.
 
 ### Authors
