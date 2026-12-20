@@ -98,7 +98,7 @@ func (c *controller) promptNewItem(a action) tea.Cmd {
 	}
 	c.ws.setFocus(listID)
 	c.ov.modals.push(newInputModal(c.th.dialog(), inputSpec{title: "New item in “" + truncate(cd.list.Name, 28) + "”"}, func(save *saveState, title string) tea.Cmd {
-		return c.ops.by(save).addItem(listID, title, at)
+		return c.ops.by(save).addItem(listID, domain.ItemDraft{Title: title}, at)
 	}))
 	return nil
 }
