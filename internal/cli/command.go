@@ -38,6 +38,7 @@ type Call struct {
 	keys    KeyCatalog
 	repos   PluginRepoFactory
 	editor  ConfigEditor
+	updater UpdaterFactory
 }
 
 func (c *Call) Runtime(ctx context.Context) (Runtime, error) { return c.session.Runtime(ctx) }

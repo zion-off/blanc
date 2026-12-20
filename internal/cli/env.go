@@ -10,6 +10,7 @@ import (
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/plugindist"
+	"github.com/zion-off/blanc/internal/selfupdate"
 )
 
 type Env struct {
@@ -88,6 +89,12 @@ type ConfigEditor interface {
 
 type PluginRepoFactory func(env Env, log *slog.Logger) PluginRepo
 
+type Updater interface {
+	Update(ctx context.Context, req selfupdate.Request) error
+}
+
+type UpdaterFactory func(env Env, log *slog.Logger) Updater
+
 type OpenRequest struct {
 	Global     Global
 	MirrorLogs bool
@@ -113,4 +120,5 @@ type Deps struct {
 
 	PluginRepo   PluginRepoFactory
 	ConfigEditor ConfigEditor
+	Updater      UpdaterFactory
 }

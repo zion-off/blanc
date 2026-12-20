@@ -575,6 +575,30 @@ A plugin that is not listed is left alone.
 .B \-\-json
 Print name, enabled, changed and the file as JSON.
 .RE
+.SS Updating
+.TP
+.B update
+Update blanc to the latest release.
+It fetches
+.B install.sh
+from the blanc repository and runs it for the install prefix of the running blanc, which is the directory above its
+.B bin
+directory.
+That updates blanc, its store tools and its man page, like running the install script again.
+A release that is already installed is reported and left alone.
+Plugins are not touched; use
+.BR "plugins update" .
+It fails when blanc is not in a
+.B bin
+directory, or when Homebrew or Nix manages it, because those tools must update their own files.
+A configuration file that cannot be read does not stop the update, and logging to the log file is off for that run.
+.RS
+.TP
+.BI \-\-release " VERSION"
+Install release
+.I VERSION
+instead of the latest, which also downgrades.
+.RE
 .SS Settings
 .TP
 .B config show
@@ -833,6 +857,15 @@ The default is
 The
 .B \-\-prefix
 option wins over it.
+.TP
+.B BLANC_INSTALL_URL
+Where
+.B update
+fetches
+.B install.sh
+from, over https or over http on this machine.
+A redirect from https to http is refused.
+The default is https://raw.githubusercontent.com/zion-off/blanc/main/install.sh.
 .TP
 .B BLANC_API_URL
 GitHub API address that
@@ -1163,6 +1196,14 @@ blanc plugins install claude@v0.1.0
 blanc plugins install zion\-off/blanc\-plugin\-acme
 blanc plugins update
 blanc plugins disable claude
+.RE
+.fi
+.PP
+Update blanc itself:
+.PP
+.nf
+.RS
+blanc update
 .RE
 .fi
 .PP
