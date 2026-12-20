@@ -1,6 +1,7 @@
 package rank_test
 
 import (
+	"errors"
 	"math/rand"
 	"slices"
 	"strings"
@@ -115,4 +116,27 @@ func expectedOrder(siblings []rank.Ranked, at rank.Placement, n int) []int64 {
 		}
 	}
 	return ids
+}
+
+func TestPlacementCheck(t *testing.T) {
+	cases := []struct {
+		at   rank.Placement
+		want error
+	}{
+		{rank.Placement{Position: rank.Top}, nil},
+		{rank.Placement{Position: rank.Bottom}, nil},
+		{rank.Placement{Position: rank.Before, AnchorID: 4}, nil},
+		{rank.Placement{Position: rank.After, AnchorID: 4}, nil},
+		{rank.Placement{Position: rank.Top, AnchorID: 4}, rank.ErrPlacement},
+		{rank.Placement{Position: rank.Bottom, AnchorID: 4}, rank.ErrPlacement},
+		{rank.Placement{Position: "middle"}, rank.ErrPlacement},
+		{rank.Placement{Position: rank.Before}, rank.ErrAnchor},
+		{rank.Placement{Position: rank.After}, rank.ErrAnchor},
+	}
+	for _, tc := range cases {
+		err := tc.at.Check()
+		if tc.want == nil && err != nil || tc.want != nil && !errors.Is(err, tc.want) {
+			t.Errorf("%+v.Check() = %v, want %v", tc.at, err, tc.want)
+		}
+	}
 }

@@ -89,30 +89,47 @@ func checkOrder(siblings []Ranked) error {
 	return nil
 }
 
+// Check reports a placement that fits no list: an unknown position or an
+// anchor on Top or Bottom (ErrPlacement), or Before or After without an
+// anchor (ErrAnchor, since no item has id 0). Whether the anchor is in the
+// list is up to Place.
+func (p Placement) Check() error {
+	switch p.Position {
+	case Top, Bottom:
+		if p.AnchorID != 0 {
+			return fmt.Errorf("%w: %s takes no anchor", ErrPlacement, p.Position)
+		}
+		return nil
+	case Before, After:
+		if p.AnchorID == 0 {
+			return fmt.Errorf("%w: %s needs an anchor", ErrAnchor, p.Position)
+		}
+		return nil
+	}
+	return fmt.Errorf("%w: unknown position %q", ErrPlacement, p.Position)
+}
+
 // gapFor returns the index the placed items go in at: they sort after
 // siblings[gap-1] and before siblings[gap].
 func gapFor(siblings []Ranked, at Placement) (int, error) {
-	switch at.Position {
-	case Top, Bottom:
-		if at.AnchorID != 0 {
-			return 0, fmt.Errorf("%w: %s takes no anchor", ErrPlacement, at.Position)
-		}
-		if at.Position == Top {
-			return 0, nil
-		}
-		return len(siblings), nil
-	case Before, After:
-		for i, s := range siblings {
-			if s.ID == at.AnchorID {
-				if at.Position == After {
-					return i + 1, nil
-				}
-				return i, nil
-			}
-		}
-		return 0, fmt.Errorf("%w: item %d", ErrAnchor, at.AnchorID)
+	if err := at.Check(); err != nil {
+		return 0, err
 	}
-	return 0, fmt.Errorf("%w: unknown position %q", ErrPlacement, at.Position)
+	switch at.Position {
+	case Top:
+		return 0, nil
+	case Bottom:
+		return len(siblings), nil
+	}
+	for i, s := range siblings {
+		if s.ID == at.AnchorID {
+			if at.Position == After {
+				return i + 1, nil
+			}
+			return i, nil
+		}
+	}
+	return 0, fmt.Errorf("%w: item %d", ErrAnchor, at.AnchorID)
 }
 
 // boundsAt returns the ranks the placed items go between, "" for an open
