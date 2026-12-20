@@ -362,7 +362,7 @@ func (m *itemFormModal) view() string {
 		p.block([]string{m.statusRow()}, false),
 		p.block(m.notesView(), false),
 	)
-	body = append(body, m.save.noteLine(m.th, itemFormHints[m.focus], m.width), "", m.bar.render())
+	body = append(body, m.save.noteLine(m.th, itemFormHints[m.focus], m.width), "", m.bar.render(m.width))
 	return modalBox(m.th, m.title, body, m.width)
 }
 

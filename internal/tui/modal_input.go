@@ -121,7 +121,7 @@ func (m *inputModal) accept() (tea.Cmd, bool) {
 }
 
 func (m *inputModal) view() string {
-	body := append(m.field(false), m.save.noteLine(m.th, m.spec.hint, m.width), "", m.bar.render())
+	body := append(m.field(false), m.save.noteLine(m.th, m.spec.hint, m.width), "", m.bar.render(m.width))
 	return modalBox(m.th, m.spec.title, body, m.width)
 }
 

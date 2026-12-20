@@ -402,16 +402,16 @@ func TestButtonBar_DimsOnlyOnceItsSaveShows(t *testing.T) {
 	save := &saveState{}
 	bar := newButtonBar(th, save.showing, "OK", "Cancel")
 	lit, dim := th.paint(th.onAccent, th.accent, attrBold, "  OK  "), th.paint(th.dim, th.fillOnCard, 0, "  OK  ")
-	if idle := bar.render(); !strings.Contains(idle, lit) {
+	if idle := bar.render(40); !strings.Contains(idle, lit) {
 		t.Fatalf("an idle bar does not offer OK in the accent: %q", idle)
 	}
 	j := newJob(save)
 	save.started(j)
-	if fast := bar.render(); !strings.Contains(fast, lit) {
+	if fast := bar.render(40); !strings.Contains(fast, lit) {
 		t.Errorf("the buttons dimmed before the grace, so a fast save flashes them: %q", fast)
 	}
 	save.graced(j)
-	if slow := bar.render(); strings.Contains(slow, lit) || !strings.Contains(slow, dim) {
+	if slow := bar.render(40); strings.Contains(slow, lit) || !strings.Contains(slow, dim) {
 		t.Errorf("a slow save still offers OK: %q", slow)
 	}
 }
@@ -637,17 +637,19 @@ func TestSaving_AConfirmButtonThatMovedUnderAStillPointerIsNotPressed(t *testing
 		confirmed++
 		return nil
 	})
+	m.view()
+	x := m.bar.centerOf(0)
 	moved := m.buttonRow() + 2
-	m.update(modalMouse{x: 3, y: moved, kind: mouseMotion})
+	m.update(modalMouse{x: x, y: moved, kind: mouseMotion})
 	refusedSave(m.save)
 	if m.buttonRow() != moved {
 		t.Fatalf("the buttons are on row %d after the refusal, want %d", m.buttonRow(), moved)
 	}
 	m.view()
-	if m.update(modalMouse{x: 3, y: moved, kind: mousePress}); confirmed != 0 {
+	if m.update(modalMouse{x: x, y: moved, kind: mousePress}); confirmed != 0 {
 		t.Fatal("a press on buttons that moved under a still pointer confirmed")
 	}
-	if m.update(modalMouse{x: 3, y: moved, kind: mousePress}); confirmed != 1 {
+	if m.update(modalMouse{x: x, y: moved, kind: mousePress}); confirmed != 1 {
 		t.Errorf("the next press confirmed %d times, want once", confirmed)
 	}
 }

@@ -163,6 +163,6 @@ func (m *notesModal) view() string {
 	for len(body) < m.rows {
 		body = append(body, "")
 	}
-	body = append(body[:m.rows], "", m.save.noteLine(m.th, notesHints, m.width), "", m.bar.render())
+	body = append(body[:m.rows], "", m.save.noteLine(m.th, notesHints, m.width), "", m.bar.render(m.width))
 	return modalBox(m.th, m.title, body, m.width)
 }

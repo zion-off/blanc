@@ -278,10 +278,10 @@ func TestItemForm_TheButtonsAddAndCancel(t *testing.T) {
 	typeForm(m, "x")
 	m.view()
 	buttons := m.layout().buttons
-	if done := formClick(m, 10, buttons); !done || got.called {
+	if done := formClick(m, m.bar.centerOf(1), buttons); !done || got.called {
 		t.Fatalf("Cancel: done %t, called %t", done, got.called)
 	}
-	if done := formClick(m, 2, buttons); !done || got.draft.Title != "x" {
+	if done := formClick(m, m.bar.centerOf(0), buttons); !done || got.draft.Title != "x" {
 		t.Fatalf("Add: done %t, draft %+v", done, got.draft)
 	}
 }

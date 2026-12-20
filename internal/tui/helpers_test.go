@@ -911,6 +911,8 @@ func (h *harness) hoverAt(x, y int) {
 	h.send(tea.MouseMotionMsg{X: x, Y: y, Button: tea.MouseNone})
 }
 
+func (b *buttonBar) centerOf(idx int) int { return (b.spans[idx].start + b.spans[idx].end) / 2 }
+
 func (h *harness) wheel(x, y int, down bool) {
 	h.t.Helper()
 	button := tea.MouseWheelUp
