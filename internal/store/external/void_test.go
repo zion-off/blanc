@@ -102,7 +102,7 @@ func TestVoidResultsAcceptNullAndEmptyObject(t *testing.T) {
 			for name, call := range map[string]func() error{
 				wire.MethodListsDelete:    func() error { return st.Lists().Delete(ctx, list.ID) },
 				wire.MethodItemsUpdate:    func() error { return st.Items().Update(ctx, item, readAt) },
-				wire.MethodItemsDelete:    func() error { return st.Items().Delete(ctx, item.ID) },
+				wire.MethodItemsDelete:    func() error { return st.Items().Delete(ctx, []int64{item.ID}) },
 				wire.MethodStatusesDelete: func() error { return st.Statuses().Delete(ctx, "someday") },
 			} {
 				if err := call(); err != nil {

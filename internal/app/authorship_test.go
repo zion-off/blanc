@@ -145,11 +145,11 @@ func (s creatorDroppingStore) Items() app.ItemRepository {
 type creatorDroppingItems struct{ app.ItemRepository }
 
 func (r creatorDroppingItems) Update(ctx context.Context, item domain.Item, readAt time.Time) error {
-	stored, err := r.Get(ctx, item.ID)
+	stored, err := r.Get(ctx, []int64{item.ID})
 	if err != nil {
 		return err
 	}
-	item.CreatedBy = stored.CreatedBy
+	item.CreatedBy = stored[0].CreatedBy
 	return r.ItemRepository.Update(ctx, item, readAt)
 }
 

@@ -36,12 +36,12 @@ func testAuthorship(t *testing.T, connect Connect) {
 	if err != nil || !reflect.DeepEqual(gotList.Meta, list.Meta) || gotList.CreatedBy != domain.UserAuthor || gotList.UpdatedBy != domain.UserAuthor {
 		t.Fatalf("list read by another connection = %+v, %v", gotList, err)
 	}
-	gotItem, err := second.Items().Get(ctx, item.ID)
-	if err != nil || !reflect.DeepEqual(gotItem.Meta, item.Meta) || gotItem.CreatedBy != claude || gotItem.UpdatedBy != claude {
-		t.Fatalf("item read by another connection = %+v, %v", gotItem, err)
+	gotItem := getItem(t, second, item.ID)
+	if !reflect.DeepEqual(gotItem.Meta, item.Meta) || gotItem.CreatedBy != claude || gotItem.UpdatedBy != claude {
+		t.Fatalf("item read by another connection = %+v", gotItem)
 	}
-	if got, err := second.Items().Get(ctx, plain.ID); err != nil || got.Meta == nil || len(got.Meta) != 0 {
-		t.Errorf("an item without metadata must read back an empty map: %#v, %v", got.Meta, err)
+	if got := getItem(t, second, plain.ID); got.Meta == nil || len(got.Meta) != 0 {
+		t.Errorf("an item without metadata must read back an empty map: %#v", got.Meta)
 	}
 
 	changed := gotItem
@@ -52,10 +52,7 @@ func testAuthorship(t *testing.T, connect Connect) {
 	if err := second.Items().Update(ctx, changed, gotItem.UpdatedAt); err != nil {
 		t.Fatalf("update item: %v", err)
 	}
-	updated, err := first.Items().Get(ctx, item.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	updated := getItem(t, first, item.ID)
 	if !reflect.DeepEqual(updated.Meta, domain.Meta{"claude.session": "def"}) || updated.UpdatedBy != domain.UserAuthor {
 		t.Errorf("update must replace metadata and updated_by: %+v", updated)
 	}

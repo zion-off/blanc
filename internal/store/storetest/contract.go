@@ -203,9 +203,9 @@ func testItems(t *testing.T, connect Connect) {
 		t.Errorf("assignee filter = %+v", assigned)
 	}
 
-	got, err := st.Items().Get(ctx, second.ID)
-	if err != nil || got.Assignee != "Sam" || got.Rank != "a1" {
-		t.Errorf("Get after update = %+v, %v", got, err)
+	got := getItem(t, st, second.ID)
+	if got.Assignee != "Sam" || got.Rank != "a1" {
+		t.Errorf("Get after update = %+v", got)
 	}
 
 	bad := first
@@ -218,13 +218,13 @@ func testItems(t *testing.T, connect Connect) {
 		t.Errorf("unknown list on create: got %v, want ErrInvalid", err)
 	}
 
-	if err := st.Items().Delete(ctx, first.ID); err != nil {
+	if err := st.Items().Delete(ctx, []int64{first.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.Items().Get(ctx, first.ID); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("Get deleted: got %v, want ErrNotFound", err)
+	if items, err := st.Items().Get(ctx, []int64{first.ID}); err != nil || len(items) != 0 {
+		t.Errorf("Get deleted = %+v, %v; want no items", items, err)
 	}
-	if err := st.Items().Delete(ctx, first.ID); !errors.Is(err, domain.ErrNotFound) {
+	if err := st.Items().Delete(ctx, []int64{first.ID}); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Delete deleted: got %v, want ErrNotFound", err)
 	}
 }
@@ -388,9 +388,8 @@ func testListMoves(t *testing.T, connect Connect) {
 	if err := writer.Items().Update(ctx, item, itemReadAt(t, writer, item.ID)); err != nil {
 		t.Fatalf("move to another list: %v", err)
 	}
-	got, err := writer.Items().Get(ctx, item.ID)
-	if err != nil || got.ListID != to.ID || got.Rank != "b0" {
-		t.Fatalf("after move = %+v, %v", got, err)
+	if got := getItem(t, writer, item.ID); got.ListID != to.ID || got.Rank != "b0" {
+		t.Fatalf("after move = %+v", got)
 	}
 	if left := listItems(t, writer, from.ID, domain.ItemFilter{}); len(left) != 0 {
 		t.Errorf("item still listed in the old list: %+v", left)

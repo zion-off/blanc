@@ -21,9 +21,12 @@ func (r *itemClient) Create(ctx context.Context, item *domain.Item) error {
 	return nil
 }
 
-func (r *itemClient) Get(ctx context.Context, id int64) (domain.Item, error) {
-	res, err := read[wire.ItemResult](ctx, r.sup, wire.MethodItemsGet, wire.IDParams{ID: id})
-	return res.Item.ToDomain(), err
+func (r *itemClient) Get(ctx context.Context, ids []int64) ([]domain.Item, error) {
+	res, err := read[wire.ItemsResult](ctx, r.sup, wire.MethodItemsGet, wire.IDsParams{IDs: ids})
+	if err != nil {
+		return nil, err
+	}
+	return wire.ItemsToDomain(res.Items), nil
 }
 
 func (r *itemClient) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
@@ -44,7 +47,7 @@ func (r *itemClient) Update(ctx context.Context, item domain.Item, readAt time.T
 	return err
 }
 
-func (r *itemClient) Delete(ctx context.Context, id int64) error {
-	_, err := write[wire.Empty](ctx, r.sup, wire.MethodItemsDelete, wire.IDParams{ID: id})
+func (r *itemClient) Delete(ctx context.Context, ids []int64) error {
+	_, err := write[wire.Empty](ctx, r.sup, wire.MethodItemsDelete, wire.IDsParams{IDs: ids})
 	return err
 }

@@ -64,10 +64,12 @@ type hookedItems struct {
 	h *hooks
 }
 
-func (r hookedItems) Get(ctx context.Context, id int64) (domain.Item, error) {
-	it, err := r.ItemRepository.Get(ctx, id)
-	r.h.fire(func(h *hooks) func(int64) { return h.itemRead }, id)
-	return it, err
+func (r hookedItems) Get(ctx context.Context, ids []int64) ([]domain.Item, error) {
+	items, err := r.ItemRepository.Get(ctx, ids)
+	for _, id := range ids {
+		r.h.fire(func(h *hooks) func(int64) { return h.itemRead }, id)
+	}
+	return items, err
 }
 
 func (r hookedItems) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
@@ -157,10 +159,11 @@ func (r *racer) setRank(t *testing.T, key string, items ...domain.Item) {
 	t.Helper()
 	ctx := context.Background()
 	for _, it := range items {
-		stored, err := r.raw.Items().Get(ctx, it.ID)
+		found, err := r.raw.Items().Get(ctx, []int64{it.ID})
 		if err != nil {
 			t.Fatal(err)
 		}
+		stored := found[0]
 		next := stored
 		next.Place(stored.ListID, key, domain.UserAuthor, stored.UpdatedAt)
 		if err := r.raw.Items().Update(ctx, next, stored.UpdatedAt); err != nil {

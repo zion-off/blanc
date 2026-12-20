@@ -24,9 +24,12 @@ func TestMigrationAttributesExistingRecordsToTheUser(t *testing.T) {
 	if err != nil || list.CreatedBy != domain.UserAuthor || list.UpdatedBy != domain.UserAuthor || list.Meta == nil || len(list.Meta) != 0 {
 		t.Errorf("list after migration = %+v, %v", list, err)
 	}
-	item, err := st.Items().Get(ctx, 1)
-	if err != nil || item.CreatedBy != domain.UserAuthor || item.UpdatedBy != domain.UserAuthor || item.Meta == nil || len(item.Meta) != 0 {
-		t.Errorf("item after migration = %+v, %v", item, err)
+	items, err := st.Items().Get(ctx, []int64{1})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("items after migration = %+v, %v", items, err)
+	}
+	if item := items[0]; item.CreatedBy != domain.UserAuthor || item.UpdatedBy != domain.UserAuthor || item.Meta == nil || len(item.Meta) != 0 {
+		t.Errorf("item after migration = %+v", item)
 	}
 }
 

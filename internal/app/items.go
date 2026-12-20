@@ -90,11 +90,23 @@ func (s *Items) withKnownStatus(ctx context.Context, draft domain.ItemDraft) (do
 }
 
 func (s *Items) Get(ctx context.Context, id int64) (domain.Item, error) {
-	item, err := s.items.Get(ctx, id)
+	item, err := s.read(ctx, id)
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "get item", err, "item_id", id)
 	}
 	return item, nil
+}
+
+// read returns the item with the given id, or not_found.
+func (s *Items) read(ctx context.Context, id int64) (domain.Item, error) {
+	items, err := s.items.Get(ctx, []int64{id})
+	if err != nil {
+		return domain.Item{}, err
+	}
+	if len(items) == 0 {
+		return domain.Item{}, domain.NotFound("item", strconv.FormatInt(id, 10))
+	}
+	return items[0], nil
 }
 
 func (s *Items) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
@@ -136,7 +148,7 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 	rec := s.rec.begin()
 	var before, after domain.Item
 	err := retryOnConflict(ctx, s.log, op, func() error {
-		current, err := s.items.Get(ctx, id)
+		current, err := s.read(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -167,7 +179,7 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 }
 
 func (s *Items) confirmCreator(ctx context.Context, want domain.Item) error {
-	stored, err := s.items.Get(ctx, want.ID)
+	stored, err := s.read(ctx, want.ID)
 	if err != nil {
 		return err
 	}
@@ -208,7 +220,7 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 	rec := s.rec.begin()
 	var before, after domain.Item
 	err := retryOnConflict(ctx, s.log, op, func() error {
-		current, err := s.items.Get(ctx, id)
+		current, err := s.read(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -271,7 +283,7 @@ func moveEvent(before, after domain.Item) domain.Event {
 }
 
 func (s *Items) reread(ctx context.Context, item domain.Item) (domain.Item, error) {
-	current, err := s.items.Get(ctx, item.ID)
+	current, err := s.read(ctx, item.ID)
 	if err != nil {
 		return domain.Item{}, err
 	}
@@ -282,7 +294,7 @@ func (s *Items) reread(ctx context.Context, item domain.Item) (domain.Item, erro
 }
 
 func (s *Items) Delete(ctx context.Context, id int64) error {
-	item, err := s.items.Get(ctx, id)
+	item, err := s.read(ctx, id)
 	if err != nil {
 		return failed(ctx, s.log, "delete item", err, "item_id", id)
 	}
@@ -291,7 +303,7 @@ func (s *Items) Delete(ctx context.Context, id int64) error {
 	if err := rec.check(ctx, deleted); err != nil {
 		return failed(ctx, s.log, "delete item", err, "item_id", id)
 	}
-	if err := s.items.Delete(ctx, id); err != nil {
+	if err := s.items.Delete(ctx, []int64{id}); err != nil {
 		return failed(ctx, s.log, "delete item", err, "item_id", id)
 	}
 	s.log.InfoContext(ctx, "item deleted", "item_id", id, "list_id", item.ListID)

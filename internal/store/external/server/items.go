@@ -17,9 +17,9 @@ func itemHandlers(repo app.ItemRepository) table {
 			}
 			return wire.ItemResult{Item: wire.ItemFromDomain(item)}, nil
 		}),
-		wire.MethodItemsGet: handle(func(ctx context.Context, p wire.IDParams) (wire.ItemResult, error) {
-			item, err := repo.Get(ctx, p.ID)
-			return wire.ItemResult{Item: wire.ItemFromDomain(item)}, err
+		wire.MethodItemsGet: handle(func(ctx context.Context, p wire.IDsParams) (wire.ItemsResult, error) {
+			items, err := repo.Get(ctx, p.IDs)
+			return wire.ItemsResult{Items: wire.ItemsFromDomain(items)}, err
 		}),
 		wire.MethodItemsByLists: handle(func(ctx context.Context, p wire.ByListsParams) (wire.ByListsResult, error) {
 			lists, err := repo.ByLists(ctx, p.Scope.ToDomain(), p.Filter.ToDomain())
@@ -31,8 +31,8 @@ func itemHandlers(repo app.ItemRepository) table {
 			}
 			return repo.Update(ctx, p.Item.ToDomain(), p.ExpectedUpdatedAt.UTC())
 		}),
-		wire.MethodItemsDelete: handleVoid(func(ctx context.Context, p wire.IDParams) error {
-			return repo.Delete(ctx, p.ID)
+		wire.MethodItemsDelete: handleVoid(func(ctx context.Context, p wire.IDsParams) error {
+			return repo.Delete(ctx, p.IDs)
 		}),
 	}
 }

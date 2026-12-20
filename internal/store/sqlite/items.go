@@ -60,9 +60,49 @@ func (r *itemRepo) Create(ctx context.Context, it *domain.Item) error {
 	return err
 }
 
-func (r *itemRepo) Get(ctx context.Context, id int64) (domain.Item, error) {
-	it, err := scanItem(r.db.QueryRowContext(ctx, "SELECT "+itemColumns+" FROM items WHERE id = ?", id))
-	return it, notFoundIfNoRows(err, "item", strconv.FormatInt(id, 10))
+// query runs a read whose ids, and statuses, are bound as one JSON value
+// each. Those values have no size limit in the protocol, but SQLite has
+// one, which query reports as invalid.
+func (r *itemRepo) query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	return rows, explainTooBig(ctx, r.db, err)
+}
+
+// jsonIDs encodes ids as one JSON array, so a query takes any number of
+// them as a single parameter through json_each.
+func jsonIDs(ids []int64) string {
+	raw, _ := json.Marshal(ids)
+	return string(raw)
+}
+
+func (r *itemRepo) Get(ctx context.Context, ids []int64) ([]domain.Item, error) {
+	if len(ids) == 0 {
+		return nil, domain.Invalid("items.get needs at least one id")
+	}
+	rows, err := r.query(ctx, "SELECT "+itemColumns+" FROM items WHERE id IN (SELECT value FROM json_each(?))", jsonIDs(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	found := map[int64]domain.Item{}
+	for rows.Next() {
+		it, err := scanItem(rows)
+		if err != nil {
+			return nil, err
+		}
+		found[it.ID] = it
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	items := make([]domain.Item, 0, len(found))
+	for _, id := range ids {
+		if it, ok := found[id]; ok {
+			items = append(items, it)
+			delete(found, id)
+		}
+	}
+	return items, nil
 }
 
 func (r *itemRepo) Update(ctx context.Context, it domain.Item, readAt time.Time) error {
@@ -82,27 +122,38 @@ func (r *itemRepo) Update(ctx context.Context, it domain.Item, readAt time.Time)
 	return requireUnchanged(ctx, r.db, res, "items", "item", it.ID)
 }
 
-func (r *itemRepo) Delete(ctx context.Context, id int64) error {
-	res, err := r.db.ExecContext(ctx, "DELETE FROM items WHERE id = ?", id)
-	if err != nil {
+func (r *itemRepo) Delete(ctx context.Context, ids []int64) error {
+	if err := checkBatch("items.delete", ids); err != nil {
 		return err
 	}
-	return requireAffected(res, "item", strconv.FormatInt(id, 10))
+	return r.w.write(ctx, func(tx *sql.Tx) error {
+		for i, id := range ids {
+			res, err := tx.ExecContext(ctx, "DELETE FROM items WHERE id = ?", id)
+			if err == nil {
+				err = requireAffected(res, "item", strconv.FormatInt(id, 10))
+			}
+			if err != nil {
+				return domain.InEntry(i, id, err)
+			}
+		}
+		return nil
+	})
 }
 
-// query runs a read whose ids, and statuses, are bound as one JSON value
-// each. Those values have no size limit in the protocol, but SQLite has
-// one, which query reports as invalid.
-func (r *itemRepo) query(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	rows, err := r.db.QueryContext(ctx, query, args...)
-	return rows, explainTooBig(ctx, r.db, err)
-}
-
-// jsonIDs encodes ids as one JSON array, so a query takes any number of
-// them as a single parameter through json_each.
-func jsonIDs(ids []int64) string {
-	raw, _ := json.Marshal(ids)
-	return string(raw)
+// checkBatch rejects an empty batch, and an id named twice, reporting the
+// second entry that names it.
+func checkBatch(method string, ids []int64) error {
+	if len(ids) == 0 {
+		return domain.Invalid("%s needs at least one item", method)
+	}
+	seen := make(map[int64]bool, len(ids))
+	for i, id := range ids {
+		if seen[id] {
+			return domain.InEntry(i, id, domain.Invalid("item %d appears more than once", id))
+		}
+		seen[id] = true
+	}
+	return nil
 }
 
 // itemsOfListsQuery reads the items of the lists named in a JSON array in

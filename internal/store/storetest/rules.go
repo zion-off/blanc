@@ -54,10 +54,7 @@ func testItemRules(t *testing.T, connect Connect) {
 	if err := st.Items().Update(ctx, item, readAt); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	got, err := st.Items().Get(ctx, item.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := getItem(t, st, item.ID)
 	if got.Title != title || !got.UpdatedAt.Equal(item.UpdatedAt) {
 		t.Errorf("after update = %+v, want title %q and updated_at %s", got, title, item.UpdatedAt)
 	}
@@ -190,9 +187,8 @@ func testBuiltinReseed(t *testing.T, connect Connect) {
 	})
 
 	checkStatuses(t, seed, custom.Key)
-	got, err := seed.Items().Get(ctx, item.ID)
-	if err != nil || got.Title != item.Title || got.Status != domain.StatusInProgress || got.ListID != list.ID {
-		t.Errorf("item after parallel starts = %+v, %v; want it unchanged", got, err)
+	if got := getItem(t, seed, item.ID); got.Title != item.Title || got.Status != domain.StatusInProgress || got.ListID != list.ID {
+		t.Errorf("item after parallel starts = %+v; want it unchanged", got)
 	}
 }
 

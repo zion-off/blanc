@@ -35,11 +35,7 @@ func newItem(t *testing.T, st app.Store, listID int64, title, status, rank strin
 
 func itemReadAt(t *testing.T, st app.Store, id int64) time.Time {
 	t.Helper()
-	it, err := st.Items().Get(context.Background(), id)
-	if err != nil {
-		t.Fatalf("get item %d: %v", id, err)
-	}
-	return it.UpdatedAt
+	return getItem(t, st, id).UpdatedAt
 }
 
 func listReadAt(t *testing.T, st app.Store, id int64) time.Time {
@@ -49,6 +45,15 @@ func listReadAt(t *testing.T, st app.Store, id int64) time.Time {
 		t.Fatalf("get list %d: %v", id, err)
 	}
 	return l.UpdatedAt
+}
+
+func getItem(t *testing.T, st app.Store, id int64) domain.Item {
+	t.Helper()
+	items, err := st.Items().Get(context.Background(), []int64{id})
+	if err != nil || len(items) != 1 {
+		t.Fatalf("get item %d = %+v, %v", id, items, err)
+	}
+	return items[0]
 }
 
 func listItems(t *testing.T, st app.Store, listID int64, filter domain.ItemFilter) []domain.Item {

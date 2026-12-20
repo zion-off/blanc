@@ -201,7 +201,7 @@ func TestVoidMethodsReplyNull(t *testing.T) {
 	made.Item.Title = "renamed"
 	void(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: made.Item, ExpectedUpdatedAt: made.Item.UpdatedAt})
 	void(wire.MethodChangesWatch, wire.WatchParams{SubscriptionID: "s1", Scope: wire.Scope{AllLists: true}})
-	void(wire.MethodItemsDelete, wire.IDParams{ID: made.Item.ID})
+	void(wire.MethodItemsDelete, wire.IDsParams{IDs: []int64{made.Item.ID}})
 	void(wire.MethodStatusesDelete, wire.KeyParams{Key: "someday"})
 	void(wire.MethodListsDelete, wire.IDParams{ID: created.List.ID})
 	void(wire.MethodChangesUnsubscribe, wire.UnsubscribeParams{SubscriptionID: "s1"})

@@ -400,9 +400,9 @@ func TestUpdatesCompareTheReadUpdatedAt(t *testing.T) {
 	}
 	wantError(t, h.call(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: retitled, ExpectedUpdatedAt: stamp}), wire.CodeServer, wire.KindConflict)
 
-	var got wire.ItemResult
-	json.Unmarshal(h.call(wire.MethodItemsGet, wire.IDParams{ID: item.Item.ID}).Result, &got)
-	if got.Item.Title != "retitled" || !got.Item.UpdatedAt.Equal(next) {
-		t.Errorf("item after update = %+v", got.Item)
+	var got wire.ItemsResult
+	json.Unmarshal(h.call(wire.MethodItemsGet, wire.IDsParams{IDs: []int64{item.Item.ID}}).Result, &got)
+	if len(got.Items) != 1 || got.Items[0].Title != "retitled" || !got.Items[0].UpdatedAt.Equal(next) {
+		t.Errorf("item after update = %+v", got.Items)
 	}
 }

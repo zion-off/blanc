@@ -355,8 +355,8 @@ func TestConcurrentCalls(t *testing.T) {
 					errs <- err
 					continue
 				}
-				got, err := st.Items().Get(ctx, item.ID)
-				if err != nil || got.Title != item.Title {
+				got, err := st.Items().Get(ctx, []int64{item.ID})
+				if err != nil || len(got) != 1 || got[0].Title != item.Title {
 					errs <- fmt.Errorf("get %d = %+v, %v", item.ID, got, err)
 				}
 			}

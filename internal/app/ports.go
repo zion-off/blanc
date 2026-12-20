@@ -22,12 +22,14 @@ type ListRepository interface {
 
 type ItemRepository interface {
 	Create(ctx context.Context, item *domain.Item) error
-	Get(ctx context.Context, id int64) (domain.Item, error)
+	// Get returns the items with the given ids that exist, in the order
+	// each id first appears.
+	Get(ctx context.Context, ids []int64) ([]domain.Item, error)
 	// ByLists returns one entry per list of the scope, with the list's
 	// items that match filter in (rank, id) order.
 	ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error)
 	Update(ctx context.Context, item domain.Item, readAt time.Time) error
-	Delete(ctx context.Context, id int64) error
+	Delete(ctx context.Context, ids []int64) error
 }
 
 type StatusRepository interface {

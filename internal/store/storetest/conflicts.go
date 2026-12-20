@@ -49,22 +49,19 @@ func testConflicts(t *testing.T, connect Connect) {
 	if err := first.Items().Update(ctx, ourItem, stale); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("item update with a stale updated_at: got %v, want ErrConflict", err)
 	}
-	if got, err := first.Items().Get(ctx, item.ID); err != nil || got.Status != done || got.Title != "task" || !got.UpdatedAt.Equal(theirItem.UpdatedAt) {
-		t.Errorf("a rejected item update must change nothing: %+v, %v", got, err)
+	if got := getItem(t, first, item.ID); got.Status != done || got.Title != "task" || !got.UpdatedAt.Equal(theirItem.UpdatedAt) {
+		t.Errorf("a rejected item update must change nothing: %+v", got)
 	}
-	fresh, err := first.Items().Get(ctx, item.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	fresh := getItem(t, first, item.ID)
 	readAt := fresh.UpdatedAt
 	fresh.Apply(domain.ItemPatch{Title: &title}, domain.UserAuthor, epoch.Add(time.Minute))
 	if err := first.Items().Update(ctx, fresh, readAt); err != nil {
 		t.Errorf("item update after re-reading: %v", err)
 	}
-	if got, err := second.Items().Get(ctx, item.ID); err != nil || got.Title != title || got.Status != done {
-		t.Errorf("item after re-read update = %+v, %v; want both changes", got, err)
+	if got := getItem(t, second, item.ID); got.Title != title || got.Status != done {
+		t.Errorf("item after re-read update = %+v; want both changes", got)
 	}
-	if err := second.Items().Delete(ctx, item.ID); err != nil {
+	if err := second.Items().Delete(ctx, []int64{item.ID}); err != nil {
 		t.Fatal(err)
 	}
 	if err := first.Items().Update(ctx, fresh, fresh.UpdatedAt); !errors.Is(err, domain.ErrNotFound) {

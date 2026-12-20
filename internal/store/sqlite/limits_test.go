@@ -50,6 +50,10 @@ func TestARequestBeyondSQLiteLimitsIsInvalidAndNamesTheLimit(t *testing.T) {
 		ids[i] = int64(i + 1)
 	}
 	for name, read := range map[string]func() error{
+		"items.get": func() error {
+			_, err := st.Items().Get(ctx, ids)
+			return err
+		},
 		"items.by_lists": func() error {
 			_, err := st.Items().ByLists(ctx, domain.ListsOf(ids...), domain.ItemFilter{})
 			return err
