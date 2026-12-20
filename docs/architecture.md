@@ -74,7 +74,9 @@ sequenceDiagram
     Boot->>Store: open backend
     Boot->>Hooks: start runner
     Boot-->>CLI: services
-    CLI->>Items: set item 12 to done
+    CLI->>Items: read item 12
+    Items->>Store: get item 12
+    CLI->>Items: set it to done
     Items->>Items: validate
     Items->>Plugins: check the change (item.updated)
     Plugins-->>Items: no refusal
@@ -87,7 +89,7 @@ sequenceDiagram
     Boot->>Store: close
 ```
 
-The use case validates first, so a store only ever sees values that passed the domain rules. Then the plugins that check the change can refuse it, and a refused change is never saved. The event goes out after the save succeeds. Closing the session waits for hooks that are still running.
+The use case validates first, so a store only ever sees values that passed the domain rules. Then the plugins that check the change can refuse it, and a refused change is never saved. The save carries the time the item was read: if another process changed the item since, the store refuses, and the use case reads the item again, checks the change again and saves once more. The event goes out after the save succeeds. `blanc item done 12 13 14` works the same way with one read and one save for all three items, which change together or not at all. Closing the session waits for hooks that are still running.
 
 ## Live updates
 

@@ -69,7 +69,7 @@ A command that changes data then waits for the check and prints the plugin's pro
 If a plugin refuses the change, nothing is saved, one line per refusal is printed on standard error, such as
 .BR "blanc: claude refused: Session abc has ended" ,
 and the command exits with status 3.
-A command that takes several ids stops at the first refusal and keeps the ids before it saved.
+A command that takes several ids saves none of them when one is refused, stops checking the others, and names the refused item.
 If a check fails or times out, the change is saved, and a warning is printed on standard error, such as
 .BR "blanc: saved without claude's check: timed out after 5s" .
 .SH COMMANDS
@@ -226,7 +226,7 @@ Add an item at the bottom of the list.
 With
 .B \-
 as the title, or with no title when standard input is not a terminal, one item is added for each non\-empty line read from standard input, keeping their order.
-If a line cannot be added, the items before it stay added and are reported before the error.
+The lines are added together or not at all: if one cannot be added, nothing is added and the error names the line.
 .RS
 .TP
 .BR \-n ", " \-\-notes " \fITEXT\fR"
@@ -299,10 +299,12 @@ Print the updated item as JSON.
 .BI "item done " ID ...
 Set the status of items to done.
 Items that are already done are reported and left alone.
+The other items change together or not at all.
 .TP
 .BI "item reopen " ID ...
 Set finished items (any status in the closed category) back to todo.
 Items that are already open are reported and left alone.
+The other items change together or not at all.
 .TP
 .BI "item set\-status " "ID STATUS"
 Set the status of an item.
@@ -313,7 +315,7 @@ Move an item inside its list, or to another list with
 Without
 .B \-\-list
 exactly one of the placement options is required.
-With it the item goes to the bottom of the target list unless a placement is given. An item that is already in the requested place is reported and left alone.
+With it the item goes to the bottom of the target list unless a placement is given.
 .RS
 .TP
 .BI \-\-list " LIST"
@@ -334,9 +336,7 @@ Move after item ID.
 .RE
 .TP
 .BI "item rm " ID ...
-Delete items.
-All ids are looked up before anything is deleted.
-A plugin's refusal part-way keeps the items before it deleted.
+Delete items, all together or none of them.
 A repeated id counts once.
 .RS
 .TP

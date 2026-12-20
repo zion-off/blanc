@@ -51,12 +51,14 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | `item show ID` | Show one item with its notes. |
 | `item edit ID` | Change the title, notes, status, assignee, creator or metadata. |
 | `item done ID...` | Set items to done. Items that are already done are reported and left alone. |
-| `item reopen ID...` | Set finished items (any status in the closed category) back to todo. |
+| `item reopen ID...` | Set finished items (any status in the closed category) back to todo. Items that are already open are reported and left alone. |
 | `item set-status ID STATUS` | Set the status of an item. |
 | `item mv ID` | Move an item inside its list, or to another list. |
-| `item rm ID...` | Delete items. All ids are looked up before anything is deleted. A repeated id counts once. A refusal part-way keeps the items before it deleted (see [Plugin checks](#plugin-checks)). |
+| `item rm ID...` | Delete items. A repeated id counts once. |
 | `item actions ID` | List the actions a plugin offers on the item. See [Plugin actions](#plugin-actions). |
 | `item run ID ACTION` | Run a plugin action on the item. |
+
+`item done`, `item reopen` and `item rm` change all their items together or none of them. If an id names no item, or one item cannot be changed, nothing changes and the error names the item.
 
 ### `item ls`
 
@@ -68,7 +70,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 
 ### `item add`
 
-With `-` as the title, or with no title when standard input is not a terminal, one item is added for each non-empty line read from standard input, in order. If a line cannot be added, the items before it stay added and are reported before the error.
+With `-` as the title, or with no title when standard input is not a terminal, one item is added for each non-empty line read from standard input, in order. The lines are added together or not at all: if one cannot be added, nothing is added and the error names the line, as in `title 3 of 20: ...`.
 
 | Option | Description |
 | --- | --- |
@@ -95,7 +97,7 @@ Only the options that are given change anything.
 
 ### `item mv`
 
-Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is required. With `--list`, the item goes to the bottom of the target list unless a placement is given. An item that is already in the requested place is reported and left alone.
+Without `--list`, exactly one of `--top`, `--bottom`, `--before` or `--after` is required. With `--list`, the item goes to the bottom of the target list unless a placement is given.
 
 | Option | Description |
 | --- | --- |
@@ -119,7 +121,7 @@ While the plugin works, each progress report it prints appears on standard error
 
 A plugin can check a change before blanc saves it (see [Checks](/plugin-protocol#checks)). A command that changes data then waits for the check, and each progress report the plugin prints appears on standard error, such as `claude: Looking up session abc`.
 
-If a plugin refuses the change, the command saves nothing, prints one line per refusal on standard error, such as `blanc: claude refused: Session abc has ended`, and exits with status 3. With `--json`, the refusal is printed as text on standard error, like every error. A command that takes several ids, such as `item done`, stops at the first refusal, keeps the ids before it saved, and exits with status 3.
+If a plugin refuses the change, the command saves nothing, prints one line per refusal on standard error, such as `blanc: claude refused: Session abc has ended`, and exits with status 3. With `--json`, the refusal is printed as text on standard error, like every error. A command that takes several ids, such as `item done`, saves none of them when one is refused, and stops checking the others. It names the refused item, as in `blanc: item 12: claude refused: Session abc has ended`, and exits with status 3.
 
 If a check fails or times out, the command saves the change, prints its usual output, and warns on standard error: `blanc: saved without claude's check: timed out after 5s`.
 
