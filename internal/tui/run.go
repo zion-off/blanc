@@ -26,6 +26,7 @@ type settings struct {
 	corners      string
 	colors       map[string]map[string]string
 	prefs        Preferences
+	activity     ActivitySettings
 }
 
 type Option func(*settings)
@@ -48,6 +49,10 @@ func WithColors(overrides map[string]map[string]string) Option {
 
 func WithPreferences(p Preferences) Option {
 	return func(s *settings) { s.prefs = p }
+}
+
+func WithActivity(a ActivitySettings) Option {
+	return func(s *settings) { s.activity = a }
 }
 
 func WithTheme(name string) Option {
@@ -78,7 +83,7 @@ func run(ctx context.Context, svc Services, log *slog.Logger, stderr io.Writer, 
 	model := newModel(appDeps{
 		ctx: ctx, menus: menus, services: svc, sub: sub, log: log, now: time.Now,
 		keys: newKeymap(cfg.keyOverrides, log), theme: cfg.theme,
-		corners: cfg.corners, colors: cfg.colors, view: cfg.view, prefs: cfg.prefs,
+		corners: cfg.corners, colors: cfg.colors, view: cfg.view, prefs: cfg.prefs, activity: cfg.activity,
 	})
 	defer model.live.close()
 

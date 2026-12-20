@@ -61,7 +61,7 @@ timeout = "1m"
 
 A project file lets a repository carry its own settings, for example a different database for one project. It is read after the user file, so it wins over it.
 
-A project file may set the backend, the options of the built-in SQLite store, keys, colors and views. It cannot define hooks, `log_file` or `user`, it cannot enable plugins or set their command, and its `backend` must be a bare name without a path separator. It cannot configure any other backend: a `[store.NAME]` table for a backend that is not built in is ignored, so a repository cannot change the address, options or program you configured for an external backend. A file that arrives with a repository must not be able to run its own programs or rewrite your settings for an external backend, so those settings are ignored with a warning on standard error.
+A project file may set the backend, the options of the built-in SQLite store, keys, colors, the activity display and views. It cannot define hooks, `log_file` or `user`, it cannot enable plugins or set their command, and its `backend` must be a bare name without a path separator. It cannot configure any other backend: a `[store.NAME]` table for a backend that is not built in is ignored, so a repository cannot change the address, options or program you configured for an external backend. A file that arrives with a repository must not be able to run its own programs or rewrite your settings for an external backend, so those settings are ignored with a warning on standard error.
 
 A project file can still select any backend whose program is found on `PATH`, including one you have not configured. `BLANC_STORE_*` variables and `--store-opt` flags go to whichever backend is selected, including one a project file selects, so keep a secret meant for one backend in that backend's `[store.NAME]` table in the user file.
 
@@ -112,6 +112,26 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 | `review` | The `in-review` status, whatever its category |
 | `blocked` | The `blocked` status |
 | `closed` | Statuses in the closed category, such as Done |
+| `live` | The time since the last update on the card of a list that changed recently |
+
+## Activity
+
+The footer of each card shows how long ago the list last changed, as `Updated 3m ago`. A change to the list or to any of its items counts, but deleting an item does not. A list that changed within the last 10 minutes is live: its time is drawn in the `live` color, which is yellow by default, and it blinks, so you can see at a glance which lists agents are working on.
+
+```toml
+[activity]
+show = true
+live_within = "10m"
+blink = true
+```
+
+| Key | Meaning |
+| --- | --- |
+| `show` | `true` or `false`. The default is `true`. `false` removes the time from the cards. |
+| `live_within` | How recent a change must be for the list to be live, such as `2m` or `1h`. The default is `10m`. `0s` highlights nothing. |
+| `blink` | `true` or `false`. The default is `true`. `false` keeps a live list lit without blinking. |
+
+Change the color with `live` in `[colors.dark]` and `[colors.light]`. A project file can set `[activity]` too. The time is left out when the card is too narrow for it, and while the card is filtered.
 
 ## Views
 

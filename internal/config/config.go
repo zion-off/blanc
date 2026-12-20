@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/hooks"
@@ -15,6 +16,8 @@ const (
 	DefaultBackend  = "sqlite"
 	DefaultLogLevel = "info"
 	DefaultTheme    = "auto"
+
+	DefaultLiveWithin = 10 * time.Minute
 
 	EnvAuthor      = "BLANC_AUTHOR"
 	EnvBackend     = "BLANC_BACKEND"
@@ -29,6 +32,12 @@ const (
 
 type Hook = hooks.Spec
 
+type Activity struct {
+	Show       bool
+	LiveWithin time.Duration
+	Blink      bool
+}
+
 type Config struct {
 	User     domain.Author
 	Author   domain.Author
@@ -39,6 +48,7 @@ type Config struct {
 	Theme    string
 	Corners  string
 	Colors   map[string]map[string]string
+	Activity Activity
 	Views    map[string]View
 	Hooks    []Hook
 	Plugins  []Plugin
@@ -130,6 +140,7 @@ func Load(src Sources) (Config, error) {
 		Theme:    theme,
 		Corners:  corners,
 		Colors:   merged.colors,
+		Activity: merged.activity.resolve(),
 		Views:    merged.views,
 		Hooks:    merged.hooks,
 		Plugins:  enabled,

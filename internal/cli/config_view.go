@@ -49,6 +49,7 @@ type configView struct {
 	Theme       string                       `json:"theme"`
 	Corners     string                       `json:"corners"`
 	Colors      map[string]map[string]string `json:"colors"`
+	Activity    activityView                 `json:"activity"`
 	Views       map[string]viewView          `json:"views"`
 	ConfigFiles []string                     `json:"config_files"`
 	Hooks       []hookView                   `json:"hooks"`
@@ -67,6 +68,7 @@ func newConfigView(cfg config.Config, statuses []PluginStatus) configView {
 		Theme:       cfg.Theme,
 		Corners:     cfg.Corners,
 		Colors:      nonNilColors(cfg.Colors),
+		Activity:    newActivityView(cfg.Activity),
 		Views:       viewViews(cfg.Views),
 		ConfigFiles: nonNil(cfg.Files),
 		Hooks:       hookViews(cfg.Hooks),
@@ -127,6 +129,26 @@ func nonNil(values []string) []string {
 	return values
 }
 
+type activityView struct {
+	Show       bool   `json:"show"`
+	LiveWithin string `json:"live_within"`
+	Blink      bool   `json:"blink"`
+}
+
+func newActivityView(a config.Activity) activityView {
+	return activityView{Show: a.Show, LiveWithin: a.LiveWithin.String(), Blink: a.Blink}
+}
+
+func (a activityView) summary() string {
+	if !a.Show {
+		return "hidden"
+	}
+	if a.Blink {
+		return "shown; live within " + a.LiveWithin + ", blinking"
+	}
+	return "shown; live within " + a.LiveWithin
+}
+
 func nonNilKeys(keys map[string][]string) map[string][]string {
 	if keys == nil {
 		return map[string][]string{}
@@ -144,6 +166,7 @@ func (v configView) fields() []render.Field {
 		render.Field{Name: "Log file", Value: v.LogFile},
 		render.Field{Name: "Theme", Value: v.Theme},
 		render.Field{Name: "Corners", Value: v.Corners},
+		render.Field{Name: "Activity", Value: v.Activity.summary()},
 		render.Field{Name: "Config files", Value: listOrNone(v.ConfigFiles)},
 		render.Field{Name: "Hooks", Value: v.hookSummary()},
 	)

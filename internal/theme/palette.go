@@ -19,14 +19,14 @@ var defaults = map[Variant]map[string]string{
 		"text": "#f5f5f7", "dim": "#a3a3a9", "faint": "#636366",
 		"accent": "#2f6fdd", "accent_text": "#6aa8ff",
 		"hover": "#ffffff0f", "fill": "#7676803d", "sel_inactive": "#3a3a3c",
-		"open": "#a3a3a7", "prog": "#f6ad4a", "review": "#4cc3f0", "blocked": "#f48378", "closed": "#3ccf91",
+		"open": "#a3a3a7", "prog": "#f6ad4a", "review": "#4cc3f0", "blocked": "#f48378", "closed": "#3ccf91", "live": "#f5d547",
 	},
 	Light: {
 		"bg": "#f2f2f7", "card": "#ffffff", "line": "#3c3c4324",
 		"text": "#1c1c1e", "dim": "#656569", "faint": "#c7c7cc",
 		"accent": "#2f6fdd", "accent_text": "#2459c4",
 		"hover": "#0000000a", "fill": "#7676801f", "sel_inactive": "#e5e5ea",
-		"open": "#65656a", "prog": "#a05000", "review": "#096ba0", "blocked": "#b83829", "closed": "#07744f",
+		"open": "#65656a", "prog": "#a05000", "review": "#096ba0", "blocked": "#b83829", "closed": "#07744f", "live": "#8a6a00",
 	},
 }
 
@@ -42,7 +42,7 @@ type Resolved struct {
 	Bg, Card, Line, Text, Dim, Faint          RGBA
 	Accent, AccentText, Hover, Fill           RGBA
 	SelInactive                               RGBA
-	Open, Prog, Review, Blocked, Closed       RGBA
+	Open, Prog, Review, Blocked, Closed, Live RGBA
 	LineOnBg, HoverOnBg, FillOnCard, OnAccent RGBA
 }
 
@@ -64,7 +64,7 @@ func Resolve(v Variant, overrides map[string]string) (Resolved, error) {
 	r := Resolved{
 		Bg: get("bg"), Card: get("card"), Text: get("text"), Dim: get("dim"), Faint: get("faint"),
 		Accent: get("accent"), AccentText: get("accent_text"), SelInactive: get("sel_inactive"),
-		Open: get("open"), Prog: get("prog"), Review: get("review"), Blocked: get("blocked"), Closed: get("closed"),
+		Open: get("open"), Prog: get("prog"), Review: get("review"), Blocked: get("blocked"), Closed: get("closed"), Live: get("live"),
 		OnAccent: RGBA{255, 255, 255, 255},
 	}
 	r.Bg.A, r.Card.A, r.Text.A = 255, 255, 255
@@ -78,7 +78,7 @@ func Resolve(v Variant, overrides map[string]string) (Resolved, error) {
 func (r *Resolved) fields() []*RGBA {
 	return []*RGBA{
 		&r.Bg, &r.Card, &r.Line, &r.Text, &r.Dim, &r.Faint, &r.Accent, &r.AccentText, &r.Hover, &r.Fill,
-		&r.SelInactive, &r.Open, &r.Prog, &r.Review, &r.Blocked, &r.Closed,
+		&r.SelInactive, &r.Open, &r.Prog, &r.Review, &r.Blocked, &r.Closed, &r.Live,
 		&r.LineOnBg, &r.HoverOnBg, &r.FillOnCard, &r.OnAccent,
 	}
 }
