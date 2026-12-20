@@ -1,5 +1,12 @@
 package domain
 
+import (
+	"errors"
+	"fmt"
+
+	"github.com/zion-off/blanc/internal/rank"
+)
+
 type PlacementKind int
 
 const (
@@ -26,35 +33,68 @@ func PlaceAfter(anchorID int64) Placement {
 	return Placement{Kind: PlacedAfter, AnchorID: anchorID}
 }
 
+// positions pairs each kind with its rank position, which is also its name
+// in the store protocol.
 var positions = []struct {
-	kind PlacementKind
-	name string
+	kind     PlacementKind
+	position rank.Position
 }{
-	{PlacedTop, "top"},
-	{PlacedBottom, "bottom"},
-	{PlacedBefore, "before"},
-	{PlacedAfter, "after"},
+	{PlacedTop, rank.Top},
+	{PlacedBottom, rank.Bottom},
+	{PlacedBefore, rank.Before},
+	{PlacedAfter, rank.After},
 }
 
-// Position is the name the store protocol gives the placement's position:
-// top, bottom, before or after.
-func (p Placement) Position() string {
+// Rank is the placement as the rank package takes it. An unknown kind has
+// an empty position, which rank rejects.
+func (p Placement) Rank() rank.Placement {
+	at := rank.Placement{AnchorID: p.AnchorID}
 	for _, pos := range positions {
 		if pos.kind == p.Kind {
-			return pos.name
+			at.Position = pos.position
 		}
 	}
-	return ""
+	return at
 }
 
-// ParsePlacement reads a placement of the store protocol. It rejects an
-// unknown position; whether the anchor fits the position is checked where
-// the items are placed.
+// Position is the name of the placement's position: top, bottom, before or
+// after.
+func (p Placement) Position() string { return string(p.Rank().Position) }
+
+// ParsePlacement reads a placement by the name of its position. It rejects
+// an unknown position; whether the anchor fits the position is checked
+// with the rest of the request.
 func ParsePlacement(position string, anchorID int64) (Placement, error) {
 	for _, pos := range positions {
-		if pos.name == position {
+		if string(pos.position) == position {
 			return Placement{Kind: pos.kind, AnchorID: anchorID}, nil
 		}
 	}
 	return Placement{}, Invalid("placement position %q must be one of top, bottom, before, after", position)
+}
+
+// Plan works out the ranks of n items placed at p in the list listID, whose
+// other items are siblings in (rank, id) order. It is rank.Place with its
+// errors given their kinds: invalid for a placement that does not fit the
+// list, and no kind (an internal failure) for stored ranks that are not
+// valid keys or are out of order.
+func (p Placement) Plan(listID int64, siblings []rank.Ranked, n int) (rank.Plan, error) {
+	at := p.Rank()
+	plan, err := rank.Place(siblings, at, n)
+	if err != nil {
+		return rank.Plan{}, placementError(at, listID, err)
+	}
+	return plan, nil
+}
+
+func placementError(at rank.Placement, listID int64, err error) error {
+	switch {
+	case errors.Is(err, rank.ErrAnchor) && at.AnchorID == 0:
+		return Invalid("placement %q needs anchor_id", at.Position)
+	case errors.Is(err, rank.ErrAnchor):
+		return Invalid("item %d is not in list %d", at.AnchorID, listID)
+	case errors.Is(err, rank.ErrPlacement):
+		return Invalid("%v", err)
+	}
+	return fmt.Errorf("place items in list %d: %w", listID, err)
 }

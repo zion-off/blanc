@@ -2,9 +2,11 @@ package domain_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/rank"
 )
 
 func TestListScopeValidate(t *testing.T) {
@@ -54,5 +56,59 @@ func TestPlacementPositionsRoundTrip(t *testing.T) {
 	}
 	if _, err := domain.ParsePlacement("middle", 0); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown position: got %v, want ErrInvalid", err)
+	}
+}
+
+func TestPlacementRank(t *testing.T) {
+	cases := []struct {
+		at   domain.Placement
+		want rank.Placement
+	}{
+		{domain.PlaceTop(), rank.Placement{Position: rank.Top}},
+		{domain.PlaceBottom(), rank.Placement{Position: rank.Bottom}},
+		{domain.PlaceBefore(3), rank.Placement{Position: rank.Before, AnchorID: 3}},
+		{domain.PlaceAfter(4), rank.Placement{Position: rank.After, AnchorID: 4}},
+		{domain.Placement{Kind: 99}, rank.Placement{}},
+	}
+	for _, tc := range cases {
+		if got := tc.at.Rank(); got != tc.want {
+			t.Errorf("%+v.Rank() = %+v, want %+v", tc.at, got, tc.want)
+		}
+	}
+}
+
+func TestPlacementPlan(t *testing.T) {
+	siblings := []rank.Ranked{{ID: 1, Rank: "a0"}, {ID: 2, Rank: "a1"}}
+	plan, err := domain.PlaceAfter(1).Plan(7, siblings, 1)
+	if err != nil || !slices.Equal(plan.Ranks, []string{"a0V"}) {
+		t.Errorf("Plan(after 1) = %+v, %v; want ranks [a0V]", plan, err)
+	}
+
+	cases := []struct {
+		name     string
+		at       domain.Placement
+		siblings []rank.Ranked
+		invalid  bool
+		message  string
+	}{
+		{"anchor not in the list", domain.PlaceAfter(9), siblings, true, "item 9 is not in list 7"},
+		{"no anchor", domain.PlaceBefore(0), siblings, true, `placement "before" needs anchor_id`},
+		{"anchor on top", domain.Placement{Kind: domain.PlacedTop, AnchorID: 1}, siblings, true, "invalid placement: top takes no anchor"},
+		{"unknown kind", domain.Placement{Kind: 99}, siblings, true, `invalid placement: unknown position ""`},
+		{"corrupt rank beside the place", domain.PlaceTop(), []rank.Ranked{{ID: 1, Rank: "a~"}}, false, `place items in list 7: invalid rank key: "a~"`},
+		{"siblings out of order", domain.PlaceTop(), []rank.Ranked{{ID: 1, Rank: "a1"}, {ID: 2, Rank: "a0"}}, false, ""},
+	}
+	for _, tc := range cases {
+		_, err := tc.at.Plan(7, tc.siblings, 1)
+		if err == nil {
+			t.Errorf("%s: no error", tc.name)
+			continue
+		}
+		if got := errors.Is(err, domain.ErrInvalid); got != tc.invalid {
+			t.Errorf("%s: %v is invalid = %t, want %t", tc.name, err, got, tc.invalid)
+		}
+		if tc.message != "" && err.Error() != tc.message {
+			t.Errorf("%s: message %q, want %q", tc.name, err, tc.message)
+		}
 	}
 }
