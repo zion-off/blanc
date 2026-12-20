@@ -106,7 +106,7 @@ func (c *card) restore(stored map[int64]string) {
 			all[i].Rank = rank
 		}
 	}
-	slices.SortStableFunc(all, itemOrder)
+	slices.SortStableFunc(all, domain.CompareItems)
 	c.all = all
 	c.refilter()
 }

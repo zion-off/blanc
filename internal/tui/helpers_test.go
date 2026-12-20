@@ -140,7 +140,7 @@ func (f *fakeBackend) sorted(listID int64) []domain.Item {
 			out = append(out, it)
 		}
 	}
-	slices.SortFunc(out, itemOrder)
+	slices.SortFunc(out, domain.CompareItems)
 	return out
 }
 
@@ -316,13 +316,8 @@ func (a itemAdapter) find(id int64) (int, error) {
 // returns the siblings it respaced, stamped later than their stored record.
 func (a itemAdapter) rank(i int, at domain.Placement) []domain.Item {
 	it := a.items[i]
-	var siblings []rank.Ranked
-	for _, s := range a.sorted(it.ListID) {
-		if s.ID != it.ID {
-			siblings = append(siblings, rank.Ranked{ID: s.ID, Rank: s.Rank})
-		}
-	}
-	plan, err := rank.Place(siblings, at.Rank(), 1)
+	siblings := slices.DeleteFunc(a.sorted(it.ListID), func(s domain.Item) bool { return s.ID == it.ID })
+	plan, err := rank.Place(domain.RankedItems(siblings), at.Rank(), 1)
 	if err != nil {
 		panic(err)
 	}

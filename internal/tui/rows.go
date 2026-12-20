@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"slices"
 	"time"
 
@@ -12,13 +11,6 @@ import (
 // rowEdit changes the rows of a list. Edits are pure, so one made while a
 // read is on its way can be replayed on the read's answer.
 type rowEdit func(rows []domain.Item) []domain.Item
-
-func itemOrder(a, b domain.Item) int {
-	if c := cmp.Compare(a.Rank, b.Rank); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.ID, b.ID)
-}
 
 func rowIndex(rows []domain.Item, id int64) int {
 	return slices.IndexFunc(rows, func(it domain.Item) bool { return it.ID == id })
@@ -40,7 +32,7 @@ func putRow(rows []domain.Item, it domain.Item) []domain.Item {
 }
 
 func insertRow(rows []domain.Item, it domain.Item) []domain.Item {
-	at, _ := slices.BinarySearchFunc(rows, it, itemOrder)
+	at, _ := slices.BinarySearchFunc(rows, it, domain.CompareItems)
 	return slices.Insert(rows, at, it)
 }
 
@@ -67,11 +59,7 @@ func placeRow(rows []domain.Item, id int64, at domain.Placement) []domain.Item {
 	}
 	moved := rows[i]
 	siblings := slices.Delete(slices.Clone(rows), i, i+1)
-	ranked := make([]rank.Ranked, len(siblings))
-	for j, s := range siblings {
-		ranked[j] = rank.Ranked{ID: s.ID, Rank: s.Rank}
-	}
-	plan, err := rank.Place(ranked, at.Rank(), 1)
+	plan, err := rank.Place(domain.RankedItems(siblings), at.Rank(), 1)
 	if err != nil {
 		return rows
 	}

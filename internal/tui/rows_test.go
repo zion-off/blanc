@@ -91,7 +91,7 @@ func TestPlaceRow_RanksTheItemWhereTheStoreWill(t *testing.T) {
 			if !slices.Equal(idsIn(got), tc.want) {
 				t.Fatalf("order = %v, want %v", idsIn(got), tc.want)
 			}
-			if !slices.IsSortedFunc(got, itemOrder) {
+			if !slices.IsSortedFunc(got, domain.CompareItems) {
 				t.Fatalf("rows left (rank, id) order: %+v", got)
 			}
 		})
@@ -104,7 +104,7 @@ func TestPlaceRow_RanksTheItemWhereTheStoreWill(t *testing.T) {
 func TestPlaceRow_SpreadsATieItLandsIn(t *testing.T) {
 	rows := ranked(1, "a0", 2, "a1", 3, "a1")
 	got := placeRow(rows, 1, domain.PlaceAfter(2))
-	if !slices.Equal(idsIn(got), []int64{2, 1, 3}) || !slices.IsSortedFunc(got, itemOrder) || got[0].Rank == got[2].Rank {
+	if !slices.Equal(idsIn(got), []int64{2, 1, 3}) || !slices.IsSortedFunc(got, domain.CompareItems) || got[0].Rank == got[2].Rank {
 		t.Fatalf("rows = %+v, want 2, 1, 3 with distinct ranks", got)
 	}
 }

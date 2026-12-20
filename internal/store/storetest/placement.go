@@ -198,11 +198,7 @@ func checkRespaced(t *testing.T, before []domain.Item, rewrites []rank.Ranked, r
 // siblings, which must not hold the items being placed.
 func expectedPlan(t *testing.T, siblings []domain.Item, at domain.Placement, n int) rank.Plan {
 	t.Helper()
-	ranked := make([]rank.Ranked, len(siblings))
-	for i, s := range siblings {
-		ranked[i] = rank.Ranked{ID: s.ID, Rank: s.Rank}
-	}
-	plan, err := rank.Place(ranked, at.Rank(), n)
+	plan, err := rank.Place(domain.RankedItems(siblings), at.Rank(), n)
 	if err != nil {
 		t.Fatalf("reference placement at %s %d: %v", at.Position(), at.AnchorID, err)
 	}
