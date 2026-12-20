@@ -171,6 +171,30 @@ func TestItemApply_RecordsTheLastAuthorAndMergesMetadataPerKey(t *testing.T) {
 	}
 }
 
+func TestItemApply_ReplacesTheCreatorAndRecordsWhoDidIt(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	mark, claude := author(t, "mark:7"), author(t, "claude:abc")
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
+	if err := it.Apply(domain.ItemPatch{Creator: &claude}, mark, at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if it.CreatedBy != claude || it.UpdatedBy != mark || !it.CreatedAt.Equal(at) || !it.UpdatedAt.After(at) {
+		t.Errorf("Apply = %+v, want created_by claude:abc, updated_by mark:7 and created_at kept", it)
+	}
+}
+
+func TestItemApply_RejectsAnEmptyCreatorAndChangesNothing(t *testing.T) {
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
+	title, empty := "renamed", domain.Author{}
+	if err := it.Apply(domain.ItemPatch{Title: &title, Creator: &empty}, author(t, "mark:7"), at.Add(time.Hour)); !errors.Is(err, domain.ErrInvalid) {
+		t.Fatalf("Apply: got %v, want ErrInvalid", err)
+	}
+	if it.Title != "t" || it.CreatedBy != domain.UserAuthor || it.UpdatedBy != domain.UserAuthor {
+		t.Errorf("a rejected patch must leave the item alone: %+v", it)
+	}
+}
+
 func TestItemApply_RejectedMetadataChangesNothing(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
@@ -235,7 +259,7 @@ func TestListApply_RecordsAuthorshipAndMetadata(t *testing.T) {
 
 func TestPatchEmpty(t *testing.T) {
 	title := "t"
-	if !(domain.ItemPatch{}).Empty() || (domain.ItemPatch{Title: &title}).Empty() || (domain.ItemPatch{Meta: domain.MetaPatch{Unset: []string{"k"}}}).Empty() {
+	if !(domain.ItemPatch{}).Empty() || (domain.ItemPatch{Title: &title}).Empty() || (domain.ItemPatch{Meta: domain.MetaPatch{Unset: []string{"k"}}}).Empty() || (domain.ItemPatch{Creator: &domain.UserAuthor}).Empty() {
 		t.Error("ItemPatch.Empty is wrong")
 	}
 	if !(domain.ListPatch{}).Empty() || (domain.ListPatch{Name: &title}).Empty() || (domain.ListPatch{Meta: domain.MetaPatch{Set: map[string]string{"k": "v"}}}).Empty() {

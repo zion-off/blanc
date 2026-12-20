@@ -32,11 +32,12 @@ type ItemPatch struct {
 	Notes    *string
 	Status   *string
 	Assignee *string
+	Creator  *Author
 	Meta     MetaPatch
 }
 
 func (p ItemPatch) Empty() bool {
-	return p.Title == nil && p.Notes == nil && p.Status == nil && p.Assignee == nil && p.Meta.Empty()
+	return p.Title == nil && p.Notes == nil && p.Status == nil && p.Assignee == nil && p.Creator == nil && p.Meta.Empty()
 }
 
 type ItemFilter struct {
@@ -88,6 +89,12 @@ func (it *Item) Apply(p ItemPatch, by Author, now time.Time) error {
 			return err
 		}
 		next.Assignee = assignee
+	}
+	if p.Creator != nil {
+		if p.Creator.IsZero() {
+			return Invalid("created_by must not be empty")
+		}
+		next.CreatedBy = *p.Creator
 	}
 	if err := next.amend(p.Meta, by); err != nil {
 		return err
