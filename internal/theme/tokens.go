@@ -10,7 +10,7 @@ import (
 var tokens = []string{
 	"bg", "card", "line", "text", "dim", "faint",
 	"accent", "accent_text", "hover", "fill", "sel_inactive",
-	"open", "prog", "review", "blocked", "closed",
+	"open", "prog", "review", "blocked", "closed", "live",
 }
 
 func Tokens() []string { return slices.Clone(tokens) }

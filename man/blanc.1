@@ -602,7 +602,7 @@ instead of the latest, which also downgrades.
 .SS Settings
 .TP
 .B config show
-Print the resolved configuration without opening the store: user name, backend, store options, log level, log file, theme, corners, color overrides, views, the config files that were read, the number and events of the hooks, key overrides, and each plugin with its path, timeout, menu timeout, check timeout, version, protocol version, subscriptions and the events it checks.
+Print the resolved configuration without opening the store: user name, backend, store options, log level, log file, theme, corners, activity, color overrides, views, the config files that were read, the number and events of the hooks, key overrides, and each plugin with its path, timeout, menu timeout, check timeout, version, protocol version, subscriptions and the events it checks.
 A plugin that cannot run, because its program is not found or it asks for a protocol version blanc does not speak, is reported with the reason.
 To learn the version, the subscriptions and the checked events,
 .B config show
@@ -1134,6 +1134,35 @@ the blocked status
 .TP
 .B closed
 statuses in the closed category, such as Done
+.TP
+.B live
+the time since the last update of a list that changed recently
+.RE
+.TP
+.B [activity]
+What the card of a list shows about its recent changes.
+The footer of a card shows how long ago the list or any of its items last changed.
+Deleting an item does not count.
+A list that changed within
+.B live_within
+is drawn in the
+.B live
+color and blinks.
+Project files may set it.
+The keys are:
+.RS
+.TP
+.B show
+true or false.
+The default is true; false removes the time from the cards.
+.TP
+.B live_within
+A duration such as 10m.
+The default is 10m, and 0s highlights nothing.
+.TP
+.B blink
+true or false.
+The default is true; false keeps a live list lit without blinking.
 .RE
 .TP
 .BI [view. NAME ]

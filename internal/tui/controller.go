@@ -36,6 +36,7 @@ type controller struct {
 	jump  jumpMemory
 
 	suggest   *suggester
+	activity  *activityClock
 	inspector *inspectorMemory
 	actions   *actionRunner
 

@@ -25,6 +25,7 @@ type cardView struct {
 	offers     func(assignee string) bool
 	keys       *keymap
 	editor     *inlineEditor
+	activity   *activityClock
 	drag       dragState
 	now        time.Time
 	emit       emitter
@@ -541,8 +542,7 @@ func (v *cardView) footerLine() ln {
 			v.filterSummary(l, cw, right)
 			return
 		}
-		l.pad(t, t.card, cw-l.w-textWidth(right))
-		l.put(t, t.dim, t.card, 0, right)
+		v.footerRight(l, cw, right)
 	})
 }
 

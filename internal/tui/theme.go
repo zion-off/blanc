@@ -30,7 +30,7 @@ type theme struct {
 	bg, card, line, lineOnBg, text, dim, faint color.Color
 	accent, accentText, hover, hoverOnBg, fill color.Color
 	fillOnCard, selInactive, onAccent          color.Color
-	open, prog, review, blocked, closed        color.Color
+	open, prog, review, blocked, closed, live  color.Color
 	none                                       color.Color
 }
 
@@ -72,7 +72,7 @@ func (t *theme) rebuild() {
 	t.accent, t.accentText = c(r.Accent), c(r.AccentText)
 	t.hover, t.hoverOnBg, t.fill, t.fillOnCard = c(r.Hover), c(r.HoverOnBg), c(r.Fill), c(r.FillOnCard)
 	t.selInactive, t.onAccent = c(r.SelInactive), c(r.OnAccent)
-	t.open, t.prog, t.review, t.blocked, t.closed = c(r.Open), c(r.Prog), c(r.Review), c(r.Blocked), c(r.Closed)
+	t.open, t.prog, t.review, t.blocked, t.closed, t.live = c(r.Open), c(r.Prog), c(r.Review), c(r.Blocked), c(r.Closed), c(r.Live)
 	t.rebuildDialog()
 }
 

@@ -20,6 +20,7 @@ type appDeps struct {
 	corners  string
 	colors   map[string]map[string]string
 	view     ViewSpec
+	activity ActivitySettings
 	prefs    Preferences
 	log      *slog.Logger
 	now      func() time.Time
@@ -64,6 +65,7 @@ func newModel(d appDeps) *model {
 		hits: &hitMap{}, drag: &dragState{}, toast: &toaster{}, view: d.view, log: d.log,
 		live: newLiveSync(d.sub, d.log),
 	}
+	activity := newActivityClock(d.activity)
 	inspector := newInspectorMemory(d.prefs, d.log)
 	m.ws.split.width = inspector.restore()
 	m.ov = &overlays{modals: &modalStack{}, field: newNewListField(th)}
@@ -71,20 +73,20 @@ func newModel(d appDeps) *model {
 	ops := &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, checkLimit: d.services.CheckLimit, log: d.log, inflight: &inflight{}}
 	m.ctl = &controller{
 		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
-		ops: ops, inspector: inspector,
+		ops: ops, inspector: inspector, activity: activity,
 		suggest: &suggester{menus: d.menus, assignees: d.services.Assignees, log: d.log},
 		actions: &actionRunner{runs: d.ctx, menus: d.menus, actions: d.services.Actions, log: d.log, inflight: ops.inflight},
 		size:    func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,
 	}
 	m.ov.editor = newInlineEditor(th, func(owner saveOwner) itemSaves { return ops.by(owner) }, workspaceItems{m.ws}, m.ctl.suggest, d.log)
 	m.ptr = &pointer{c: m.ctl, hits: m.hits, ws: m.ws, ov: m.ov, drag: m.drag, hover: &m.hover, clicks: newClickTracker(d.now), lights: newClickTracker(d.now)}
-	m.scr = &screen{th: th, ws: m.ws, ov: m.ov, keys: d.keys, hits: m.hits, toast: m.toast, drag: m.drag, now: d.now, log: d.log, offers: d.services.Actions.Offers}
+	m.scr = &screen{activity: activity, th: th, ws: m.ws, ov: m.ov, keys: d.keys, hits: m.hits, toast: m.toast, drag: m.drag, now: d.now, log: d.log, offers: d.services.Actions.Offers}
 	m.refresh()
 	return m
 }
 
 func (m *model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.loads.boot(m.view), m.live.wait()}
+	cmds := []tea.Cmd{m.loads.boot(m.view), m.live.wait(), m.ctl.activity.start()}
 	if m.th.mode == themeAuto {
 		cmds = append(cmds, tea.RequestBackgroundColor)
 	}
@@ -148,6 +150,8 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		m.live.markClosed()
 	case reloadTickMsg:
 		return m.ctl.reload(m.ctl.sched.take())
+	case activityTickMsg:
+		return m.ctl.onActivityTick()
 	case filterTickMsg:
 		return m.ctl.onFilterTick(msg)
 	case dragScrollMsg:

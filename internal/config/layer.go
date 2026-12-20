@@ -17,6 +17,7 @@ type layer struct {
 	theme    string
 	corners  string
 	colors   map[string]map[string]string
+	activity activityLayer
 	views    map[string]View
 	store    map[string]map[string]string
 	keys     map[string][]string
@@ -35,6 +36,7 @@ func (base layer) overlay(top layer) layer {
 		theme:    first(top.theme, base.theme),
 		corners:  first(top.corners, base.corners),
 		colors:   mergeColors(base.colors, top.colors),
+		activity: base.activity.overlay(top.activity),
 		views:    mergeViews(base.views, top.views),
 		store:    map[string]map[string]string{},
 		keys:     map[string][]string{},

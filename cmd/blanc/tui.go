@@ -20,6 +20,7 @@ func (l tuiLauncher) Launch(ctx context.Context, rt cli.Runtime, view cli.ViewSp
 		tui.WithCorners(rt.Config.Corners),
 		tui.WithColors(rt.Config.Colors),
 		tui.WithPreferences(l.prefs),
+		tui.WithActivity(tui.ActivitySettings{Show: rt.Config.Activity.Show, LiveWithin: rt.Config.Activity.LiveWithin, Blink: rt.Config.Activity.Blink}),
 		tui.WithView(tui.ViewSpec{Name: view.Name, All: view.All, Lists: view.Lists, Maximized: view.Maximized}),
 	)
 }

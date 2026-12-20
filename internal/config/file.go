@@ -27,6 +27,7 @@ type fileConfig struct {
 	Theme    string                       `toml:"theme"`
 	Corners  string                       `toml:"corners"`
 	Colors   map[string]map[string]string `toml:"colors"`
+	Activity fileActivity                 `toml:"activity"`
 	Views    map[string]fileView          `toml:"view"`
 	Store    map[string]map[string]any    `toml:"store"`
 	Keys     map[string]any               `toml:"keys"`
@@ -70,6 +71,10 @@ func (f fileConfig) toLayer() (layer, error) {
 	if err != nil {
 		return layer{}, err
 	}
+	activity, err := parseActivity(f.Activity)
+	if err != nil {
+		return layer{}, err
+	}
 	views, err := parseViews(f.Views)
 	if err != nil {
 		return layer{}, err
@@ -95,6 +100,7 @@ func (f fileConfig) toLayer() (layer, error) {
 		theme:    f.Theme,
 		corners:  f.Corners,
 		colors:   colors,
+		activity: activity,
 		views:    views,
 		store:    store,
 		keys:     keys,
