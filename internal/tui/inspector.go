@@ -178,7 +178,8 @@ func (p *inspectorPane) editor(it domain.Item, label string) {
 	if label != "" {
 		indent = inspectorLabelW
 	}
-	b := p.v.editor.block(p.contentW()-indent, max(1, p.visible-1))
+	limits := rowLimits{ceiling: max(1, p.visible-1), room: max(1, p.visible-len(p.rows)-1)}
+	b := p.v.editor.block(p.contentW()-indent, limits)
 	editor := p.target(hitInspectorEditor, it)
 	start := len(p.rows)
 	for i, line := range b.lines {

@@ -141,46 +141,92 @@ func notesHarness(t *testing.T, notes string) (*harness, *fakeBackend) {
 	return h, be
 }
 
-func TestInspectorNotes_TheEditorOfLongNotesIsABoundedBoxAndTheRestOfTheInspectorStays(t *testing.T) {
+func TestInspectorNotes_TheEditorOfLongNotesGrowsIntoTheFreeSpaceAndTheFieldsAboveStay(t *testing.T) {
 	h, _ := notesHarness(t, longNotes(60))
-	if got := len(h.noteRows()); got != inspectorNotesRows {
-		t.Fatalf("the editor shows %d lines, want the box of %d rows:\n%s", got, inspectorNotesRows, h.screen())
+	rows := len(h.noteRows())
+	if rows <= inspectorNotesRows {
+		t.Fatalf("the editor shows %d lines, want it to grow past the reserved %d:\n%s", rows, inspectorNotesRows, h.screen())
 	}
 	for _, want := range []string{"STATUS", "ASSIGNEE", "line 60 of the notes"} {
 		h.requireText(want)
+	}
+	longer, _ := notesHarness(t, longNotes(200))
+	if got := len(longer.noteRows()); got != rows {
+		t.Fatalf("200 lines show %d rows but 60 lines show %d; the growth must stop at the free space", got, rows)
 	}
 }
 
 func TestInspectorNotes_TheBoxScrollsWithTheCursorAndShowsWhereItIs(t *testing.T) {
 	h, _ := notesHarness(t, longNotes(60))
-	thumbRow := func() int {
-		for i, row := range h.noteRows() {
-			if strings.Contains(row, scrollThumb) {
-				return i
-			}
-		}
-		return -1
-	}
-	if got := thumbRow(); got != inspectorNotesRows-1 {
-		t.Fatalf("the cursor is at the end, so the thumb is at row %d, want the last row %d", got, inspectorNotesRows-1)
+	hasThumb := func(row int) bool { return strings.Contains(h.noteRows()[row], scrollThumb) }
+	last := len(h.noteRows()) - 1
+	if !hasThumb(last) || hasThumb(0) {
+		t.Fatalf("the cursor is at the end, so the marker must cover the last row only of the two ends:\n%s", h.screen())
 	}
 	for range 59 {
 		h.keys("up")
 	}
 	h.requireText("line 1 of the notes")
-	if got := thumbRow(); got != 0 {
-		t.Fatalf("the cursor is at the start, so the thumb is at row %d, want 0", got)
+	if !hasThumb(0) || hasThumb(last) {
+		t.Fatalf("the cursor is at the start, so the marker must cover the first row only of the two ends:\n%s", h.screen())
 	}
 	if h.contains("line 60 of the notes") {
 		t.Fatal("the end of the notes is still shown after moving to the start")
 	}
 }
 
-func TestInspectorNotes_ShortNotesGrowTheBoxAndHaveNoScrollbar(t *testing.T) {
-	h, _ := notesHarness(t, longNotes(3))
-	if got := len(h.noteRows()); got != 3 {
-		t.Fatalf("the editor shows %d lines, want 3", got)
+func (h *harness) editorRows() int {
+	h.t.Helper()
+	n := 0
+	for _, r := range h.m.hits.regions {
+		if r.target.kind == hitInspectorEditor && !r.area.empty() {
+			n++
+		}
 	}
+	return n
+}
+
+func TestInspectorNotes_TheBoxReservesEightRowsAndGrowsBeyondThem(t *testing.T) {
+	for name, notes := range map[string]string{"empty": "", "short": longNotes(3), "eight": longNotes(8)} {
+		t.Run(name, func(t *testing.T) {
+			h, _ := notesHarness(t, notes)
+			if got := h.editorRows(); got != inspectorNotesRows {
+				t.Fatalf("the editor box is %d rows, want the reserved %d", got, inspectorNotesRows)
+			}
+		})
+	}
+	h, _ := notesHarness(t, longNotes(12))
+	if got := h.editorRows(); got != 12 {
+		t.Fatalf("12 lines of notes show in a box of %d rows, want it to grow to 12", got)
+	}
+}
+
+func TestInspectorNotes_TypingDoesNotMoveTheRowsBelowTheBox(t *testing.T) {
+	h, _ := notesHarness(t, "one")
+	meta := h.rowOf("META")
+	for range 5 {
+		h.keys("enter")
+		h.typeText("more")
+	}
+	if got := h.rowOf("META"); got != meta {
+		t.Fatalf("META moved from row %d to row %d while typing within the reserved rows", meta, got)
+	}
+}
+
+func TestInspectorNotes_NotesInViewModeTakeOnlyTheirOwnRows(t *testing.T) {
+	be := threeLists()
+	be.items[0].Notes = longNotes(3)
+	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 40})
+	h.keys("z")
+	viewMeta := h.rowOf("META")
+	h.keys("N")
+	if editMeta := h.rowOf("META"); editMeta != viewMeta+inspectorNotesRows-3 {
+		t.Fatalf("META at row %d in view mode and %d while editing; only the editor box may add rows", viewMeta, editMeta)
+	}
+}
+
+func TestInspectorNotes_NotesThatFitTheBoxHaveNoScrollbar(t *testing.T) {
+	h, _ := notesHarness(t, longNotes(3))
 	for _, row := range h.noteRows() {
 		if strings.Contains(row, scrollThumb) {
 			t.Fatalf("a scrollbar is shown although the notes fit: %q", row)
@@ -237,5 +283,20 @@ func TestInspector_TheKeyHintIsPinnedToTheRowOfTheCardFooter(t *testing.T) {
 	}
 	if lines = splitLines(h.screen()); !strings.Contains(lines[footer], "status · A assign") {
 		t.Fatalf("the hint moved when the inspector scrolled: %q", lines[footer])
+	}
+}
+
+func TestInspectorNotes_TheWheelOverNotesThatFitScrollsTheInspector(t *testing.T) {
+	be := threeLists()
+	be.items[0].Notes = longNotes(3)
+	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 16})
+	h.keys("z", "N")
+	before := h.screen()
+	box := h.regionOf(hitInspectorEditor, nil)
+	for range 4 {
+		h.wheel(box.x+2, box.y, true)
+	}
+	if h.screen() == before {
+		t.Fatalf("the wheel over notes that fit left the inspector where it was:\n%s", before)
 	}
 }

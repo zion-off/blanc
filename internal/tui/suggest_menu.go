@@ -173,10 +173,13 @@ func (m *suggestionMenu) surface() color.Color { return m.th.menuSurface() }
 func (m *suggestionMenu) scrolls() bool { return m.matchRows() > 0 && len(m.matches) > m.matchRows() }
 
 func (m *suggestionMenu) thumb(row int) bool {
-	rows, total := m.matchRows(), len(m.matches)
-	size := max(1, rows*rows/total)
-	top := m.vp.offset * (rows - size) / max(1, total-rows)
+	top, size := scrollThumbSpan(m.matchRows(), len(m.matches), m.vp.offset)
 	return row >= top && row < top+size
+}
+
+func scrollThumbSpan(rows, total, offset int) (top, size int) {
+	size = max(1, rows*rows/total)
+	return offset * (rows - size) / max(1, total-rows), size
 }
 
 func (m *suggestionMenu) at(row int) (int, bool) {

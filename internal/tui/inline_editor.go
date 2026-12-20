@@ -25,7 +25,7 @@ type fieldSpec struct {
 	name        string
 	op          string
 	multiline   bool
-	maxRows     int
+	minRows     int
 	placeholder string
 	clean       func(string) string
 	save        func(s itemSaves, t editTarget, key, value string) tea.Cmd
@@ -43,7 +43,7 @@ var fieldSpecs = map[fieldKind]fieldSpec{
 		save: func(s itemSaves, t editTarget, _, v string) tea.Cmd { return s.setAssignee(t.list, t.item, v) },
 	},
 	fieldNotes: {
-		name: "notes", op: opEditNotes, multiline: true, maxRows: inspectorNotesRows, clean: strings.TrimSpace,
+		name: "notes", op: opEditNotes, multiline: true, minRows: inspectorNotesRows, clean: strings.TrimSpace,
 		save: func(s itemSaves, t editTarget, _, v string) tea.Cmd { return s.setNotes(t.list, t.item, v) },
 	},
 	fieldMetaKey: {name: "metadata key", placeholder: "key", clean: strings.TrimSpace},
@@ -164,7 +164,7 @@ func (e *inlineEditor) mount(s *editSession, text string) tea.Cmd {
 	spec := fieldSpecs[s.kind]
 	var cmd tea.Cmd
 	if spec.multiline {
-		s.widget, cmd = newAreaWidget(e.th, text)
+		s.widget, cmd = newAreaWidget(e.th, text, spec.minRows)
 	} else {
 		s.widget, cmd = newLineWidget(e.th, text, spec.placeholder)
 	}
@@ -361,18 +361,15 @@ type editorBlock struct {
 	noteFg color.Color
 }
 
-func (e *inlineEditor) block(width, maxRows int) editorBlock {
+func (e *inlineEditor) block(width int, limits rowLimits) editorBlock {
 	e.drawn = true
 	widget := e.s.widget
 	if e.s.save.busy() {
 		widget = widget.blurred()
 	}
-	if limit := fieldSpecs[e.s.kind].maxRows; limit > 0 {
-		maxRows = min(maxRows, limit)
-	}
-	lines := widget.view(width, maxRows)
+	drawn := widget.view(width, limits)
 	notes, fg := e.s.save.rows(e.th, width)
-	return editorBlock{lines: lines, cursor: clamp(e.s.widget.cursorRow(), 0, len(lines)-1), notes: notes, noteFg: fg}
+	return editorBlock{lines: drawn.lines, cursor: clamp(drawn.cursor, 0, len(drawn.lines)-1), notes: notes, noteFg: fg}
 }
 
 func (e *inlineEditor) wheel(dir int) bool {
@@ -380,10 +377,7 @@ func (e *inlineEditor) wheel(dir int) bool {
 		return false
 	}
 	scrolling, ok := e.s.widget.(scrollable)
-	if ok {
-		scrolling.scroll(dir)
-	}
-	return ok
+	return ok && scrolling.scroll(dir)
 }
 
 func (e *inlineEditor) menuLines(width, maxRows int) (lines []string, first, picks int) {
