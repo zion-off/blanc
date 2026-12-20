@@ -107,9 +107,9 @@ func (it *Item) Apply(p ItemPatch, by Author, now time.Time) error {
 	return nil
 }
 
-// Place records a move of the item to the list listID, which may be the
+// MoveTo records a move of the item to the list listID, which may be the
 // list it is in. Its rank is unknown until the store picks one.
-func (it *Item) Place(listID int64, by Author, now time.Time) {
+func (it *Item) MoveTo(listID int64, by Author, now time.Time) {
 	it.ListID, it.Rank = listID, ""
 	it.touch(by)
 	it.UpdatedAt = revised(it.UpdatedAt, now)

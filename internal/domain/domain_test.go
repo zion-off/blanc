@@ -79,10 +79,10 @@ func TestChangesAlwaysAdvanceUpdatedAt(t *testing.T) {
 		stamp  func() time.Time
 		change func(at time.Time)
 	}{
-		"list apply":     {func() time.Time { return l.UpdatedAt }, func(at time.Time) { l.Apply(domain.ListPatch{Name: &name}, domain.UserAuthor, at) }},
-		"list archive":   {func() time.Time { return l.UpdatedAt }, func(at time.Time) { l.SetArchived(!l.Archived, domain.UserAuthor, at) }},
-		"item apply":     {func() time.Time { return it.UpdatedAt }, func(at time.Time) { it.Apply(domain.ItemPatch{Title: &title}, domain.UserAuthor, at) }},
-		"item placement": {func() time.Time { return it.UpdatedAt }, func(at time.Time) { it.Place(2, domain.UserAuthor, at) }},
+		"list apply":   {func() time.Time { return l.UpdatedAt }, func(at time.Time) { l.Apply(domain.ListPatch{Name: &name}, domain.UserAuthor, at) }},
+		"list archive": {func() time.Time { return l.UpdatedAt }, func(at time.Time) { l.SetArchived(!l.Archived, domain.UserAuthor, at) }},
+		"item apply":   {func() time.Time { return it.UpdatedAt }, func(at time.Time) { it.Apply(domain.ItemPatch{Title: &title}, domain.UserAuthor, at) }},
+		"item move":    {func() time.Time { return it.UpdatedAt }, func(at time.Time) { it.MoveTo(2, domain.UserAuthor, at) }},
 	}
 	clocks := map[string]time.Time{
 		"same instant":    now,
@@ -104,7 +104,7 @@ func TestChangesAlwaysAdvanceUpdatedAt(t *testing.T) {
 		}
 	}
 	if it.ListID != 2 {
-		t.Errorf("Place did not set the list: %+v", it)
+		t.Errorf("MoveTo did not set the list: %+v", it)
 	}
 }
 

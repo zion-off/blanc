@@ -173,7 +173,7 @@ func edit(t *testing.T, it domain.Item, at time.Time, title string) domain.Item 
 }
 
 func moveTo(it domain.Item, listID int64, at time.Time) domain.Item {
-	it.Place(listID, domain.UserAuthor, at)
+	it.MoveTo(listID, domain.UserAuthor, at)
 	return it
 }
 

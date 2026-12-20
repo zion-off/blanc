@@ -20,13 +20,13 @@ The `internal/domain` package does no I/O and depends on nothing but the `rank` 
 
 Constructors such as `NewList`, `NewItem` and `NewStatus` validate their input and return a value or an error. Text must be valid UTF-8. A repository only ever stores values that passed validation.
 
-A new list or item has `UpdatedAt` equal to `CreatedAt`. Every change after that (`Apply`, `SetArchived`, `Place`) moves `UpdatedAt` forward by at least one microsecond, even when the clock stands still or steps back, and keeps it at microsecond precision. A store saves an update only if the stored `UpdatedAt` is still the one the caller read, so a service never overwrites a change it did not see. A service writes the record its caller holds without reading it first; on a conflict it reads the record again and reapplies its change once.
+A new list or item has `UpdatedAt` equal to `CreatedAt`. Every change after that (`Apply`, `SetArchived`, `MoveTo`) moves `UpdatedAt` forward by at least one microsecond, even when the clock stands still or steps back, and keeps it at microsecond precision. A store saves an update only if the stored `UpdatedAt` is still the one the caller read, so a service never overwrites a change it did not see. A service writes the record its caller holds without reading it first; on a conflict it reads the record again and reapplies its change once.
 
 ### Authors
 
 An `Author` is a single-line label of at most 100 characters without control characters. It names whoever made a change: `user` for a person, or something an agent or plugin chooses, such as `claude:abc`. `Author` is an opaque type, so `ParseAuthor` is the only way to make one; its zero value means no author, and a service replaces it with `user`.
 
-Every change takes an author. `NewItem` and `NewList` store it as `CreatedBy` and `UpdatedBy`. `Apply`, `SetArchived` and `Place` store it as `UpdatedBy`. Only `Item.Apply` with `ItemPatch.Creator` changes `CreatedBy`, and it refuses an empty author; a list never changes its `CreatedBy`. The author is chosen per process: `--author` or `BLANC_AUTHOR` for the command line, and always the configured user name for the interactive view. The user name is the `user` setting of the config file and defaults to `user`.
+Every change takes an author. `NewItem` and `NewList` store it as `CreatedBy` and `UpdatedBy`. `Apply`, `SetArchived` and `MoveTo` store it as `UpdatedBy`. Only `Item.Apply` with `ItemPatch.Creator` changes `CreatedBy`, and it refuses an empty author; a list never changes its `CreatedBy`. The author is chosen per process: `--author` or `BLANC_AUTHOR` for the command line, and always the configured user name for the interactive view. The user name is the `user` setting of the config file and defaults to `user`.
 
 ### Metadata
 

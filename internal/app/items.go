@@ -218,7 +218,7 @@ func (s *Items) relocate(ctx context.Context, op string, held domain.Item, listI
 	return s.modify(ctx, []domain.Item{held}, itemWrite{
 		op: op,
 		change: func(it *domain.Item) error {
-			it.Place(listID, s.rec.Author(), s.rec.Now())
+			it.MoveTo(listID, s.rec.Author(), s.rec.Now())
 			return nil
 		},
 		placement: &at,

@@ -220,14 +220,14 @@ func TestItemApply_WithoutMetadataKeepsTheMetadata(t *testing.T) {
 	}
 }
 
-func TestItemPlace_RecordsTheAuthor(t *testing.T) {
+func TestItemMoveTo_RecordsTheAuthor(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	claude := author(t, "claude:abc")
 	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, domain.UserAuthor, at)
 	it.Rank = "a0"
-	it.Place(2, claude, at.Add(time.Hour))
+	it.MoveTo(2, claude, at.Add(time.Hour))
 	if it.ListID != 2 || it.Rank != "" || it.UpdatedBy != claude || it.CreatedBy != domain.UserAuthor || !it.UpdatedAt.After(at) {
-		t.Errorf("Place = %+v", it)
+		t.Errorf("MoveTo = %+v", it)
 	}
 }
 
