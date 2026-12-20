@@ -91,8 +91,8 @@ func (r *itemRepo) Update(ctx context.Context, it domain.Item, readAt time.Time)
 		return err
 	}
 	res, err := r.db.ExecContext(ctx,
-		"UPDATE items SET list_id = ?, title = ?, notes = ?, status = ?, assignee = ?, rank = ?, meta = ?, updated_by = ?, updated_at = ? WHERE id = ? AND updated_at = ?",
-		it.ListID, it.Title, it.Notes, it.Status, it.Assignee, it.Rank, meta, it.UpdatedBy.String(), toMicro(it.UpdatedAt), it.ID, toMicro(readAt))
+		"UPDATE items SET list_id = ?, title = ?, notes = ?, status = ?, assignee = ?, rank = ?, meta = ?, created_by = ?, updated_by = ?, updated_at = ? WHERE id = ? AND updated_at = ?",
+		it.ListID, it.Title, it.Notes, it.Status, it.Assignee, it.Rank, meta, it.CreatedBy.String(), it.UpdatedBy.String(), toMicro(it.UpdatedAt), it.ID, toMicro(readAt))
 	if err != nil {
 		if isForeignKeyViolation(err) {
 			return domain.Invalid("list %d or status %q does not exist", it.ListID, it.Status)

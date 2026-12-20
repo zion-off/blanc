@@ -14,7 +14,7 @@ func testAuthorship(t *testing.T, connect Connect) {
 	first, second := connect(t), connect(t)
 	t.Cleanup(func() { first.Close(); second.Close() })
 
-	claude, mark, intruder := parseAuthor(t, "claude:abc"), parseAuthor(t, "mark:7"), parseAuthor(t, "intruder")
+	claude, mark, reassigned, intruder := parseAuthor(t, "claude:abc"), parseAuthor(t, "mark:7"), parseAuthor(t, "reassigned"), parseAuthor(t, "intruder")
 	list, err := domain.NewList("Work", "", domain.UserAuthor, epoch)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func testAuthorship(t *testing.T, connect Connect) {
 	changed := gotItem
 	changed.Meta = domain.Meta{"claude.session": "def"}
 	changed.UpdatedBy = domain.UserAuthor
-	changed.CreatedBy = intruder
+	changed.CreatedBy = reassigned
 	changed.UpdatedAt = epoch.Add(time.Minute)
 	if err := second.Items().Update(ctx, changed, gotItem.UpdatedAt); err != nil {
 		t.Fatalf("update item: %v", err)
@@ -59,8 +59,8 @@ func testAuthorship(t *testing.T, connect Connect) {
 	if !reflect.DeepEqual(updated.Meta, domain.Meta{"claude.session": "def"}) || updated.UpdatedBy != domain.UserAuthor {
 		t.Errorf("update must replace metadata and updated_by: %+v", updated)
 	}
-	if updated.CreatedBy != claude || !updated.CreatedAt.Equal(epoch) {
-		t.Errorf("update must never change created_by or created_at: %+v", updated)
+	if updated.CreatedBy != reassigned || !updated.CreatedAt.Equal(epoch) {
+		t.Errorf("item update must replace created_by and never change created_at: %+v", updated)
 	}
 
 	changedList := gotList
@@ -79,7 +79,7 @@ func testAuthorship(t *testing.T, connect Connect) {
 		t.Errorf("summaries must carry the authorship and metadata of the list: %+v", s)
 	}
 	items, err := first.Items().ByList(ctx, list.ID, domain.ItemFilter{})
-	if err != nil || len(items) != 2 || items[0].CreatedBy != claude || items[0].Meta["claude.session"] != "def" {
+	if err != nil || len(items) != 2 || items[0].CreatedBy != reassigned || items[0].Meta["claude.session"] != "def" {
 		t.Errorf("ByList must carry authorship and metadata: %+v, %v", items, err)
 	}
 }
