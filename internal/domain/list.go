@@ -31,6 +31,24 @@ type ListSummary struct {
 
 func (s ListSummary) Total() int { return s.Open + s.Active + s.Closed }
 
+// CountByCategory returns the summary with its counts taken from items:
+// each item counts toward the category categoryOf gives its status, and a
+// category other than active or closed counts as open.
+func (s ListSummary) CountByCategory(items []Item, categoryOf func(status string) Category) ListSummary {
+	s.Open, s.Active, s.Closed = 0, 0, 0
+	for _, it := range items {
+		switch categoryOf(it.Status) {
+		case CategoryActive:
+			s.Active++
+		case CategoryClosed:
+			s.Closed++
+		default:
+			s.Open++
+		}
+	}
+	return s
+}
+
 func PartitionArchived(summaries []ListSummary) (active, archived []ListSummary) {
 	for _, s := range summaries {
 		if s.Archived {

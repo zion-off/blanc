@@ -118,6 +118,16 @@ func TestPartitionArchived(t *testing.T) {
 	}
 }
 
+func TestListSummaryCountByCategory(t *testing.T) {
+	categories := map[string]domain.Category{"todo": domain.CategoryOpen, "doing": domain.CategoryActive, "done": domain.CategoryClosed, "dropped": domain.CategoryClosed}
+	items := []domain.Item{{Status: "todo"}, {Status: "doing"}, {Status: "done"}, {Status: "dropped"}, {Status: "unknown"}}
+	stale := domain.ListSummary{List: domain.List{ID: 7}, Open: 9, Active: 9, Closed: 9}
+	got := stale.CountByCategory(items, func(status string) domain.Category { return categories[status] })
+	if got.ID != 7 || got.Open != 2 || got.Active != 1 || got.Closed != 2 {
+		t.Errorf("CountByCategory = %+v, want list 7 with 2 open, 1 active and 2 closed", got)
+	}
+}
+
 func TestNewItem(t *testing.T) {
 	it, err := domain.NewItem(3, domain.ItemDraft{Title: " Write tests ", Notes: " some\nnotes "}, domain.UserAuthor, now)
 	if err != nil {
