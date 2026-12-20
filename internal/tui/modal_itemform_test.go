@@ -42,6 +42,12 @@ func typeForm(m *itemFormModal, text string) {
 
 func arrow(m *itemFormModal, code rune) { m.update(tea.KeyPressMsg{Code: code}) }
 
+func formClick(m *itemFormModal, x, y int) (done bool) {
+	m.update(modalMouse{x: x, y: y, kind: mouseMotion})
+	_, done = m.update(modalMouse{x: x, y: y, kind: mousePress})
+	return done
+}
+
 func statusAfter(m *itemFormModal, delta int) string {
 	n := len(m.statuses)
 	return m.statuses[(defaultStatusIndex(m.statuses)+delta+n)%n].Key
@@ -146,19 +152,39 @@ func TestItemForm_TheMenuPushesTheFieldsAndButtonsDownAndTheDialogGrows(t *testi
 	}
 }
 
-func TestItemForm_NothingIsReservedBelowTheNotesWhileTheMenuIsClosed(t *testing.T) {
+func TestItemForm_TheLayoutMatchesTheRowsTheViewDraws(t *testing.T) {
+	for _, focusAssignee := range []bool{false, true} {
+		m, _ := itemForm(testSuggestions)
+		if focusAssignee {
+			pressForm(m, "tab")
+		}
+		lay := m.layout()
+		rows := splitLines(ansi.Strip(m.view()))
+		for label, top := range map[string]int{"Title": lay.titleTop, "Assignee": lay.assigneeTop, "Status": lay.status - inputFieldPadRows, "Notes": lay.notesFirst - inputFieldPadRows} {
+			if got := rows[top+inputFieldPadRows+boxInsetY]; !strings.Contains(got, label) {
+				t.Errorf("assignee focused %t: row %d is %q, want the %s field", focusAssignee, top+inputFieldPadRows, got, label)
+			}
+		}
+		if got := rows[lay.buttons+boxInsetY]; !strings.Contains(got, "Cancel") {
+			t.Errorf("assignee focused %t: buttons expected on row %d, got %q", focusAssignee, lay.buttons, got)
+		}
+	}
+}
+
+func TestItemForm_ClicksFollowTheFieldsTheMenuPushedDown(t *testing.T) {
 	m, _ := itemForm(testSuggestions)
-	lay := m.layout()
-	want := itemFormNotesTop + 2*inputFieldPadRows + m.notesRows + 2
-	if lay.buttons != want {
-		t.Fatalf("buttons at row %d, want %d: the hint line must follow the notes directly", lay.buttons, want)
+	formClick(m, itemFormLabelWidth+5, m.layout().assigneeTop+inputFieldPadRows)
+	formClick(m, itemFormLabelWidth+5, m.layout().notesFirst)
+	if m.focus != formNotes {
+		t.Fatalf("a click on the pushed-down notes focused %d", m.focus)
 	}
 }
 
 func TestItemForm_EveryFieldIsPaddedAboveAndBelow(t *testing.T) {
 	m, _ := itemForm(nil)
 	rows := splitLines(ansi.Strip(m.view()))
-	for _, top := range []int{itemFormTitleTop, itemFormAssigneeTop, itemFormStatusTop, itemFormNotesTop} {
+	lay := m.layout()
+	for _, top := range []int{lay.titleTop, lay.assigneeTop, lay.statusTop, lay.notesTop} {
 		if !strings.Contains(rows[top+boxInsetY], lowerHalfBlock) {
 			t.Errorf("row %d does not open a field with a lower half block: %q", top, rows[top+boxInsetY])
 		}
@@ -202,13 +228,96 @@ func TestItemForm_EscClosesWithoutSubmitting(t *testing.T) {
 	}
 }
 
+func TestItemForm_ClickingAFieldFocusesIt(t *testing.T) {
+	m, _ := itemForm(testSuggestions)
+	rows := map[itemFormField]int{formAssignee: m.layout().assigneeTop + inputFieldPadRows, formTitle: m.layout().titleTop + inputFieldPadRows}
+	for _, f := range []itemFormField{formAssignee, formTitle} {
+		formClick(m, itemFormLabelWidth+5, rows[f])
+		if m.focus != f {
+			t.Fatalf("click on row %d focused %d, want %d", rows[f], m.focus, f)
+		}
+	}
+	formClick(m, itemFormLabelWidth+5, m.layout().notesFirst+1)
+	if m.focus != formNotes {
+		t.Fatalf("click in the notes focused %d", m.focus)
+	}
+}
+
+func TestItemForm_ClickingTheStatusArrowsCyclesIt(t *testing.T) {
+	m, got := itemForm(nil)
+	typeForm(m, "x")
+	status := m.layout().status
+	formClick(m, itemFormLabelWidth+inputFieldPad+6, status)
+	formClick(m, itemFormLabelWidth+inputFieldPad+6, status)
+	formClick(m, itemFormLabelWidth+inputFieldPad, status)
+	if m.focus != formStatus {
+		t.Fatalf("focus = %d, want the status", m.focus)
+	}
+	pressForm(m, "enter")
+	if want := statusAfter(m, 1); got.draft.Status != want {
+		t.Fatalf("status = %q, want %q", got.draft.Status, want)
+	}
+}
+
+func TestItemForm_ClickingASuggestionFillsTheAssignee(t *testing.T) {
+	m, got := itemForm(testSuggestions)
+	formClick(m, itemFormLabelWidth+5, m.layout().assigneeTop+inputFieldPadRows)
+	if done := formClick(m, itemFormLabelWidth+5, m.layout().menuTop+3); done || got.called {
+		t.Fatal("clicking a suggestion submitted the draft")
+	}
+	if v := m.assignee.Value(); v != testSuggestions[3].Assignee {
+		t.Fatalf("assignee = %q, want %q", v, testSuggestions[3].Assignee)
+	}
+	if m.focus != formStatus {
+		t.Errorf("focus = %d, want the status", m.focus)
+	}
+}
+
+func TestItemForm_TheButtonsAddAndCancel(t *testing.T) {
+	m, got := itemForm(nil)
+	typeForm(m, "x")
+	m.view()
+	buttons := m.layout().buttons
+	if done := formClick(m, 10, buttons); !done || got.called {
+		t.Fatalf("Cancel: done %t, called %t", done, got.called)
+	}
+	if done := formClick(m, 2, buttons); !done || got.draft.Title != "x" {
+		t.Fatalf("Add: done %t, draft %+v", done, got.draft)
+	}
+}
+
 func TestItemForm_EmptyNotesPaintEveryRowOnTheFieldBackground(t *testing.T) {
 	m, _ := itemForm(nil)
 	rows := m.notesView()
-	blank := m.label(formNotes, false) + m.fieldFill("")
+	blank := m.label(formNotes, false) + m.painter().fieldFill("")
 	for i := 1; i < len(rows); i++ {
 		if rows[i] != blank {
 			t.Errorf("notes row %d = %q, want a row painted entirely on the field background %q", i, rows[i], blank)
 		}
+	}
+}
+
+func TestItemFormLayout_ZoneAtNamesTheFieldUnderARow(t *testing.T) {
+	lay := layoutItemForm(3, itemFormNotesRows)
+	cases := map[int]itemFormZone{
+		lay.titleTop - 1:                        zoneNone,
+		lay.titleTop:                            zoneTitle,
+		lay.assigneeTop + itemFormFieldRows - 1: zoneAssignee,
+		lay.menuTop:                             zoneMenu,
+		lay.menuTop + lay.menuRows - 1:          zoneMenu,
+		lay.statusTop:                           zoneStatus,
+		lay.notesTop:                            zoneNotes,
+		lay.notesTop + lay.notesRows + 2*inputFieldPadRows - 1: zoneNotes,
+		lay.notesTop + lay.notesRows + 2*inputFieldPadRows:     zoneNone,
+		lay.buttons:     zoneButtons,
+		lay.buttons + 1: zoneNone,
+	}
+	for y, want := range cases {
+		if got := lay.zoneAt(y); got != want {
+			t.Errorf("zone at row %d = %d, want %d", y, got, want)
+		}
+	}
+	if lay.onNotesText(lay.notesTop) || !lay.onNotesText(lay.notesFirst) {
+		t.Error("the padding above the notes counts as text")
 	}
 }
