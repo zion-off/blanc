@@ -422,18 +422,24 @@ Save it as `blanc-store-memory` on `PATH` (executable) and run `blanc --backend 
 
 ```sh
 blanc-store-check [-v] [--run REGEX] [--option KEY=VALUE]... [--timeout DURATION] COMMAND [ARG]...
+blanc-store-check --list [--run REGEX]
 ```
 
-It starts `COMMAND` (with the optional `ARG`s) the way blanc does, once per connection, and runs every case from `internal/store/storetest` through it: lists, items, statuses, moving items between lists, text search, Unicode case folding, stale writes, the change feed (that case opens two connections to one store, so it exercises two processes sharing data) and the remaining rules above: item rules, list order, deleting a missing status, the destination list of a move, duplicate subscription ids, and several processes starting at once against a store that already has the built-in statuses, which must keep its statuses and items; the suite does not race the first starts of a new store. It prints one line per case as soon as it finishes:
+It starts `COMMAND` (with the optional `ARG`s) the way blanc does, once per connection, and runs every case from `internal/store/storetest` through it. The cases check the rules above: framing and lifecycle faults, lists, items and statuses, reading items by id and by lists, batch writes, the order in which a batch is checked and the errors of its entries, placements and the ranks they produce, placements from several connections at once, requests with tens of thousands of ids, ids that are never reused, the records in change events, the scope and order rules of the change feed, moves between lists, stale writes, text search, Unicode case folding, the built-in statuses of `initialize`, duplicate subscription ids, and the protocol version. The `protocol` and `version` cases start your program once more and speak to it one message at a time. The feed cases open two connections to one store, so they exercise two processes sharing data. A pass shows that your backend keeps the rules for the requests the cases send. Two things no run can prove: writers that place items in one list at the same moment collide only by chance, so `concurrent-placement` can miss a race, and a backend that refuses a large request with `invalid` because of a limit of its own still passes `many-ids`, so choose limits that the way you use blanc stays within. Several processes starting at once against a store that already has the built-in statuses must keep its statuses and items; the suite does not race the first starts of a new store.
+
+Three cases, `ties`, `respaced-in-batch` and `corrupt-ranks`, need ranks that no write produces: items that share a rank, ranks that are not valid keys, and empty ranks. They run only where the suite can write ranks straight into the store, as in blanc's own tests, so the checker reports them as skipped.
+
+It prints one line per case as soon as it finishes:
 
 ```text
 PASS lists (30ms)
 FAIL items (12ms)
-    contract.go:152: position 0 = "third", want id 5
-2 passed, 1 failed (410ms)
+    contract.go:152: list 1 is in order [2 1], want [1 2]
+SKIP ties (0ms)
+1 passed, 1 failed, 1 skipped (410ms)
 ```
 
-The exit status is `0` when every case passes, `1` when a case (or the run) fails, `2` for a usage error (including a `--run` that matches nothing) and `130` when interrupted. `-v` also prints the client's and the backend's logs to standard error and the output of passing cases. `--run` takes a regular expression matched against case names (`--run '^(items|feed)$'`). `--option` passes store options to the backend exactly as `store.NAME.KEY` would, which is where connection strings go; the options `max_restarts` and `request_timeout` are consumed by the client as usual.
+The exit status is `0` when every case passes, `1` when a case (or the run) fails, `2` for a usage error (including a `--run` that matches nothing) and `130` when interrupted. `-v` also prints the client's and the backend's logs to standard error and the output of passing cases. `--run` takes a regular expression matched against case names (`--run '^(items|feed)$'`). `--list` prints the names of the cases `--run` selects, one per line, and exits without starting a backend; `COMMAND` is optional with it. `--option` passes store options to the backend exactly as `store.NAME.KEY` would, which is where connection strings go; the options `max_restarts` and `request_timeout` are consumed by the client as usual.
 
 ### The `scratch_dir` option
 
@@ -445,7 +451,7 @@ Every case must start from an empty store. The tool creates a new empty director
 
 The suite is the Go package `internal/store/storetest`, whose cases need a `*testing.T`. The tool therefore re-runs its own executable as a test runner (`testing.Main` with `-test.v=test2json`) and reads the result lines it prints. Those lines carry a marker character, so a case's own log output can never be mistaken for a result. This keeps the check independent of `go test`, isolates a backend that crashes or hangs from the tool's output, and lets the tool kill the whole run on `--timeout` (default 5 minutes) or on Ctrl+C.
 
-A backend in this repository can also call `storetest.Run` from its own `go test`, passing a function that returns `external.Spawn(ctx, "/path/to/your-backend", external.Config{Options: ...}, log)`. Both packages are `internal`, which Go does not allow another module to import, so a backend in its own module uses `blanc-store-check`.
+A backend in this repository can also call `storetest.Run` from its own `go test`, with a harness like the one in [Writing a store](/writing-a-store#an-in-tree-adapter) whose `Connect` returns `external.Spawn(ctx, "/path/to/your-backend", external.Config{Options: ..., Builtins: builtins}, log)`, passing on the built-in statuses the case asks for. Both packages are `internal`, which Go does not allow another module to import, so a backend in its own module uses `blanc-store-check`.
 
 Without the tool, a quick smoke test is one line:
 
