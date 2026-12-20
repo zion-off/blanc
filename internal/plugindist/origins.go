@@ -7,7 +7,8 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path/filepath"
+
+	"github.com/zion-off/blanc/internal/atomicfile"
 )
 
 type Origins struct {
@@ -55,25 +56,5 @@ func (o *Origins) save(origins map[string]string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(o.path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	staged, err := os.CreateTemp(dir, ".plugin-sources.")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(staged.Name())
-	if _, err := staged.Write(append(data, '\n')); err != nil {
-		staged.Close()
-		return err
-	}
-	if err := staged.Sync(); err != nil {
-		staged.Close()
-		return err
-	}
-	if err := staged.Close(); err != nil {
-		return err
-	}
-	return os.Rename(staged.Name(), o.path)
+	return atomicfile.Write(o.path, append(data, '\n'), atomicfile.Private)
 }
