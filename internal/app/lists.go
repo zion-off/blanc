@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"log/slog"
-	"strconv"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -44,10 +43,8 @@ func (s *Lists) Get(ctx context.Context, id int64) (domain.List, error) {
 }
 
 func (s *Lists) Find(ctx context.Context, ref string) (domain.List, error) {
-	if domain.IsDigits(ref) {
-		if id, err := strconv.ParseInt(ref, 10, 64); err == nil {
-			return s.Get(ctx, id)
-		}
+	if id, ok := domain.ListRefID(ref); ok {
+		return s.Get(ctx, id)
 	}
 	list, err := s.repo.FindByName(ctx, ref)
 	if err != nil {

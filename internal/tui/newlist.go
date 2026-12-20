@@ -77,7 +77,7 @@ func validateListName(name string, active, archived []domain.ListSummary) error 
 
 func namedList(lists []domain.ListSummary, name string) (domain.ListSummary, bool) {
 	for _, l := range lists {
-		if strings.EqualFold(l.Name, name) {
+		if domain.SameListName(l.Name, name) {
 			return l, true
 		}
 	}

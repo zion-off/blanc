@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/zion-off/blanc/internal/domain"
@@ -68,16 +67,7 @@ func resolveView(spec ViewSpec, summaries []domain.ListSummary, log *slog.Logger
 }
 
 func lookupList(summaries []domain.ListSummary, ref string) (domain.ListSummary, bool) {
-	if domain.IsDigits(ref) {
-		if id, err := strconv.ParseInt(ref, 10, 64); err == nil {
-			i := slices.IndexFunc(summaries, func(l domain.ListSummary) bool { return l.ID == id })
-			if i < 0 {
-				return domain.ListSummary{}, false
-			}
-			return summaries[i], true
-		}
-	}
-	i := slices.IndexFunc(summaries, func(l domain.ListSummary) bool { return strings.EqualFold(l.Name, ref) })
+	i := slices.IndexFunc(summaries, func(l domain.ListSummary) bool { return l.MatchesRef(ref) })
 	if i < 0 {
 		return domain.ListSummary{}, false
 	}
