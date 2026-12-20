@@ -52,17 +52,23 @@ func TestDTORoundTrips(t *testing.T) {
 	status := domain.Status{Key: "k", Name: "K", Category: domain.CategoryActive, Builtin: true, Position: 7}
 	summary := domain.ListSummary{List: list, Open: 1, Active: 2, Closed: 3}
 	change := domain.Change{Entity: domain.EntityItem, Op: domain.OpDeleted, ListID: 4, Ref: "9"}
+	listScope := domain.ListScope{AllLists: true, IncludeArchived: true}
+	lists := []domain.ListItems{{ListID: 4, Items: []domain.Item{item}}, {ListID: 5, Items: []domain.Item{}}}
+	written := domain.ItemsWritten{Items: []domain.Item{item}, Respaced: []domain.Item{}}
 	scope := domain.ChangeScope{AllLists: true, ListIDs: []int64{1, 2}}
 	filter := domain.ItemFilter{Statuses: []string{"todo"}, Assignee: "sam"}
 
 	checks := map[string][2]any{
-		"list":    {list, roundTrip(t, wire.ListFromDomain(list)).ToDomain()},
-		"item":    {item, roundTrip(t, wire.ItemFromDomain(item)).ToDomain()},
-		"status":  {status, roundTrip(t, wire.StatusFromDomain(status)).ToDomain()},
-		"summary": {summary, roundTrip(t, wire.SummaryFromDomain(summary)).ToDomain()},
-		"change":  {change, roundTrip(t, wire.ChangeFromDomain(change)).ToDomain()},
-		"scope":   {scope, roundTrip(t, wire.ScopeFromDomain(scope)).ToDomain()},
-		"filter":  {filter, roundTrip(t, wire.FilterFromDomain(filter)).ToDomain()},
+		"list":       {list, roundTrip(t, wire.ListFromDomain(list)).ToDomain()},
+		"item":       {item, roundTrip(t, wire.ItemFromDomain(item)).ToDomain()},
+		"status":     {status, roundTrip(t, wire.StatusFromDomain(status)).ToDomain()},
+		"summary":    {summary, roundTrip(t, wire.SummaryFromDomain(summary)).ToDomain()},
+		"change":     {change, roundTrip(t, wire.ChangeFromDomain(change)).ToDomain()},
+		"list scope": {listScope, roundTrip(t, wire.ListScopeFromDomain(listScope)).ToDomain()},
+		"list items": {lists, wire.ListItemsToDomain(roundTrip(t, wire.ListItemsFromDomain(lists)))},
+		"written":    {written, roundTrip(t, wire.ItemsWrittenFromDomain(written)).ToDomain()},
+		"scope":      {scope, roundTrip(t, wire.ScopeFromDomain(scope)).ToDomain()},
+		"filter":     {filter, roundTrip(t, wire.FilterFromDomain(filter)).ToDomain()},
 	}
 	for name, pair := range checks {
 		if !reflect.DeepEqual(pair[0], pair[1]) {
@@ -138,6 +144,56 @@ func TestToError_ProtocolFaults(t *testing.T) {
 	}
 }
 
+func TestPlacementsAndUpdates(t *testing.T) {
+	for _, at := range []domain.Placement{domain.PlaceTop(), domain.PlaceBottom(), domain.PlaceBefore(3), domain.PlaceAfter(4)} {
+		back, err := roundTrip(t, wire.PlacementFromDomain(at)).ToDomain()
+		if err != nil || back != at {
+			t.Errorf("placement %+v round trip = %+v, %v", at, back, err)
+		}
+	}
+	if _, err := (wire.Placement{Position: "middle"}).ToDomain(); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("unknown position: got %v, want ErrInvalid", err)
+	}
+	update := domain.ItemUpdate{
+		Item:      domain.Item{ID: 9, ListID: 4, Title: "t", Status: "todo", Authorship: domain.Authorship{Meta: domain.Meta{}, CreatedBy: domain.UserAuthor, UpdatedBy: domain.UserAuthor}, UpdatedAt: stamp},
+		ReadAt:    stamp.Add(-time.Second),
+		Placement: &domain.Placement{Kind: domain.PlacedAfter, AnchorID: 3},
+	}
+	back, err := wire.ItemUpdatesToDomain(roundTrip(t, wire.ItemUpdatesFromDomain([]domain.ItemUpdate{update})))
+	if err != nil || !reflect.DeepEqual(back, []domain.ItemUpdate{update}) {
+		t.Errorf("update round trip = %+v, %v; want %+v", back, err, update)
+	}
+	if back, err := wire.ItemUpdatesToDomain([]wire.ItemUpdate{{ID: 9}}); err != nil || !back[0].ReadAt.IsZero() {
+		t.Errorf("an update without expected_updated_at = %+v, %v; want it passed on for the store to reject", back, err)
+	}
+	raw, _ := json.Marshal(wire.ItemsWrittenFromDomain(domain.ItemsWritten{}))
+	if !bytes.Contains(raw, []byte(`"items":[]`)) || !bytes.Contains(raw, []byte(`"respaced":[]`)) {
+		t.Errorf("%s: empty results must be sent as []", raw)
+	}
+}
+
+func TestAnUnknownPositionIsNamedAfterEarlierMalformedEntries(t *testing.T) {
+	stamp := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+	middle := &wire.Placement{Position: "middle"}
+	for _, c := range []struct {
+		what    string
+		updates []wire.ItemUpdate
+		index   int
+		id      int64
+	}{
+		{"an unknown position first", []wire.ItemUpdate{{ID: 1, ExpectedUpdatedAt: stamp, Placement: middle}, {ID: 2}}, 0, 1},
+		{"after a well formed entry", []wire.ItemUpdate{{ID: 1, ExpectedUpdatedAt: stamp}, {ID: 2, ExpectedUpdatedAt: stamp, Placement: middle}}, 1, 2},
+		{"after an entry without expected_updated_at", []wire.ItemUpdate{{ID: 1}, {ID: 2, ExpectedUpdatedAt: stamp, Placement: middle}}, 0, 1},
+		{"after a repeated id", []wire.ItemUpdate{{ID: 1, ExpectedUpdatedAt: stamp}, {ID: 1, ExpectedUpdatedAt: stamp}, {ID: 2, ExpectedUpdatedAt: stamp, Placement: middle}}, 1, 1},
+	} {
+		_, err := wire.ItemUpdatesToDomain(c.updates)
+		var entry *domain.BatchError
+		if !errors.Is(err, domain.ErrInvalid) || !errors.As(err, &entry) || entry.Index != c.index || entry.ID != c.id {
+			t.Errorf("%s: got %v, want invalid naming entry %d, id %d", c.what, err, c.index, c.id)
+		}
+	}
+}
+
 func TestMessageClassification(t *testing.T) {
 	req, _ := wire.NewRequest(7, "lists.all", nil)
 	note, _ := wire.NewNotification("changes.watch", wire.WatchParams{SubscriptionID: "s"})
@@ -154,7 +210,7 @@ func TestMessageClassification(t *testing.T) {
 }
 
 func TestEncodeIsOneLine(t *testing.T) {
-	req, _ := wire.NewRequest(1, "items.create", wire.ItemParams{Item: wire.Item{Title: "line one\nline two", Notes: "a\r\nb"}})
+	req, _ := wire.NewRequest(1, "items.create", wire.ItemsCreateParams{Items: []wire.ItemInput{{Title: "line one\nline two", Notes: "a\r\nb"}}})
 	line, err := wire.Encode(req)
 	if err != nil {
 		t.Fatal(err)
@@ -166,8 +222,8 @@ func TestEncodeIsOneLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var params wire.ItemParams
-	if err := wire.DecodeParams(decoded.Params, &params); err != nil || params.Item.Title != "line one\nline two" {
+	var params wire.ItemsCreateParams
+	if err := wire.DecodeParams(decoded.Params, &params); err != nil || params.Items[0].Title != "line one\nline two" {
 		t.Errorf("params = %+v, %v", params, err)
 	}
 }

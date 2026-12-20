@@ -50,6 +50,47 @@ type Filter struct {
 	Text     string   `json:"text,omitempty"`
 }
 
+// ItemInput is an item to create: the store assigns its id, list and rank.
+type ItemInput struct {
+	Title    string `json:"title"`
+	Notes    string `json:"notes"`
+	Status   string `json:"status"`
+	Assignee string `json:"assignee"`
+	domain.Authorship
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ItemUpdate is one entry of items.update.
+type ItemUpdate struct {
+	ID                int64     `json:"id"`
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
+	Title             string    `json:"title"`
+	Notes             string    `json:"notes"`
+	Status            string    `json:"status"`
+	Assignee          string    `json:"assignee"`
+	domain.Authorship
+	UpdatedAt time.Time  `json:"updated_at"`
+	ListID    int64      `json:"list_id,omitempty"`
+	Placement *Placement `json:"placement,omitempty"`
+}
+
+type Placement struct {
+	Position string `json:"position"`
+	AnchorID int64  `json:"anchor_id,omitempty"`
+}
+
+type ListScope struct {
+	ListIDs         []int64 `json:"list_ids,omitempty"`
+	AllLists        bool    `json:"all_lists,omitempty"`
+	IncludeArchived bool    `json:"include_archived,omitempty"`
+}
+
+type ListItems struct {
+	ListID int64  `json:"list_id"`
+	Items  []Item `json:"items"`
+}
+
 type Change struct {
 	Entity string `json:"entity"`
 	Op     string `json:"op"`
@@ -116,12 +157,143 @@ func (f Filter) ToDomain() domain.ItemFilter {
 	return domain.ItemFilter{Statuses: f.Statuses, Assignee: f.Assignee, Text: f.Text}
 }
 
+func ItemsFromDomain(in []domain.Item) []Item {
+	return convertAll(in, ItemFromDomain)
+}
+
+func ItemsToDomain(in []Item) []domain.Item {
+	return convertAll(in, Item.ToDomain)
+}
+
+func ItemInputsFromDomain(in []domain.Item) []ItemInput {
+	return convertAll(in, func(it domain.Item) ItemInput {
+		return ItemInput{
+			Title: it.Title, Notes: it.Notes, Status: it.Status, Assignee: it.Assignee, Authorship: it.Authorship,
+			CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt,
+		}
+	})
+}
+
+// ItemInputsToDomain converts the items of items.create into items of the
+// list listID.
+func ItemInputsToDomain(listID int64, in []ItemInput) []domain.Item {
+	return convertAll(in, func(it ItemInput) domain.Item {
+		return domain.Item{
+			ListID: listID, Title: it.Title, Notes: it.Notes, Status: it.Status, Assignee: it.Assignee, Authorship: it.Authorship,
+			CreatedAt: it.CreatedAt.UTC(), UpdatedAt: it.UpdatedAt.UTC(),
+		}
+	})
+}
+
+func ItemUpdatesFromDomain(in []domain.ItemUpdate) []ItemUpdate {
+	return convertAll(in, func(u domain.ItemUpdate) ItemUpdate {
+		it := u.Item
+		return ItemUpdate{
+			ID: it.ID, ExpectedUpdatedAt: u.ReadAt, Title: it.Title, Notes: it.Notes, Status: it.Status, Assignee: it.Assignee,
+			Authorship: it.Authorship, UpdatedAt: it.UpdatedAt, ListID: it.ListID,
+			Placement: convertOptional(u.Placement, PlacementFromDomain),
+		}
+	})
+}
+
+// ItemUpdatesToDomain converts the entries of items.update. An entry with
+// an unknown position cannot be converted. It is malformed like the
+// entries domain.ValidateItemsUpdate rejects, so it is named only when no
+// earlier entry is malformed, as the store would.
+func ItemUpdatesToDomain(in []ItemUpdate) ([]domain.ItemUpdate, error) {
+	out := make([]domain.ItemUpdate, 0, len(in))
+	for i, u := range in {
+		update, err := u.toDomain()
+		if err != nil {
+			return nil, firstMalformed(out, domain.InEntry(i, u.ID, err))
+		}
+		out = append(out, update)
+	}
+	return out, nil
+}
+
+// firstMalformed is the error of the first malformed entry among the
+// converted entries before the one that failed with err, or err.
+func firstMalformed(before []domain.ItemUpdate, err error) error {
+	if len(before) == 0 {
+		return err
+	}
+	if earlier := domain.ValidateItemsUpdate(before); earlier != nil {
+		return earlier
+	}
+	return err
+}
+
+func (u ItemUpdate) toDomain() (domain.ItemUpdate, error) {
+	out := domain.ItemUpdate{
+		Item: domain.Item{
+			ID: u.ID, ListID: u.ListID, Title: u.Title, Notes: u.Notes, Status: u.Status, Assignee: u.Assignee,
+			Authorship: u.Authorship, UpdatedAt: u.UpdatedAt.UTC(),
+		},
+		ReadAt: u.ExpectedUpdatedAt.UTC(),
+	}
+	if u.Placement != nil {
+		at, err := u.Placement.ToDomain()
+		if err != nil {
+			return domain.ItemUpdate{}, err
+		}
+		out.Placement = &at
+	}
+	return out, nil
+}
+
+func PlacementFromDomain(p domain.Placement) Placement {
+	return Placement{Position: p.Position(), AnchorID: p.AnchorID}
+}
+
+func (p Placement) ToDomain() (domain.Placement, error) {
+	return domain.ParsePlacement(p.Position, p.AnchorID)
+}
+
+func ListScopeFromDomain(s domain.ListScope) ListScope {
+	return ListScope{ListIDs: s.ListIDs, AllLists: s.AllLists, IncludeArchived: s.IncludeArchived}
+}
+
+func (s ListScope) ToDomain() domain.ListScope {
+	return domain.ListScope{ListIDs: s.ListIDs, AllLists: s.AllLists, IncludeArchived: s.IncludeArchived}
+}
+
+func ListItemsFromDomain(in []domain.ListItems) []ListItems {
+	return convertAll(in, func(l domain.ListItems) ListItems {
+		return ListItems{ListID: l.ListID, Items: ItemsFromDomain(l.Items)}
+	})
+}
+
+func ListItemsToDomain(in []ListItems) []domain.ListItems {
+	return convertAll(in, func(l ListItems) domain.ListItems {
+		return domain.ListItems{ListID: l.ListID, Items: ItemsToDomain(l.Items)}
+	})
+}
+
 func ChangeFromDomain(c domain.Change) Change {
 	return Change{Entity: string(c.Entity), Op: string(c.Op), ListID: c.ListID, Ref: c.Ref}
 }
 
 func (c Change) ToDomain() domain.Change {
 	return domain.Change{Entity: domain.Entity(c.Entity), Op: domain.Op(c.Op), ListID: c.ListID, Ref: c.Ref}
+}
+
+// convertAll converts every element, giving an empty slice, never nil, so
+// an empty array is sent as [].
+func convertAll[T, R any](in []T, convert func(T) R) []R {
+	out := make([]R, len(in))
+	for i, v := range in {
+		out[i] = convert(v)
+	}
+	return out
+}
+
+func convertOptional[T, R any](in *T, convert func(T) R) *R {
+	if in == nil {
+		return nil
+	}
+	out := convert(*in)
+	return &out
 }
 
 func ScopeFromDomain(s domain.ChangeScope) Scope {
@@ -133,9 +305,9 @@ func (s Scope) ToDomain() domain.ChangeScope {
 }
 
 func StatusesFromDomain(in []domain.Status) []Status {
-	out := make([]Status, len(in))
-	for i, s := range in {
-		out[i] = StatusFromDomain(s)
-	}
-	return out
+	return convertAll(in, StatusFromDomain)
+}
+
+func StatusesToDomain(in []Status) []domain.Status {
+	return convertAll(in, Status.ToDomain)
 }

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/zion-off/blanc/internal/domain"
 )
 
 type ClientInfo struct {
@@ -79,8 +81,44 @@ type ByListParams struct {
 	Filter Filter `json:"filter"`
 }
 
+type IDsParams struct {
+	IDs []int64 `json:"ids"`
+}
+
 type ItemsResult struct {
 	Items []Item `json:"items"`
+}
+
+type ByListsParams struct {
+	Scope  ListScope `json:"scope"`
+	Filter Filter    `json:"filter"`
+}
+
+type ByListsResult struct {
+	Lists []ListItems `json:"lists"`
+}
+
+type ItemsCreateParams struct {
+	ListID    int64       `json:"list_id"`
+	Placement *Placement  `json:"placement,omitempty"`
+	Items     []ItemInput `json:"items"`
+}
+
+type ItemsUpdateParams struct {
+	Updates []ItemUpdate `json:"updates"`
+}
+
+type ItemsWrittenResult struct {
+	Items    []Item `json:"items"`
+	Respaced []Item `json:"respaced"`
+}
+
+func ItemsWrittenFromDomain(w domain.ItemsWritten) ItemsWrittenResult {
+	return ItemsWrittenResult{Items: ItemsFromDomain(w.Items), Respaced: ItemsFromDomain(w.Respaced)}
+}
+
+func (r ItemsWrittenResult) ToDomain() domain.ItemsWritten {
+	return domain.ItemsWritten{Items: ItemsToDomain(r.Items), Respaced: ItemsToDomain(r.Respaced)}
 }
 
 type StatusParams struct {
