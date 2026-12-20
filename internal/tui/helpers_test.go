@@ -322,7 +322,7 @@ func (a itemAdapter) rank(i int, at domain.Placement) []domain.Item {
 			siblings = append(siblings, rank.Ranked{ID: s.ID, Rank: s.Rank})
 		}
 	}
-	plan, err := rank.Place(siblings, rankPlacement(at), 1)
+	plan, err := rank.Place(siblings, at.Rank(), 1)
 	if err != nil {
 		panic(err)
 	}

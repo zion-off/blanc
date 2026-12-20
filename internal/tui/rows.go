@@ -71,7 +71,7 @@ func placeRow(rows []domain.Item, id int64, at domain.Placement) []domain.Item {
 	for j, s := range siblings {
 		ranked[j] = rank.Ranked{ID: s.ID, Rank: s.Rank}
 	}
-	plan, err := rank.Place(ranked, rankPlacement(at), 1)
+	plan, err := rank.Place(ranked, at.Rank(), 1)
 	if err != nil {
 		return rows
 	}
@@ -80,12 +80,6 @@ func placeRow(rows []domain.Item, id int64, at domain.Placement) []domain.Item {
 	}
 	moved.Rank = plan.Ranks[0]
 	return insertRow(siblings, moved)
-}
-
-// rankPlacement is a placement in the terms of the shared ranking
-// algorithm.
-func rankPlacement(at domain.Placement) rank.Placement {
-	return rank.Placement{Position: rank.Position(at.Position()), AnchorID: at.AnchorID}
 }
 
 // placementOf tells the store where an item stands in rows, relative to
