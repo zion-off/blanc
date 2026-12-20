@@ -93,6 +93,17 @@ func cases() []contractCase {
 	}
 }
 
+// CaseNames returns the names of the suite's cases, in the order Run runs
+// them.
+func CaseNames() []string {
+	all := cases()
+	names := make([]string, len(all))
+	for i, c := range all {
+		names[i] = c.name
+	}
+	return names
+}
+
 func Run(t *testing.T, newBackend Backend) {
 	t.Helper()
 	for _, c := range cases() {
