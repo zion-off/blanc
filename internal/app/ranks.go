@@ -32,24 +32,56 @@ func (a rankAllocator) allocate(ctx context.Context, listID int64, at domain.Pla
 	if err != nil {
 		return "", false, err
 	}
-	if start, end, tie := tieAround(all, at, moving); end-start > 1 {
-		if err := a.spreadTie(ctx, listID, all, start, end, tie, at.AnchorID); err != nil {
-			return "", false, err
-		}
-		if all, err = a.items.ByList(ctx, listID, domain.ItemFilter{}); err != nil {
-			return "", false, err
-		}
-		reranked = true
-	}
-	lower, upper, err := bounds(without(all, moving), at)
+	plan, err := placeIn(all, at, moving)
 	if err != nil {
+		return "", false, rankError(listID, at.AnchorID, err)
+	}
+	if len(plan.Rewrites) == 0 {
+		return plan.Ranks[0], false, nil
+	}
+	if err := a.spreadTie(ctx, listID, all, plan.Rewrites, moving, at.AnchorID); err != nil {
 		return "", false, err
 	}
-	key, err = rank.Between(lower, upper)
-	return key, reranked, rankError(listID, err)
+	if all, err = a.items.ByList(ctx, listID, domain.ItemFilter{}); err != nil {
+		return "", false, err
+	}
+	if plan, err = placeIn(all, at, moving); err != nil {
+		return "", false, rankError(listID, at.AnchorID, err)
+	}
+	if len(plan.Rewrites) > 0 {
+		return "", false, domain.Conflict("list", strconv.FormatInt(listID, 10))
+	}
+	return plan.Ranks[0], true, nil
 }
 
-func (a rankAllocator) spreadTie(ctx context.Context, listID int64, all []domain.Item, start, end int, tie string, anchorID int64) error {
+func placeIn(all []domain.Item, at domain.Placement, moving int64) (rank.Plan, error) {
+	siblings := make([]rank.Ranked, 0, len(all))
+	for _, it := range all {
+		if it.ID != moving {
+			siblings = append(siblings, rank.Ranked{ID: it.ID, Rank: it.Rank})
+		}
+	}
+	return rank.Place(siblings, rankPlacement(at), 1)
+}
+
+func rankPlacement(at domain.Placement) rank.Placement {
+	switch at.Kind {
+	case domain.PlacedTop:
+		return rank.Placement{Position: rank.Top}
+	case domain.PlacedBefore:
+		return rank.Placement{Position: rank.Before, AnchorID: at.AnchorID}
+	case domain.PlacedAfter:
+		return rank.Placement{Position: rank.After, AnchorID: at.AnchorID}
+	}
+	return rank.Placement{Position: rank.Bottom}
+}
+
+// spreadTie gives the tied run that the plan's rewrites belong to distinct
+// ranks, one write at a time. The moved item still holds its old rank until
+// it moves, so it is respaced with the run when it borders it, and the list
+// keeps its order after every write.
+func (a rankAllocator) spreadTie(ctx context.Context, listID int64, all []domain.Item, rewrites []rank.Ranked, moving, anchorID int64) error {
+	start, end, tie := tiedRun(all, rewrites, moving)
 	group := all[start:end]
 	lower, upper := "", ""
 	if start > 0 {
@@ -60,7 +92,7 @@ func (a rankAllocator) spreadTie(ctx context.Context, listID int64, all []domain
 	}
 	keys, err := rank.Spread(lower, upper, len(group))
 	if err != nil {
-		return rankError(listID, err)
+		return rankError(listID, anchorID, err)
 	}
 	now := a.clock.Now()
 	for _, i := range orderPreservingWrites(keys, tie) {
@@ -76,6 +108,26 @@ func (a rankAllocator) spreadTie(ctx context.Context, listID int64, all []domain
 	}
 	a.log.InfoContext(ctx, "tied ranks spread out", "list_id", listID, "rank", tie, "items", len(group), "anchor_id", anchorID)
 	return nil
+}
+
+// tiedRun returns the bounds in all of the run of items that share the
+// rank of the rewritten ones, with the moved item when it borders the run.
+func tiedRun(all []domain.Item, rewrites []rank.Ranked, moving int64) (start, end int, tie string) {
+	start, end = indexOf(all, rewrites[0].ID), indexOf(all, rewrites[len(rewrites)-1].ID)+1
+	tie = all[start].Rank
+	for start > 0 && all[start-1].Rank == tie {
+		start--
+	}
+	for end < len(all) && all[end].Rank == tie {
+		end++
+	}
+	if start > 0 && all[start-1].ID == moving {
+		start--
+	}
+	if end < len(all) && all[end].ID == moving {
+		end++
+	}
+	return start, end, tie
 }
 
 // orderPreservingWrites orders the writes of a re-rank so that the list
@@ -97,91 +149,16 @@ func orderPreservingWrites(keys []string, tie string) []int {
 	return order
 }
 
-func rankError(listID int64, err error) error {
+func rankError(listID, anchorID int64, err error) error {
 	switch {
+	case errors.Is(err, rank.ErrAnchor):
+		return domain.Invalid("item %d is not in this list", anchorID)
 	case errors.Is(err, rank.ErrInvalidKey):
 		return fmt.Errorf("list %d holds an item with a corrupt rank: %w", listID, err)
 	case errors.Is(err, rank.ErrOrder):
 		return domain.Conflict("list", strconv.FormatInt(listID, 10))
 	}
 	return err
-}
-
-func tieAround(all []domain.Item, at domain.Placement, moving int64) (start, end int, tie string) {
-	if at.Kind != domain.PlacedBefore && at.Kind != domain.PlacedAfter {
-		return 0, 0, ""
-	}
-	siblings := without(all, moving)
-	idx := indexOf(siblings, at.AnchorID)
-	if idx < 0 {
-		return 0, 0, ""
-	}
-	next := idx + 1
-	if at.Kind == domain.PlacedBefore {
-		next = idx - 1
-	}
-	if next < 0 || next >= len(siblings) || siblings[next].Rank != siblings[idx].Rank {
-		return 0, 0, ""
-	}
-	tie = siblings[idx].Rank
-	start = indexOf(all, at.AnchorID)
-	for start > 0 && all[start-1].Rank == tie {
-		start--
-	}
-	end = start
-	for end < len(all) && all[end].Rank == tie {
-		end++
-	}
-	if start > 0 && all[start-1].ID == moving {
-		start--
-	}
-	if end < len(all) && all[end].ID == moving {
-		end++
-	}
-	return start, end, tie
-}
-
-func without(items []domain.Item, id int64) []domain.Item {
-	out := make([]domain.Item, 0, len(items))
-	for _, it := range items {
-		if it.ID != id {
-			out = append(out, it)
-		}
-	}
-	return out
-}
-
-func bounds(siblings []domain.Item, at domain.Placement) (lower, upper string, err error) {
-	switch at.Kind {
-	case domain.PlacedTop:
-		if len(siblings) > 0 {
-			upper = siblings[0].Rank
-		}
-	case domain.PlacedBottom:
-		if len(siblings) > 0 {
-			lower = siblings[len(siblings)-1].Rank
-		}
-	case domain.PlacedBefore, domain.PlacedAfter:
-		idx := indexOf(siblings, at.AnchorID)
-		if idx < 0 {
-			return "", "", domain.Invalid("item %d is not in this list", at.AnchorID)
-		}
-		lower, upper = neighbours(siblings, idx, at.Kind == domain.PlacedBefore)
-	}
-	return lower, upper, nil
-}
-
-func neighbours(siblings []domain.Item, idx int, before bool) (lower, upper string) {
-	if before {
-		if idx > 0 {
-			lower = siblings[idx-1].Rank
-		}
-		return lower, siblings[idx].Rank
-	}
-	if idx+1 < len(siblings) {
-		upper = siblings[idx+1].Rank
-	}
-	return siblings[idx].Rank, upper
 }
 
 func indexOf(items []domain.Item, id int64) int {
