@@ -35,11 +35,13 @@ func tiedList(t *testing.T, st *Store) []domain.Item {
 	if err := st.Lists().Create(ctx, &list); err != nil {
 		t.Fatal(err)
 	}
-	drafts := make([]domain.Item, 3)
+	drafts := make([]domain.ItemInput, 3)
 	for i := range drafts {
-		if drafts[i], err = domain.NewItem(list.ID, domain.ItemDraft{Title: "task"}, domain.UserAuthor, time.Now()); err != nil {
+		it, err := domain.NewItem(list.ID, domain.ItemDraft{Title: "task"}, domain.UserAuthor, time.Now())
+		if err != nil {
 			t.Fatal(err)
 		}
+		drafts[i] = it.Input()
 	}
 	written, err := st.Items().Create(ctx, list.ID, domain.PlaceBottom(), drafts)
 	if err != nil {

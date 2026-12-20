@@ -15,8 +15,9 @@ The `internal/domain` package does no I/O and depends on nothing but the `rank` 
 | --- | --- |
 | `List` | `ID`, `Name`, `Assignee`, `Archived`, `Authorship`, `CreatedAt`, `UpdatedAt` |
 | `Item` | `ID`, `ListID`, `Title`, `Notes`, `Status`, `Assignee`, `Rank`, `Authorship`, `CreatedAt`, `UpdatedAt` |
+| `ItemInput` | `Title`, `Notes`, `Status`, `Assignee`, `Authorship`, `CreatedAt`, `UpdatedAt` (an item to create; `Item.Input` gives it) |
 | `Status` | `Key`, `Name`, `Category`, `Builtin`, `Position` |
-| `Authorship` | `Meta`, `CreatedBy`, `UpdatedBy` (embedded in `List` and `Item`) |
+| `Authorship` | `Meta`, `CreatedBy`, `UpdatedBy` (embedded in `List`, `Item` and `ItemInput`) |
 
 Constructors such as `NewList`, `NewItem` and `NewStatus` validate their input and return a value or an error. Text must be valid UTF-8. A repository only ever stores values that passed validation.
 

@@ -27,7 +27,7 @@ func testCorruptRanks(t *testing.T, h Harness) {
 	t.Run("beside the place", func(t *testing.T) {
 		work, x := listWith(t, st, "Beside", "x0", "x1", "x2", "x3")
 		writeRanks(t, h, map[int64]string{x[0].ID: "a0", x[1].ID: "a1", x[2].ID: corruptRank, x[3].ID: "b00"})
-		_, err := st.Items().Create(ctx, work.ID, domain.PlaceAfter(x[1].ID), draftItems(t, work.ID, "new"))
+		_, err := st.Items().Create(ctx, work.ID, domain.PlaceAfter(x[1].ID), draftItems(t, "new"))
 		expectInternal(t, "a create next to a corrupt rank", err)
 		_, err = st.Items().Update(ctx, []domain.ItemUpdate{{Item: moveTo(x[0], work.ID, at), ReadAt: x[0].UpdatedAt, Placement: ptr(domain.PlaceBefore(x[3].ID))}})
 		expectInternal(t, "a move next to a corrupt rank", err)
@@ -48,7 +48,7 @@ func testCorruptRanks(t *testing.T, h Harness) {
 		tied := listItems(t, st, work.ID, domain.ItemFilter{})
 		at := domain.PlaceAfter(y[1].ID)
 		plan := expectedPlan(t, tied, at, 1)
-		draft := draftItem(t, work.ID, domain.ItemDraft{Title: "between"})
+		draft := draftItem(t, domain.ItemDraft{Title: "between"})
 		written := createWritten(t, st, work.ID, at, draft)
 		if got := written.Items[0].Rank; got != plan.Ranks[0] {
 			t.Errorf("an item placed inside a corrupt tie got rank %q, want %q", got, plan.Ranks[0])
@@ -63,7 +63,7 @@ func testCorruptRanks(t *testing.T, h Harness) {
 		siblings := listItems(t, st, work.ID, domain.ItemFilter{})
 		at := domain.PlaceAfter(z[0].ID)
 		plan := expectedPlan(t, siblings, at, 1)
-		created := createItems(t, st, work.ID, at, draftItems(t, work.ID, "after the empty rank")...)
+		created := createItems(t, st, work.ID, at, draftItems(t, "after the empty rank")...)
 		if got := created[0].Rank; got != plan.Ranks[0] {
 			t.Errorf("an item placed after an empty rank got rank %q, want %q", got, plan.Ranks[0])
 		}

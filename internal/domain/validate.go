@@ -19,7 +19,7 @@ func ValidateItemsGet(ids []int64) error {
 
 // ValidateItemsCreate checks a batch create: it needs at least one item and
 // a placement that fits some list.
-func ValidateItemsCreate(at Placement, items []Item) error {
+func ValidateItemsCreate(at Placement, items []ItemInput) error {
 	if len(items) == 0 {
 		return Invalid("no items to create")
 	}

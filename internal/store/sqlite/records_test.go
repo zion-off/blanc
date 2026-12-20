@@ -43,10 +43,10 @@ func TestChangeRecordsCarryEveryFieldAsStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item := domain.Item{ListID: list.ID, Title: "task", Notes: "notes", Status: status.Key, Assignee: "bo",
+	item := domain.ItemInput{Title: "task", Notes: "notes", Status: status.Key, Assignee: "bo",
 		CreatedAt: created, UpdatedAt: edited,
 		Authorship: domain.Authorship{Meta: domain.Meta{"source": "import"}, CreatedBy: domain.UserAuthor, UpdatedBy: agent}}
-	written, err := st.Items().Create(ctx, list.ID, domain.PlaceBottom(), []domain.Item{item})
+	written, err := st.Items().Create(ctx, list.ID, domain.PlaceBottom(), []domain.ItemInput{item})
 	if err != nil {
 		t.Fatal(err)
 	}

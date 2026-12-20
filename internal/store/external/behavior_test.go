@@ -86,7 +86,7 @@ func TestAReplyShortOfTheRequestIsAProtocolError(t *testing.T) {
 	defer st.Close()
 	ctx := context.Background()
 	draft, _ := domain.NewItem(1, domain.ItemDraft{Title: "task"}, domain.UserAuthor, time.Now())
-	_, createErr := st.Items().Create(ctx, 1, domain.PlaceBottom(), []domain.Item{draft})
+	_, createErr := st.Items().Create(ctx, 1, domain.PlaceBottom(), []domain.ItemInput{draft.Input()})
 	draft.ID = 5
 	_, updateErr := st.Items().Update(ctx, []domain.ItemUpdate{{Item: draft, ReadAt: draft.UpdatedAt}})
 	_, fewerErr := st.Items().ByLists(ctx, domain.ListsOf(1, 2, 1, 3), domain.ItemFilter{})
@@ -371,7 +371,7 @@ func TestConcurrentCalls(t *testing.T) {
 					errs <- err
 					continue
 				}
-				written, err := st.Items().Create(ctx, list.ID, domain.PlaceBottom(), []domain.Item{item})
+				written, err := st.Items().Create(ctx, list.ID, domain.PlaceBottom(), []domain.ItemInput{item.Input()})
 				if err != nil {
 					errs <- err
 					continue

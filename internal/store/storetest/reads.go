@@ -24,10 +24,10 @@ func testByLists(t *testing.T, connect Connect) {
 	if _, err := st.Lists().Update(ctx, archived, epoch); err != nil {
 		t.Fatal(err)
 	}
-	w := createItems(t, st, work.ID, domain.PlaceBottom(), draftItems(t, work.ID, "w1", "w2", "w3")...)
+	w := createItems(t, st, work.ID, domain.PlaceBottom(), draftItems(t, "w1", "w2", "w3")...)
 	top := placeItem(t, st, work.ID, domain.PlaceTop(), "w0", domain.StatusDone)
-	h := createItems(t, st, home.ID, domain.PlaceBottom(), draftItems(t, home.ID, "h1")...)
-	a := createItems(t, st, archived.ID, domain.PlaceBottom(), draftItems(t, archived.ID, "a1")...)
+	h := createItems(t, st, home.ID, domain.PlaceBottom(), draftItems(t, "h1")...)
+	a := createItems(t, st, archived.ID, domain.PlaceBottom(), draftItems(t, "a1")...)
 
 	got := byLists(t, st, domain.ListsOf(home.ID, unknownID, work.ID, home.ID, empty.ID, archived.ID), domain.ItemFilter{})
 	want := []listWant{
@@ -106,8 +106,8 @@ func testItemsGet(t *testing.T, connect Connect) {
 	t.Cleanup(func() { st.Close() })
 	work := newList(t, st, "Work")
 	home := newList(t, st, "Home")
-	w := createItems(t, st, work.ID, domain.PlaceBottom(), draftItems(t, work.ID, "w1", "w2")...)
-	h := createItems(t, st, home.ID, domain.PlaceBottom(), draftItems(t, home.ID, "h1")...)
+	w := createItems(t, st, work.ID, domain.PlaceBottom(), draftItems(t, "w1", "w2")...)
+	h := createItems(t, st, home.ID, domain.PlaceBottom(), draftItems(t, "h1")...)
 
 	got, err := st.Items().Get(ctx, []int64{w[1].ID, unknownID, h[0].ID, w[1].ID, w[0].ID})
 	if err != nil {

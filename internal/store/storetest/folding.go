@@ -25,7 +25,7 @@ func testFolding(t *testing.T, connect Connect) {
 		}
 	}
 
-	zoe := createItems(t, st, uber.ID, domain.PlaceBottom(), draftItem(t, uber.ID, domain.ItemDraft{Title: "Read the ΟΔΥΣΣΕΥΣ chapter", Assignee: "ZOË"}))[0]
+	zoe := createItems(t, st, uber.ID, domain.PlaceBottom(), draftItem(t, domain.ItemDraft{Title: "Read the ΟΔΥΣΣΕΥΣ chapter", Assignee: "ZOË"}))[0]
 	newItem(t, st, uber.ID, "Unrelated", domain.StatusTodo)
 
 	if got := listItems(t, st, uber.ID, domain.ItemFilter{Assignee: "zoë"}); len(got) != 1 || got[0].ID != zoe.ID {

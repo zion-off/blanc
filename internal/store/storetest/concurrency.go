@@ -35,10 +35,10 @@ func testConcurrentPlacement(t *testing.T, connect Connect) {
 	var wg sync.WaitGroup
 	for w, st := range writers {
 		for i := range createsPerWriter {
-			draft := draftItem(t, work.ID, domain.ItemDraft{Title: fmt.Sprintf("writer %d item %d", w, i)})
+			draft := draftItem(t, domain.ItemDraft{Title: fmt.Sprintf("writer %d item %d", w, i)})
 			wg.Go(func() {
 				<-release
-				_, err := st.Items().Create(context.Background(), work.ID, domain.PlaceTop(), []domain.Item{draft})
+				_, err := st.Items().Create(context.Background(), work.ID, domain.PlaceTop(), []domain.ItemInput{draft})
 				errs <- err
 			})
 		}

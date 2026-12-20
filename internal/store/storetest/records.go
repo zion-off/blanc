@@ -35,9 +35,9 @@ func testFeedRecords(t *testing.T, connect Connect) {
 	home := storedList(t, writer, fullList(t, writer, "Home", claude).ID)
 	checkChange(t, next(t, sub), listChange(domain.OpCreated, home))
 
-	drafts := make([]domain.Item, 3)
+	drafts := make([]domain.ItemInput, 3)
 	for i, title := range []string{"one", "two", "three"} {
-		drafts[i] = fullItem(t, work.ID, title, claude, mark)
+		drafts[i] = fullItem(t, title, claude, mark)
 	}
 	creation := createWritten(t, writer, work.ID, domain.PlaceBottom(), drafts...)
 	created := creation.Items
@@ -94,14 +94,14 @@ func fullList(t *testing.T, st app.Store, name string, by domain.Author) domain.
 
 // fullItem drafts an item with every field set, created by one author and
 // last updated by another.
-func fullItem(t *testing.T, listID int64, title string, creator, updater domain.Author) domain.Item {
+func fullItem(t *testing.T, title string, creator, updater domain.Author) domain.ItemInput {
 	t.Helper()
-	it, err := domain.NewItem(listID, domain.ItemDraft{Title: title, Notes: "notes of " + title, Assignee: "sam", Status: domain.StatusInProgress, Meta: domain.Meta{"pr": title}}, creator, epoch)
+	it, err := domain.NewItem(0, domain.ItemDraft{Title: title, Notes: "notes of " + title, Assignee: "sam", Status: domain.StatusInProgress, Meta: domain.Meta{"pr": title}}, creator, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
 	it.UpdatedBy = updater
-	return it
+	return it.Input()
 }
 
 func storedList(t *testing.T, st app.Store, id int64) domain.List {

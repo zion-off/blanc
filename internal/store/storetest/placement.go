@@ -31,7 +31,7 @@ func testPlacement(t *testing.T, connect Connect) {
 		} {
 			siblings := listItems(t, st, work.ID, domain.ItemFilter{})
 			plan := expectedPlan(t, siblings, at, 2)
-			created := createItems(t, st, work.ID, at, draftItems(t, work.ID, fmt.Sprintf("c%d-a", i), fmt.Sprintf("c%d-b", i))...)
+			created := createItems(t, st, work.ID, at, draftItems(t, fmt.Sprintf("c%d-a", i), fmt.Sprintf("c%d-b", i))...)
 			if got := []string{created[0].Rank, created[1].Rank}; !slices.Equal(got, plan.Ranks) {
 				t.Errorf("create at %s %d: ranks %v, want %v", at.Position(), at.AnchorID, got, plan.Ranks)
 			}
@@ -94,7 +94,7 @@ func testPlacement(t *testing.T, connect Connect) {
 			"top with an anchor":        {Kind: domain.PlacedTop, AnchorID: x[0].ID},
 			"bottom with an anchor":     {Kind: domain.PlacedBottom, AnchorID: x[0].ID},
 		} {
-			_, err := st.Items().Create(ctx, work.ID, at, draftItems(t, work.ID, "misplaced"))
+			_, err := st.Items().Create(ctx, work.ID, at, draftItems(t, "misplaced"))
 			expectRequestError(t, "create with "+name, err, domain.ErrInvalid)
 			_, err = st.Items().Update(ctx, []domain.ItemUpdate{{Item: moveTo(x[1], work.ID, epoch.Add(time.Hour)), ReadAt: x[1].UpdatedAt, Placement: &at}})
 			expectEntryError(t, "move with "+name, err, domain.ErrInvalid, 0, x[1].ID)
@@ -141,7 +141,7 @@ func testTies(t *testing.T, h Harness) {
 	if len(plan.Rewrites) == 0 {
 		t.Fatal("the reference algorithm respaces nothing; the case is set up wrong")
 	}
-	draft := draftItem(t, work.ID, domain.ItemDraft{Title: "new"})
+	draft := draftItem(t, domain.ItemDraft{Title: "new"})
 	draft.UpdatedAt = epoch.Add(time.Hour)
 	written := createWritten(t, st, work.ID, at, draft)
 	created := written.Items[0]

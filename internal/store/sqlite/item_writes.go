@@ -10,7 +10,7 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-func (r *itemRepo) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.Item) (domain.ItemsWritten, error) {
+func (r *itemRepo) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.ItemInput) (domain.ItemsWritten, error) {
 	if err := domain.ValidateItemsCreate(at, items); err != nil {
 		return domain.ItemsWritten{}, err
 	}
@@ -108,7 +108,7 @@ func (b *itemBatch) load(ctx context.Context, id int64) (domain.Item, error) {
 	return it, notFoundIfNoRows(err, "item", strconv.FormatInt(id, 10))
 }
 
-func (b *itemBatch) insert(ctx context.Context, listID int64, rank string, it domain.Item) (domain.Item, error) {
+func (b *itemBatch) insert(ctx context.Context, listID int64, rank string, it domain.ItemInput) (domain.Item, error) {
 	meta, err := encodeMeta(it.Meta)
 	if err != nil {
 		return domain.Item{}, err

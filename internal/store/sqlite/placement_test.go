@@ -37,7 +37,7 @@ func TestConcurrentWritersPickDistinctRanks(t *testing.T) {
 		go func() {
 			for range perWriter {
 				it, _ := domain.NewItem(list.ID, domain.ItemDraft{Title: "task"}, domain.UserAuthor, time.Now())
-				_, err := st.Items().Create(ctx, list.ID, domain.PlaceTop(), []domain.Item{it})
+				_, err := st.Items().Create(ctx, list.ID, domain.PlaceTop(), []domain.ItemInput{it.Input()})
 				errs <- err
 			}
 		}()

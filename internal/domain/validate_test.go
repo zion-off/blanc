@@ -73,11 +73,11 @@ func TestValidateItemsUpdate(t *testing.T) {
 }
 
 func TestValidateItemsCreate(t *testing.T) {
-	items := []domain.Item{{Title: "a"}, {Title: "b"}}
+	items := []domain.ItemInput{{Title: "a"}, {Title: "b"}}
 	cases := []struct {
 		name  string
 		at    domain.Placement
-		items []domain.Item
+		items []domain.ItemInput
 		want  *entryError
 	}{
 		{"bottom", domain.PlaceBottom(), items, nil},

@@ -30,9 +30,9 @@ type ItemRepository interface {
 	// ByLists returns one entry per list of the scope, with the list's
 	// items that match filter in (rank, id) order.
 	ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error)
-	// Create adds items to a list, in order and next to each other, at a
-	// placement. The store ignores their ID, ListID and Rank.
-	Create(ctx context.Context, listID int64, at domain.Placement, items []domain.Item) (domain.ItemsWritten, error)
+	// Create adds items to the list listID, in order and next to each
+	// other, at a placement.
+	Create(ctx context.Context, listID int64, at domain.Placement, items []domain.ItemInput) (domain.ItemsWritten, error)
 	Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error)
 	Delete(ctx context.Context, ids []int64) error
 }

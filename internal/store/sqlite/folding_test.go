@@ -48,7 +48,7 @@ func createItem(t *testing.T, st *sqlite.Store, listID int64, draft domain.ItemD
 	if err != nil {
 		t.Fatal(err)
 	}
-	written, err := st.Items().Create(context.Background(), listID, domain.PlaceBottom(), []domain.Item{it})
+	written, err := st.Items().Create(context.Background(), listID, domain.PlaceBottom(), []domain.ItemInput{it.Input()})
 	if err != nil {
 		t.Fatalf("create item %q: %v", draft.Title, err)
 	}

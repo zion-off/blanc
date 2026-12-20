@@ -61,7 +61,7 @@ func (r countedItems) Update(ctx context.Context, updates []domain.ItemUpdate) (
 	return r.ItemRepository.Update(ctx, updates)
 }
 
-func (r countedItems) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.Item) (domain.ItemsWritten, error) {
+func (r countedItems) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.ItemInput) (domain.ItemsWritten, error) {
 	r.s.count("items.create")
 	return r.ItemRepository.Create(ctx, listID, at, items)
 }

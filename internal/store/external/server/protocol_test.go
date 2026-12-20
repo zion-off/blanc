@@ -187,7 +187,7 @@ func TestVoidMethodsReplyNull(t *testing.T) {
 	call(wire.MethodListsCreate, wire.ListParams{List: wire.ListFromDomain(list)}, &created)
 	item, _ := domain.NewItem(created.List.ID, domain.ItemDraft{Title: "task", Status: domain.StatusTodo}, domain.UserAuthor, time.Now())
 	var made wire.ItemsWrittenResult
-	call(wire.MethodItemsCreate, wire.ItemsCreateParams{ListID: created.List.ID, Items: wire.ItemInputsFromDomain([]domain.Item{item})}, &made)
+	call(wire.MethodItemsCreate, wire.ItemsCreateParams{ListID: created.List.ID, Items: wire.ItemInputsFromDomain([]domain.ItemInput{item.Input()})}, &made)
 	status, _ := domain.NewStatus("someday", "Someday", domain.CategoryOpen)
 	call(wire.MethodStatusesCreate, wire.StatusParams{Status: wire.StatusFromDomain(status)}, nil)
 	call(wire.MethodChangesSubscribe, wire.SubscribeParams{SubscriptionID: "s1"}, nil)

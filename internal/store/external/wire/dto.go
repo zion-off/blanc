@@ -169,8 +169,8 @@ func ItemsToDomain(in []Item) []domain.Item {
 	return convertAll(in, Item.ToDomain)
 }
 
-func ItemInputsFromDomain(in []domain.Item) []ItemInput {
-	return convertAll(in, func(it domain.Item) ItemInput {
+func ItemInputsFromDomain(in []domain.ItemInput) []ItemInput {
+	return convertAll(in, func(it domain.ItemInput) ItemInput {
 		return ItemInput{
 			Title: it.Title, Notes: it.Notes, Status: it.Status, Assignee: it.Assignee, Authorship: it.Authorship,
 			CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt,
@@ -178,12 +178,10 @@ func ItemInputsFromDomain(in []domain.Item) []ItemInput {
 	})
 }
 
-// ItemInputsToDomain converts the items of items.create into items of the
-// list listID.
-func ItemInputsToDomain(listID int64, in []ItemInput) []domain.Item {
-	return convertAll(in, func(it ItemInput) domain.Item {
-		return domain.Item{
-			ListID: listID, Title: it.Title, Notes: it.Notes, Status: it.Status, Assignee: it.Assignee, Authorship: it.Authorship,
+func ItemInputsToDomain(in []ItemInput) []domain.ItemInput {
+	return convertAll(in, func(it ItemInput) domain.ItemInput {
+		return domain.ItemInput{
+			Title: it.Title, Notes: it.Notes, Status: it.Status, Assignee: it.Assignee, Authorship: it.Authorship,
 			CreatedAt: it.CreatedAt.UTC(), UpdatedAt: it.UpdatedAt.UTC(),
 		}
 	})

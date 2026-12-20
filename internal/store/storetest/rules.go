@@ -31,8 +31,8 @@ func testItemRules(t *testing.T, connect Connect) {
 	t.Cleanup(func() { st.Close() })
 	list := newList(t, st, "Work")
 
-	stray := draftItem(t, list.ID, domain.ItemDraft{Title: "stray", Status: "no-such-status"})
-	if _, err := st.Items().Create(ctx, list.ID, domain.PlaceBottom(), []domain.Item{stray}); !errors.Is(err, domain.ErrInvalid) {
+	stray := draftItem(t, domain.ItemDraft{Title: "stray", Status: "no-such-status"})
+	if _, err := st.Items().Create(ctx, list.ID, domain.PlaceBottom(), []domain.ItemInput{stray}); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown status on create: got %v, want ErrInvalid", err)
 	}
 
@@ -246,7 +246,7 @@ func testBuiltinStatuses(t *testing.T, connect Connect) {
 		t.Fatalf("a new store has statuses %+v, want exactly the built-in statuses of initialize, by position then key %+v", all, customOrder)
 	}
 	list := newList(t, first, "Work")
-	if _, err := first.Items().Create(ctx, list.ID, domain.PlaceBottom(), draftItems(t, list.ID, "uses todo")); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := first.Items().Create(ctx, list.ID, domain.PlaceBottom(), draftItems(t, "uses todo")); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("create with status todo, which these built-ins lack: got %v, want ErrInvalid", err)
 	}
 	second := connect(t)

@@ -23,7 +23,7 @@ func itemHandlers(repo app.ItemRepository) table {
 			if err != nil {
 				return wire.ItemsWrittenResult{}, err
 			}
-			written, err := repo.Create(ctx, p.ListID, at, wire.ItemInputsToDomain(p.ListID, p.Items))
+			written, err := repo.Create(ctx, p.ListID, at, wire.ItemInputsToDomain(p.Items))
 			return wire.ItemsWrittenFromDomain(written), err
 		}),
 		wire.MethodItemsUpdate: handle(func(ctx context.Context, p wire.ItemsUpdateParams) (wire.ItemsWrittenResult, error) {

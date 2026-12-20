@@ -34,7 +34,7 @@ func testManyIDs(t *testing.T, connect Connect) {
 	for i := range drafts {
 		drafts[i] = fmt.Sprintf("item %d", i)
 	}
-	written, err := st.Items().Create(ctx, work.ID, domain.PlaceBottom(), draftItems(t, work.ID, drafts...))
+	written, err := st.Items().Create(ctx, work.ID, domain.PlaceBottom(), draftItems(t, drafts...))
 	if !servedOrRefused(t, "items.create", err) {
 		return
 	}

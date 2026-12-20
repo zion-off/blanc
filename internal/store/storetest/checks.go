@@ -56,7 +56,7 @@ func testBatchChecks(t *testing.T, connect Connect) {
 
 	err := st.Items().Delete(ctx, []int64{unknownID, w[0].ID, w[0].ID})
 	expectEntryError(t, "a delete repeating an id after an unknown one", err, domain.ErrInvalid, 2, w[0].ID)
-	bad := draftItems(t, work.ID, "bad status")
+	bad := draftItems(t, "bad status")
 	bad[0].Status = "no-such-status"
 	_, err = st.Items().Create(ctx, work.ID, domain.PlaceBefore(0), bad)
 	expectRequestError(t, "a create with no anchor and an item with an unknown status", err, domain.ErrInvalid)

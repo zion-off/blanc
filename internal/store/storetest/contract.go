@@ -265,8 +265,8 @@ func testItems(t *testing.T, connect Connect) {
 	if _, err := updateItem(t, st, bad, first.UpdatedAt); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown status on update: got %v, want ErrInvalid", err)
 	}
-	orphan, _ := domain.NewItem(unknownID, domain.ItemDraft{Title: "x", Status: domain.StatusTodo}, domain.UserAuthor, epoch)
-	if _, err := st.Items().Create(ctx, unknownID, domain.PlaceBottom(), []domain.Item{orphan}); !errors.Is(err, domain.ErrInvalid) {
+	orphan := draftItem(t, domain.ItemDraft{Title: "x", Status: domain.StatusTodo})
+	if _, err := st.Items().Create(ctx, unknownID, domain.PlaceBottom(), []domain.ItemInput{orphan}); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown list on create: got %v, want ErrInvalid", err)
 	}
 
@@ -399,7 +399,7 @@ func testTextSearch(t *testing.T, connect Connect) {
 	other := newList(t, st, "Other")
 
 	report := newItem(t, st, list.ID, "Write the Quarterly report", domain.StatusTodo)
-	notes := createItems(t, st, list.ID, domain.PlaceBottom(), draftItem(t, list.ID, domain.ItemDraft{Title: "Plan", Notes: "mention the REPORT deadline"}))[0]
+	notes := createItems(t, st, list.ID, domain.PlaceBottom(), draftItem(t, domain.ItemDraft{Title: "Plan", Notes: "mention the REPORT deadline"}))[0]
 	newItem(t, st, list.ID, "Unrelated", domain.StatusTodo)
 	newItem(t, st, list.ID, "100% done_ish", domain.StatusTodo)
 	newItem(t, st, other.ID, "report in another list", domain.StatusTodo)

@@ -19,6 +19,18 @@ type Item struct {
 	UpdatedAt time.Time
 }
 
+// ItemInput is an item to create: its content, authorship and times. The
+// store gives it an id, the list it is created in and a rank.
+type ItemInput struct {
+	Title    string
+	Notes    string
+	Status   string
+	Assignee string
+	Authorship
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type ItemDraft struct {
 	Title    string
 	Notes    string
@@ -59,6 +71,14 @@ func NewItem(listID int64, draft ItemDraft, by Author, now time.Time) (Item, err
 	it.create(by)
 	it.CreatedAt, it.UpdatedAt = now, now
 	return it, nil
+}
+
+// Input is the item as an item to create.
+func (it Item) Input() ItemInput {
+	return ItemInput{
+		Title: it.Title, Notes: it.Notes, Status: it.Status, Assignee: it.Assignee, Authorship: it.Authorship,
+		CreatedAt: it.CreatedAt, UpdatedAt: it.UpdatedAt,
+	}
 }
 
 func (it *Item) Apply(p ItemPatch, by Author, now time.Time) error {

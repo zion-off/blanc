@@ -27,7 +27,7 @@ func testAuthorship(t *testing.T, connect Connect) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item = createItems(t, first, list.ID, domain.PlaceBottom(), item)[0]
+	item = createItems(t, first, list.ID, domain.PlaceBottom(), item.Input())[0]
 	plain := newItem(t, first, list.ID, "plain", domain.StatusTodo)
 
 	gotList, err := second.Lists().Get(ctx, list.ID)

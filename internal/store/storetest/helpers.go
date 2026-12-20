@@ -25,27 +25,27 @@ func newList(t *testing.T, st app.Store, name string) domain.List {
 	return l
 }
 
-func draftItem(t *testing.T, listID int64, draft domain.ItemDraft) domain.Item {
+func draftItem(t *testing.T, draft domain.ItemDraft) domain.ItemInput {
 	t.Helper()
-	it, err := domain.NewItem(listID, draft, domain.UserAuthor, epoch)
+	it, err := domain.NewItem(0, draft, domain.UserAuthor, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return it
+	return it.Input()
 }
 
-func draftItems(t *testing.T, listID int64, titles ...string) []domain.Item {
+func draftItems(t *testing.T, titles ...string) []domain.ItemInput {
 	t.Helper()
-	items := make([]domain.Item, len(titles))
+	items := make([]domain.ItemInput, len(titles))
 	for i, title := range titles {
-		items[i] = draftItem(t, listID, domain.ItemDraft{Title: title})
+		items[i] = draftItem(t, domain.ItemDraft{Title: title})
 	}
 	return items
 }
 
 // createWritten creates items that must be created and returns the
 // outcome of the write.
-func createWritten(t *testing.T, st app.Store, listID int64, at domain.Placement, items ...domain.Item) domain.ItemsWritten {
+func createWritten(t *testing.T, st app.Store, listID int64, at domain.Placement, items ...domain.ItemInput) domain.ItemsWritten {
 	t.Helper()
 	written, err := st.Items().Create(context.Background(), listID, at, items)
 	if err != nil {
@@ -55,14 +55,14 @@ func createWritten(t *testing.T, st app.Store, listID int64, at domain.Placement
 	return written
 }
 
-func createItems(t *testing.T, st app.Store, listID int64, at domain.Placement, items ...domain.Item) []domain.Item {
+func createItems(t *testing.T, st app.Store, listID int64, at domain.Placement, items ...domain.ItemInput) []domain.Item {
 	t.Helper()
 	return createWritten(t, st, listID, at, items...).Items
 }
 
 func placeItem(t *testing.T, st app.Store, listID int64, at domain.Placement, title, status string) domain.Item {
 	t.Helper()
-	return createItems(t, st, listID, at, draftItem(t, listID, domain.ItemDraft{Title: title, Status: status}))[0]
+	return createItems(t, st, listID, at, draftItem(t, domain.ItemDraft{Title: title, Status: status}))[0]
 }
 
 func newItem(t *testing.T, st app.Store, listID int64, title, status string) domain.Item {

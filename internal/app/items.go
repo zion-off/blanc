@@ -112,14 +112,14 @@ func (s *Items) Add(ctx context.Context, listID int64, at domain.Placement, draf
 	if len(drafts) == 0 {
 		return domain.ItemsWritten{}, nil
 	}
-	items := make([]domain.Item, len(drafts))
+	items := make([]domain.ItemInput, len(drafts))
 	batch := make([]pendingChange, len(drafts))
 	for i, draft := range drafts {
 		item, err := domain.NewItem(listID, draft, s.rec.Author(), s.rec.Now())
 		if err != nil {
 			return domain.ItemsWritten{}, failed(ctx, s.log, "add items", domain.InEntry(i, 0, err), "list_id", listID)
 		}
-		items[i] = item
+		items[i] = item.Input()
 		batch[i] = pendingChange{events: []domain.Event{itemEvent(domain.EventItemCreated, item)}, status: item.Status}
 	}
 	rec := s.rec.begin()

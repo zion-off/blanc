@@ -31,7 +31,7 @@ func (r *itemClient) ByLists(ctx context.Context, scope domain.ListScope, filter
 	return wire.ListItemsToDomain(res.Lists), nil
 }
 
-func (r *itemClient) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.Item) (domain.ItemsWritten, error) {
+func (r *itemClient) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.ItemInput) (domain.ItemsWritten, error) {
 	placement := wire.PlacementFromDomain(at)
 	params := wire.ItemsCreateParams{ListID: listID, Placement: &placement, Items: wire.ItemInputsFromDomain(items)}
 	res, err := write[wire.ItemsWrittenResult](ctx, r.sup, wire.MethodItemsCreate, params)

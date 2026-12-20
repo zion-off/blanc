@@ -17,7 +17,7 @@ func testCreateBatch(t *testing.T, connect Connect) {
 	t.Cleanup(func() { st.Close() })
 	work := newList(t, st, "Work")
 
-	drafts := draftItems(t, work.ID, "one", "two", "three")
+	drafts := draftItems(t, "one", "two", "three")
 	drafts[1].Notes, drafts[1].Assignee, drafts[1].Status = "notes", "sam", domain.StatusInProgress
 	written := createWritten(t, st, work.ID, domain.PlaceBottom(), drafts...)
 	if len(written.Respaced) != 0 {
@@ -32,13 +32,13 @@ func testCreateBatch(t *testing.T, connect Connect) {
 	assertOrder(t, st, work.ID, idsOf(written.Items)...)
 
 	before := listItems(t, st, work.ID, domain.ItemFilter{})
-	bad := draftItems(t, work.ID, "fine", "bad status", "fine too")
+	bad := draftItems(t, "fine", "bad status", "fine too")
 	bad[1].Status = "no-such-status"
 	_, err := st.Items().Create(ctx, work.ID, domain.PlaceTop(), bad)
 	expectEntryError(t, "an unknown status in the second item", err, domain.ErrInvalid, 1, 0)
 	assertOrder(t, st, work.ID, idsOf(before)...)
 
-	_, err = st.Items().Create(ctx, unknownID, domain.PlaceBottom(), draftItems(t, unknownID, "orphan"))
+	_, err = st.Items().Create(ctx, unknownID, domain.PlaceBottom(), draftItems(t, "orphan"))
 	expectRequestError(t, "an unknown list", err, domain.ErrInvalid)
 	_, err = st.Items().Create(ctx, work.ID, domain.PlaceBottom(), nil)
 	expectRequestError(t, "no items", err, domain.ErrInvalid)
@@ -161,7 +161,7 @@ func listWith(t *testing.T, st app.Store, name string, titles ...string) (domain
 	if len(titles) == 0 {
 		return list, nil
 	}
-	return list, createItems(t, st, list.ID, domain.PlaceBottom(), draftItems(t, list.ID, titles...)...)
+	return list, createItems(t, st, list.ID, domain.PlaceBottom(), draftItems(t, titles...)...)
 }
 
 func edit(t *testing.T, it domain.Item, at time.Time, title string) domain.Item {
