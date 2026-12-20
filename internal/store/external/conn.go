@@ -127,36 +127,61 @@ func describeStatus(err error) string {
 }
 
 func (c *conn) call(ctx context.Context, method string, params, result any) error {
+	p, err := c.send(method, params)
+	if err != nil {
+		return err
+	}
+	return p.wait(ctx, result)
+}
+
+// pendingCall is a request written to the backend whose reply has not been
+// read yet.
+type pendingCall struct {
+	c      *conn
+	id     int64
+	method string
+	start  time.Time
+	reply  chan wire.Message
+}
+
+// send writes a request and returns without waiting for its reply.
+func (c *conn) send(method string, params any) (*pendingCall, error) {
 	select {
 	case <-c.done:
-		return fmt.Errorf("%w: %w", errNotSent, c.exitErr)
+		return nil, fmt.Errorf("%w: %w", errNotSent, c.exitErr)
 	default:
 	}
-	id := c.nextID.Add(1)
-	reply := make(chan wire.Message, 1)
-	c.register(id, reply)
-	defer c.forget(id)
-
-	req, err := wire.NewRequest(id, method, params)
+	p := &pendingCall{c: c, id: c.nextID.Add(1), method: method, reply: make(chan wire.Message, 1)}
+	req, err := wire.NewRequest(p.id, method, params)
 	if err != nil {
-		return fmt.Errorf("encode %s request: %w", method, err)
+		return nil, fmt.Errorf("encode %s request: %w", method, err)
 	}
-	start := time.Now()
+	c.register(p.id, p.reply)
+	p.start = time.Now()
 	if err := c.write(req); err != nil {
-		return c.writeFailure(method, err)
+		c.forget(p.id)
+		return nil, c.writeFailure(method, err)
 	}
+	return p, nil
+}
+
+// wait waits for the reply and decodes it into result. When ctx ends first
+// it sends the backend a cancellation.
+func (p *pendingCall) wait(ctx context.Context, result any) error {
+	c := p.c
+	defer c.forget(p.id)
 	var msg wire.Message
 	select {
-	case msg = <-reply:
+	case msg = <-p.reply:
 	case <-ctx.Done():
-		c.log.Debug("request abandoned", "method", method, "error", ctx.Err())
-		go c.cancel(id, method)
+		c.log.Debug("request abandoned", "method", p.method, "error", ctx.Err())
+		go c.cancel(p.id, p.method)
 		return ctx.Err()
 	case <-c.done:
 		return c.exitErr
 	}
-	err = decodeReply(msg, result)
-	c.observe(method, time.Since(start), err)
+	err := decodeReply(msg, result)
+	c.observe(p.method, time.Since(p.start), err)
 	return err
 }
 
