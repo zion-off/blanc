@@ -6,11 +6,15 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-const serviceTimeout = 10 * time.Second
+const (
+	serviceTimeout     = 10 * time.Second
+	maxConcurrentLoads = 8
+)
 
 type loader struct {
 	ctx      context.Context
@@ -24,18 +28,25 @@ func (l *loader) boot(spec ViewSpec) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(l.ctx, serviceTimeout)
 		defer cancel()
+		started := time.Now()
 		msg := bootMsg{}
-		if msg.summaries, msg.err = l.lists.Summaries(ctx); msg.err != nil {
-			l.log.Error("initial load failed", "error", msg.err)
-			return msg
-		}
-		if msg.statuses, msg.err = l.statuses.All(ctx); msg.err != nil {
+		group, groupCtx := errgroup.WithContext(ctx)
+		group.Go(func() (err error) {
+			msg.summaries, err = l.lists.Summaries(groupCtx)
+			return err
+		})
+		group.Go(func() (err error) {
+			msg.statuses, err = l.statuses.All(groupCtx)
+			return err
+		})
+		if msg.err = group.Wait(); msg.err != nil {
 			l.log.Error("initial load failed", "error", msg.err)
 			return msg
 		}
 		active, _ := domain.PartitionArchived(msg.summaries)
 		view := resolveView(ctx, l.lists, spec, active, l.log)
 		msg.ids, msg.maxID, msg.follow, msg.warnings = view.ids, view.maxID, view.follow, view.warnings
+		l.log.Debug("initial load finished", "lists", len(msg.summaries), "took", time.Since(started))
 		return msg
 	}
 }
@@ -46,21 +57,33 @@ func (l *loader) load(p reloadPlan, queries []itemQuery, settles ...*job) tea.Cm
 		defer cancel()
 		started := time.Now()
 		msg := loadedMsg{plan: p, settles: settles}
-		var err error
+		group, groupCtx := errgroup.WithContext(ctx)
+		group.SetLimit(maxConcurrentLoads)
 		if p.summaries {
-			msg.summaries, err = l.lists.Summaries(ctx)
+			group.Go(func() (err error) {
+				msg.summaries, err = l.lists.Summaries(groupCtx)
+				return err
+			})
 		}
-		if p.statuses && err == nil {
-			msg.statuses, err = l.statuses.All(ctx)
+		if p.statuses {
+			group.Go(func() (err error) {
+				msg.statuses, err = l.statuses.All(groupCtx)
+				return err
+			})
 		}
+		results := make([]itemsResult, len(queries))
+		for i, q := range queries {
+			group.Go(func() (err error) {
+				results[i].text = q.text
+				results[i].items, err = l.items.ByList(groupCtx, q.listID, domain.ItemFilter{Text: q.text})
+				return err
+			})
+		}
+		err := group.Wait()
 		if len(queries) > 0 && err == nil {
 			msg.items = make(map[int64]itemsResult, len(queries))
-			for _, q := range queries {
-				var items []domain.Item
-				if items, err = l.items.ByList(ctx, q.listID, domain.ItemFilter{Text: q.text}); err != nil {
-					break
-				}
-				msg.items[q.listID] = itemsResult{text: q.text, items: items}
+			for i, q := range queries {
+				msg.items[q.listID] = results[i]
 			}
 		}
 		msg.err = err
