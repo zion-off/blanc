@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -77,6 +78,9 @@ func ValidateMetaKey(key string) error {
 }
 
 func validMetaValue(key, value string) error {
+	if err := validText("metadata "+strconv.Quote(key), value); err != nil {
+		return err
+	}
 	if utf8.RuneCountInString(value) > MaxMetaValueLen {
 		return Invalid("metadata %q must be at most %d characters", key, MaxMetaValueLen)
 	}

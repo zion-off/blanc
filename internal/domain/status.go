@@ -49,6 +49,9 @@ func NewStatus(key, name string, category Category) (Status, error) {
 	if len(key) > maxStatusKeyLen || !statusKeyPattern.MatchString(key) {
 		return Status{}, Invalid("status key %q must be lowercase letters, digits and dashes, start with a letter and be at most %d characters", key, maxStatusKeyLen)
 	}
+	if err := validText("status name", name); err != nil {
+		return Status{}, err
+	}
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = key

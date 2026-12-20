@@ -71,6 +71,9 @@ func (it *Item) Apply(p ItemPatch, by Author, now time.Time) error {
 		next.Title = title
 	}
 	if p.Notes != nil {
+		if err := validText("notes", *p.Notes); err != nil {
+			return err
+		}
 		if utf8.RuneCountInString(*p.Notes) > MaxNotesLen {
 			return Invalid("notes must be at most %d characters", MaxNotesLen)
 		}

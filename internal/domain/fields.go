@@ -12,7 +12,19 @@ const (
 	MaxAssigneeLen = 100
 )
 
+// validText reports text that is not valid UTF-8, which no store could
+// keep and return byte for byte.
+func validText(field, value string) error {
+	if !utf8.ValidString(value) {
+		return Invalid("%s must be valid UTF-8", field)
+	}
+	return nil
+}
+
 func singleLine(field, value string, max int, required bool) (string, error) {
+	if err := validText(field, value); err != nil {
+		return "", err
+	}
 	value = strings.TrimSpace(value)
 	if required && value == "" {
 		return "", Invalid("%s must not be empty", field)

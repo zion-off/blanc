@@ -188,3 +188,21 @@ func TestChangeInScope(t *testing.T) {
 		}
 	}
 }
+
+func TestTextMustBeValidUTF8(t *testing.T) {
+	const bad = "bad\xffutf8"
+	cases := map[string]error{}
+	_, cases["list name"] = domain.NewList(bad, "", domain.UserAuthor, now)
+	_, cases["list assignee"] = domain.NewList("Work", bad, domain.UserAuthor, now)
+	_, cases["item title"] = domain.NewItem(1, domain.ItemDraft{Title: bad}, domain.UserAuthor, now)
+	_, cases["item notes"] = domain.NewItem(1, domain.ItemDraft{Title: "x", Notes: bad}, domain.UserAuthor, now)
+	_, cases["item assignee"] = domain.NewItem(1, domain.ItemDraft{Title: "x", Assignee: bad}, domain.UserAuthor, now)
+	_, cases["metadata value"] = domain.NewItem(1, domain.ItemDraft{Title: "x", Meta: domain.Meta{"k": bad}}, domain.UserAuthor, now)
+	_, cases["author"] = domain.ParseAuthor(bad)
+	_, cases["status name"] = domain.NewStatus("review", bad, domain.CategoryActive)
+	for field, err := range cases {
+		if !errors.Is(err, domain.ErrInvalid) {
+			t.Errorf("%s %q: got %v, want ErrInvalid", field, bad, err)
+		}
+	}
+}
