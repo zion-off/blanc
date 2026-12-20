@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/zion-off/blanc/internal/atomicfile"
 )
 
 const downloadWindow = 10 * time.Minute
@@ -94,28 +97,16 @@ func (i *Installer) published(ctx context.Context, p Plugin) (string, error) {
 }
 
 func (i *Installer) place(ctx context.Context, p Plugin, archivePath, dir string) (string, error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", fmt.Errorf("create %s: %w", dir, err)
-	}
-	staged, err := os.CreateTemp(dir, "."+p.Program()+".")
-	if err != nil {
-		return "", fmt.Errorf("write into %s: %w", dir, err)
-	}
-	defer os.Remove(staged.Name())
-	size, err := extractProgram(archivePath, p.Program(), staged)
-	if err != nil {
-		staged.Close()
-		return "", fmt.Errorf("unpack %s: %w", p.ArchiveName, err)
-	}
-	if err := staged.Chmod(0o755); err != nil {
-		staged.Close()
-		return "", err
-	}
-	if err := staged.Close(); err != nil {
-		return "", err
-	}
 	target := filepath.Join(dir, p.Program())
-	if err := os.Rename(staged.Name(), target); err != nil {
+	var size int64
+	err := atomicfile.WriteFrom(target, atomicfile.Perm{Dir: 0o755, File: 0o755}, func(w io.Writer) error {
+		var err error
+		if size, err = extractProgram(archivePath, p.Program(), w); err != nil {
+			return fmt.Errorf("unpack %s: %w", p.ArchiveName, err)
+		}
+		return nil
+	})
+	if err != nil {
 		return "", fmt.Errorf("install %s: %w", target, err)
 	}
 	i.log.DebugContext(ctx, "plugin program written", "path", target, "bytes", size)

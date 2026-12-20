@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/zion-off/blanc/internal/atomicfile"
 	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/xdg"
 )
@@ -269,29 +269,5 @@ func writeAtomically(target string, data []byte) error {
 	if info, err := os.Stat(target); err == nil {
 		mode = info.Mode().Perm()
 	}
-	dir := filepath.Dir(target)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	staged, err := os.CreateTemp(dir, ".config.toml.")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(staged.Name())
-	if _, err := bytes.NewReader(data).WriteTo(staged); err != nil {
-		staged.Close()
-		return err
-	}
-	if err := staged.Chmod(mode); err != nil {
-		staged.Close()
-		return err
-	}
-	if err := staged.Sync(); err != nil {
-		staged.Close()
-		return err
-	}
-	if err := staged.Close(); err != nil {
-		return err
-	}
-	return os.Rename(staged.Name(), target)
+	return atomicfile.Write(target, data, atomicfile.Perm{Dir: 0o755, File: mode})
 }
