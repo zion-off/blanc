@@ -2,16 +2,18 @@ package tui
 
 import (
 	"image/color"
+	"math"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
 
 const (
-	activityBlinkEvery = 500 * time.Millisecond
-	activityRestEvery  = time.Second
-	activityGap        = "  "
-	activityPrefix     = "Updated "
+	activityPulsePeriod = 2 * time.Second
+	activityFrameEvery  = 100 * time.Millisecond
+	activityRestEvery   = time.Second
+	activityGap         = "  "
+	activityPrefix      = "Updated "
 )
 
 type ActivitySettings struct {
@@ -24,41 +26,41 @@ type activityTickMsg struct{}
 
 type activityClock struct {
 	settings ActivitySettings
-	lit      bool
+	level    float64
 }
 
 func newActivityClock(settings ActivitySettings) *activityClock {
-	return &activityClock{settings: settings, lit: true}
+	return &activityClock{settings: settings, level: 1}
 }
 
-func (a *activityClock) enabled() bool { return a.settings.Show }
+func (a *activityClock) enabled() bool { return a != nil && a.settings.Show }
 
 func (a *activityClock) isLive(last, now time.Time) bool {
-	return a.settings.Show && a.settings.LiveWithin > 0 && !last.IsZero() && now.Sub(last) <= a.settings.LiveWithin
+	return a.enabled() && a.settings.LiveWithin > 0 && !last.IsZero() && now.Sub(last) <= a.settings.LiveWithin
 }
 
 func (a *activityClock) start() tea.Cmd {
 	if !a.enabled() {
 		return nil
 	}
-	return a.schedule(false)
+	return a.schedule(activityRestEvery)
 }
 
-func (a *activityClock) tick(anyLive bool) tea.Cmd {
-	blinking := anyLive && a.settings.Blink
-	if blinking {
-		a.lit = !a.lit
-	} else {
-		a.lit = true
+func (a *activityClock) tick(anyLive bool, now time.Time) tea.Cmd {
+	a.level = 1
+	if anyLive && a.settings.Blink {
+		a.level = pulseLevel(now)
+		return a.schedule(activityFrameEvery)
 	}
-	return a.schedule(blinking)
+	return a.schedule(activityRestEvery)
 }
 
-func (a *activityClock) schedule(blinking bool) tea.Cmd {
-	every := activityRestEvery
-	if blinking {
-		every = activityBlinkEvery
-	}
+func pulseLevel(now time.Time) float64 {
+	phase := float64(now.UnixNano()%int64(activityPulsePeriod)) / float64(activityPulsePeriod)
+	return (1 + math.Cos(2*math.Pi*phase)) / 2
+}
+
+func (a *activityClock) schedule(every time.Duration) tea.Cmd {
 	return tea.Tick(every, func(time.Time) tea.Msg { return activityTickMsg{} })
 }
 
@@ -81,14 +83,14 @@ func (c *controller) onActivityTick() tea.Cmd {
 			break
 		}
 	}
-	return c.activity.tick(live)
+	return c.activity.tick(live, now)
 }
 
-func (v *cardView) activityLabel(room int) string {
-	if v.activity == nil || !v.activity.enabled() || !v.c.loaded {
+func (v *cardView) activityLabel(last time.Time, room int) string {
+	if !v.activity.enabled() || !v.c.loaded {
 		return ""
 	}
-	ago := updatedLabel(v.now, v.c.lastActivity())
+	ago := updatedLabel(v.now, last)
 	for _, label := range []string{activityPrefix + ago, ago} {
 		if textWidth(label) <= room {
 			return label
@@ -97,11 +99,17 @@ func (v *cardView) activityLabel(room int) string {
 	return ""
 }
 
-func (v *cardView) activityStyle() (color.Color, attr) {
-	if !v.activity.isLive(v.c.lastActivity(), v.now) || !v.activity.lit {
+func (v *cardView) activityStyle(last time.Time) (color.Color, attr) {
+	if !v.activity.isLive(last, v.now) {
 		return v.t.dim, 0
 	}
-	return v.t.live, attrBold
+	if v.t.noColor() {
+		if v.activity.level < 0.5 {
+			return v.t.dim, 0
+		}
+		return v.t.live, attrBold
+	}
+	return v.t.pulse(v.activity.level), 0
 }
 
 func (v *cardView) footerRight(l *ln, cw int, hidden string) {
@@ -111,7 +119,8 @@ func (v *cardView) footerRight(l *ln, cw int, hidden string) {
 	if hidden != "" {
 		gap = activityGap
 	}
-	label := v.activityLabel(room - textWidth(hidden) - textWidth(gap) - 1)
+	last := v.c.lastActivity()
+	label := v.activityLabel(last, room-textWidth(hidden)-textWidth(gap)-1)
 	used := textWidth(hidden)
 	if label != "" {
 		used += textWidth(gap) + textWidth(label)
@@ -122,6 +131,6 @@ func (v *cardView) footerRight(l *ln, cw int, hidden string) {
 		return
 	}
 	l.pad(t, t.card, textWidth(gap))
-	fg, a := v.activityStyle()
+	fg, a := v.activityStyle(last)
 	l.put(t, fg, t.card, a, label)
 }

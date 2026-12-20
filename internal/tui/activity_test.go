@@ -50,19 +50,55 @@ func TestActivity_ANewestItemChangeCountsAsTheChangeOfTheList(t *testing.T) {
 	h.requireText("Updated 3m ago")
 }
 
-func TestActivity_AListThatChangedRecentlyIsLiveAndBlinks(t *testing.T) {
+func TestActivity_AListThatChangedRecentlyFadesBetweenTheLiveAndTheDimColor(t *testing.T) {
 	h := activityHarness(t, liveActivity, 36, threeLists())
-	live, dim := foreground(h.m.th, h.m.th.live), foreground(h.m.th, h.m.th.dim)
-	h.tickActivityAt(time.Minute)
-	first := h.activityColor()
-	h.tickActivityAt(time.Minute)
-	second := h.activityColor()
-	if first == second || (first != live && second != live) || (first != dim && second != dim) {
-		t.Fatalf("colors on two ticks = %s and %s, want the live color %s and the dim color %s", first, second, live, dim)
+	th := h.m.th
+	steps := []struct {
+		after time.Duration
+		level float64
+	}{{0, 1}, {250 * time.Millisecond, 0.5}, {500 * time.Millisecond, 0.5}, {time.Second, 0}, {1500 * time.Millisecond, 0.5}, {2 * time.Second, 1}}
+	seen := map[string]bool{}
+	for _, step := range steps {
+		h.tickActivityAt(step.after)
+		got := h.activityColor()
+		seen[got] = true
+		switch step.level {
+		case 1:
+			if want := foreground(th, th.live); got != want {
+				t.Errorf("color after %v = %s, want the live color %s", step.after, got, want)
+			}
+		case 0:
+			if want := foreground(th, th.dim); got != want {
+				t.Errorf("color after %v = %s, want the dim color %s", step.after, got, want)
+			}
+		default:
+			if got == foreground(th, th.live) || got == foreground(th, th.dim) {
+				t.Errorf("color after %v = %s, want a color between the live and the dim color", step.after, got)
+			}
+		}
+	}
+	if len(seen) < 4 {
+		t.Errorf("only %d distinct colors over a whole cycle, want a gradual fade", len(seen))
 	}
 }
 
-func TestActivity_ALiveListStaysLitWithoutBlinking(t *testing.T) {
+func TestActivity_TheFadeIsSmoothFromOneFrameToTheNext(t *testing.T) {
+	h := activityHarness(t, liveActivity, 36, threeLists())
+	previous := -1.0
+	for step := 0; step <= 10; step++ {
+		h.tickActivityAt(time.Duration(step) * activityPulsePeriod / 20)
+		level := h.m.ctl.activity.level
+		if previous >= 0 && previous-level > 0.25 {
+			t.Fatalf("the level fell from %.2f to %.2f in one frame", previous, level)
+		}
+		if level > previous && previous >= 0 {
+			t.Fatalf("the level rose from %.2f to %.2f in the first half of the cycle", previous, level)
+		}
+		previous = level
+	}
+}
+
+func TestActivity_ALiveListStaysLitWithoutFading(t *testing.T) {
 	steady := liveActivity
 	steady.Blink = false
 	h := activityHarness(t, steady, 36, threeLists())
@@ -124,7 +160,7 @@ func TestActivity_ShortensItsLabelWhenTheFooterIsNarrow(t *testing.T) {
 	h.tickActivityAt(3 * time.Minute)
 	view := &cardView{t: h.m.th, c: h.m.ws.focused(), now: h.clock, activity: h.m.ctl.activity}
 	for room, want := range map[int]string{20: "Updated 3m ago", 14: "Updated 3m ago", 13: "3m ago", 6: "3m ago", 5: ""} {
-		if got := view.activityLabel(room); got != want {
+		if got := view.activityLabel(view.c.lastActivity(), room); got != want {
 			t.Errorf("label for room %d = %q, want %q", room, got, want)
 		}
 	}
