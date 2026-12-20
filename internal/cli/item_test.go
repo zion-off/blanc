@@ -246,6 +246,21 @@ func TestItemEditOnlyChangesGivenFields(t *testing.T) {
 	h.expectExit(cli.ExitUsage, "item", "edit", "1")
 }
 
+func TestItemEditCreatedByReplacesTheCreatorAndRecordsTheAuthor(t *testing.T) {
+	h := seeded(t)
+	h.must("item", "add", "Work", "a")
+	h.must("--author", "mark:7", "item", "edit", "1", "--created-by", "claude:abc")
+	var got map[string]any
+	if err := json.Unmarshal([]byte(h.must("item", "show", "1", "--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["created_by"] != "claude:abc" || got["updated_by"] != "mark:7" {
+		t.Errorf("created_by = %v, updated_by = %v; want claude:abc and mark:7", got["created_by"], got["updated_by"])
+	}
+	h.expectExit(cli.ExitUsage, "item", "edit", "1", "--created-by", "")
+	h.expectExit(cli.ExitUsage, "item", "edit", "1", "--created-by", "two\nlines")
+}
+
 func TestItemShowTerminalAndJSON(t *testing.T) {
 	h := seeded(t).terminal()
 	h.must("item", "add", "Work", "a", "-n", "line one\nline two")

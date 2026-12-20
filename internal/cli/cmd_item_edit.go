@@ -13,11 +13,12 @@ import (
 type itemEdit struct {
 	jsonFlag
 	title, notes, status, assignee string
+	createdBy                      string
 	meta                           metaEditFlags
 }
 
 func (c *itemEdit) Spec() Spec {
-	return Spec{Name: "item edit", Args: "ID", Summary: "change the title, notes, status, assignee or metadata of an item", MinArgs: 1, MaxArgs: 1}
+	return Spec{Name: "item edit", Args: "ID", Summary: "change the title, notes, status, assignee, creator or metadata of an item", MinArgs: 1, MaxArgs: 1}
 }
 
 func (c *itemEdit) Bind(fs *pflag.FlagSet) {
@@ -25,6 +26,7 @@ func (c *itemEdit) Bind(fs *pflag.FlagSet) {
 	fs.StringVarP(&c.notes, "notes", "n", "", "new notes `TEXT` (empty clears)")
 	fs.StringVarP(&c.status, "status", "s", "", "new status `KEY`")
 	fs.StringVarP(&c.assignee, "assignee", "a", "", "assign to `USER` (empty clears)")
+	fs.StringVar(&c.createdBy, "created-by", "", "record `NAME` as the creator of the item")
 	c.meta.bind(fs)
 	c.bindJSON(fs)
 }
@@ -40,13 +42,20 @@ func (c *itemEdit) patch(call *Call) (domain.ItemPatch, error) {
 	set("notes", &patch.Notes, &c.notes)
 	set("status", &patch.Status, &c.status)
 	set("assignee", &patch.Assignee, &c.assignee)
+	if call.Changed("created-by") {
+		creator, err := domain.ParseAuthor(c.createdBy)
+		if err != nil {
+			return patch, fmt.Errorf("--created-by: %w", err)
+		}
+		patch.Creator = &creator
+	}
 	meta, err := c.meta.patch()
 	if err != nil {
 		return patch, err
 	}
 	patch.Meta = meta
 	if patch.Empty() {
-		return patch, usagef("item edit: nothing to change; pass --title, --notes, --status, --assignee, --meta or --unset-meta")
+		return patch, usagef("item edit: nothing to change; pass --title, --notes, --status, --assignee, --created-by, --meta or --unset-meta")
 	}
 	return patch, nil
 }

@@ -49,7 +49,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | `item ls LIST` | Show the items of a list in order. |
 | `item add LIST [TITLE\|-]` | Add an item at the bottom. |
 | `item show ID` | Show one item with its notes. |
-| `item edit ID` | Change the title, notes, status, assignee or metadata. |
+| `item edit ID` | Change the title, notes, status, assignee, creator or metadata. |
 | `item done ID...` | Set items to done. Items that are already done are reported and left alone. |
 | `item reopen ID...` | Set finished items (any status in the closed category) back to todo. |
 | `item set-status ID STATUS` | Set the status of an item. |
@@ -89,6 +89,7 @@ Only the options that are given change anything.
 | `-n, --notes TEXT` | New notes. An empty value clears them. |
 | `-s, --status KEY` | New status. |
 | `-a, --assignee USER` | New assignee. An empty value clears it. |
+| `--created-by NAME` | Record NAME as the creator of the item. An empty value is refused. The author of the command is recorded as the last author. |
 | `--meta KEY=VALUE` | Set a metadata key. May be repeated. Keys that are not named stay as they are. |
 | `--unset-meta KEY` | Remove a metadata key. May be repeated. |
 

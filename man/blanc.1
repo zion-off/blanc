@@ -260,7 +260,7 @@ Print JSON.
 .RE
 .TP
 .BI "item edit " ID
-Change the title, notes, status, assignee or metadata of an item.
+Change the title, notes, status, assignee, creator or metadata of an item.
 Only the options that are given change anything.
 .RS
 .TP
@@ -275,6 +275,10 @@ New status.
 .TP
 .BR \-a ", " \-\-assignee " \fIUSER\fR"
 New assignee; an empty value clears it.
+.TP
+.BI \-\-created\-by " NAME"
+Record NAME as the creator of the item.
+The last author of the item becomes the author of this change.
 .TP
 .BI \-\-meta " KEY=VALUE"
 Set one metadata key.
