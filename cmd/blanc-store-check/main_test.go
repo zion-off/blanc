@@ -126,7 +126,7 @@ func TestPassesAgainstTheReferenceBackend(t *testing.T) {
 			t.Errorf("missing PASS line for %s in:\n%s", name, out)
 		}
 	}
-	if !regexp.MustCompile(`(?m)^\d+ passed, 0 failed, 2 skipped \(`).MatchString(out) || !strings.Contains(out, "SKIP ties") || !strings.Contains(out, "SKIP corrupt-ranks") {
+	if !regexp.MustCompile(`(?m)^\d+ passed, 0 failed, 3 skipped \(`).MatchString(out) || !strings.Contains(out, "SKIP ties") || !strings.Contains(out, "SKIP corrupt-ranks") || !strings.Contains(out, "SKIP respaced-in-batch") {
 		t.Errorf("missing summary in:\n%s", out)
 	}
 	if errOut != "" {
