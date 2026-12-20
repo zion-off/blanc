@@ -1132,3 +1132,5 @@ func (h *harness) foregroundAt(text string) string {
 	h.t.Helper()
 	return lastForeground(h.prefixBefore(h.m.frame, "the frame", text))
 }
+
+func limitRows(n int) rowLimits { return rowLimits{ceiling: n, room: n} }

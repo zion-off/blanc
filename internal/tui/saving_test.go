@@ -241,7 +241,7 @@ func TestSaving_ADialogStaysOpenUntilItsSaveEnds(t *testing.T) {
 }
 
 func inspectorNote(h checkedHarness) string {
-	return strings.TrimSpace(strings.Join(h.m.ov.editor.block(h.m.w, h.m.h).notes, " "))
+	return strings.TrimSpace(strings.Join(h.m.ov.editor.block(h.m.w, limitRows(h.m.h)).notes, " "))
 }
 
 func editorOpen(h checkedHarness) bool { return h.m.ov.editor.active() }

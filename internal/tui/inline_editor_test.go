@@ -303,29 +303,29 @@ func TestInlineEditor_DropsASessionThatIsNoLongerDrawn(t *testing.T) {
 	}
 	r.begin(fieldTitle, "")
 	r.ed.beginFrame()
-	r.ed.block(20, 50)
+	r.ed.block(20, limitRows(50))
 	r.ed.endFrame()
 	if !r.ed.active() {
 		t.Fatal("a drawn editor must stay open")
 	}
 }
 
-func TestInlineEditor_BlockFitsTheWidthAndGrowsWithNotes(t *testing.T) {
+func TestInlineEditor_BlockFitsTheWidthAndKeepsTheReservedHeightForNotes(t *testing.T) {
 	r := newEditorRig(t, sampleItem())
 	r.begin(fieldNotes, "")
 	r.keys("enter")
 	r.typeText("a line that is long enough to need wrapping in a narrow column")
-	b := r.ed.block(20, 50)
-	if len(b.lines) < 4 {
-		t.Fatalf("notes block has %d rows, want it to grow with the text: %q", len(b.lines), b.lines)
+	b := r.ed.block(20, limitRows(50))
+	if len(b.lines) != inspectorNotesRows {
+		t.Fatalf("notes block has %d rows, want the reserved %d: %q", len(b.lines), inspectorNotesRows, b.lines)
 	}
 	for _, line := range b.lines {
 		if w := textWidth(line); w != 20 {
 			t.Fatalf("row %q is %d wide, want 20", line, w)
 		}
 	}
-	if b.cursor != len(b.lines)-1 {
-		t.Fatalf("cursor row = %d, want the last of %d", b.cursor, len(b.lines))
+	if b.cursor < 4 || b.cursor >= len(b.lines) {
+		t.Fatalf("cursor row = %d, want it on the wrapped text inside the %d rows", b.cursor, len(b.lines))
 	}
 }
 
@@ -333,7 +333,7 @@ func TestInlineEditor_NotesBlockNeverExceedsTheRowsOffered(t *testing.T) {
 	r := newEditorRig(t, sampleItem())
 	r.begin(fieldNotes, "")
 	r.ed.paste(tea.PasteMsg{Content: strings.Repeat("x", 10001)})
-	b := r.ed.block(20, 6)
+	b := r.ed.block(20, limitRows(6))
 	if len(b.lines) > 6 || b.cursor >= len(b.lines) {
 		t.Fatalf("block has %d rows with the cursor on %d, want at most 6", len(b.lines), b.cursor)
 	}
@@ -344,7 +344,7 @@ func TestLineWidget_NeverDrawsWiderThanItsWidth(t *testing.T) {
 	long := "claude:ea9e625f-c713-4048-9ef3-09452373c0e3"
 	for _, width := range []int{12, 20, 30, 44, 60} {
 		w, _ := newLineWidget(th, long, "")
-		rows := w.view(width, 1)
+		rows := w.view(width, limitRows(1)).lines
 		if got := textWidth(rows[0]); got != width {
 			t.Errorf("width %d: the editor row is %d columns wide", width, got)
 		}
@@ -355,7 +355,7 @@ func TestLineWidget_KeepsTheCursorEndVisibleWhenTheValueIsLonger(t *testing.T) {
 	th := newTheme(themeDark, nil, cornersRounded)
 	long := "claude:ea9e625f-c713-4048-9ef3-09452373c0e3"
 	w, _ := newLineWidget(th, long, "")
-	row := ansi.Strip(w.view(20, 1)[0])
+	row := ansi.Strip(w.view(20, limitRows(1)).lines[0])
 	if !strings.Contains(row, "0e3") {
 		t.Errorf("the end of the value is not visible: %q", row)
 	}
