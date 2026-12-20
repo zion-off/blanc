@@ -41,6 +41,10 @@ type ErrorData struct {
 	ID    int64  `json:"id,omitempty"`
 }
 
+// missingMethod is the message of a request the backend answered with
+// -32601: it does not implement the method.
+const missingMethod = "the backend does not implement a method blanc needs"
+
 func (e *RPCError) Error() string { return e.Message }
 
 func ErrorFor(err error) *RPCError {
@@ -67,7 +71,10 @@ func kindOf(err error) string {
 }
 
 func (e *RPCError) ToError() error {
-	if e.Code != CodeServer || e.Data == nil {
+	switch {
+	case e.Code == CodeMethodNotFound:
+		return fmt.Errorf("%s (%s)", missingMethod, e.Message)
+	case e.Code != CodeServer || e.Data == nil:
 		return fmt.Errorf("backend protocol error %d: %s", e.Code, e.Message)
 	}
 	err := e.domainError()

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -143,10 +144,17 @@ func TestErrorFor_UnknownErrorsAreInternal(t *testing.T) {
 	}
 }
 
-func TestToError_ProtocolFaults(t *testing.T) {
+func TestToError_MethodNotFoundSaysTheMethodIsMissing(t *testing.T) {
 	err := (&wire.RPCError{Code: wire.CodeMethodNotFound, Message: "method not found: x"}).ToError()
-	if err == nil || errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("protocol fault must not look like a domain not-found: %v", err)
+	if !strings.Contains(err.Error(), "does not implement") || errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("got %v, want a missing method and not a domain not-found", err)
+	}
+	if !strings.Contains(err.Error(), "method not found: x") {
+		t.Errorf("message %q drops the backend's message", err)
+	}
+	other := (&wire.RPCError{Code: wire.CodeInvalidParams, Message: "bad"}).ToError()
+	if strings.Contains(other.Error(), "does not implement") {
+		t.Errorf("another protocol fault must not look like a missing method: %v", other)
 	}
 }
 

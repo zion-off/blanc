@@ -18,6 +18,7 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/store"
 	"github.com/zion-off/blanc/internal/store/external"
+	"github.com/zion-off/blanc/internal/store/external/wire"
 	"github.com/zion-off/blanc/internal/store/sqlite"
 	"github.com/zion-off/blanc/internal/testsupport"
 	"github.com/zion-off/blanc/internal/xdg"
@@ -62,6 +63,18 @@ func TestHandshake_SendsTheConfiguredBuiltinStatuses(t *testing.T) {
 	defer st.Close()
 	if name := st.Name(); name != "triage,finished" {
 		t.Errorf("backend received built-in statuses %q, want triage,finished", name)
+	}
+}
+
+func TestAMissingMethodIsNamed(t *testing.T) {
+	st, err := spawnFake(t, "ok", external.Config{}, discard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	_, err = st.Items().ByLists(context.Background(), domain.ListsOf(1), domain.ItemFilter{})
+	if !strings.Contains(err.Error(), "does not implement") || !strings.Contains(err.Error(), wire.MethodItemsByLists) {
+		t.Errorf("got %v, want a missing method naming %s", err, wire.MethodItemsByLists)
 	}
 }
 
