@@ -64,6 +64,36 @@ func TestBetween_RejectsBadIntegerDigits(t *testing.T) {
 	}
 }
 
+func TestBetween_BelowTheSecondSmallestIntegerStaysValid(t *testing.T) {
+	smallest := "A" + strings.Repeat("0", 26)
+	upper := "A" + strings.Repeat("0", 25) + "1"
+	key, err := rank.Between("", upper)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key == smallest || key >= upper {
+		t.Fatalf("Between(\"\", %q) = %q, want a valid key below it", upper, key)
+	}
+	if _, err := rank.Between("", key); err != nil {
+		t.Errorf("Between(\"\", %q): %v", key, err)
+	}
+}
+
+func TestBetween_PrependsAndAppendsPastTheIntegerRangeKeepWorking(t *testing.T) {
+	low, high := "A"+strings.Repeat("0", 26)+"1", strings.Repeat("z", 27)
+	for range 100 {
+		next, err := rank.Between("", low)
+		if err != nil || next >= low {
+			t.Fatalf("Between(\"\", %q) = %q, %v", low, next, err)
+		}
+		low = next
+		if next, err = rank.Between(high, ""); err != nil || next <= high {
+			t.Fatalf("Between(%q, \"\") = %q, %v", high, next, err)
+		}
+		high = next
+	}
+}
+
 func TestBetween_AppendKeepsKeysShort(t *testing.T) {
 	last := ""
 	for i := range 10000 {

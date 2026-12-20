@@ -16,7 +16,6 @@ const (
 var (
 	ErrInvalidKey = errors.New("invalid rank key")
 	ErrOrder      = errors.New("lower rank must sort before upper rank")
-	ErrExhausted  = errors.New("rank space exhausted")
 )
 
 func Between(lower, upper string) (string, error) {
@@ -81,9 +80,9 @@ func before(upper string) (string, error) {
 	if integer < upper {
 		return integer, nil
 	}
-	decremented, ok := decrement(integer)
-	if !ok {
-		return "", ErrExhausted
+	decremented := decrement(integer)
+	if decremented == smallestInteger {
+		return decremented + midpoint("", ""), nil
 	}
 	return decremented, nil
 }
@@ -191,7 +190,9 @@ func increment(integer string) (string, bool) {
 	return string(head) + string(tail), true
 }
 
-func decrement(integer string) (string, bool) {
+// decrement returns the integer just below integer, which must be larger
+// than smallestInteger.
+func decrement(integer string) string {
 	head, tail := integer[0], []byte(integer[1:])
 	borrow := true
 	for i := len(tail) - 1; borrow && i >= 0; i-- {
@@ -204,13 +205,10 @@ func decrement(integer string) (string, bool) {
 		}
 	}
 	if !borrow {
-		return string(head) + string(tail), true
+		return string(head) + string(tail)
 	}
-	switch head {
-	case 'a':
-		return "Z" + string(lastDigit), true
-	case 'A':
-		return "", false
+	if head == 'a' {
+		return "Z" + string(lastDigit)
 	}
 	head--
 	if head < 'Z' {
@@ -218,7 +216,7 @@ func decrement(integer string) (string, bool) {
 	} else {
 		tail = tail[:len(tail)-1]
 	}
-	return string(head) + string(tail), true
+	return string(head) + string(tail)
 }
 
 func integerPart(key string) (string, error) {
