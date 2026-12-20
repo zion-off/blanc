@@ -85,6 +85,7 @@ func cases() []contractCase {
 		{name: "protocol", run: testProtocol},
 		{name: "many-ids", run: connected(testManyIDs)},
 		{name: "concurrent-placement", run: connected(testConcurrentPlacement)},
+		{name: "fresh-ids", run: connected(testFreshIDs)},
 	}
 }
 
