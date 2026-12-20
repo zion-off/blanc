@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/spf13/pflag"
+
+	"github.com/zion-off/blanc/internal/store/storetest"
 )
 
 const (
@@ -23,6 +25,8 @@ const (
 
 	defaultTimeout = 5 * time.Minute
 
+	noCasesMatched = "blanc-store-check: --run matched no cases; try 'blanc-store-check --help'"
+
 	// runnerFailed is the exit status of the test runner when cases
 	// failed and it ran to the end; any other non-zero status means it
 	// stopped early, by a panic or the timeout.
@@ -32,6 +36,7 @@ const (
 var version = "dev"
 
 const usage = `Usage: blanc-store-check [-v] [--run REGEX] [--option KEY=VALUE]... [--timeout DURATION] COMMAND [ARG]...
+       blanc-store-check --list [--run REGEX]
 
 Runs blanc's store conformance suite against a backend program that speaks the
 blanc store protocol (see docs/store-protocol.md). Every case starts the
@@ -41,6 +46,8 @@ program afresh, as blanc would, and gives it an empty data location.
       --run REGEX        only run cases whose name matches REGEX
       --option KEY=VALUE store option sent to the backend; may be repeated
       --timeout DURATION give up on the whole run after DURATION (default 5m0s)
+      --list             print the names of the cases --run selects, one per
+                         line, and exit without starting a backend
   -h, --help             show this help
       --version          show the version
 
@@ -55,6 +62,7 @@ Exit status: 0 all cases passed, 1 a case or the run failed, 2 usage error, 130 
 
 Examples:
   blanc-store-check ./blanc-store-sqlite
+  blanc-store-check --list
   blanc-store-check -v --run '^(items|feed)$' blanc-store-postgres
   blanc-store-check --option dsn=postgres://localhost/blanc_test blanc-store-postgres
   blanc-store-check python3 ./my_backend.py
@@ -70,6 +78,7 @@ func main() {
 
 type options struct {
 	verbose bool
+	list    bool
 	pattern string
 	timeout time.Duration
 	child   childConfig
@@ -91,6 +100,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case err != nil:
 		fmt.Fprintf(stderr, "blanc-store-check: %v; try 'blanc-store-check --help'\n", err)
 		return exitUsage
+	case opts.list:
+		return listCases(opts.pattern, stdout, stderr)
 	}
 	return execute(opts, stdout, stderr)
 }
@@ -114,6 +125,7 @@ func parseArgs(args []string) (options, helpRequest, error) {
 		wantVer  bool
 	)
 	fs.BoolVarP(&opts.verbose, "verbose", "v", false, "")
+	fs.BoolVar(&opts.list, "list", false, "")
 	fs.StringVar(&opts.pattern, "run", "", "")
 	fs.StringArrayVar(&pairs, "option", nil, "")
 	fs.DurationVar(&opts.timeout, "timeout", defaultTimeout, "")
@@ -132,7 +144,7 @@ func parseArgs(args []string) (options, helpRequest, error) {
 }
 
 func finishOptions(opts options, pairs, rest []string) (options, helpRequest, error) {
-	if len(rest) == 0 {
+	if len(rest) == 0 && !opts.list {
 		return opts, helpNone, usageError{"missing COMMAND"}
 	}
 	if _, err := regexp.Compile(opts.pattern); err != nil {
@@ -152,8 +164,28 @@ func finishOptions(opts options, pairs, rest []string) (options, helpRequest, er
 		}
 		parsed[key] = value
 	}
-	opts.child = childConfig{Command: rest[0], Args: rest[1:], Options: parsed, Verbose: opts.verbose}
+	if len(rest) > 0 {
+		opts.child = childConfig{Command: rest[0], Args: rest[1:], Options: parsed, Verbose: opts.verbose}
+	}
 	return opts, helpNone, nil
+}
+
+// listCases prints the names of the cases pattern selects, all of them
+// for an empty pattern.
+func listCases(pattern string, stdout, stderr io.Writer) int {
+	matcher := regexp.MustCompile(pattern)
+	listed := 0
+	for _, name := range storetest.CaseNames() {
+		if matcher.MatchString(name) {
+			fmt.Fprintln(stdout, name)
+			listed++
+		}
+	}
+	if listed == 0 {
+		fmt.Fprintln(stderr, noCasesMatched)
+		return exitUsage
+	}
+	return exitOK
 }
 
 func execute(opts options, stdout, stderr io.Writer) int {
@@ -192,7 +224,7 @@ func conclude(ctx context.Context, rep reporter, o suiteOutcome, took time.Durat
 		fmt.Fprintln(stderr, "blanc-store-check: interrupted")
 		return exitCancelled
 	case len(o.Cases) == 0 && o.ExitCode == 0:
-		fmt.Fprintln(stderr, "blanc-store-check: --run matched no cases; try 'blanc-store-check --help'")
+		fmt.Fprintln(stderr, noCasesMatched)
 		return exitUsage
 	case o.ExitCode != 0 && (counts.failed == 0 || o.ExitCode != runnerFailed):
 		rep.suiteFailure(o)

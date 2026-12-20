@@ -19,6 +19,7 @@ import (
 	"github.com/zion-off/blanc/internal/store"
 	"github.com/zion-off/blanc/internal/store/external/server"
 	"github.com/zion-off/blanc/internal/store/sqlite"
+	"github.com/zion-off/blanc/internal/store/storetest"
 	"github.com/zion-off/blanc/internal/xdg"
 )
 
@@ -131,6 +132,20 @@ func TestPassesAgainstTheReferenceBackend(t *testing.T) {
 	}
 	if errOut != "" {
 		t.Errorf("stderr must stay quiet without -v, got %q", errOut)
+	}
+}
+
+func TestListPrintsTheCasesWithoutABackend(t *testing.T) {
+	code, out, errOut := runTool("--list")
+	if code != exitOK || errOut != "" || out != strings.Join(storetest.CaseNames(), "\n")+"\n" {
+		t.Errorf("--list: exit %d, stdout %q, stderr %q; want every case, one per line", code, out, errOut)
+	}
+	code, out, _ = runTool("--list", "--run", "^(lists|ties)$", filepath.Join(t.TempDir(), "missing"))
+	if code != exitOK || out != "lists\nties\n" {
+		t.Errorf("--list --run with a missing backend: exit %d, stdout %q; want the selected cases and no backend started", code, out)
+	}
+	if code, _, errOut := runTool("--list", "--run", "^nonexistent-case$"); code != exitUsage || !strings.Contains(errOut, "matched no cases") {
+		t.Errorf("--list matching nothing: exit %d, stderr %q", code, errOut)
 	}
 }
 
