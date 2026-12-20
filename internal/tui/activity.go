@@ -19,7 +19,7 @@ const (
 type ActivitySettings struct {
 	Show       bool
 	LiveWithin time.Duration
-	Blink      bool
+	Fade       bool
 }
 
 type activityTickMsg struct{}
@@ -48,7 +48,7 @@ func (a *activityClock) start() tea.Cmd {
 
 func (a *activityClock) tick(anyLive bool, now time.Time) tea.Cmd {
 	a.level = 1
-	if anyLive && a.settings.Blink {
+	if anyLive && a.settings.Fade {
 		a.level = pulseLevel(now)
 		return a.schedule(activityFrameEvery)
 	}

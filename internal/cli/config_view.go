@@ -132,19 +132,19 @@ func nonNil(values []string) []string {
 type activityView struct {
 	Show       bool   `json:"show"`
 	LiveWithin string `json:"live_within"`
-	Blink      bool   `json:"blink"`
+	Fade       bool   `json:"fade"`
 }
 
 func newActivityView(a config.Activity) activityView {
-	return activityView{Show: a.Show, LiveWithin: a.LiveWithin.String(), Blink: a.Blink}
+	return activityView{Show: a.Show, LiveWithin: a.LiveWithin.String(), Fade: a.Fade}
 }
 
 func (a activityView) summary() string {
 	if !a.Show {
 		return "hidden"
 	}
-	if a.Blink {
-		return "shown; live within " + a.LiveWithin + ", pulsing"
+	if a.Fade {
+		return "shown; live within " + a.LiveWithin + ", fading"
 	}
 	return "shown; live within " + a.LiveWithin
 }
