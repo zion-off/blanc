@@ -46,7 +46,7 @@ This is version 2. The host sends `protocol_version: 2` in `initialize`, and a b
 
 ## Types
 
-Timestamps are RFC 3339 strings in UTC with up to nanosecond precision (`2026-03-04T05:06:07.123456Z`). A backend must keep at least microsecond precision. Identifiers of lists and items are 64-bit integers assigned by the backend; they are never `0`.
+Timestamps are RFC 3339 strings in UTC with up to nanosecond precision (`2026-03-04T05:06:07.123456Z`). A backend must keep at least microsecond precision. Identifiers of lists and items are 64-bit integers assigned by the backend. They are never `0`, and never reused: a new list or item never gets the id of one that existed before, even one that was deleted, so a client can tell a late change about a deleted record from a new record. In SQLite, declare the key `INTEGER PRIMARY KEY AUTOINCREMENT`.
 
 ```text
 List        {id, name, assignee, archived, meta, created_by, updated_by, created_at, updated_at}
