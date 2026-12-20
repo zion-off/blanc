@@ -2,11 +2,13 @@ package tui
 
 import (
 	"log/slog"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -278,4 +280,109 @@ func (m *itemFormModal) selectedStatus() string {
 		return ""
 	}
 	return m.statuses[m.statusIdx].Key
+}
+
+func (m *itemFormModal) view() string {
+	lay := m.layout()
+	body := slices.Concat(
+		m.block([]string{m.inputRow(formTitle, m.titleIn)}, false),
+		m.block([]string{m.inputRow(formAssignee, m.assignee)}, lay.menuRows > 0),
+		m.menuView(lay.menuRows),
+		m.block([]string{m.statusRow()}, false),
+		m.block(m.notesView(), false),
+	)
+	body = append(body, m.save.noteLine(m.th, itemFormHints[m.focus], m.width), "", m.bar.render())
+	return modalBox(m.th, m.title, body, m.width)
+}
+
+func (m *itemFormModal) menuView(rows int) []string {
+	if rows == 0 {
+		return nil
+	}
+	lines := m.menu.lines(m.fieldWidth(), m.menu.pointed())
+	for i, line := range lines {
+		lines[i] = m.th.cardPad(itemFormLabelWidth) + line
+	}
+	return lines
+}
+
+func (m *itemFormModal) block(content []string, attached bool) []string {
+	rows := make([]string, 0, len(content)+2*inputFieldPadRows)
+	for range inputFieldPadRows {
+		rows = append(rows, m.padRow(lowerHalfBlock))
+	}
+	rows = append(rows, content...)
+	for range inputFieldPadRows {
+		if attached {
+			rows = append(rows, m.th.cardPad(itemFormLabelWidth)+m.th.paint(nil, m.th.fillOnCard, 0, spaces(m.fieldWidth())))
+			continue
+		}
+		rows = append(rows, m.padRow(upperHalfBlock))
+	}
+	return rows
+}
+
+func (m *itemFormModal) padRow(block string) string {
+	return m.th.cardPad(itemFormLabelWidth) + m.th.halfPadRow(m.th.fillOnCard, m.th.card, block, m.fieldWidth())
+}
+
+func (m *itemFormModal) label(f itemFormField, shown bool) string {
+	if !shown {
+		return m.th.cardPad(itemFormLabelWidth)
+	}
+	fg, a := m.th.dim, attr(0)
+	if m.focus == f && !m.save.busy() {
+		fg, a = m.th.text, attrBold
+	}
+	return m.th.paint(fg, m.th.card, a, fit(itemFormLabels[f], itemFormLabelWidth))
+}
+
+func (m *itemFormModal) edge() string {
+	return m.th.paint(nil, m.th.fillOnCard, 0, spaces(inputFieldPad))
+}
+
+func (m *itemFormModal) fieldFill(content string) string {
+	text := m.fieldWidth() - 2*inputFieldPad
+	row := ansi.Truncate(content, text, "")
+	return m.edge() + row + m.th.paint(nil, m.th.fillOnCard, 0, spaces(text-textWidth(row))) + m.edge()
+}
+
+func (m *itemFormModal) inputRow(f itemFormField, in textinput.Model) string {
+	if m.save.busy() {
+		in.Blur()
+	}
+	return m.label(f, true) + m.fieldFill(in.View())
+}
+
+func (m *itemFormModal) statusRow() string {
+	t := m.th
+	fill := t.fillOnCard
+	var l ln
+	l.put(t, nil, fill, 0, spaces(inputFieldPad))
+	l.put(t, t.dim, fill, 0, "‹")
+	if len(m.statuses) > 0 {
+		s := m.statuses[m.statusIdx]
+		l.put(t, t.statusColor(s), fill, attrBold, " "+s.Name+" ")
+	}
+	l.put(t, t.dim, fill, 0, "›")
+	l.fillTo(t, fill, m.fieldWidth())
+	return m.label(formStatus, true) + l.String()
+}
+
+func (m *itemFormModal) notesView() []string {
+	area := m.notes
+	if m.save.busy() {
+		area.Blur()
+	}
+	lines := strings.Split(area.View(), "\n")
+	showingPlaceholder := m.notes.Value() == ""
+	rows := make([]string, m.notesRows)
+	for i := range rows {
+		content := ""
+		if i < len(lines) && (i == 0 || !showingPlaceholder) {
+			content = lines[i]
+		}
+		rows[i] = m.label(formNotes, i == 0) + m.fieldFill(content)
+	}
+	return rows
 }
