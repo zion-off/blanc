@@ -20,6 +20,10 @@ type fieldWidget interface {
 	blurred() fieldWidget
 }
 
+type scrollable interface {
+	scroll(dir int)
+}
+
 type lineWidget struct {
 	th    *theme
 	input textinput.Model
@@ -57,13 +61,19 @@ func (w *lineWidget) view(width, _ int) []string {
 }
 
 type areaWidget struct {
-	th   *theme
-	area textarea.Model
+	th     *theme
+	area   textarea.Model
+	top    int
+	seen   cursorSpot
+	hasSee bool
 }
+
+type cursorSpot struct{ row, line, column int }
 
 func newAreaWidget(th *theme, initial string) (*areaWidget, tea.Cmd) {
 	area := newNotesArea(th, th.fillOnCard)
 	area.DynamicHeight = true
+	area.MaxHeight = domain.MaxNotesLen
 	area.MaxContentHeight = domain.MaxNotesLen
 	area.SetValue(initial)
 	area.MoveToEnd()
@@ -88,7 +98,9 @@ func (w *areaWidget) blurred() fieldWidget {
 	return &c
 }
 
-func (w *areaWidget) cursorRow() int {
+func (w *areaWidget) scroll(dir int) { w.top += dir * wheelStep }
+
+func (w *areaWidget) cursorLine() int {
 	probe := w.area
 	probe.SetVirtualCursor(false)
 	if c := probe.Cursor(); c != nil {
@@ -97,12 +109,45 @@ func (w *areaWidget) cursorRow() int {
 	return 0
 }
 
-func (w *areaWidget) view(width, maxRows int) []string {
-	w.area.MaxHeight = maxRows
-	w.area.SetWidth(width)
-	rows := strings.Split(w.area.View(), "\n")
-	for i, row := range rows {
-		rows[i] = row + w.th.paint(nil, w.th.fillOnCard, 0, spaces(width-textWidth(row)))
+func (w *areaWidget) cursorRow() int { return w.cursorLine() - w.top }
+
+func (w *areaWidget) spot() cursorSpot {
+	return cursorSpot{row: w.cursorLine(), line: w.area.Line(), column: w.area.Column()}
+}
+
+func (w *areaWidget) follow(spot cursorSpot, rows, total int) {
+	cursor := spot.row
+	if !w.hasSee || spot != w.seen {
+		if cursor < w.top {
+			w.top = cursor
+		}
+		if cursor >= w.top+rows {
+			w.top = cursor - rows + 1
+		}
 	}
-	return rows
+	w.seen, w.hasSee = spot, true
+	w.top = clamp(w.top, 0, max(0, total-rows))
+}
+
+func (w *areaWidget) view(width, maxRows int) []string {
+	text := max(1, width-1)
+	w.area.SetWidth(text)
+	all := strings.Split(w.area.View(), "\n")
+	rows := min(max(1, maxRows), len(all))
+	w.follow(w.spot(), rows, len(all))
+	size, top := 0, 0
+	if len(all) > rows {
+		size = max(1, rows*rows/len(all))
+		top = w.top * (rows - size) / max(1, len(all)-rows)
+	}
+	out := make([]string, rows)
+	for i := range out {
+		row := all[w.top+i]
+		bar := w.th.paint(nil, w.th.fillOnCard, 0, " ")
+		if i >= top && i < top+size {
+			bar = w.th.paint(w.th.dim, w.th.fillOnCard, 0, scrollThumb)
+		}
+		out[i] = row + w.th.paint(nil, w.th.fillOnCard, 0, spaces(text-textWidth(row))) + bar
+	}
+	return out
 }

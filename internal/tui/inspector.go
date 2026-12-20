@@ -8,8 +8,10 @@ import (
 )
 
 const (
-	inspectorMaxTitle = 5
-	inspectorLabelW   = 11
+	inspectorMaxTitle  = 5
+	inspectorNotesRows = 8
+	inspectorLabelW    = 11
+	inspectorMinBody   = 12
 )
 
 func (v *cardView) editHint() string {
@@ -62,10 +64,23 @@ type inspectorPane struct {
 	hits       []paneHit
 	revealFrom int
 	revealTo   int
+	hint       []string
+	pinned     bool
 }
 
-func newInspectorPane(v *cardView, visible int) *inspectorPane {
-	return &inspectorPane{v: v, t: v.t, visible: visible, revealFrom: -1, revealTo: -1}
+func newInspectorPane(v *cardView, rows int) *inspectorPane {
+	p := &inspectorPane{v: v, t: v.t, revealFrom: -1, revealTo: -1}
+	p.hint = wrapText(v.editHint(), p.contentW())
+	p.pinned = rows >= inspectorMinBody+len(p.hint)+1
+	p.visible = rows - p.hintRows()
+	return p
+}
+
+func (p *inspectorPane) hintRows() int {
+	if !p.pinned {
+		return 0
+	}
+	return len(p.hint) + 1
 }
 
 func (p *inspectorPane) width() int { return p.v.inspectorW - 1 }
@@ -74,13 +89,17 @@ func (p *inspectorPane) contentW() int { return p.width() - 2*inspectorPadX }
 
 func (p *inspectorPane) valueW() int { return p.contentW() - inspectorLabelW }
 
-func (p *inspectorPane) row(build func(l *ln)) int {
+func (p *inspectorPane) styled(build func(l *ln)) string {
 	var l ln
 	l.pad(p.t, p.t.card, inspectorPadX)
 	build(&l)
 	l.fillTo(p.t, p.t.card, p.width()-inspectorPadX)
 	l.pad(p.t, p.t.card, inspectorPadX)
-	p.rows = append(p.rows, l.String())
+	return l.String()
+}
+
+func (p *inspectorPane) row(build func(l *ln)) int {
+	p.rows = append(p.rows, p.styled(build))
 	return len(p.rows) - 1
 }
 
@@ -124,9 +143,11 @@ func (p *inspectorPane) build() {
 	p.notes(it)
 	p.blank()
 	p.meta(it)
-	p.blank()
-	for _, line := range wrapText(p.v.editHint(), p.contentW()) {
-		p.text(p.t.dim, 0, line)
+	if !p.pinned {
+		p.blank()
+		for _, line := range p.hint {
+			p.text(p.t.dim, 0, line)
+		}
 	}
 }
 
@@ -276,16 +297,27 @@ func (p *inspectorPane) emit(n, offset int) {
 	}
 }
 
-func (p *inspectorPane) lines(n, offset int) []string {
-	out := make([]string, n)
-	for i := range out {
+func (p *inspectorPane) blankLine() string {
+	var l ln
+	l.pad(p.t, p.t.card, p.width())
+	return l.String()
+}
+
+func (p *inspectorPane) lines(offset int) []string {
+	out := make([]string, 0, p.visible+len(p.hint)+1)
+	for i := range p.visible {
 		if idx := offset + i; idx < len(p.rows) && p.rows[idx] != "" {
-			out[i] = p.rows[idx]
+			out = append(out, p.rows[idx])
 			continue
 		}
-		var l ln
-		l.pad(p.t, p.t.card, p.width())
-		out[i] = l.String()
+		out = append(out, p.blankLine())
+	}
+	if !p.pinned {
+		return out
+	}
+	out = append(out, p.blankLine())
+	for _, line := range p.hint {
+		out = append(out, p.styled(func(l *ln) { l.put(p.t, p.t.dim, p.t.card, 0, line) }))
 	}
 	return out
 }
@@ -293,7 +325,7 @@ func (p *inspectorPane) lines(n, offset int) []string {
 func (v *cardView) inspectorLines(n int) []string {
 	p := newInspectorPane(v, n)
 	p.build()
-	offset := p.offset(n)
-	p.emit(n, offset)
-	return p.lines(n, offset)
+	offset := p.offset(p.visible)
+	p.emit(p.visible, offset)
+	return p.lines(offset)
 }
