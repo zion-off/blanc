@@ -69,6 +69,7 @@ man blanc
 | --- | --- |
 | Database | `~/.local/share/blanc/blanc.db` |
 | Log | `~/.local/state/blanc/blanc.log` |
+| Interactive view settings, such as the inspector width | `~/.local/state/blanc/tui.json` |
 | User configuration | `~/.config/blanc/config.toml` |
 
 The locations follow `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CONFIG_HOME`. See [Configuration](/configuration) for the project-level file.

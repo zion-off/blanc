@@ -17,6 +17,7 @@ import (
 	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/plugindist"
 	"github.com/zion-off/blanc/internal/selfupdate"
+	"github.com/zion-off/blanc/internal/uistate"
 	"github.com/zion-off/blanc/internal/xdg"
 )
 
@@ -41,7 +42,7 @@ func newDeps(env cli.Env, dirs xdg.Dirs, stderr io.Writer) cli.Deps {
 		Config:   opener,
 		Plugins:  opener,
 		Keys:     tuiKeys{},
-		TUI:      tuiLauncher{stderr: stderr},
+		TUI:      tuiLauncher{stderr: stderr, prefs: uistate.NewFile(filepath.Join(dirs.StateHome(), "blanc", "tui.json"))},
 		Registry: cli.DefaultRegistry(),
 		Version:  version,
 

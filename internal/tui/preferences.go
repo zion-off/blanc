@@ -1,0 +1,52 @@
+package tui
+
+import "log/slog"
+
+type Preferences interface {
+	InspectorWidth() (int, error)
+	SetInspectorWidth(width int) error
+}
+
+type noPreferences struct{}
+
+func (noPreferences) InspectorWidth() (int, error) { return 0, nil }
+
+func (noPreferences) SetInspectorWidth(int) error { return nil }
+
+type inspectorMemory struct {
+	prefs Preferences
+	saved int
+	log   *slog.Logger
+}
+
+func newInspectorMemory(prefs Preferences, log *slog.Logger) *inspectorMemory {
+	if prefs == nil {
+		prefs = noPreferences{}
+	}
+	return &inspectorMemory{prefs: prefs, log: log}
+}
+
+func (m *inspectorMemory) restore() int {
+	width, err := m.prefs.InspectorWidth()
+	if err != nil {
+		m.log.Warn("inspector width not restored", "error", err)
+		return 0
+	}
+	m.saved = width
+	if width > 0 {
+		m.log.Debug("inspector width restored", "width", width)
+	}
+	return width
+}
+
+func (m *inspectorMemory) remember(width int) {
+	if width == m.saved {
+		return
+	}
+	if err := m.prefs.SetInspectorWidth(width); err != nil {
+		m.log.Warn("inspector width not saved", "width", width, "error", err)
+		return
+	}
+	m.saved = width
+	m.log.Debug("inspector width saved", "width", width)
+}
