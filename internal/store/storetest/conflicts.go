@@ -6,27 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
-
-func listReadAt(t *testing.T, st app.Store, id int64) time.Time {
-	t.Helper()
-	l, err := st.Lists().Get(context.Background(), id)
-	if err != nil {
-		t.Fatalf("get list %d: %v", id, err)
-	}
-	return l.UpdatedAt
-}
-
-func itemReadAt(t *testing.T, st app.Store, id int64) time.Time {
-	t.Helper()
-	it, err := st.Items().Get(context.Background(), id)
-	if err != nil {
-		t.Fatalf("get item %d: %v", id, err)
-	}
-	return it.UpdatedAt
-}
 
 func testConflicts(t *testing.T, connect Connect) {
 	ctx := context.Background()

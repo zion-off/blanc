@@ -43,30 +43,6 @@ func Run(t *testing.T, newBackend Backend) {
 	}
 }
 
-func newList(t *testing.T, st app.Store, name string) domain.List {
-	t.Helper()
-	l, err := domain.NewList(name, "", domain.UserAuthor, epoch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Lists().Create(context.Background(), &l); err != nil {
-		t.Fatalf("create list %q: %v", name, err)
-	}
-	return l
-}
-
-func newItem(t *testing.T, st app.Store, listID int64, title, status, rank string) domain.Item {
-	t.Helper()
-	it, err := domain.NewItem(listID, domain.ItemDraft{Title: title, Status: status}, rank, domain.UserAuthor, epoch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Items().Create(context.Background(), &it); err != nil {
-		t.Fatalf("create item %q: %v", title, err)
-	}
-	return it
-}
-
 func testLists(t *testing.T, connect Connect) {
 	ctx := context.Background()
 	st := connect(t)
@@ -337,20 +313,6 @@ func testFeed(t *testing.T, connect Connect) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Error("channel not closed after Close")
-	}
-}
-
-func next(t *testing.T, sub app.Subscription) domain.Change {
-	t.Helper()
-	select {
-	case c, ok := <-sub.Changes():
-		if !ok {
-			t.Fatal("subscription closed unexpectedly")
-		}
-		return c
-	case <-time.After(10 * time.Second):
-		t.Fatal("timed out waiting for a change")
-		return domain.Change{}
 	}
 }
 
