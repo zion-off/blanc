@@ -40,10 +40,8 @@ func (c *controller) reload(p reloadPlan) tea.Cmd {
 	if p.summaries {
 		req.summaries = c.ws.reads.ask()
 	}
-	if p.statuses {
-		req.statuses = c.ws.statusReads.ask()
-	}
-	if req.summaries == 0 && req.statuses == 0 && len(req.lists) == 0 {
+	req.statuses = p.statuses
+	if req.summaries == 0 && !req.statuses && len(req.lists) == 0 {
 		return nil
 	}
 	c.log.Debug("reload requested", "summaries", p.summaries, "statuses", p.statuses, "lists", len(req.lists))
@@ -72,7 +70,7 @@ func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
 	}
 	c.booted = true
 	view := resolveView(c.view, msg.summaries, c.log)
-	c.ws.setStatuses(msg.statuses)
+	c.showStatuses(msg.statuses)
 	c.ws.init(msg.summaries, view.ids, view.maxID, view.follow)
 	c.viewLists = view.ids
 	for _, list := range msg.items {
@@ -91,7 +89,6 @@ func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
 func (c *controller) applyLoaded(msg loadedMsg) tea.Cmd {
 	if msg.err != nil {
 		c.ws.reads.fail(msg.req.summaries)
-		c.ws.statusReads.fail(msg.req.statuses)
 		for _, r := range msg.req.lists {
 			if cd, ok := c.ws.cards[r.listID]; ok {
 				cd.reads.fail(r.seq)
@@ -100,8 +97,8 @@ func (c *controller) applyLoaded(msg loadedMsg) tea.Cmd {
 		return c.notify("Could not load data: "+msg.err.Error(), true)
 	}
 	var cmds []tea.Cmd
-	if msg.req.statuses != 0 {
-		c.ws.receiveStatuses(msg.req.statuses, msg.statuses)
+	if msg.req.statuses {
+		c.showStatuses(msg.statuses)
 	}
 	if msg.req.summaries != 0 {
 		cmds = append(cmds, c.applySummaries(msg.req.summaries, msg.summaries))
@@ -163,7 +160,10 @@ func (c *controller) resultNotice(msg opResultMsg) tea.Cmd {
 
 // applyOutcome shows what a write stored, without reading it back.
 func (c *controller) applyOutcome(out outcome) tea.Cmd {
-	p := c.ws.putStored(out.status, out.written, out.deleted)
+	p := c.ws.putStored(out.written, out.deleted)
+	if out.status != nil {
+		p.merge(c.syncStatuses())
+	}
 	load := c.applyListOutcome(out)
 	if out.selectItem != 0 {
 		c.selectHeld(out.selectItem)

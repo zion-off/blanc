@@ -30,12 +30,20 @@ type ItemService interface {
 }
 
 // StatusService keeps a catalog of statuses in memory. The view hands it
-// every change of the feed, so its writes never look a status up again.
+// every change of the feed, so its writes never look a status up again,
+// and shows the statuses the catalog holds.
 type StatusService interface {
 	All(ctx context.Context) ([]domain.Status, error)
 	Refresh(ctx context.Context) ([]domain.Status, error)
-	Apply(change domain.Change)
 	Add(ctx context.Context, key, name string, category domain.Category) (domain.Status, error)
+	statusCatalog
+}
+
+// statusCatalog is the catalog of statuses the view shows: it takes every
+// change of the store's feed and answers from memory.
+type statusCatalog interface {
+	Apply(change domain.Change)
+	Cached() ([]domain.Status, bool)
 }
 
 type AssigneeService interface {

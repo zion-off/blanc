@@ -18,8 +18,31 @@ func (c *controller) onChange(change domain.Change) reloadPlan {
 	case !complete(change):
 		c.log.Warn("change without its record; reading everything again", "entity", change.Entity, "op", change.Op, "ref", change.Ref)
 		return everything()
+	case change.Entity == domain.EntityStatus:
+		return c.syncStatuses()
 	}
 	return c.ws.apply(change)
+}
+
+// syncStatuses shows the statuses of the catalog, or reads them when the
+// catalog holds none.
+func (c *controller) syncStatuses() reloadPlan {
+	statuses, ok := c.catalog.Cached()
+	if !ok {
+		return reloadPlan{statuses: true}
+	}
+	c.ws.setStatuses(statuses)
+	return reloadPlan{}
+}
+
+// showStatuses shows the statuses of a read. The catalog holds them too,
+// with every change applied since, so its statuses win unless it has
+// forgotten them since.
+func (c *controller) showStatuses(read []domain.Status) {
+	if cached, ok := c.catalog.Cached(); ok {
+		read = cached
+	}
+	c.ws.setStatuses(read)
 }
 
 // complete reports whether a change carries what the protocol requires: the
@@ -45,27 +68,18 @@ func deletedItem(change domain.Change) (int64, bool) {
 	return id, err == nil
 }
 
-// apply updates the copy from the record a complete change carries and
-// returns what still has to be read. A change the view made itself carries a
-// record no newer than the one it holds, so it changes nothing.
+// apply updates the copy of lists and items from the record a complete
+// change carries and returns what still has to be read. A change the view
+// made itself carries a record no newer than the one it holds, so it
+// changes nothing.
 func (w *workspace) apply(change domain.Change) reloadPlan {
 	switch change.Entity {
-	case domain.EntityStatus:
-		w.applyStatusChange(change)
 	case domain.EntityList:
 		return w.applyListChange(change)
 	case domain.EntityItem:
 		return w.applyItemChange(change)
 	}
 	return reloadPlan{}
-}
-
-func (w *workspace) applyStatusChange(change domain.Change) {
-	if change.Op == domain.OpDeleted {
-		w.dropStatus(change.Ref)
-		return
-	}
-	w.putStatus(*change.Status)
 }
 
 func (w *workspace) applyListChange(change domain.Change) reloadPlan {

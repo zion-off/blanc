@@ -43,11 +43,13 @@ func everything() reloadPlan {
 	return reloadPlan{summaries: true, statuses: true, items: map[int64]bool{allShownLists: true}}
 }
 
-// loadRequest numbers each part of a reload, so an answer older than the
-// data already shown is dropped. A zero number means the part is not read.
+// loadRequest numbers the summaries and the lists a reload reads, so an
+// answer older than the data already shown is dropped. A zero number means
+// the part is not read. The statuses need no number: the view shows them
+// from the app's catalog, which keeps them current.
 type loadRequest struct {
 	summaries int
-	statuses  int
+	statuses  bool
 	lists     []listRead
 }
 

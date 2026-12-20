@@ -145,7 +145,7 @@ func TestLoader_ReloadsSummariesAndStatusesTogetherWithTheItems(t *testing.T) {
 	svc := be.services()
 	meeting := newRendezvous(3)
 	l := &loader{ctx: context.Background(), lists: meetingLists{svc.Lists, meeting}, items: meetingItems{svc.Items, meeting}, statuses: meetingStatuses{svc.Statuses, meeting}, live: newLiveSync(nil, discardLog()), log: discardLog()}
-	msg := l.load(loadRequest{summaries: 1, statuses: 1, lists: readsOf(1)})().(loadedMsg)
+	msg := l.load(loadRequest{summaries: 1, statuses: true, lists: readsOf(1)})().(loadedMsg)
 	if msg.err != nil || len(msg.summaries) != 1 || len(msg.statuses) == 0 || len(msg.items) != 1 {
 		t.Fatalf("msg = %+v", msg)
 	}

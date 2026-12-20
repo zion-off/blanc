@@ -454,6 +454,14 @@ func (a statusAdapter) Refresh(ctx context.Context) ([]domain.Status, error) { r
 
 func (a statusAdapter) Apply(domain.Change) {}
 
+// Cached answers like a catalog that has applied every change: with the
+// statuses the backend holds, without a request.
+func (a statusAdapter) Cached() ([]domain.Status, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.statuses), true
+}
+
 func (a statusAdapter) Add(_ context.Context, key, name string, category domain.Category) (domain.Status, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

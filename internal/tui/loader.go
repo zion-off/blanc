@@ -71,7 +71,7 @@ func (l *loader) load(req loadRequest) tea.Cmd {
 				return err
 			})
 		}
-		if req.statuses != 0 {
+		if req.statuses {
 			reads = append(reads, func(ctx context.Context) (err error) {
 				msg.statuses, err = l.statuses.Refresh(ctx)
 				return err
@@ -84,7 +84,7 @@ func (l *loader) load(req loadRequest) tea.Cmd {
 			})
 		}
 		msg.err = l.together(reads...)
-		attrs := []any{"summaries", req.summaries != 0, "statuses", req.statuses != 0, "lists", len(req.lists)}
+		attrs := []any{"summaries", req.summaries != 0, "statuses", req.statuses, "lists", len(req.lists)}
 		if msg.err != nil {
 			l.log.Error("reload failed", append(attrs, "error", msg.err)...)
 		} else {

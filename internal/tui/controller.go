@@ -19,11 +19,6 @@ type overlays struct {
 	editor  *inlineEditor
 }
 
-// changeSink takes every change of the store's feed.
-type changeSink interface {
-	Apply(change domain.Change)
-}
-
 type controller struct {
 	th    *theme
 	ws    *workspace
@@ -47,7 +42,7 @@ type controller struct {
 
 	digitAt time.Time
 
-	catalog changeSink
+	catalog statusCatalog
 	booted  bool
 
 	viewLists []int64

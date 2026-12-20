@@ -155,3 +155,57 @@ func TestReplica_AChangeWithoutItsRecordReadsEverythingAgain(t *testing.T) {
 		})
 	}
 }
+
+func TestStatuses_AStatusChangeShowsTheCatalogWithoutARead(t *testing.T) {
+	be := threeLists()
+	h := newHarness(t, be, nil)
+	review := domain.Status{Key: "review", Name: "Review", Category: domain.CategoryActive, Position: len(be.statuses)}
+	be.statuses = append(be.statuses, review)
+	be.calls = nil
+	h.send(changeMsg{change: domain.Change{Entity: domain.EntityStatus, Op: domain.OpCreated, Ref: review.Key, Status: &review}})
+	h.send(reloadTickMsg{})
+	if len(be.calls) != 0 {
+		t.Fatalf("calls = %v; the catalog already holds the status", be.calls)
+	}
+	h.keys("s")
+	h.requireText("Review")
+}
+
+// forgetfulStatuses is a status service whose catalog holds no statuses,
+// as after a resync.
+type forgetfulStatuses struct{ statusAdapter }
+
+func (forgetfulStatuses) Cached() ([]domain.Status, bool) { return nil, false }
+
+func TestStatuses_AStatusChangeReadsTheStatusesWhenTheCatalogHoldsNone(t *testing.T) {
+	be := threeLists()
+	svc := be.services()
+	svc.Statuses = forgetfulStatuses{statusAdapter{be}}
+	h := newHarnessOn(t, svc, harnessOpts{})
+	h.be = be
+	h.run(h.m.Init())
+	review := domain.Status{Key: "review", Name: "Review", Category: domain.CategoryActive, Position: len(be.statuses)}
+	be.statuses = append(be.statuses, review)
+	be.calls = nil
+	h.send(changeMsg{change: domain.Change{Entity: domain.EntityStatus, Op: domain.OpCreated, Ref: review.Key, Status: &review}})
+	h.send(reloadTickMsg{})
+	if want := []string{"statuses"}; !slices.Equal(be.calls, want) {
+		t.Fatalf("calls = %v, want %v", be.calls, want)
+	}
+	h.keys("s")
+	h.requireText("Review")
+}
+
+func TestStatuses_TheViewShowsTheStatusesOfTheAppCatalog(t *testing.T) {
+	h := newCheckedHarness(t, harnessOpts{})
+	review := domain.Status{Key: "review", Name: "Review", Category: domain.CategoryActive, Position: len(domain.BuiltinStatuses())}
+	h.send(changeMsg{change: domain.Change{Entity: domain.EntityStatus, Op: domain.OpCreated, Ref: review.Key, Status: &review}})
+	h.keys("s")
+	h.requireText("Review")
+	h.keys("esc")
+	h.send(changeMsg{change: domain.Change{Entity: domain.EntityStatus, Op: domain.OpDeleted, Ref: review.Key}})
+	h.keys("s")
+	if h.contains("Review") {
+		t.Fatalf("a deleted status still shows:\n%s", h.screen())
+	}
+}

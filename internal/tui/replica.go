@@ -8,14 +8,14 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-// replica is the data side of the workspace: the statuses, what the view
-// has learned of each record, and the guards that keep reads from undoing
-// newer edits. The rows of each list live on its card.
+// replica is the data side of the workspace: the statuses the app's
+// catalog holds, what the view has learned of each record, and the guards
+// that keep reads from undoing newer edits. The rows of each list live on
+// its card.
 type replica struct {
-	statuses    *statusBook
-	reads       loadGuard[[]domain.ListSummary]
-	statusReads loadGuard[[]domain.Status]
-	gone        tombstones
+	statuses *statusBook
+	reads    loadGuard[[]domain.ListSummary]
+	gone     tombstones
 	// newest is the updated_at of the newest record seen of each item.
 	newest map[int64]time.Time
 }
@@ -197,12 +197,9 @@ func (w *workspace) dropItem(listID, id int64) reloadPlan {
 	return w.needs(listID)
 }
 
-// putStored stores what a write stored: a status, the records it returned
-// and the items it deleted. It returns what still has to be read.
-func (w *workspace) putStored(status *domain.Status, written domain.ItemsWritten, deleted []domain.Item) reloadPlan {
-	if status != nil {
-		w.putStatus(*status)
-	}
+// putStored stores what a write stored: the records it returned and the
+// items it deleted. It returns what still has to be read.
+func (w *workspace) putStored(written domain.ItemsWritten, deleted []domain.Item) reloadPlan {
 	p := w.putWritten(written)
 	for _, it := range deleted {
 		p.merge(w.dropItem(it.ListID, it.ID))
@@ -238,36 +235,6 @@ func (w *workspace) putWritten(written domain.ItemsWritten) reloadPlan {
 func (w *workspace) setStatuses(statuses []domain.Status) {
 	w.statuses = newStatusBook(statuses)
 	w.recountAll()
-}
-
-// editStatuses changes the statuses. While a read of them is on its way,
-// the edit is replayed on its answer.
-func (w *workspace) editStatuses(edit func([]domain.Status) []domain.Status) {
-	w.statusReads.note(edit)
-	w.setStatuses(edit(w.statuses.list))
-}
-
-func (w *workspace) receiveStatuses(seq int, statuses []domain.Status) {
-	if statuses, ok := w.statusReads.receive(seq, statuses); ok {
-		w.setStatuses(statuses)
-	}
-}
-
-func (w *workspace) putStatus(s domain.Status) {
-	w.editStatuses(func(statuses []domain.Status) []domain.Status {
-		statuses = slices.DeleteFunc(slices.Clone(statuses), func(x domain.Status) bool { return x.Key == s.Key })
-		statuses = append(statuses, s)
-		slices.SortFunc(statuses, func(a, b domain.Status) int {
-			return cmp.Or(cmp.Compare(a.Position, b.Position), cmp.Compare(a.Key, b.Key))
-		})
-		return statuses
-	})
-}
-
-func (w *workspace) dropStatus(key string) {
-	w.editStatuses(func(statuses []domain.Status) []domain.Status {
-		return slices.DeleteFunc(slices.Clone(statuses), func(x domain.Status) bool { return x.Key == key })
-	})
 }
 
 // workspaceItems finds the records the view holds.
