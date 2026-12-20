@@ -5,7 +5,7 @@ section: stores
 order: 1
 ---
 
-# blanc store protocol (version 1)
+# blanc store protocol (version 2)
 
 blanc keeps its lists, items and statuses in a *store*. SQLite is built in. Any other store can be a separate program, written in any language, that speaks this protocol over standard input and output. blanc starts the program, sends it requests and reads its replies. Nothing has to be recompiled.
 
@@ -28,7 +28,7 @@ A project-level `.blanc/config.toml` cannot set any option of a backend that is 
 - Host to backend: standard input. Backend to host: standard output. **Write nothing else to standard output.**
 - Standard error is free-form. blanc forwards each line to its log at info level and keeps the last ten lines to explain a crash. It is never parsed.
 - The host sends requests and notifications. The backend sends responses and `changes.event` notifications. A request from the backend is ignored.
-- A notification (a message without an `id`) never gets a reply, not even an error. Ignore notifications you do not know without replying; that is what lets newer hosts talk to older backends.
+- A notification (a message without an `id`) never gets a reply, not even an error. Ignore notifications you do not know, without replying.
 - Requests may be sent concurrently (pipelined). A backend may answer in any order and should handle requests concurrently. Match replies by `id`.
 - `id` is an integer chosen by the host. Echo it exactly. A response whose request could not be parsed uses `"id": null`.
 
@@ -40,19 +40,30 @@ A project-level `.blanc/config.toml` cannot set any option of a backend that is 
 4. To stop, the host sends `shutdown`, closes the backend's standard input and waits up to 3 seconds. After that it kills the process. A backend should reply to `shutdown`, flush, and exit when standard input reaches end of file, whichever happens first.
 5. If the backend exits at any other time, blanc restarts it (see [Restarts and timeouts](#restarts-cancellation-and-timeouts)). Calls that cannot be recovered fail with `backend exited (exit status N): last output: ...`.
 
+### Protocol version
+
+This is version 2. The host sends `protocol_version: 2` in `initialize`, and a backend replies with the version it speaks. A backend that does not speak the requested version answers `initialize` with error `-32000`, kind `invalid` and a message such as `protocol version 1 is not supported; this store speaks version 2`. blanc shows that message and does not open the store. A reply with a different `protocol_version` fails the same way. There are no optional methods: a backend implements every method below.
+
 ## Types
 
-Timestamps are RFC 3339 strings in UTC with up to nanosecond precision (`2026-03-04T05:06:07.123456Z`). A backend must keep at least microsecond precision. Identifiers of lists and items are 64-bit integers assigned by the backend.
+Timestamps are RFC 3339 strings in UTC with up to nanosecond precision (`2026-03-04T05:06:07.123456Z`). A backend must keep at least microsecond precision. Identifiers of lists and items are 64-bit integers assigned by the backend; they are never `0`.
 
 ```text
 List        {id, name, assignee, archived, meta, created_by, updated_by, created_at, updated_at}
 ListSummary List fields plus {open, active, closed}      // item counts by status category
 Item        {id, list_id, title, notes, status, assignee, rank, meta, created_by, updated_by, created_at, updated_at}
+ItemInput   {title, notes, status, assignee, meta, created_by, updated_by, created_at, updated_at}
+ItemUpdate  {id, expected_updated_at, title, notes, status, assignee, meta, created_by, updated_by, updated_at, list_id?, placement?}
+Placement   {position, anchor_id?}                        // position: "top" | "bottom" | "before" | "after"
 Status      {key, name, category, builtin, position}      // category: "open" | "active" | "closed"
 Filter      {statuses?: [string], assignee?: string, text?: string}
-Change      {entity, op, list_id, ref}                    // entity: list|item|status, op: created|updated|deleted|resync
-Scope       {all_lists: bool, list_ids: [int]}
+ListScope   {list_ids: [int]} or {all_lists: true, include_archived?: bool}
+ListItems   {list_id, items: [Item]}
+Change      {entity, op, list_id, ref, previous_list_id?, list?, item?, status?}
+Scope       {all_lists: bool, list_ids: [int]}            // the scope of changes.watch
 ```
+
+A field marked `?` may be left out. `rank` is read-only: the backend picks it (see [Ranks](#ranks)) and a client never sends one.
 
 ## Methods
 
@@ -60,20 +71,20 @@ Scope       {all_lists: bool, list_ids: [int]}
 
 | Method | Params | Result |
 | --- | --- | --- |
-| `initialize` | `{protocol_version: 1, client: {name, version}, options: {string: string}, builtin_statuses: [Status]}` | `{protocol_version: 1, name, capabilities: {changes: bool}}` |
+| `initialize` | `{protocol_version: 2, client: {name, version}, options: {string: string}, builtin_statuses: [Status]}` | `{protocol_version: 2, name, capabilities: {changes: bool}}` |
 | `shutdown` | none | `null` |
 | `lists.create` | `{list}` (`id` is 0) | `{list}` with `id` assigned |
 | `lists.get` | `{id}` | `{list}` |
 | `lists.find_by_name` | `{name}` | `{list}` |
 | `lists.all` | none | `{lists: [List]}` |
 | `lists.summaries` | none | `{lists: [ListSummary]}` |
-| `lists.update` | `{list, expected_updated_at}` | `null` |
+| `lists.update` | `{list, expected_updated_at}` | `{list}` as stored |
 | `lists.delete` | `{id}` | `null` |
-| `items.create` | `{item}` (`id` is 0) | `{item}` with `id` assigned |
-| `items.get` | `{id}` | `{item}` |
-| `items.by_list` | `{list_id, filter}` | `{items: [Item]}` |
-| `items.update` | `{item, expected_updated_at}` | `null` |
-| `items.delete` | `{id}` | `null` |
+| `items.get` | `{ids: [int]}` | `{items: [Item]}` |
+| `items.by_lists` | `{scope: ListScope, filter?: Filter}` | `{lists: [ListItems]}` |
+| `items.create` | `{list_id, placement?: Placement, items: [ItemInput]}` | `{items: [Item], respaced: [Item]}` |
+| `items.update` | `{updates: [ItemUpdate]}` | `{items: [Item], respaced: [Item]}` |
+| `items.delete` | `{ids: [int]}` | `null` |
 | `statuses.create` | `{status}` | `{status}` as stored |
 | `statuses.get` | `{key}` | `{status}` |
 | `statuses.all` | none | `{statuses: [Status]}` |
@@ -84,19 +95,91 @@ Scope       {all_lists: bool, list_ids: [int]}
 | `changes.event` (backend to host notification) | `{subscription_id, change}` | none |
 | `$/cancel` (host to backend notification) | `{id}` | none |
 
-### What a backend must guarantee
+### Reading items
+
+`items.get` returns the items whose ids it was given, in the order each id first appears. An id that names no item is left out, without an error, and an id given twice returns its item once. An empty `ids` is `invalid`.
+
+`items.by_lists` returns the items of several lists at once:
+
+- With `{"list_ids": [...]}` it returns one entry per distinct id, in the order each id first appears. An id that names no list gets an entry with no items, never `not_found`. Archived lists are returned like any other.
+- With `{"all_lists": true}` it returns one entry for every list that is not archived, ordered by list id, including lists with no items. With `"include_archived": true` archived lists are included too.
+- A scope with `all_lists: true` and a non-empty `list_ids`, or with neither, is `invalid`. An empty `list_ids` is the same as leaving it out, and so is `all_lists: false`. `include_archived` has no effect with `list_ids`.
+- Within an entry, items are ordered by `(rank, id)` and only items that match `filter` are returned; an entry whose items all fail the filter is still returned, with no items.
+
+The protocol sets no limit on the number of ids in `items.get`, `items.by_lists` and the batch writes. A backend that cannot serve a request because of a limit of its own, such as the size of a request or of a transaction, answers `invalid` with a message that names the limit. A backend backed by SQL should not bind one parameter per id, because many databases cap the number of parameters. Pass the ids as one JSON array instead, for example `WHERE list_id IN (SELECT value FROM json_each(?))` in SQLite.
+
+### Writing items
+
+`items.create`, `items.update` and `items.delete` take a batch of entries. Each batch is **all or nothing**: the backend applies it in one transaction, and if anything fails, nothing is applied (see [Errors](#errors)). The backend works in two steps:
+
+1. It checks the request as a whole. The request is `invalid` when the batch is empty, when one item id appears twice in an `items.update` or `items.delete`, when an entry of `items.update` has no `expected_updated_at`, or when a placement fits no list: an unknown position, `before` or `after` without an anchor, `top` or `bottom` with one, or an item that is its own anchor. The error names the first entry that fails a check, so for a repeated id it names the second of the two. A placement of `items.create`, and an empty batch, belong to the whole request and name no entry.
+2. It applies the entries in order, each one on the state the entries before it left. The request fails with the error of the first entry that fails, such as an unknown item, an unknown status, an anchor that is not in the target list, or a stale `expected_updated_at`.
+
+A request that fails both steps therefore names an entry that fails step 1, even when an earlier entry would have failed step 2.
+
+The `expected_updated_at` of an entry is checked against the item as it stood before the batch. A change that an earlier entry of the same batch made to the item, such as respacing it (see [Ranks](#ranks)), is not a concurrent change. An item's `updated_at` never goes backwards, even within a batch: when an entry writes an item that an earlier entry of the same batch respaced, the stored `updated_at` is the later of the entry's `updated_at` and the respaced `updated_at` plus one microsecond.
+
+**`items.create`** adds the items of `items` to the list `list_id`, in the given order, at `placement` (`bottom` when left out). The new items sit next to each other in that order, with nothing between them. The backend assigns each item its `id` and `rank` and stores the other fields as given. The result has the new items in the given order.
+
+**`items.update`** changes existing items. Each `ItemUpdate` names an item by `id` and carries `expected_updated_at` (see [Stale writes](#what-a-backend-must-guarantee)) and the item's fields `title`, `notes`, `status`, `assignee`, `meta`, `created_by`, `updated_by` and `updated_at`. These replace the stored values, so an update carries every one of them, changed or not. `created_at` never changes. An update also moves the item:
+
+- `placement` without `list_id`, or with the item's own `list_id`, moves the item within its list.
+- `list_id` naming another list moves the item to that list, at `placement`, or to the bottom when `placement` is left out.
+- Without `placement` and without a new `list_id`, the item keeps its rank.
+
+The result has the stored items, in the order of `updates`.
+
+The result of `items.create` and `items.update` has one item for each entry, and the result of `items.by_lists` one entry for each distinct list id asked for. blanc reports a reply that has fewer as a backend error.
+
+**`items.delete`** deletes the items with the given ids. An id that names no item is `not_found`.
+
+Both `items.create` and `items.update` also return `respaced`: the items that were already in a list and whose rank the backend changed to make room (see [Ranks](#ranks)), each once. It is `[]` when there were none, which is almost always. `items` and `respaced` both hold each record as it stands when the batch commits, so an item that one entry writes and another respaces is in both, with the same record.
+
+## Ranks
+
+The items of a list are kept in a manual order. Each item has a `rank`, and a list is ordered by `(rank, id)`. The backend owns the ranks: a client says where an item goes with a `Placement`, and the backend works out the rank.
+
+A `Placement` is `{"position": "top"}`, `{"position": "bottom"}`, `{"position": "before", "anchor_id": ID}` or `{"position": "after", "anchor_id": ID}`. `before` and `after` need `anchor_id`, the id of another item of the target list; `top` and `bottom` take none. Since ids are never 0, `anchor_id: 0` is the same as leaving it out. Anything else is `invalid`: an unknown position, a missing anchor, an anchor on `top` or `bottom`, an anchor that is not in the target list, and the item being moved as its own anchor.
+
+### The algorithm
+
+Every backend picks ranks the same way, with the reference algorithm in blanc's [`internal/rank`](https://github.com/zion-off/blanc/tree/main/internal/rank) package. A backend in another language ports it and checks the port against the test vectors in [`internal/rank/testdata/vectors.json`](https://github.com/zion-off/blanc/blob/main/internal/rank/testdata/vectors.json). The README next to the file describes its format. A port that passes every vector picks the same ranks as blanc's own stores.
+
+The package has three functions:
+
+- `Between(lower, upper)` returns a key that sorts strictly between two keys, `""` meaning no bound on that side.
+- `Spread(lower, upper, n)` returns `n` keys in increasing order strictly between two keys.
+- `Place(siblings, placement, n)` returns the ranks for `n` items put into a list, and any ranks it had to change.
+
+To place items, the backend does this inside the transaction of the write:
+
+1. Read the items of the target list in `(rank, id)` order, leaving out the item being moved, if any. These are the siblings.
+2. Call `Place(siblings, placement, n)`, where `n` is the number of items placed: the length of `items` for `items.create`, and 1 for an entry of `items.update`.
+3. Store the returned ranks on the placed items, in order.
+4. Store each returned rewrite (an id and a new rank) on that sibling. This happens only when the items on both sides of the place share a rank: `Place` then gives the run of items with that rank distinct ranks in their current order, so the list keeps its order. A rewritten item gets the new rank and an `updated_at` one microsecond later than the larger of its stored `updated_at` and the `updated_at` of the entry that placed the items (the first item of `items` for `items.create`). Its other fields, `updated_by` included, stay as they are. Report it in `respaced` and as an `item` `updated` change. An item is respaced at most once per batch: a respaced run gets distinct ranks, and no later placement in the batch can tie them again.
+
+`Place` fails when the anchor is missing or the placement is invalid; answer those with `invalid`. It also fails when a rank it reads is not a valid key, or the siblings are out of order; answer those with `internal`. `Place` reads only the ranks on either side of the place, or on either side of a tied run across the place, and it replaces the tied ranks themselves. So a corrupt rank inside such a tie gets a fresh one, a corrupt rank elsewhere in the list does not matter, and moving a corrupt item elsewhere gives it a valid rank. A backend never stores `""` as a rank; `Place` would read it as an open end.
+
+Two writes to the same list must not both read the siblings before either of them writes its ranks, or they can pick the same rank. Use a transaction that rules this out, such as a serializable one, or a lock on the list. Ties can still come from data written some other way; `Place` breaks them when an item goes next to one.
+
+### Keys
+
+A rank is a string over the characters `0-9A-Za-z`, compared **bytewise**: binary or `C` collation, not locale or case-insensitive collation. With a bytewise comparison `Zz` sorts before `a0`. In PostgreSQL use `COLLATE "C"`; in MySQL use `utf8mb4_bin`. A key has an integer part and an optional fraction. The first character gives the length of the integer part: `a` to `z` mean 2 to 27 characters, and `Z` down to `A` mean 2 to 27 characters for keys below `a0`. The fraction never ends in `0`. `A00000000000000000000000000` is reserved and is never a key. The first item of an empty list gets `a0`, the next one at the bottom `a1`, and so on.
+
+## What a backend must guarantee
 
 These rules are what blanc's services assume. They are checked by the contract suite (see below).
 
-- **Ordering of items.** `items.by_list` returns items ordered by `(rank, id)`. `rank` is a string compared **bytewise** (binary or `C` collation, not locale or case-insensitive collation). Ranks use the characters `0-9A-Za-z`; with a bytewise comparison `Zz` sorts before `a0`. In PostgreSQL use `COLLATE "C"`; in MySQL use `utf8mb4_bin`. Store the rank exactly as given.
 - **Case-insensitive** means Unicode simple case folding, the comparison of Go's `strings.EqualFold`: each character also matches the other members of its case-folding group, so `Work` and `work`, `Über` and `über`, and `σ`, `ς` and `Σ` are equal, while `ß` and `SS` are not. SQLite's `NOCASE` collation and `LIKE` fold only ASCII letters, so they are not enough.
-- **Lists.** `name` is unique **case-insensitively**: `Work` and `work`, or `Über` and `über`, conflict (`already_exists`, also on `lists.update`). `lists.find_by_name` matches case-insensitively. `lists.all` and `lists.summaries` are ordered by `id`. `lists.update` stores `archived` and `lists.get`, `lists.all` and `lists.summaries` return it; archived lists are still returned by `lists.all` and `lists.summaries`, and the front ends decide what to show. `lists.delete` also deletes the list's items. `lists.update` replaces `meta` and `updated_by`, and never changes `created_by` or `created_at`.
+- **Lists.** `name` is unique **case-insensitively**: `Work` and `work`, or `Über` and `über`, conflict (`already_exists`, also on `lists.update`). `lists.find_by_name` matches case-insensitively. `lists.all` and `lists.summaries` are ordered by `id`. `lists.update` stores `archived` and `lists.get`, `lists.all` and `lists.summaries` return it; archived lists are still returned by `lists.all` and `lists.summaries`, and the front ends decide what to show. `lists.update` replaces `name`, `assignee`, `archived`, `meta`, `updated_by` and `updated_at`, never changes `created_by` or `created_at`, and returns the list as stored. `lists.delete` also deletes the list's items.
 - **Summaries.** `lists.summaries` returns every list, including empty ones, with `open`, `active` and `closed` set to the number of its items whose status has that category.
-- **Items.** `items.create` fails with `invalid` if the list or the status does not exist. `items.update` fails with `not_found` for an unknown id and `invalid` for an unknown status, and replaces `list_id`, `title`, `notes`, `status`, `assignee`, `rank`, `meta`, `created_by`, `updated_by` and `updated_at` (it never changes `created_at`). `created_by` changes when `blanc item edit --created-by` reassigns the creator of an item, so a backend must store the `created_by` it receives. A changed `list_id` moves the item to another list and fails with `invalid` if that list does not exist; the backend must then report an `item` `updated` change for both the old and the new list, so subscribers of either list reload. `filter.statuses` matches any of the given status keys; `filter.assignee` matches case-insensitively; `filter.text` matches items whose title or notes contain the text as a substring, ignoring case; an absent filter matches everything.
-- **Authorship and metadata.** `created_by` and `updated_by` are non-empty single-line strings and `meta` is an object of string keys to string values; `meta` is always an object, `{}` when empty, never `null`. A store keeps whatever the create request sends and returns it from every read, including `lists.summaries`. blanc has already validated the values (lengths, characters, at most 32 keys), and a store may check them again. The host merges a change to one metadata key with the stored record before it writes, so a store only ever replaces the whole `meta` object. A store returns `user` for both authors and `{}` for `meta` on records it already had before these fields existed, and never returns an empty author.
-- **Stale writes.** `lists.update` and `items.update` carry `expected_updated_at`, the `updated_at` the host read before it changed the record. The field is required; a request without it fails with `invalid`. The backend checks and writes in one atomic step: it replaces the record only if the stored `updated_at` still equals `expected_updated_at` (compared at microsecond precision). Otherwise it changes nothing and fails with `conflict` when the record exists, or `not_found` when it does not. blanc then reads the record again and reapplies its change once. The `updated_at` blanc sends always moves forward by at least one microsecond, so every write changes the value a later write is checked against.
-- **Statuses.** `statuses.create` ignores `builtin` and `position`: the stored status has `builtin: false` and `position` one greater than the highest existing position. A duplicate `key` is `already_exists`. `statuses.all` is ordered by `(position, key)`. `statuses.delete` fails with `in_use` while any item has the status, and with `not_found` for an unknown key.
-- **Built-in statuses.** On `initialize`, make sure every status in `builtin_statuses` exists (insert missing ones with `builtin: true` and the given `position`; leave existing ones alone). Doing this on every start must be safe when several blanc processes start at once. The contract suite checks starts against a store that already has them, not several first starts of a new one.
+- **Items.** `items.create` fails with `invalid` if the list or the status of an item does not exist. An entry of `items.update` fails with `not_found` for an unknown id, and with `invalid` for an unknown status or a `list_id` that names no list. `created_by` changes when `blanc item edit --created-by` reassigns the creator of an item, so a backend must store the `created_by` it receives.
+- **Filters.** `filter.statuses` matches any of the given status keys. `filter.assignee` matches items whose assignee equals it, ignoring case. `filter.text` matches items whose title or notes contain the text as a substring, ignoring case. An absent filter, or an absent field of it, matches everything.
+- **Authorship and metadata.** `created_by` and `updated_by` are non-empty single-line strings and `meta` is an object of string keys to string values; `meta` is always an object, `{}` when empty, never `null`. A store keeps whatever the write sends and returns it from every read, including `lists.summaries`. blanc has already validated the values (lengths, characters, at most 32 keys), and a store may check them again. The host merges a change to one metadata key with the stored record before it writes, so a store only ever replaces the whole `meta` object. A store returns `user` for both authors and `{}` for `meta` on records it already had before these fields existed, and never returns an empty author.
+- **Stale writes.** `lists.update` and every entry of `items.update` carry `expected_updated_at`, the `updated_at` the host read before it changed the record. The field is required; a request or entry without it fails with `invalid`. The backend checks and writes in one atomic step: it replaces the record only if the stored `updated_at` still equals `expected_updated_at` (compared at microsecond precision). Otherwise it changes nothing and fails with `conflict` when the record exists, or `not_found` when it does not. `conflict` means only that: a backend never answers `conflict` because other writers are busy, but waits or retries until it can write. blanc then reads the record again and reapplies its change once. The `updated_at` blanc sends always moves forward by at least one microsecond, so every write changes the value a later write is checked against. `lists.delete` and `items.delete` carry no `expected_updated_at`.
+- **Statuses.** `statuses.create` ignores `builtin` and `position`: the stored status has `builtin: false` and `position` one greater than the highest existing position, and the result is the status as stored. A duplicate `key` is `already_exists`. `statuses.all` is ordered by `(position, key)`. `statuses.delete` fails with `in_use` while any item has the status, and with `not_found` for an unknown key.
+- **Built-in statuses.** `builtin_statuses` in `initialize` is the list of built-in statuses; a backend has no list of its own. On `initialize`, make sure every status in it exists: insert missing ones with `builtin: true` and the given `position`, and leave existing ones alone. Doing this on every start must be safe when several blanc processes start at once. The contract suite checks starts against a store that already has them, not several first starts of a new one.
+- **Ranks.** Follow [Ranks](#ranks).
 - **Errors.** Use the error kinds below so blanc can react to them.
 
 ## Errors
@@ -107,10 +190,16 @@ A failed request gets a JSON-RPC `error`. Domain failures use code `-32000` and 
 | --- | --- |
 | `not_found` | the list, item, status or subscription does not exist |
 | `already_exists` | a unique name or key is taken |
-| `invalid` | the request is understood but not acceptable (unknown status, unknown list, bad value) |
+| `invalid` | the request is understood but not acceptable (unknown status, unknown list, bad placement, bad value, a request beyond a limit of the backend) |
 | `in_use` | the entity cannot be removed because something refers to it |
-| `conflict` | `lists.update` or `items.update` was sent with an `expected_updated_at` that no longer matches, because the record changed since the host read it |
+| `conflict` | `lists.update` or an entry of `items.update` was sent with an `expected_updated_at` that no longer matches, because the record changed since the host read it; never for a busy store |
 | `internal` | anything else (I/O failure, bug); blanc reports it as a backend error |
+
+When an entry of `items.create`, `items.update` or `items.delete` fails, `data` also says which: `index` is its position in the batch, counted from 0, and `id` is the item it names (left out for `items.create`, whose entries have no id). A failure that belongs to the whole request, such as an unknown `list_id` or a bad `placement` in `items.create`, or an empty batch, has neither.
+
+```json
+{"code": -32000, "message": "item 12 changed since it was read", "data": {"kind": "conflict", "index": 1, "id": 12}}
+```
 
 Protocol faults use the standard codes: `-32700` parse error (reply with `"id": null`), `-32600` invalid request (for example a second `initialize`), `-32601` method not found, `-32602` invalid params, and `-32002` not initialized. `-32800` means the request was cancelled (see below).
 
@@ -125,7 +214,7 @@ When the backend process exits without being asked to (a crash, a kill, running 
 What callers see:
 
 - A request that was **in flight** when the backend died fails with an error that wraps `ErrBackendRestarted` ("backend restarted while lists.create was in flight, so it may or may not have been applied"). blanc never repeats such a mutation by itself, because it cannot know whether the backend applied it before dying.
-- Read requests (`*.get`, `lists.find_by_name`, `*.all`, `lists.summaries`, `items.by_list`) are repeated once, transparently, after the restart.
+- Read requests (`lists.get`, `lists.find_by_name`, `lists.all`, `lists.summaries`, `items.get`, `items.by_lists`, `statuses.get`, `statuses.all`) are repeated once, transparently, after the restart.
 - Requests made **while** the backend is restarting wait for it, for as long as their own deadline allows.
 - Change subscriptions are set up again with their last `scope`, and each subscriber gets a `resync` change so it reloads.
 - After the last attempt fails, every request fails at once with the permanent `backend exited` error and subscriptions close.
@@ -143,41 +232,87 @@ When a caller gives up on a request (its context ends or the request times out) 
 
 ## Change feed
 
-Backends that can report changes set `capabilities.changes` to `true`. blanc uses the feed so a running TUI updates when another process changes the data.
+Backends that can report changes set `capabilities.changes` to `true`. blanc uses the feed so a running interactive view updates when another process changes the data.
 
 1. The host sends `changes.subscribe` with a `subscription_id` it chose (so no event can arrive before the host knows the id). Duplicate ids are `already_exists`.
 2. The backend sends one `changes.event` notification for each change committed **after** the subscription started, in commit order.
-3. The host sends `changes.watch` with a `scope` at any time. Apply watches one at a time, in the order they arrive: each replaces the previous scope, so applying two out of order leaves the older scope in force. The scope decides which **item** events are delivered: those with `list_id` in `scope.list_ids`, or all of them when `scope.all_lists` is true. A new subscription starts with an empty scope. Events about lists and statuses are always delivered. Filter on the backend; that is the point of the scope on a remote store.
+3. The host sends `changes.watch` with a `scope` at any time. Apply watches one at a time, in the order they arrive: each replaces the previous scope, so applying two out of order leaves the older scope in force. A watch takes effect before the backend serves any request the host sends after it on the same connection, so a client that watches and then reads misses no change made in between. The scope decides which **item** events are delivered: those whose `list_id` or `previous_list_id` is in `scope.list_ids`, or all of them when `scope.all_lists` is true. A new subscription starts with an empty scope. Events about lists and statuses are always delivered. Filter on the backend; that is the point of the scope on a remote store.
 4. `changes.unsubscribe` ends the subscription.
 
-A `Change` has `entity` (`list`, `item` or `status`), `op` (`created`, `updated` or `deleted`), `list_id` (the list concerned; `0` for statuses) and `ref` (the id as a decimal string, or the status key). Changes made by the subscribing blanc itself are delivered too. A backend that dropped events (for example after an overflow) sends `{"op": "resync"}` with the other fields empty; blanc then reloads everything.
+A `Change` has:
+
+| Field | Value |
+| --- | --- |
+| `entity` | `list`, `item` or `status` |
+| `op` | `created`, `updated`, `deleted` or `resync` |
+| `list_id` | the list concerned: the item's list, or the list itself; `0` for statuses |
+| `ref` | the id as a decimal string, or the status key |
+| `list`, `item`, `status` | for `created` and `updated`, the record as stored right after the change, under the field named by `entity` |
+| `previous_list_id` | for an item moved to another list, the list it left |
+
+A `deleted` change carries only `entity`, `op`, `list_id` and `ref`. Each record carries its `updated_at`, and a record's `updated_at` never goes backwards, so a client may treat a record whose `updated_at` is not newer than the copy it holds as not news.
+
+Every record a write creates, changes or deletes gets its own change: a batch of three items is three changes, and an item respaced by a placement (see [Ranks](#ranks)) is an `updated` change too. A move to another list is one `updated` change, with `list_id` set to the new list and `previous_list_id` to the old one, delivered to a subscriber that watches either list. `lists.delete` reports the list as `deleted`; a backend may also report each of its items as `deleted`, and a client treats a deleted list as gone with its items either way. Changes made by the subscribing blanc itself are delivered too.
+
+The changes of a batch arrive after it commits, with no set order between the changes of different records. The changes of one record always arrive in the order they were committed.
+
+A backend that dropped events (for example after an overflow, or when a subscriber fell too far behind) sends `{"op": "resync"}` with the other fields empty; blanc then reloads everything.
+
+```json
+{"entity": "item", "op": "updated", "list_id": 2, "ref": "7", "previous_list_id": 1, "item": {"id": 7, "list_id": 2, "title": "Write the report", "notes": "", "status": "todo", "assignee": "", "rank": "a3", "meta": {}, "created_by": "user", "updated_by": "user", "created_at": "2026-03-04T05:06:08Z", "updated_at": "2026-03-04T05:09:00Z"}}
+{"entity": "item", "op": "deleted", "list_id": 2, "ref": "7"}
+{"entity": "status", "op": "created", "list_id": 0, "ref": "review", "status": {"key": "review", "name": "Review", "category": "active", "builtin": false, "position": 5}}
+{"entity": "", "op": "resync", "list_id": 0, "ref": ""}
+```
 
 ## Example session
 
+The host starts a store, creates a list with two items and adds a third between them. A second process is subscribed to the list. Then the host moves the third item to the top and sends a batch that fails because one item changed in the meantime, so nothing in that batch is applied.
+
 ```text
-→ {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":1,"client":{"name":"blanc","version":"1.0.0"},"options":{"dsn":"postgres://..."},"builtin_statuses":[{"key":"todo","name":"To do","category":"open","builtin":true,"position":0}]}}
-← {"jsonrpc":"2.0","id":1,"result":{"protocol_version":1,"name":"postgres","capabilities":{"changes":true}}}
-→ {"jsonrpc":"2.0","id":2,"method":"lists.create","params":{"list":{"id":0,"name":"Work","assignee":"","archived":false,"created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
-← {"jsonrpc":"2.0","id":2,"result":{"list":{"id":1,"name":"Work","assignee":"","archived":false,"created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
-→ {"jsonrpc":"2.0","id":3,"method":"lists.get","params":{"id":99}}
-← {"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"list \"99\" not found","data":{"kind":"not_found"}}}
-→ {"jsonrpc":"2.0","id":4,"method":"changes.subscribe","params":{"subscription_id":"sub-1"}}
-← {"jsonrpc":"2.0","id":4,"result":{"subscription_id":"sub-1"}}
-→ {"jsonrpc":"2.0","method":"changes.watch","params":{"subscription_id":"sub-1","scope":{"all_lists":false,"list_ids":[1]}}}
-← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"item","op":"created","list_id":1,"ref":"7"}}}
-→ {"jsonrpc":"2.0","id":5,"method":"shutdown"}
-← {"jsonrpc":"2.0","id":5,"result":null}
+→ {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":2,"client":{"name":"blanc","version":"1.0.0"},"options":{"dsn":"postgres://..."},"builtin_statuses":[{"key":"todo","name":"To do","category":"open","builtin":true,"position":0}]}}
+← {"jsonrpc":"2.0","id":1,"result":{"protocol_version":2,"name":"postgres","capabilities":{"changes":true}}}
+→ {"jsonrpc":"2.0","id":2,"method":"lists.create","params":{"list":{"id":0,"name":"Work","assignee":"","archived":false,"meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
+← {"jsonrpc":"2.0","id":2,"result":{"list":{"id":1,"name":"Work","assignee":"","archived":false,"meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
+→ {"jsonrpc":"2.0","id":3,"method":"items.create","params":{"list_id":1,"placement":{"position":"bottom"},"items":[{"title":"Draft","notes":"","status":"todo","assignee":"","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"},{"title":"Review","notes":"","status":"todo","assignee":"","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"}]}}
+← {"jsonrpc":"2.0","id":3,"result":{"items":[{"id":1,"list_id":1,"title":"Draft","notes":"","status":"todo","assignee":"","rank":"a0","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"},{"id":2,"list_id":1,"title":"Review","notes":"","status":"todo","assignee":"","rank":"a1","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"}],"respaced":[]}}
+→ {"jsonrpc":"2.0","id":4,"method":"items.create","params":{"list_id":1,"placement":{"position":"after","anchor_id":1},"items":[{"title":"Edit","notes":"","status":"todo","assignee":"","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:09Z","updated_at":"2026-03-04T05:06:09Z"}]}}
+← {"jsonrpc":"2.0","id":4,"result":{"items":[{"id":3,"list_id":1,"title":"Edit","notes":"","status":"todo","assignee":"","rank":"a0V","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:09Z","updated_at":"2026-03-04T05:06:09Z"}],"respaced":[]}}
+→ {"jsonrpc":"2.0","id":5,"method":"items.by_lists","params":{"scope":{"list_ids":[1,99]},"filter":{}}}
+← {"jsonrpc":"2.0","id":5,"result":{"lists":[{"list_id":1,"items":[{"id":1,"list_id":1,"title":"Draft","notes":"","status":"todo","assignee":"","rank":"a0","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"},{"id":3,"list_id":1,"title":"Edit","notes":"","status":"todo","assignee":"","rank":"a0V","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:09Z","updated_at":"2026-03-04T05:06:09Z"},{"id":2,"list_id":1,"title":"Review","notes":"","status":"todo","assignee":"","rank":"a1","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"}]},{"list_id":99,"items":[]}]}}
+→ {"jsonrpc":"2.0","id":6,"method":"items.update","params":{"updates":[{"id":3,"expected_updated_at":"2026-03-04T05:06:09Z","title":"Edit","notes":"","status":"todo","assignee":"","meta":{},"created_by":"user","updated_by":"user","updated_at":"2026-03-04T05:06:10Z","placement":{"position":"top"}}]}}
+← {"jsonrpc":"2.0","id":6,"result":{"items":[{"id":3,"list_id":1,"title":"Edit","notes":"","status":"todo","assignee":"","rank":"Zz","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:09Z","updated_at":"2026-03-04T05:06:10Z"}],"respaced":[]}}
+→ {"jsonrpc":"2.0","id":7,"method":"items.update","params":{"updates":[{"id":1,"expected_updated_at":"2026-03-04T05:06:08Z","title":"Draft","notes":"","status":"done","assignee":"","meta":{},"created_by":"user","updated_by":"user","updated_at":"2026-03-04T05:06:11Z"},{"id":2,"expected_updated_at":"2026-03-04T05:06:00Z","title":"Review","notes":"","status":"done","assignee":"","meta":{},"created_by":"user","updated_by":"user","updated_at":"2026-03-04T05:06:11Z"}]}}
+← {"jsonrpc":"2.0","id":7,"error":{"code":-32000,"message":"item 2 changed since it was read","data":{"kind":"conflict","index":1,"id":2}}}
+→ {"jsonrpc":"2.0","id":8,"method":"items.get","params":{"ids":[2,42]}}
+← {"jsonrpc":"2.0","id":8,"result":{"items":[{"id":2,"list_id":1,"title":"Review","notes":"","status":"todo","assignee":"","rank":"a1","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"}]}}
+→ {"jsonrpc":"2.0","id":9,"method":"items.delete","params":{"ids":[2]}}
+← {"jsonrpc":"2.0","id":9,"result":null}
+→ {"jsonrpc":"2.0","id":10,"method":"shutdown"}
+← {"jsonrpc":"2.0","id":10,"result":null}
+```
+
+Item 1 is still `todo` after request 7, because the batch failed as a whole. Meanwhile a second process, which subscribed before request 2 and watches list 1 (`changes.watch` with `{"all_lists":false,"list_ids":[1]}`), receives one event for each change, each with the record as stored:
+
+```text
+← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"list","op":"created","list_id":1,"ref":"1","list":{"id":1,"name":"Work","assignee":"","archived":false,"meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}}
+← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"item","op":"created","list_id":1,"ref":"1","item":{"id":1,"list_id":1,"title":"Draft","notes":"","status":"todo","assignee":"","rank":"a0","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"}}}}
+← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"item","op":"created","list_id":1,"ref":"2","item":{"id":2,"list_id":1,"title":"Review","notes":"","status":"todo","assignee":"","rank":"a1","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"}}}}
+← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"item","op":"created","list_id":1,"ref":"3","item":{"id":3,"list_id":1,"title":"Edit","notes":"","status":"todo","assignee":"","rank":"a0V","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:09Z","updated_at":"2026-03-04T05:06:09Z"}}}}
+← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"item","op":"updated","list_id":1,"ref":"3","item":{"id":3,"list_id":1,"title":"Edit","notes":"","status":"todo","assignee":"","rank":"Zz","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:09Z","updated_at":"2026-03-04T05:06:10Z"}}}}
+← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"item","op":"deleted","list_id":1,"ref":"2"}}}
 ```
 
 ## Minimal Python 3 backend (sketch)
 
-A backend without a change feed reports `"changes": false`; blanc then runs without live updates. This sketch keeps everything in memory and implements only a few `lists.*` methods to show the shape. It has no items, so its summaries count zero. It is not complete and is not tested by this repository.
+A backend without a change feed reports `"changes": false`; blanc then runs without live updates. This sketch keeps everything in memory and implements only a few `lists.*` methods and `items.by_lists` to show the shape. It has no items, so its summaries count zero and every list it returns from `items.by_lists` is empty. It is not complete and is not tested by this repository.
 
 ```python
 #!/usr/bin/env python3
 import json
 import sys
 
+PROTOCOL_VERSION = 2
 lists = {}
 next_id = 1
 INITIALIZED = False
@@ -212,11 +347,25 @@ def lists_summaries(_):
     return {"lists": [dict(lists[i], open=0, active=0, closed=0) for i in sorted(lists)]}
 
 
+def items_by_lists(p):
+    scope = p.get("scope") or {}
+    if scope.get("all_lists") and scope.get("list_ids"):
+        raise RpcError("invalid", "a scope takes list_ids or all_lists, not both")
+    if scope.get("all_lists"):
+        ids = [i for i in sorted(lists) if scope.get("include_archived") or not lists[i]["archived"]]
+    elif scope.get("list_ids"):
+        ids = list(dict.fromkeys(scope["list_ids"]))
+    else:
+        raise RpcError("invalid", "a scope needs list_ids or all_lists")
+    return {"lists": [{"list_id": i, "items": []} for i in ids]}
+
+
 HANDLERS = {
     "lists.create": lists_create,
     "lists.get": lists_get,
     "lists.all": lists_all,
     "lists.summaries": lists_summaries,
+    "items.by_lists": items_by_lists,
 }
 
 
@@ -230,14 +379,23 @@ def reply(msg_id, result=None, error=None):
     sys.stdout.flush()
 
 
-def main():
+def initialize(msg_id, params):
     global INITIALIZED
+    version = params.get("protocol_version")
+    if version != PROTOCOL_VERSION:
+        message = "protocol version %s is not supported; this store speaks version %d" % (version, PROTOCOL_VERSION)
+        reply(msg_id, error={"code": -32000, "message": message, "data": {"kind": "invalid"}})
+        return
+    INITIALIZED = True
+    reply(msg_id, {"protocol_version": PROTOCOL_VERSION, "name": "python-memory", "capabilities": {"changes": False}})
+
+
+def main():
     for line in sys.stdin:
         msg = json.loads(line)
         method, msg_id = msg.get("method"), msg.get("id")
         if method == "initialize":
-            INITIALIZED = True
-            reply(msg_id, {"protocol_version": 1, "name": "python-memory", "capabilities": {"changes": False}})
+            initialize(msg_id, msg.get("params") or {})
         elif not INITIALIZED:
             if msg_id is not None:
                 reply(msg_id, error={"code": -32002, "message": "initialize must be called first"})
@@ -292,5 +450,5 @@ A backend in this repository can also call `storetest.Run` from its own `go test
 Without the tool, a quick smoke test is one line:
 
 ```sh
-printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":1,"options":{},"builtin_statuses":[]}}' | ./blanc-store-yours
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":2,"options":{},"builtin_statuses":[]}}' | ./blanc-store-yours
 ```
