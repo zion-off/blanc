@@ -2,9 +2,11 @@ package tui
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
@@ -128,6 +130,41 @@ func TestItemForm_TabWithoutAHighlightedSuggestionKeepsTheTypedText(t *testing.T
 	}
 }
 
+func TestItemForm_TheMenuPushesTheFieldsAndButtonsDownAndTheDialogGrows(t *testing.T) {
+	m, _ := itemForm(testSuggestions)
+	closed, closedHeight := m.layout(), lineCount(m.view())
+	pressForm(m, "tab")
+	open, openHeight := m.layout(), lineCount(m.view())
+	if closed.menuRows != 0 || open.menuRows == 0 {
+		t.Fatalf("menu rows = %d closed, %d open", closed.menuRows, open.menuRows)
+	}
+	if open.status != closed.status+open.menuRows || open.notesFirst != closed.notesFirst+open.menuRows || open.buttons != closed.buttons+open.menuRows {
+		t.Errorf("status %d, notes %d, buttons %d with the menu open; want each %d rows below %d, %d, %d", open.status, open.notesFirst, open.buttons, open.menuRows, closed.status, closed.notesFirst, closed.buttons)
+	}
+	if openHeight != closedHeight+open.menuRows {
+		t.Errorf("height = %d with the menu open, want %d", openHeight, closedHeight+open.menuRows)
+	}
+}
+
+func TestItemForm_NothingIsReservedBelowTheNotesWhileTheMenuIsClosed(t *testing.T) {
+	m, _ := itemForm(testSuggestions)
+	lay := m.layout()
+	want := itemFormNotesTop + 2*inputFieldPadRows + m.notesRows + 2
+	if lay.buttons != want {
+		t.Fatalf("buttons at row %d, want %d: the hint line must follow the notes directly", lay.buttons, want)
+	}
+}
+
+func TestItemForm_EveryFieldIsPaddedAboveAndBelow(t *testing.T) {
+	m, _ := itemForm(nil)
+	rows := splitLines(ansi.Strip(m.view()))
+	for _, top := range []int{itemFormTitleTop, itemFormAssigneeTop, itemFormStatusTop, itemFormNotesTop} {
+		if !strings.Contains(rows[top+boxInsetY], lowerHalfBlock) {
+			t.Errorf("row %d does not open a field with a lower half block: %q", top, rows[top+boxInsetY])
+		}
+	}
+}
+
 func TestItemForm_ArrowsChangeTheStatusAndWrap(t *testing.T) {
 	m, got := itemForm(nil)
 	typeForm(m, "x")
@@ -162,5 +199,16 @@ func TestItemForm_EscClosesWithoutSubmitting(t *testing.T) {
 	typeForm(m, "x")
 	if done := pressForm(m, "esc"); !done || got.called {
 		t.Fatalf("esc: done %t, called %t", done, got.called)
+	}
+}
+
+func TestItemForm_EmptyNotesPaintEveryRowOnTheFieldBackground(t *testing.T) {
+	m, _ := itemForm(nil)
+	rows := m.notesView()
+	blank := m.label(formNotes, false) + m.fieldFill("")
+	for i := 1; i < len(rows); i++ {
+		if rows[i] != blank {
+			t.Errorf("notes row %d = %q, want a row painted entirely on the field background %q", i, rows[i], blank)
+		}
 	}
 }
