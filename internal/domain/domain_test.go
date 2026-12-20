@@ -70,7 +70,7 @@ func TestListSetArchived(t *testing.T) {
 
 func TestChangesAlwaysAdvanceUpdatedAt(t *testing.T) {
 	l, _ := domain.NewList("Work", "", domain.UserAuthor, now)
-	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "task"}, "a0", domain.UserAuthor, now)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "task"}, domain.UserAuthor, now)
 	if !l.UpdatedAt.Equal(l.CreatedAt) || !it.UpdatedAt.Equal(it.CreatedAt) {
 		t.Fatalf("a new record must have UpdatedAt == CreatedAt: %+v, %+v", l, it)
 	}
@@ -119,17 +119,17 @@ func TestPartitionArchived(t *testing.T) {
 }
 
 func TestNewItem(t *testing.T) {
-	it, err := domain.NewItem(3, domain.ItemDraft{Title: " Write tests ", Notes: " some\nnotes "}, "a0", domain.UserAuthor, now)
+	it, err := domain.NewItem(3, domain.ItemDraft{Title: " Write tests ", Notes: " some\nnotes "}, domain.UserAuthor, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if it.Title != "Write tests" || it.Status != domain.StatusTodo || it.Notes != "some\nnotes" || it.ListID != 3 || it.Rank != "a0" {
+	if it.Title != "Write tests" || it.Status != domain.StatusTodo || it.Notes != "some\nnotes" || it.ListID != 3 || it.Rank != "" {
 		t.Errorf("NewItem = %+v", it)
 	}
-	if _, err := domain.NewItem(3, domain.ItemDraft{Title: "x", Assignee: "a\nb"}, "a0", domain.UserAuthor, now); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := domain.NewItem(3, domain.ItemDraft{Title: "x", Assignee: "a\nb"}, domain.UserAuthor, now); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("multi-line assignee: got %v", err)
 	}
-	if _, err := domain.NewItem(3, domain.ItemDraft{Title: strings.Repeat("x", domain.MaxTitleLen+1)}, "a0", domain.UserAuthor, now); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := domain.NewItem(3, domain.ItemDraft{Title: strings.Repeat("x", domain.MaxTitleLen+1)}, domain.UserAuthor, now); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("long title: got %v", err)
 	}
 }

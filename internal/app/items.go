@@ -48,7 +48,7 @@ func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, a
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
 	}
-	item, err := domain.NewItem(listID, draft, "", s.rec.Author(), s.rec.Now())
+	item, err := domain.NewItem(listID, draft, s.rec.Author(), s.rec.Now())
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
 	}

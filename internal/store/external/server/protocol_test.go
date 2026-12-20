@@ -185,7 +185,7 @@ func TestVoidMethodsReplyNull(t *testing.T) {
 	list, _ := domain.NewList("Work", "", domain.UserAuthor, time.Now())
 	var created wire.ListResult
 	call(wire.MethodListsCreate, wire.ListParams{List: wire.ListFromDomain(list)}, &created)
-	item, _ := domain.NewItem(created.List.ID, domain.ItemDraft{Title: "task", Status: domain.StatusTodo}, "", domain.UserAuthor, time.Now())
+	item, _ := domain.NewItem(created.List.ID, domain.ItemDraft{Title: "task", Status: domain.StatusTodo}, domain.UserAuthor, time.Now())
 	var made wire.ItemsWrittenResult
 	call(wire.MethodItemsCreate, wire.ItemsCreateParams{ListID: created.List.ID, Items: wire.ItemInputsFromDomain([]domain.Item{item})}, &made)
 	status, _ := domain.NewStatus("someday", "Someday", domain.CategoryOpen)

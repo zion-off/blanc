@@ -27,7 +27,7 @@ func newList(t *testing.T, st app.Store, name string) domain.List {
 
 func draftItem(t *testing.T, listID int64, draft domain.ItemDraft) domain.Item {
 	t.Helper()
-	it, err := domain.NewItem(listID, draft, "", domain.UserAuthor, epoch)
+	it, err := domain.NewItem(listID, draft, domain.UserAuthor, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}

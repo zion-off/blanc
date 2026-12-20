@@ -46,12 +46,12 @@ type ItemFilter struct {
 	Text     string
 }
 
-func NewItem(listID int64, draft ItemDraft, rank string, by Author, now time.Time) (Item, error) {
+func NewItem(listID int64, draft ItemDraft, by Author, now time.Time) (Item, error) {
 	status := strings.TrimSpace(draft.Status)
 	if status == "" {
 		status = StatusTodo
 	}
-	it := Item{ListID: listID, Rank: rank}
+	it := Item{ListID: listID}
 	patch := ItemPatch{Title: &draft.Title, Notes: &draft.Notes, Status: &status, Assignee: &draft.Assignee, Meta: MetaPatch{Set: draft.Meta}}
 	if err := it.Apply(patch, by, now); err != nil {
 		return Item{}, err

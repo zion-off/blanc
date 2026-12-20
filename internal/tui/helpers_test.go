@@ -301,11 +301,11 @@ func (a itemAdapter) Add(_ context.Context, listID int64, draft domain.ItemDraft
 		return domain.Item{}, err
 	}
 	a.nextItem++
-	item, err := domain.NewItem(listID, draft, "a", domain.UserAuthor, testTime)
+	item, err := domain.NewItem(listID, draft, domain.UserAuthor, testTime)
 	if err != nil {
 		return domain.Item{}, err
 	}
-	item.ID = a.nextItem
+	item.ID, item.Rank = a.nextItem, "a"
 	a.place(item, at)
 	return item, nil
 }

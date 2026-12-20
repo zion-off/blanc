@@ -23,7 +23,7 @@ func testAuthorship(t *testing.T, connect Connect) {
 	if err := first.Lists().Create(ctx, &list); err != nil {
 		t.Fatalf("create list: %v", err)
 	}
-	item, err := domain.NewItem(list.ID, domain.ItemDraft{Title: "task", Meta: domain.Meta{"claude.session": "abc", "pr": "12"}}, "", claude, epoch)
+	item, err := domain.NewItem(list.ID, domain.ItemDraft{Title: "task", Meta: domain.Meta{"claude.session": "abc", "pr": "12"}}, claude, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}

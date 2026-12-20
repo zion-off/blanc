@@ -145,14 +145,14 @@ func TestMetaWith_Limits(t *testing.T) {
 func TestNewItem_RecordsCreatorAndInitialMetadata(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	claude := author(t, "claude:abc")
-	it, err := domain.NewItem(1, domain.ItemDraft{Title: "t", Meta: domain.Meta{"pr": "12"}}, "a0", claude, at)
+	it, err := domain.NewItem(1, domain.ItemDraft{Title: "t", Meta: domain.Meta{"pr": "12"}}, claude, at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if it.CreatedBy != claude || it.UpdatedBy != claude || it.Meta["pr"] != "12" {
 		t.Errorf("NewItem = %+v", it)
 	}
-	if _, err := domain.NewItem(1, domain.ItemDraft{Title: "t", Meta: domain.Meta{"Bad Key": "x"}}, "a0", domain.UserAuthor, at); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := domain.NewItem(1, domain.ItemDraft{Title: "t", Meta: domain.Meta{"Bad Key": "x"}}, domain.UserAuthor, at); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("NewItem with a bad metadata key: got %v, want ErrInvalid", err)
 	}
 }
@@ -160,7 +160,7 @@ func TestNewItem_RecordsCreatorAndInitialMetadata(t *testing.T) {
 func TestItemApply_RecordsTheLastAuthorAndMergesMetadataPerKey(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	mark := author(t, "mark:7")
-	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t", Meta: domain.Meta{"a": "1", "b": "2"}}, "a0", domain.UserAuthor, at)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t", Meta: domain.Meta{"a": "1", "b": "2"}}, domain.UserAuthor, at)
 	title := "renamed"
 	patch := domain.ItemPatch{Title: &title, Meta: domain.MetaPatch{Set: domain.Meta{"b": "3"}, Unset: []string{"a"}}}
 	if err := it.Apply(patch, mark, at.Add(time.Hour)); err != nil {
@@ -174,7 +174,7 @@ func TestItemApply_RecordsTheLastAuthorAndMergesMetadataPerKey(t *testing.T) {
 func TestItemApply_ReplacesTheCreatorAndRecordsWhoDidIt(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	mark, claude := author(t, "mark:7"), author(t, "claude:abc")
-	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, domain.UserAuthor, at)
 	if err := it.Apply(domain.ItemPatch{Creator: &claude}, mark, at.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestItemApply_ReplacesTheCreatorAndRecordsWhoDidIt(t *testing.T) {
 
 func TestItemApply_RejectsAnEmptyCreatorAndChangesNothing(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, domain.UserAuthor, at)
 	title, empty := "renamed", domain.Author{}
 	if err := it.Apply(domain.ItemPatch{Title: &title, Creator: &empty}, author(t, "mark:7"), at.Add(time.Hour)); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("Apply: got %v, want ErrInvalid", err)
@@ -197,7 +197,7 @@ func TestItemApply_RejectsAnEmptyCreatorAndChangesNothing(t *testing.T) {
 
 func TestItemApply_RejectedMetadataChangesNothing(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, domain.UserAuthor, at)
 	title := "renamed"
 	bad := domain.ItemPatch{Title: &title, Meta: domain.MetaPatch{Set: domain.Meta{"Bad Key": "x"}}}
 	if err := it.Apply(bad, author(t, "mark:7"), at.Add(time.Hour)); !errors.Is(err, domain.ErrInvalid) {
@@ -210,7 +210,7 @@ func TestItemApply_RejectedMetadataChangesNothing(t *testing.T) {
 
 func TestItemApply_WithoutMetadataKeepsTheMetadata(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, domain.UserAuthor, at)
 	status := domain.StatusDone
 	if err := it.Apply(domain.ItemPatch{Status: &status}, domain.UserAuthor, at.Add(time.Hour)); err != nil {
 		t.Fatal(err)
@@ -223,7 +223,7 @@ func TestItemApply_WithoutMetadataKeepsTheMetadata(t *testing.T) {
 func TestItemPlace_RecordsTheAuthorButRerankKeepsTheLastOne(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	mark, claude := author(t, "mark:7"), author(t, "claude:abc")
-	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, "a0", domain.UserAuthor, at)
+	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, domain.UserAuthor, at)
 	title := "renamed"
 	if err := it.Apply(domain.ItemPatch{Title: &title}, mark, at.Add(time.Minute)); err != nil {
 		t.Fatal(err)

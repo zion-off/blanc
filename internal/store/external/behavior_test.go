@@ -346,7 +346,7 @@ func TestConcurrentCalls(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := range perWorker {
-				item, err := domain.NewItem(list.ID, domain.ItemDraft{Title: fmt.Sprintf("w%d-%d", w, i)}, "", domain.UserAuthor, time.Now())
+				item, err := domain.NewItem(list.ID, domain.ItemDraft{Title: fmt.Sprintf("w%d-%d", w, i)}, domain.UserAuthor, time.Now())
 				if err != nil {
 					errs <- err
 					continue
