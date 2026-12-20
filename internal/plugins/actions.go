@@ -95,22 +95,24 @@ func isLine(s string) bool {
 	return strings.TrimSpace(s) != "" && !strings.ContainsAny(s, "\r\n")
 }
 
-func (a *Actions) Run(ctx context.Context, subject app.Subject, action app.Action, input string) (string, error) {
+func (a *Actions) Run(ctx context.Context, subject app.Subject, req app.RunRequest) (string, error) {
 	p := a.set.owner(subject.Assignee())
-	if p == nil || p.spec.Name != action.Source {
-		return "", fmt.Errorf("%s: does not own the assignee %q", action.Source, subject.Assignee())
+	switch {
+	case p == nil && subject.Assignee() == "":
+		return "", fmt.Errorf("%s has no assignee, so no plugin can run %q", subject, req.ID)
+	case p == nil:
+		return "", fmt.Errorf("no plugin owns the assignee %q", subject.Assignee())
+	case req.Source != "" && p.spec.Name != req.Source:
+		return "", fmt.Errorf("%s: does not own the assignee %q", req.Source, subject.Assignee())
 	}
 	if err := p.description(ctx).unsupported(); err != nil {
 		return "", p.named(err)
 	}
-	in := runInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject)}
-	if action.Input != nil {
-		in.Input = &input
-	}
+	in := runInput{ProtocolVersion: ProtocolVersion, Subject: p.subject(subject), Input: req.Input}
 	var message string
 	err := p.call(ctx, exchange{
 		verb:     "run",
-		action:   action.ID,
+		action:   req.ID,
 		limit:    p.spec.CallTimeout(),
 		input:    in,
 		progress: p.relay(ctx),

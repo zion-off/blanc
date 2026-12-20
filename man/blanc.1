@@ -174,21 +174,21 @@ Print the actions as JSON: source, id, label and, for an action that asks for in
 .BI "list run " "LIST ACTION"
 Run the plugin action whose id is ACTION and print the message it returns.
 When the action returns no message, a terminal is told that it ran.
-An unknown id fails before anything runs; run
-.B list actions
-to see the ids.
+The plugin runs the action straight away and fails an id it does not know.
 An action that asks for input takes it from
-.BR \-\-input ,
-or asks on the terminal with the plugin's prompt, where an empty answer takes the default.
-Without a terminal on standard input
+.BR \-\-input .
+Without
 .B \-\-input
-is required.
+on a terminal, blanc first asks the plugin for its actions: an unknown id fails before anything runs, and an action that asks for input asks for it with the plugin's prompt, where an empty answer takes the default.
+Without a terminal on standard input, pass
+.B \-\-input
+to an action that asks for input.
 The plugin's progress reports are printed on standard error as they arrive.
 .RS
 .TP
 .BI \-\-input " TEXT"
 Answer the action's prompt with TEXT.
-Only an action that asks for input takes it.
+The plugin decides whether the action uses it.
 .TP
 .B \-\-json
 Print the message as JSON.
@@ -361,21 +361,21 @@ Print the actions as JSON: source, id, label and, for an action that asks for in
 .BI "item run " "ID ACTION"
 Run the plugin action whose id is ACTION and print the message it returns.
 When the action returns no message, a terminal is told that it ran.
-An unknown id fails before anything runs; run
-.B item actions
-to see the ids.
+The plugin runs the action straight away and fails an id it does not know.
 An action that asks for input takes it from
-.BR \-\-input ,
-or asks on the terminal with the plugin's prompt, where an empty answer takes the default.
-Without a terminal on standard input
+.BR \-\-input .
+Without
 .B \-\-input
-is required.
+on a terminal, blanc first asks the plugin for its actions: an unknown id fails before anything runs, and an action that asks for input asks for it with the plugin's prompt, where an empty answer takes the default.
+Without a terminal on standard input, pass
+.B \-\-input
+to an action that asks for input.
 The plugin's progress reports are printed on standard error as they arrive.
 .RS
 .TP
 .BI \-\-input " TEXT"
 Answer the action's prompt with TEXT.
-Only an action that asks for input takes it.
+The plugin decides whether the action uses it.
 .TP
 .B \-\-json
 Print the message as JSON.

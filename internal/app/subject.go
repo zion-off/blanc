@@ -1,6 +1,10 @@
 package app
 
-import "github.com/zion-off/blanc/internal/domain"
+import (
+	"fmt"
+
+	"github.com/zion-off/blanc/internal/domain"
+)
 
 type Subject struct {
 	Item *domain.Item
@@ -19,4 +23,16 @@ func (s Subject) Assignee() string {
 		return s.List.Assignee
 	}
 	return ""
+}
+
+// String names the subject as a person refers to it: item 3, or list
+// "Work".
+func (s Subject) String() string {
+	switch {
+	case s.Item != nil:
+		return fmt.Sprintf("item %d", s.Item.ID)
+	case s.List != nil:
+		return fmt.Sprintf("list %q", s.List.Name)
+	}
+	return "no subject"
 }

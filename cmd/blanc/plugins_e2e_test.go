@@ -333,7 +333,7 @@ func TestPlugin_RunPrintsEachReportWhileThePluginWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := bufio.NewScanner(stderr)
-	for _, report := range []string{"actions one", "actions two", "run one", "run two"} {
+	for _, report := range []string{"run one", "run two"} {
 		if !lines.Scan() || lines.Text() != "ci: "+report {
 			t.Fatalf("stderr line = %q, want the report %q while the plugin waits", lines.Text(), report)
 		}

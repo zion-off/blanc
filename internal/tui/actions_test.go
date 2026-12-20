@@ -19,8 +19,7 @@ import (
 
 type actionRun struct {
 	subject app.Subject
-	action  app.Action
-	input   string
+	req     app.RunRequest
 }
 
 type fakeActions struct {
@@ -80,10 +79,10 @@ func (f *fakeActions) cancelledWithin(d time.Duration) bool {
 	}
 }
 
-func (f *fakeActions) Run(ctx context.Context, subject app.Subject, action app.Action, input string) (string, error) {
+func (f *fakeActions) Run(ctx context.Context, subject app.Subject, req app.RunRequest) (string, error) {
 	f.mu.Lock()
 	gate := f.gate
-	f.runs = append(f.runs, actionRun{subject: subject, action: action, input: input})
+	f.runs = append(f.runs, actionRun{subject: subject, req: req})
 	message, err, progress := f.message, f.runErr, f.runProgress
 	f.mu.Unlock()
 	for _, r := range progress {
@@ -169,7 +168,7 @@ func TestActions_PickingAnActionRunsItAndShowsItsMessage(t *testing.T) {
 	h := newHarness(t, be, nil)
 	h.keys("p", "enter")
 	runs := be.actions.ran()
-	if len(runs) != 1 || runs[0].action != openAction || runs[0].input != "" || runs[0].subject.Item.ID != be.items[0].ID {
+	if len(runs) != 1 || runs[0].req != openAction.Request("") || runs[0].subject.Item.ID != be.items[0].ID {
 		t.Fatalf("runs = %+v", runs)
 	}
 	if h.m.ov.modals.open() {
@@ -220,7 +219,7 @@ func TestActions_AnActionWithInputAsksForItFirst(t *testing.T) {
 	h.typeText("rebase")
 	h.keys("enter")
 	runs := be.actions.ran()
-	if len(runs) != 1 || runs[0].action.ID != "send" || runs[0].input != "Please rebase" {
+	if len(runs) != 1 || runs[0].req.ID != "send" || runs[0].req.Input == nil || *runs[0].req.Input != "Please rebase" {
 		t.Fatalf("runs = %+v, want the default followed by the typed text", runs)
 	}
 }
@@ -311,7 +310,7 @@ func TestActions_MenuFitsTheSmallestTerminal(t *testing.T) {
 		t.Fatalf("menu is %dx%d in a %dx%d terminal", w, ht, minScreenWidth, minScreenHeight)
 	}
 	h.keys("G", "enter")
-	if runs := h.be.actions.ran(); len(runs) != 1 || runs[0].action.ID != "11" {
+	if runs := h.be.actions.ran(); len(runs) != 1 || runs[0].req.ID != "11" {
 		t.Fatalf("runs = %+v, want the last action", runs)
 	}
 }
@@ -502,7 +501,7 @@ func TestActions_ASlowListingOpensALoadingPickerAndFillsIt(t *testing.T) {
 		t.Fatalf("the filled picker still loads:\n%s", h.screen())
 	}
 	h.keys("enter")
-	if runs := be.actions.ran(); len(runs) != 1 || runs[0].action != openAction {
+	if runs := be.actions.ran(); len(runs) != 1 || runs[0].req != openAction.Request("") {
 		t.Fatalf("runs = %+v, want the first action", runs)
 	}
 }

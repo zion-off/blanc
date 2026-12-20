@@ -125,15 +125,11 @@ func (c *actionRun) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
-	action, err := c.offered(ctx, svc, subject, call.Args[0], call.Args[1])
+	req, label, err := c.prepare(ctx, call, svc, subject)
 	if err != nil {
 		return err
 	}
-	input, err := c.inputFor(ctx, call, action)
-	if err != nil {
-		return err
-	}
-	message, err := svc.Actions.Run(ctx, subject, action, input)
+	message, err := svc.Actions.Run(ctx, subject, req)
 	if err != nil {
 		return interrupted(ctx, err)
 	}
@@ -141,11 +137,34 @@ func (c *actionRun) Run(ctx context.Context, call *Call) error {
 		return call.WriteJSON(runView{Message: message})
 	}
 	if message == "" {
-		call.Confirm("ran %q", action.Label)
+		call.Confirm("ran %q", label)
 		return nil
 	}
 	_, err = fmt.Fprintln(call.Env.Stdout, message)
 	return err
+}
+
+// prepare asks for the action to run, with its input, and names it for
+// the confirmation. The plugin runs an action named by its id straight
+// away; only on a terminal without --input does blanc list the actions
+// first, to ask for the input the action wants.
+func (c *actionRun) prepare(ctx context.Context, call *Call, svc *app.Services, subject app.Subject) (app.RunRequest, string, error) {
+	id := call.Args[1]
+	switch {
+	case call.Changed("input"):
+		return app.RunRequest{ID: id, Input: &c.input}, id, nil
+	case !call.Env.StdinTTY:
+		return app.RunRequest{ID: id}, id, nil
+	}
+	action, err := c.offered(ctx, svc, subject, call.Args[0], id)
+	if err != nil {
+		return app.RunRequest{}, "", err
+	}
+	if action.Input == nil {
+		return action.Request(""), action.Label, nil
+	}
+	input, err := call.askInput(ctx, action.ID, *action.Input)
+	return action.Request(input), action.Label, err
 }
 
 func (c *actionRun) offered(ctx context.Context, svc *app.Services, subject app.Subject, ref, id string) (app.Action, error) {
@@ -159,18 +178,6 @@ func (c *actionRun) offered(ctx context.Context, svc *app.Services, subject app.
 		return app.Action{}, withHint(domain.NotFound("action", id), hint)
 	}
 	return actions[i], nil
-}
-
-func (c *actionRun) inputFor(ctx context.Context, call *Call, action app.Action) (string, error) {
-	switch {
-	case action.Input == nil && call.Changed("input"):
-		return "", usagef("action '%s' asks for no input; run it without --input", action.ID)
-	case action.Input == nil:
-		return "", nil
-	case call.Changed("input"):
-		return c.input, nil
-	}
-	return call.askInput(ctx, action.ID, *action.Input)
 }
 
 func interrupted(ctx context.Context, err error) error {

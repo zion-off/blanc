@@ -121,11 +121,11 @@ func TestRun_SendsInputOnlyWhenAskedAndReturnsTheMessage(t *testing.T) {
 	}}})
 	set, logs := testSet(exec, Spec{Name: "claude", Timeout: 5 * time.Second})
 	actions := NewActions(set)
-	message, err := actions.Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "say", Input: &app.ActionInput{Prompt: "Message"}}, "typed words")
+	message, err := actions.Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "say", Input: &app.ActionInput{Prompt: "Message"}}.Request("typed words"))
 	if err != nil || message != "Sent" {
 		t.Fatalf("Run = %q, %v", message, err)
 	}
-	if _, err := actions.Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "open"}, "ignored"); err != nil {
+	if _, err := actions.Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "open"}.Request("ignored")); err != nil {
 		t.Fatal(err)
 	}
 	if len(stdins) != 2 || !strings.Contains(stdins[0], `"input":"typed words"`) || strings.Contains(stdins[1], `"input"`) {
@@ -153,11 +153,11 @@ func TestRun_FailsWithTheFirstLineOfStandardErrorOrTheTimeout(t *testing.T) {
 	}}})
 	set, _ := testSet(exec, Spec{Name: "claude", Timeout: 50 * time.Millisecond})
 	actions := NewActions(set)
-	_, err := actions.Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "say", Input: &app.ActionInput{Prompt: "M"}}, "x")
+	_, err := actions.Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "say", Input: &app.ActionInput{Prompt: "M"}}.Request("x"))
 	if err == nil || err.Error() != "claude: no session abc" {
 		t.Errorf("error = %v", err)
 	}
-	_, err = actions.Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "open"}, "")
+	_, err = actions.Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "open"}.Request(""))
 	if err == nil || err.Error() != "claude: timed out after 50ms" {
 		t.Errorf("error = %v", err)
 	}
@@ -166,7 +166,7 @@ func TestRun_FailsWithTheFirstLineOfStandardErrorOrTheTimeout(t *testing.T) {
 func TestRun_RefusesWhenThePluginDoesNotOwnTheSubject(t *testing.T) {
 	exec := replying(nil)
 	set, _ := testSet(exec, Spec{Name: "claude"}, Spec{Name: "other"})
-	_, err := NewActions(set).Run(context.Background(), owned("other:abc"), app.Action{Source: "claude", ID: "open"}, "")
+	_, err := NewActions(set).Run(context.Background(), owned("other:abc"), app.Action{Source: "claude", ID: "open"}.Request(""))
 	if err == nil || !strings.HasPrefix(err.Error(), "claude: does not own") {
 		t.Errorf("error = %v", err)
 	}
@@ -207,7 +207,7 @@ func TestActions_FailWithTheCancellationWhileThePluginIsDescribed(t *testing.T) 
 func TestRun_RefusesAPluginOfAnotherProtocolVersion(t *testing.T) {
 	exec := replying(map[string]verbReplies{"blanc-plugin-claude": {"describe": stdout(`{"protocol_version":3}`)}})
 	set, _ := testSet(exec, Spec{Name: "claude"})
-	_, err := NewActions(set).Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "open"}, "")
+	_, err := NewActions(set).Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "open"}.Request(""))
 	if err == nil || err.Error() != "claude: protocol version 3 is not supported" {
 		t.Errorf("error = %v", err)
 	}
@@ -253,7 +253,7 @@ func TestRun_WaitsForDescribe(t *testing.T) {
 		"run": stdout(`{"message":"done"}`),
 	}})
 	set, _ := testSet(exec, Spec{Name: "claude", MenuLimit: shortMenu})
-	if message, err := NewActions(set).Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "open"}, ""); err != nil || message != "done" {
+	if message, err := NewActions(set).Run(context.Background(), owned("claude:abc"), app.Action{Source: "claude", ID: "open"}.Request("")); err != nil || message != "done" {
 		t.Errorf("Run = %q, %v", message, err)
 	}
 }

@@ -117,7 +117,7 @@ func TestSession_PluginsReceiveEventsSuggestAndOfferActions(t *testing.T) {
 	if err != nil || len(actions) != 1 || actions[0] != (app.Action{Source: "ci", ID: "open", Label: "Open"}) {
 		t.Fatalf("actions = %+v, %v", actions, err)
 	}
-	if message, err := s.Services.Actions.Run(ctx, app.ItemSubject(item), actions[0], ""); err != nil || message != "ran open" {
+	if message, err := s.Services.Actions.Run(ctx, app.ItemSubject(item), actions[0].Request("")); err != nil || message != "ran open" {
 		t.Errorf("run = %q, %v", message, err)
 	}
 

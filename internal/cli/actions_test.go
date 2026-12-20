@@ -28,6 +28,7 @@ run)
   send|reply) echo '{"message":"Sent"}' ;;
   fail) echo 'session abc has ended' >&2; exit 1 ;;
   quiet) ;;
+  *) echo "no such action: $2" >&2; exit 1 ;;
   esac ;;
 esac
 `
@@ -159,16 +160,18 @@ func TestRun_Outcomes(t *testing.T) {
 		stderr string
 		ran    string
 	}{
-		{name: "JSON", args: []string{"item", "run", "1", "start", "--json"}, stdout: `{"message":"Started session"}` + "\n", stderr: listed + "ci: Sending\n", ran: "start on item abc"},
-		{name: "input from the flag", args: []string{"item", "run", "1", "send", "--input", "the draft"}, stdout: "Sent\n", stderr: listed, ran: "send on item abc with the draft"},
+		{name: "JSON", args: []string{"item", "run", "1", "start", "--json"}, stdout: `{"message":"Started session"}` + "\n", stderr: "ci: Sending\n", ran: "start on item abc"},
+		{name: "input from the flag", args: []string{"item", "run", "1", "send", "--input", "the draft"}, stdout: "Sent\n", ran: "send on item abc with the draft"},
 		{name: "input from the terminal", args: []string{"item", "run", "1", "send"}, ttyIn: true, stdin: "the draft\n", stdout: "Sent\n", stderr: listed + "What to send [the brief]: ", ran: "send on item abc with the draft"},
 		{name: "an empty answer takes the default", args: []string{"item", "run", "1", "send"}, ttyIn: true, stdin: "\n", stdout: "Sent\n", stderr: listed + "What to send [the brief]: ", ran: "send on item abc with the brief"},
 		{name: "a prompt without a default", args: []string{"item", "run", "1", "reply"}, ttyIn: true, stdin: "thanks\n", stdout: "Sent\n", stderr: listed + "Reply with: ", ran: "reply on item abc with thanks"},
-		{name: "input without a terminal", args: []string{"item", "run", "1", "send"}, exit: cli.ExitUsage, stderr: listed + "blanc: action 'send' asks for input; pass --input TEXT when stdin is not a terminal\n"},
-		{name: "input that is not asked for", args: []string{"item", "run", "1", "start", "--input", "x"}, exit: cli.ExitUsage, stderr: listed + "blanc: action 'start' asks for no input; run it without --input\n"},
-		{name: "an unknown action on an item", args: []string{"item", "run", "1", "stop"}, exit: cli.ExitFailure, stderr: listed + "blanc: action \"stop\" not found; run 'blanc item actions 1' to see them\n"},
-		{name: "an unknown action on a list", args: []string{"list", "run", "Work", "stop"}, exit: cli.ExitFailure, stderr: listed + "blanc: action \"stop\" not found; run 'blanc list actions Work' to see them\n"},
-		{name: "a failed action", args: []string{"item", "run", "1", "fail"}, exit: cli.ExitFailure, stderr: listed + "blanc: ci: session abc has ended\n", ran: "fail on item abc"},
+		{name: "no input without a terminal", args: []string{"item", "run", "1", "send"}, stdout: "Sent\n", ran: "send on item abc"},
+		{name: "input that is not asked for is passed on", args: []string{"item", "run", "1", "start", "--input", "x"}, stdout: "Started session\n", stderr: "ci: Sending\n", ran: "start on item abc with x"},
+		{name: "an unknown action is the plugin's to refuse", args: []string{"item", "run", "1", "stop"}, exit: cli.ExitFailure, stderr: "blanc: ci: no such action: stop\n", ran: "stop on item abc"},
+		{name: "an unknown action on a terminal", args: []string{"item", "run", "1", "stop"}, ttyIn: true, exit: cli.ExitFailure, stderr: listed + "blanc: action \"stop\" not found; run 'blanc item actions 1' to see them\n"},
+		{name: "an unknown action on a list on a terminal", args: []string{"list", "run", "Work", "stop"}, ttyIn: true, exit: cli.ExitFailure, stderr: listed + "blanc: action \"stop\" not found; run 'blanc list actions Work' to see them\n"},
+		{name: "a failed action", args: []string{"item", "run", "1", "fail"}, exit: cli.ExitFailure, stderr: "blanc: ci: session abc has ended\n", ran: "fail on item abc"},
+		{name: "an item with no assignee", args: []string{"item", "run", "2", "start"}, exit: cli.ExitFailure, stderr: "blanc: item 2 has no assignee, so no plugin can run \"start\"\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

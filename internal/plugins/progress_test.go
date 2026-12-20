@@ -51,7 +51,7 @@ func TestCalls_PassEachReportToTheListenerWhileThePluginRuns(t *testing.T) {
 			return err
 		}},
 		{"run", func(ctx context.Context, set *Set) error {
-			_, err := NewActions(set).Run(ctx, subject, app.Action{Source: "ci", ID: "go", Label: "Go"}, "")
+			_, err := NewActions(set).Run(ctx, subject, app.RunRequest{Source: "ci", ID: "go"})
 			return err
 		}},
 		{"check", func(ctx context.Context, set *Set) error {
