@@ -7,7 +7,7 @@ order: 1
 
 # Domain model
 
-The `internal/domain` package has no dependencies and does no I/O. Every rule about what a list, item or status may be lives here, so every front end and every store applies the same rules.
+The `internal/domain` package does no I/O and depends on nothing but the `rank` package. Every rule about what a list, item or status may be lives here, so every front end and every store applies the same rules.
 
 ## Entities
 
@@ -18,7 +18,7 @@ The `internal/domain` package has no dependencies and does no I/O. Every rule ab
 | `Status` | `Key`, `Name`, `Category`, `Builtin`, `Position` |
 | `Authorship` | `Meta`, `CreatedBy`, `UpdatedBy` (embedded in `List` and `Item`) |
 
-Constructors such as `NewList`, `NewItem` and `NewStatus` validate their input and return a value or an error. A repository only ever stores values that passed validation.
+Constructors such as `NewList`, `NewItem` and `NewStatus` validate their input and return a value or an error. Text must be valid UTF-8. A repository only ever stores values that passed validation.
 
 A new list or item has `UpdatedAt` equal to `CreatedAt`. Every change after that (`Apply`, `SetArchived`, `Place`) moves `UpdatedAt` forward by at least one microsecond, even when the clock stands still or steps back, and keeps it at microsecond precision. A store saves an update only if the stored `UpdatedAt` is still the one the caller read, so a service never overwrites a change it did not see. A service writes the record its caller holds without reading it first; on a conflict it reads the record again and reapplies its change once.
 
@@ -44,6 +44,8 @@ Code that needs to know whether work is finished asks for the category of the st
 
 Failures are typed so that front ends and adapters can react to them. `domain.Invalid(...)` builds an error for input that is understood but not acceptable. `domain.Conflict(...)` reports a write that lost a race: the record changed after the service read it. The same kinds (`not_found`, `already_exists`, `invalid`, `in_use`, `conflict`) travel over the [store protocol](/store-protocol#errors), so an external store can raise them and the CLI can map them to exit codes.
 
+A store checks a whole request before it applies any of it, with `ValidateItemsGet`, `ValidateItemsCreate`, `ValidateItemsUpdate`, `ValidateItemsDelete` and `ValidateListUpdate`. They reject an empty batch, a repeated id, an update without the `UpdatedAt` it was read at, and a placement that fits no list, with `invalid`. A failure names the first entry that fails, as a `*BatchError` with its index and id, so every store names the same entry for the same request.
+
 ## Events
 
 Services publish a `domain.Event` after each successful change. The event has a name, a time, the author of the change, and the entities involved.
@@ -65,10 +67,10 @@ Events go to an `EventSink`. The hook runner is one. Services use a discarding s
 
 Items are kept in a manual order with a fractional index. Each item has a `Rank`, a string over the characters `0-9A-Za-z`. Ranks are compared bytewise, and the items of a list are ordered by `(rank, id)`.
 
-A `Placement` (`PlaceTop`, `PlaceBottom`, `PlaceBefore(id)`, `PlaceAfter(id)`) describes where an item should go. The store turns it into a rank, in the same transaction as the write, so two writes never pick the same rank. Every store does this with the `rank` package: `rank.Place` takes the other items of the list and the placement, and returns the ranks for the new items. Usually only the placed items are written. Placing an item at the top creates a rank before the first one, and the bottom creates one after the last.
+A `Placement` (`PlaceTop`, `PlaceBottom`, `PlaceBefore(id)`, `PlaceAfter(id)`) describes where an item should go. The store turns it into a rank, in the same transaction as the write, so two writes never pick the same rank. Every store does this with `Placement.Plan`, which runs `rank.Place` on the other items of the list and returns the ranks for the new items. It gives the errors of `rank.Place` their kinds: `invalid` for a placement that does not fit the list, and an internal error for stored ranks that are corrupt or out of order. `Placement.Rank` is the same placement in the terms of the `rank` package. Usually only the placed items are written. Placing an item at the top creates a rank before the first one, and the bottom creates one after the last.
 
 ```go
-plan, err := rank.Place(siblings, rank.Placement{Position: rank.After, AnchorID: 12}, 1)
+plan, err := domain.PlaceAfter(12).Plan(listID, siblings, 1)
 ```
 
 Two items can still share a rank when the data was written some other way. They stay in `id` order, but there is no rank between them. When an item has to go next to such a tie, `rank.Place` also gives the tied items distinct ranks in their current order, and the store writes them with the item. A store that renumbers the ranks of tied items keeps their `UpdatedBy`, because it changes no content. `rank.Place` validates only the ranks on either side of the place, or on either side of a tied run across it, and replaces the tied ranks themselves. A stored rank that is not a valid key therefore fails a placement right beside it, gets a fresh rank when it is part of such a tie, and gets one too when its item moves.

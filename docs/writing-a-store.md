@@ -42,8 +42,10 @@ Inside this repository, the `internal/store/external/server` package implements 
 An adapter implements `app.Store`:
 
 - `ListRepository`, `StatusRepository`: CRUD, plus `FindByName` and `Summaries`. `Update` on a list and `Create` on a status return the record as stored.
-- `ItemRepository`: the item methods of the protocol. Items are read by id and by lists with a `domain.ItemFilter`, and written in batches that apply all or nothing. A failed entry is a `*domain.BatchError` naming its index and id. Writes that place items call `rank.Place` in the same transaction.
+- `ItemRepository`: the item methods of the protocol. Items are read by id and by lists with a `domain.ItemFilter`, and written in batches that apply all or nothing. A failed entry is a `*domain.BatchError` naming its index and id. Writes that place items work out the ranks with `domain.Placement.Plan` in the same transaction.
 - `ChangeFeed`: `Subscribe` returns a `Subscription` with a `Changes()` channel, `Watch(scope)` and `Close()`. Each `domain.Change` carries the stored record.
+
+Before it applies a request, a store runs the check for it from `internal/domain`: `ValidateItemsGet`, `ValidateItemsCreate`, `ValidateItemsUpdate`, `ValidateItemsDelete` or `ValidateListUpdate`, and `ListScope.Validate` for `ByLists`. Then every store rejects the same requests and names the same entry.
 
 Register it with the registry in `internal/bootstrap`:
 
