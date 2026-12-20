@@ -8,7 +8,6 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -17,15 +16,7 @@ const (
 	itemFormContentWidth = 58
 	itemFormLabelWidth   = 11
 	itemFormNotesRows    = 4
-	itemFormFieldRows    = 1 + 2*inputFieldPadRows
-	itemFormTitleTop     = 2
-	itemFormAssigneeTop  = itemFormTitleTop + itemFormFieldRows
-	itemFormMenuRow      = itemFormAssigneeTop + itemFormFieldRows
-	itemFormStatusTop    = itemFormMenuRow
-	itemFormNotesTop     = itemFormStatusTop + itemFormFieldRows
-	itemFormTitleRow     = itemFormTitleTop + inputFieldPadRows
-	itemFormAssigneeRow  = itemFormAssigneeTop + inputFieldPadRows
-	itemFormBaseRows     = itemFormNotesTop + 2*inputFieldPadRows + 3
+	itemFormPrevZone     = 2
 )
 
 type itemFormField int
@@ -47,15 +38,6 @@ var itemFormHints = [formFields]string{
 	"enter adds a line · ctrl+s add · tab next field",
 }
 
-type itemFormLayout struct {
-	menuRows   int
-	statusTop  int
-	status     int
-	notesTop   int
-	notesFirst int
-	buttons    int
-}
-
 type itemFormModal struct {
 	closeHook
 	th        *theme
@@ -69,6 +51,7 @@ type itemFormModal struct {
 	focus     itemFormField
 	save      *saveState
 	bar       *buttonBar
+	guard     *buttonGuard
 	submit    func(save *saveState, draft domain.ItemDraft) tea.Cmd
 	log       *slog.Logger
 	width     int
@@ -91,6 +74,7 @@ func newItemFormModal(th *theme, title string, statuses []domain.Status, submit 
 		notesRows: itemFormNotesRows,
 	}
 	m.titleIn.CharLimit, m.assignee.CharLimit = inputCharLimit, inputCharLimit
+	m.guard = newButtonGuard("new item", m.layout().buttons)
 	m.setWidth(itemFormContentWidth)
 	m.setFocus(formTitle)
 	return m
@@ -107,10 +91,20 @@ func defaultStatusIndex(statuses []domain.Status) int {
 
 func (m *itemFormModal) saving() saveGuard { return m.save }
 
-func (m *itemFormModal) fieldWidth() int { return m.width - itemFormLabelWidth }
+func (m *itemFormModal) fieldWidth() int { return m.painter().fieldWidth() }
+
+func (m *itemFormModal) painter() itemFormPainter { return itemFormPainter{th: m.th, width: m.width} }
+
+func (m *itemFormModal) layout() itemFormLayout {
+	menuRows := 0
+	if m.focus == formAssignee {
+		menuRows = m.menu.rows()
+	}
+	return layoutItemForm(menuRows, m.notesRows)
+}
 
 func (m *itemFormModal) resize(termW, termH int) {
-	room := termH - boxChromeH - itemFormBaseRows
+	room := termH - boxChromeH - itemFormRowsFor(0, 0)
 	m.notesRows = clamp(room-suggestMaxRows, 1, itemFormNotesRows)
 	m.menu.limit(room - m.notesRows)
 	m.setWidth(dialogWidth(termW, itemFormContentWidth))
@@ -123,13 +117,6 @@ func (m *itemFormModal) setWidth(w int) {
 	sizeInput(&m.assignee, text-1)
 	m.notes.SetWidth(text)
 	m.notes.SetHeight(m.notesRows)
-}
-
-func sizeInput(in *textinput.Model, width int) {
-	in.SetWidth(width)
-	pos := in.Position()
-	in.CursorEnd()
-	in.SetCursor(pos)
 }
 
 func (m *itemFormModal) setFocus(f itemFormField) {
@@ -148,25 +135,14 @@ func (m *itemFormModal) setFocus(f itemFormField) {
 	}
 }
 
-func (m *itemFormModal) layout() itemFormLayout {
-	var l itemFormLayout
-	if m.focus == formAssignee {
-		l.menuRows = m.menu.rows()
-	}
-	l.statusTop = itemFormStatusTop + l.menuRows
-	l.status = l.statusTop + inputFieldPadRows
-	l.notesTop = itemFormNotesTop + l.menuRows
-	l.notesFirst = l.notesTop + inputFieldPadRows
-	l.buttons = l.notesFirst + m.notesRows + inputFieldPadRows + 2
-	return l
-}
-
 func (m *itemFormModal) update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		return m.key(msg)
 	case tea.PasteMsg:
 		return m.edit(msg), false
+	case modalMouse:
+		return m.mouse(msg)
 	}
 	return nil, false
 }
@@ -282,14 +258,107 @@ func (m *itemFormModal) selectedStatus() string {
 	return m.statuses[m.statusIdx].Key
 }
 
+func (m *itemFormModal) mouse(msg modalMouse) (tea.Cmd, bool) {
+	lay := m.layout()
+	m.guard.observe(lay.buttons)
+	m.bar.hover = noHover
+	zone := lay.zoneAt(msg.y)
+	switch {
+	case msg.kind == mouseWheelUp || msg.kind == mouseWheelDown:
+		m.wheel(msg.kind, zone == zoneMenu, lay.onNotesText(msg.y))
+		return nil, false
+	case zone == zoneButtons:
+		return m.buttonMouse(msg)
+	case zone == zoneMenu:
+		return m.menuMouse(msg, msg.y-lay.menuTop)
+	}
+	m.menu.pointAt(noHover)
+	if msg.kind != mousePress {
+		return nil, false
+	}
+	switch zone {
+	case zoneTitle:
+		m.setFocus(formTitle)
+	case zoneAssignee:
+		m.setFocus(formAssignee)
+	case zoneStatus:
+		m.statusMouse(msg.x)
+	case zoneNotes:
+		m.setFocus(formNotes)
+	}
+	return nil, false
+}
+
+func (m *itemFormModal) wheel(kind mouseKind, inMenu, inNotes bool) {
+	up := kind == mouseWheelUp
+	switch {
+	case inMenu && up:
+		m.menu.scroll(-1)
+	case inMenu:
+		m.menu.scroll(1)
+	case inNotes:
+		for range wheelStep {
+			if up {
+				m.notes.CursorUp()
+			} else {
+				m.notes.CursorDown()
+			}
+		}
+	}
+}
+
+func (m *itemFormModal) statusMouse(x int) {
+	m.setFocus(formStatus)
+	switch {
+	case x < itemFormLabelWidth:
+	case x < itemFormLabelWidth+inputFieldPad+itemFormPrevZone:
+		m.cycleStatus(-1)
+	default:
+		m.cycleStatus(1)
+	}
+}
+
+func (m *itemFormModal) menuMouse(msg modalMouse, row int) (tea.Cmd, bool) {
+	idx, ok := m.menu.at(row)
+	switch {
+	case !ok:
+		m.menu.pointAt(noHover)
+	case msg.kind != mousePress:
+		m.menu.pointAt(idx)
+	default:
+		if assignee, picked := m.menu.pickAt(idx); picked {
+			m.chooseAssignee(assignee)
+		} else {
+			m.menu.refusePick(m.log, idx, "dialog", "new item")
+		}
+	}
+	return nil, false
+}
+
+func (m *itemFormModal) buttonMouse(msg modalMouse) (tea.Cmd, bool) {
+	msg = m.guard.filter(msg, m.log)
+	idx := m.bar.at(msg.x)
+	if msg.kind == mousePress {
+		switch idx {
+		case 0:
+			return m.commit()
+		case 1:
+			return nil, true
+		}
+	}
+	m.bar.hover = idx
+	return nil, false
+}
+
 func (m *itemFormModal) view() string {
 	lay := m.layout()
+	p := m.painter()
 	body := slices.Concat(
-		m.block([]string{m.inputRow(formTitle, m.titleIn)}, false),
-		m.block([]string{m.inputRow(formAssignee, m.assignee)}, lay.menuRows > 0),
+		p.block([]string{m.inputRow(formTitle, m.titleIn)}, false),
+		p.block([]string{m.inputRow(formAssignee, m.assignee)}, lay.menuRows > 0),
 		m.menuView(lay.menuRows),
-		m.block([]string{m.statusRow()}, false),
-		m.block(m.notesView(), false),
+		p.block([]string{m.statusRow()}, false),
+		p.block(m.notesView(), false),
 	)
 	body = append(body, m.save.noteLine(m.th, itemFormHints[m.focus], m.width), "", m.bar.render())
 	return modalBox(m.th, m.title, body, m.width)
@@ -299,59 +368,18 @@ func (m *itemFormModal) menuView(rows int) []string {
 	if rows == 0 {
 		return nil
 	}
-	lines := m.menu.lines(m.fieldWidth(), m.menu.pointed())
-	for i, line := range lines {
-		lines[i] = m.th.cardPad(itemFormLabelWidth) + line
-	}
-	return lines
-}
-
-func (m *itemFormModal) block(content []string, attached bool) []string {
-	rows := make([]string, 0, len(content)+2*inputFieldPadRows)
-	for range inputFieldPadRows {
-		rows = append(rows, m.padRow(lowerHalfBlock))
-	}
-	rows = append(rows, content...)
-	for range inputFieldPadRows {
-		if attached {
-			rows = append(rows, m.th.cardPad(itemFormLabelWidth)+m.th.paint(nil, m.th.fillOnCard, 0, spaces(m.fieldWidth())))
-			continue
-		}
-		rows = append(rows, m.padRow(upperHalfBlock))
-	}
-	return rows
-}
-
-func (m *itemFormModal) padRow(block string) string {
-	return m.th.cardPad(itemFormLabelWidth) + m.th.halfPadRow(m.th.fillOnCard, m.th.card, block, m.fieldWidth())
+	return m.painter().indent(m.menu.lines(m.fieldWidth(), m.menu.pointed()))
 }
 
 func (m *itemFormModal) label(f itemFormField, shown bool) string {
-	if !shown {
-		return m.th.cardPad(itemFormLabelWidth)
-	}
-	fg, a := m.th.dim, attr(0)
-	if m.focus == f && !m.save.busy() {
-		fg, a = m.th.text, attrBold
-	}
-	return m.th.paint(fg, m.th.card, a, fit(itemFormLabels[f], itemFormLabelWidth))
-}
-
-func (m *itemFormModal) edge() string {
-	return m.th.paint(nil, m.th.fillOnCard, 0, spaces(inputFieldPad))
-}
-
-func (m *itemFormModal) fieldFill(content string) string {
-	text := m.fieldWidth() - 2*inputFieldPad
-	row := ansi.Truncate(content, text, "")
-	return m.edge() + row + m.th.paint(nil, m.th.fillOnCard, 0, spaces(text-textWidth(row))) + m.edge()
+	return m.painter().label(itemFormLabels[f], shown, m.focus == f && !m.save.busy())
 }
 
 func (m *itemFormModal) inputRow(f itemFormField, in textinput.Model) string {
 	if m.save.busy() {
 		in.Blur()
 	}
-	return m.label(f, true) + m.fieldFill(in.View())
+	return m.label(f, true) + m.painter().fieldFill(in.View())
 }
 
 func (m *itemFormModal) statusRow() string {
@@ -382,7 +410,7 @@ func (m *itemFormModal) notesView() []string {
 		if i < len(lines) && (i == 0 || !showingPlaceholder) {
 			content = lines[i]
 		}
-		rows[i] = m.label(formNotes, i == 0) + m.fieldFill(content)
+		rows[i] = m.label(formNotes, i == 0) + m.painter().fieldFill(content)
 	}
 	return rows
 }

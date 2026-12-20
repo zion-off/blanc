@@ -64,10 +64,14 @@ func (m *inputModal) resize(termW, _ int) { m.setWidth(dialogWidth(termW, inputC
 
 func (m *inputModal) setWidth(w int) {
 	m.width = w
-	m.input.SetWidth(w - 2*inputFieldPad - 1)
-	pos := m.input.Position()
-	m.input.CursorEnd()
-	m.input.SetCursor(pos)
+	sizeInput(&m.input, w-2*inputFieldPad-1)
+}
+
+func sizeInput(in *textinput.Model, width int) {
+	in.SetWidth(width)
+	pos := in.Position()
+	in.CursorEnd()
+	in.SetCursor(pos)
 }
 
 func (m *inputModal) update(msg tea.Msg) (tea.Cmd, bool) {
