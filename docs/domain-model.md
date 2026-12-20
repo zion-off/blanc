@@ -66,7 +66,7 @@ Events go to an `EventSink`. The hook runner is one. Services use a discarding s
 
 ## Placement and ordering
 
-Items are kept in a manual order with a fractional index. Each item has a `Rank`, a string over the characters `0-9A-Za-z`. Ranks are compared bytewise, and the items of a list are ordered by `(rank, id)`.
+Items are kept in a manual order with a fractional index. Each item has a `Rank`, a string over the characters `0-9A-Za-z`. Ranks are compared bytewise, and the items of a list are ordered by `(rank, id)`, the order of `CompareItems` (`rank.Compare` in the `rank` package). `RankedItems` gives items in the terms of the `rank` package.
 
 A `Placement` (`PlaceTop`, `PlaceBottom`, `PlaceBefore(id)`, `PlaceAfter(id)`) describes where an item should go. The store turns it into a rank, in the same transaction as the write, so two writes never pick the same rank. Every store does this with `Placement.Plan`, which runs `rank.Place` on the other items of the list and returns the ranks for the new items. It gives the errors of `rank.Place` their kinds: `invalid` for a placement that does not fit the list, and an internal error for stored ranks that are corrupt or out of order. `Placement.Rank` is the same placement in the terms of the `rank` package. Usually only the placed items are written. Placing an item at the top creates a rank before the first one, and the bottom creates one after the last.
 
