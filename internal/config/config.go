@@ -17,7 +17,7 @@ const (
 	DefaultLogLevel = "info"
 	DefaultTheme    = "auto"
 
-	DefaultLiveWithin = 10 * time.Minute
+	DefaultLiveWithin = 30 * time.Minute
 
 	EnvAuthor      = "BLANC_AUTHOR"
 	EnvBackend     = "BLANC_BACKEND"

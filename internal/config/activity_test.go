@@ -13,7 +13,7 @@ func TestActivity_DefaultsToShowingAListThatChangedInTheLastTenMinutesAndBlinkin
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := config.Activity{Show: true, LiveWithin: 10 * time.Minute, Blink: true}
+	want := config.Activity{Show: true, LiveWithin: 30 * time.Minute, Blink: true}
 	if cfg.Activity != want {
 		t.Errorf("activity = %+v, want %+v", cfg.Activity, want)
 	}
