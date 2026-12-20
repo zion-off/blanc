@@ -76,33 +76,33 @@ func open(ctx context.Context, path string, builtins []domain.Status, log *slog.
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
-	if err := prepare(ctx, db, builtins, log); err != nil {
+	w := &writer{db: db}
+	if err := prepare(ctx, w, builtins, log); err != nil {
 		db.Close()
 		return nil, err
 	}
-	s := &Store{
+	return &Store{
 		db:       db,
 		path:     path,
-		lists:    &listRepo{db: db},
-		items:    &itemRepo{db: db},
-		statuses: &statusRepo{db: db},
+		lists:    &listRepo{db: db, w: w},
+		items:    &itemRepo{db: db, w: w},
+		statuses: &statusRepo{db: db, w: w},
+		feed:     &feed{db: db, path: path, log: log},
 		log:      log,
-	}
-	s.feed = &feed{db: db, path: path, log: log}
-	return s, nil
+	}, nil
 }
 
-func prepare(ctx context.Context, db *sql.DB, builtins []domain.Status, log *slog.Logger) error {
-	if err := db.PingContext(ctx); err != nil {
+func prepare(ctx context.Context, w *writer, builtins []domain.Status, log *slog.Logger) error {
+	if err := w.db.PingContext(ctx); err != nil {
 		return fmt.Errorf("connect to database: %w", err)
 	}
-	if err := migrate(ctx, db, log); err != nil {
+	if err := migrate(ctx, w.db, log); err != nil {
 		return err
 	}
-	if err := seedBuiltins(ctx, db, builtins); err != nil {
+	if err := seedBuiltins(ctx, w, builtins); err != nil {
 		return err
 	}
-	return pruneChanges(ctx, db, log)
+	return pruneChanges(ctx, w.db, log)
 }
 
 func dsn(path string) string {

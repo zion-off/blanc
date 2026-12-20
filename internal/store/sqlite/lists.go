@@ -11,6 +11,7 @@ import (
 
 type listRepo struct {
 	db *sql.DB
+	w  *writer
 }
 
 const listColumns = "id, name, assignee, archived, meta, created_by, updated_by, created_at, updated_at"
@@ -52,17 +53,15 @@ func (r *listRepo) Create(ctx context.Context, l *domain.List) error {
 	if err != nil {
 		return err
 	}
-	res, err := r.db.ExecContext(ctx,
-		"INSERT INTO lists (name, name_fold, assignee, archived, meta, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, meta, l.CreatedBy.String(), l.UpdatedBy.String(), toMicro(l.CreatedAt), toMicro(l.UpdatedAt))
-	if err != nil {
+	return r.w.write(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx,
+			"INSERT INTO lists (name, name_fold, assignee, archived, meta, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+			l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, meta, l.CreatedBy.String(), l.UpdatedBy.String(), toMicro(l.CreatedAt), toMicro(l.UpdatedAt)).Scan(&l.ID)
 		if isUniqueViolation(err) {
 			return domain.AlreadyExists("list", l.Name)
 		}
 		return err
-	}
-	l.ID, err = res.LastInsertId()
-	return err
+	})
 }
 
 func (r *listRepo) Get(ctx context.Context, id int64) (domain.List, error) {
@@ -127,22 +126,29 @@ func (r *listRepo) Update(ctx context.Context, l domain.List, readAt time.Time) 
 	if err != nil {
 		return err
 	}
-	res, err := r.db.ExecContext(ctx,
-		"UPDATE lists SET name = ?, name_fold = ?, assignee = ?, archived = ?, meta = ?, updated_by = ?, updated_at = ? WHERE id = ? AND updated_at = ?",
-		l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, meta, l.UpdatedBy.String(), toMicro(l.UpdatedAt), l.ID, toMicro(readAt))
-	if err != nil {
+	return r.w.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			"UPDATE lists SET name = ?, name_fold = ?, assignee = ?, archived = ?, meta = ?, updated_by = ?, updated_at = ? WHERE id = ? AND updated_at = ?",
+			l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, meta, l.UpdatedBy.String(), toMicro(l.UpdatedAt), l.ID, toMicro(readAt))
 		if isUniqueViolation(err) {
 			return domain.AlreadyExists("list", l.Name)
 		}
-		return err
-	}
-	return requireUnchanged(ctx, r.db, res, "lists", "list", l.ID)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n > 0 {
+			return err
+		}
+		return staleOrMissing(ctx, tx, "lists", "list", l.ID)
+	})
 }
 
 func (r *listRepo) Delete(ctx context.Context, id int64) error {
-	res, err := r.db.ExecContext(ctx, "DELETE FROM lists WHERE id = ?", id)
-	if err != nil {
-		return err
-	}
-	return requireAffected(res, "list", strconv.FormatInt(id, 10))
+	return r.w.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "DELETE FROM lists WHERE id = ?", id)
+		if err != nil {
+			return err
+		}
+		return requireAffected(res, "list", strconv.FormatInt(id, 10))
+	})
 }

@@ -10,6 +10,7 @@ import (
 
 type statusRepo struct {
 	db *sql.DB
+	w  *writer
 }
 
 const statusColumns = "key, name, category, builtin, position"
@@ -27,13 +28,15 @@ func scanStatus(row scanner) (domain.Status, error) {
 }
 
 func (r *statusRepo) Create(ctx context.Context, s domain.Status) error {
-	_, err := r.db.ExecContext(ctx,
-		"INSERT INTO statuses (key, name, category, builtin, position) SELECT ?, ?, ?, 0, COALESCE(MAX(position) + 1, 0) FROM statuses",
-		s.Key, s.Name, string(s.Category))
-	if isUniqueViolation(err) {
-		return domain.AlreadyExists("status", s.Key)
-	}
-	return err
+	return r.w.write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			"INSERT INTO statuses (key, name, category, builtin, position) SELECT ?, ?, ?, 0, COALESCE(MAX(position) + 1, 0) FROM statuses",
+			s.Key, s.Name, string(s.Category))
+		if isUniqueViolation(err) {
+			return domain.AlreadyExists("status", s.Key)
+		}
+		return err
+	})
 }
 
 func (r *statusRepo) Get(ctx context.Context, key string) (domain.Status, error) {
@@ -59,19 +62,21 @@ func (r *statusRepo) All(ctx context.Context) ([]domain.Status, error) {
 }
 
 func (r *statusRepo) Delete(ctx context.Context, key string) error {
-	res, err := r.db.ExecContext(ctx, "DELETE FROM statuses WHERE key = ?", key)
-	if isForeignKeyViolation(err) {
-		return r.inUse(ctx, key)
-	}
-	if err != nil {
-		return err
-	}
-	return requireAffected(res, "status", key)
+	return r.w.write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "DELETE FROM statuses WHERE key = ?", key)
+		if isForeignKeyViolation(err) {
+			return inUse(ctx, tx, key)
+		}
+		if err != nil {
+			return err
+		}
+		return requireAffected(res, "status", key)
+	})
 }
 
-func (r *statusRepo) inUse(ctx context.Context, key string) error {
+func inUse(ctx context.Context, tx *sql.Tx, key string) error {
 	var count int
-	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM items WHERE status = ?", key).Scan(&count); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM items WHERE status = ?", key).Scan(&count); err != nil {
 		return err
 	}
 	return domain.InUse("status", key, fmt.Sprintf("%d items use it; move them to another status first", count))
@@ -80,20 +85,22 @@ func (r *statusRepo) inUse(ctx context.Context, key string) error {
 // seedBuiltins adds the built-in statuses the store does not have yet and
 // leaves existing ones alone. It writes only when one is missing, and the
 // insert ignores a status another process added in the meantime.
-func seedBuiltins(ctx context.Context, db *sql.DB, builtins []domain.Status) error {
-	missing, err := missingStatuses(ctx, db, builtins)
+func seedBuiltins(ctx context.Context, w *writer, builtins []domain.Status) error {
+	missing, err := missingStatuses(ctx, w.db, builtins)
 	if err != nil || len(missing) == 0 {
 		return err
 	}
-	for _, s := range missing {
-		_, err := db.ExecContext(ctx,
-			"INSERT INTO statuses (key, name, category, builtin, position) VALUES (?, ?, ?, 1, ?) ON CONFLICT (key) DO NOTHING",
-			s.Key, s.Name, string(s.Category), s.Position)
-		if err != nil {
-			return fmt.Errorf("seed status %q: %w", s.Key, err)
+	return w.write(ctx, func(tx *sql.Tx) error {
+		for _, s := range missing {
+			_, err := tx.ExecContext(ctx,
+				"INSERT INTO statuses (key, name, category, builtin, position) VALUES (?, ?, ?, 1, ?) ON CONFLICT (key) DO NOTHING",
+				s.Key, s.Name, string(s.Category), s.Position)
+			if err != nil {
+				return fmt.Errorf("seed status %q: %w", s.Key, err)
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 func missingStatuses(ctx context.Context, db *sql.DB, builtins []domain.Status) ([]domain.Status, error) {

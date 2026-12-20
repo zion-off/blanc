@@ -12,6 +12,7 @@ import (
 
 type itemRepo struct {
 	db *sql.DB
+	w  *writer
 }
 
 const itemColumns = "id, list_id, title, notes, status, assignee, rank, meta, created_by, updated_by, created_at, updated_at"

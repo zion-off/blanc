@@ -51,6 +51,18 @@ func requireUnchanged(ctx context.Context, db *sql.DB, res sql.Result, table, en
 	return domain.Conflict(entity, ref)
 }
 
+// staleOrMissing explains why a write checked against the updated_at the
+// caller read matched no row: conflict when the record exists, not_found
+// when it does not.
+func staleOrMissing(ctx context.Context, tx *sql.Tx, table, entity string, id int64) error {
+	ref := strconv.FormatInt(id, 10)
+	var exists int
+	if err := tx.QueryRowContext(ctx, "SELECT 1 FROM "+table+" WHERE id = ?", id).Scan(&exists); err != nil {
+		return notFoundIfNoRows(err, entity, ref)
+	}
+	return domain.Conflict(entity, ref)
+}
+
 func requireAffected(res sql.Result, entity, ref string) error {
 	n, err := res.RowsAffected()
 	if err != nil {
