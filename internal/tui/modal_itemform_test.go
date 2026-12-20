@@ -286,6 +286,38 @@ func TestItemForm_TheButtonsAddAndCancel(t *testing.T) {
 	}
 }
 
+func TestNewItem_IsCenteredOnTheTerminalAndAddsEveryField(t *testing.T) {
+	be := threeLists()
+	h := newHarnessWith(t, be, harnessOpts{width: 150, height: 30})
+	h.keys("l", "l", "a")
+	box := h.m.modalRect()
+	if got, want := box.x, (150-box.w)/2; got != want {
+		t.Errorf("dialog x = %d, want terminal-centered %d", got, want)
+	}
+	if got, want := box.y, (30-box.h)/2; got != want {
+		t.Errorf("dialog y = %d, want terminal-centered %d", got, want)
+	}
+	h.typeText("Plan trip")
+	h.keys("tab")
+	h.typeText("sam")
+	h.keys("tab", "space", "tab")
+	h.typeText("Book flights")
+	h.keys("ctrl+s")
+	if h.m.ov.modals.open() {
+		t.Fatalf("the dialog stayed open:\n%s", h.screen())
+	}
+	var got domain.Item
+	for _, it := range be.items {
+		if it.Title == "Plan trip" {
+			got = it
+		}
+	}
+	want := be.statuses[defaultStatusIndex(be.statuses)+1].Key
+	if got.Assignee != "sam" || got.Status != want || got.Notes != "Book flights" || got.ListID != h.m.ws.focus {
+		t.Fatalf("item = %+v, want assignee sam, status %q, notes %q in list %d", got, want, "Book flights", h.m.ws.focus)
+	}
+}
+
 func TestItemForm_EmptyNotesPaintEveryRowOnTheFieldBackground(t *testing.T) {
 	m, _ := itemForm(nil)
 	rows := m.notesView()

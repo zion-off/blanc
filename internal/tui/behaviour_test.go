@@ -275,7 +275,7 @@ func TestPaste_GoesToTheOpenTextFields(t *testing.T) {
 	h := newHarness(t, fiveItems(), nil)
 	h.keys("a")
 	h.send(tea.PasteMsg{Content: "pasted title"})
-	if got := h.m.ov.modals.top().(*inputModal).input.Value(); got != "pasted title" {
+	if got := h.m.ov.modals.top().(*itemFormModal).titleIn.Value(); got != "pasted title" {
 		t.Fatalf("input = %q", got)
 	}
 	h.keys("esc", "/")

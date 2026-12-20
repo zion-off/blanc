@@ -89,6 +89,8 @@ func defaultStatusIndex(statuses []domain.Status) int {
 	return 0
 }
 
+func (*itemFormModal) centeredOnWindow() {}
+
 func (m *itemFormModal) saving() saveGuard { return m.save }
 
 func (m *itemFormModal) fieldWidth() int { return m.painter().fieldWidth() }

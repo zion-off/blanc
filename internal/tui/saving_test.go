@@ -191,7 +191,7 @@ func TestSaving_TheLineOfADialogKeepsABlankRowOnEachSide(t *testing.T) {
 		savingDialog
 		confirm string
 	}{
-		{named(t, savingDialogs, "new item"), "OK"},
+		{named(t, savingDialogs, "new item"), "Add"},
 		{named(t, savingDialogs, "notes"), "Save"},
 		{named(t, savingDialogs, "assign item"), "OK"},
 		{named(t, savingDialogs, "delete item"), "Delete"},

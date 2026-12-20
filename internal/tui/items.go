@@ -97,10 +97,19 @@ func (c *controller) promptNewItem(a action) tea.Cmd {
 		}
 	}
 	c.ws.setFocus(listID)
-	c.ov.modals.push(newInputModal(c.th.dialog(), inputSpec{title: "New item in “" + truncate(cd.list.Name, 28) + "”"}, func(save *saveState, title string) tea.Cmd {
-		return c.ops.by(save).addItem(listID, domain.ItemDraft{Title: title}, at)
-	}))
-	return nil
+	c.log.Debug("new item dialog opened", "list_id", listID, "placement", at.Kind)
+	return c.itemFormDialog(cd.list.List, at)
+}
+
+func (c *controller) itemFormDialog(list domain.List, at domain.Placement) tea.Cmd {
+	title := "New item in “" + truncate(list.Name, 28) + "”"
+	dialog := newItemFormModal(c.th.dialog(), title, c.ws.statuses.list, func(save *saveState, draft domain.ItemDraft) tea.Cmd {
+		return c.ops.by(save).addItem(list.ID, draft, at)
+	}, c.log)
+	read, stop := c.suggest.load(app.ListSubject(list), dialog.menu)
+	dialog.closeHook = closeHook(stop)
+	c.ov.modals.push(dialog)
+	return read
 }
 
 func (c *controller) promptEditTitle(a action) tea.Cmd {
