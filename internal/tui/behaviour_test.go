@@ -209,8 +209,7 @@ func TestLive_MovingBetweenListsKeepsTheScopeAndReloadsOnlyShownCards(t *testing
 	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work", "Home"}}})
 	h.keys("m", "enter")
 	be.calls = nil
-	h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpUpdated, ListID: 1}})
-	h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpUpdated, ListID: 2}})
+	h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpUpdated, ListID: 2, PreviousListID: 1}})
 	h.send(reloadTickMsg{})
 	for _, id := range []string{"items 1", "items 2"} {
 		if !slices.ContainsFunc(be.calls, func(c string) bool { return strings.HasPrefix(c, id) }) {
