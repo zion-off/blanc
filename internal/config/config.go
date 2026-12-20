@@ -35,7 +35,7 @@ type Hook = hooks.Spec
 type Activity struct {
 	Show       bool
 	LiveWithin time.Duration
-	Blink      bool
+	Fade       bool
 }
 
 type Config struct {

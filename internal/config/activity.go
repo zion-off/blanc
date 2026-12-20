@@ -9,17 +9,17 @@ import (
 type fileActivity struct {
 	Show       *bool  `toml:"show"`
 	LiveWithin string `toml:"live_within"`
-	Blink      *bool  `toml:"blink"`
+	Fade       *bool  `toml:"fade"`
 }
 
 type activityLayer struct {
 	show       *bool
 	liveWithin *time.Duration
-	blink      *bool
+	fade       *bool
 }
 
 func parseActivity(raw fileActivity) (activityLayer, error) {
-	layer := activityLayer{show: raw.Show, blink: raw.Blink}
+	layer := activityLayer{show: raw.Show, fade: raw.Fade}
 	if raw.LiveWithin == "" {
 		return layer, nil
 	}
@@ -39,22 +39,22 @@ func (base activityLayer) overlay(top activityLayer) activityLayer {
 	if top.liveWithin != nil {
 		merged.liveWithin = top.liveWithin
 	}
-	if top.blink != nil {
-		merged.blink = top.blink
+	if top.fade != nil {
+		merged.fade = top.fade
 	}
 	return merged
 }
 
 func (l activityLayer) resolve() Activity {
-	activity := Activity{Show: true, LiveWithin: DefaultLiveWithin, Blink: true}
+	activity := Activity{Show: true, LiveWithin: DefaultLiveWithin, Fade: true}
 	if l.show != nil {
 		activity.Show = *l.show
 	}
 	if l.liveWithin != nil {
 		activity.LiveWithin = *l.liveWithin
 	}
-	if l.blink != nil {
-		activity.Blink = *l.blink
+	if l.fade != nil {
+		activity.Fade = *l.fade
 	}
 	return activity
 }

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-var liveActivity = ActivitySettings{Show: true, LiveWithin: 10 * time.Minute, Blink: true}
+var liveActivity = ActivitySettings{Show: true, LiveWithin: 10 * time.Minute, Fade: true}
 
 func activityHarness(t *testing.T, a ActivitySettings, height int, be *fakeBackend) *harness {
 	t.Helper()
@@ -100,7 +100,7 @@ func TestActivity_TheFadeIsSmoothFromOneFrameToTheNext(t *testing.T) {
 
 func TestActivity_ALiveListStaysLitWithoutFading(t *testing.T) {
 	steady := liveActivity
-	steady.Blink = false
+	steady.Fade = false
 	h := activityHarness(t, steady, 36, threeLists())
 	live := foreground(h.m.th, h.m.th.live)
 	for range 4 {

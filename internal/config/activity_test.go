@@ -8,12 +8,12 @@ import (
 	"github.com/zion-off/blanc/internal/config"
 )
 
-func TestActivity_DefaultsToShowingAListThatChangedInTheLastTenMinutesAndBlinking(t *testing.T) {
+func TestActivity_DefaultsToShowingAListThatChangedInTheLastTenMinutesAndFading(t *testing.T) {
 	cfg, err := config.Load(layered("/work", nil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := config.Activity{Show: true, LiveWithin: 30 * time.Minute, Blink: true}
+	want := config.Activity{Show: true, LiveWithin: 30 * time.Minute, Fade: true}
 	if cfg.Activity != want {
 		t.Errorf("activity = %+v, want %+v", cfg.Activity, want)
 	}
@@ -21,14 +21,14 @@ func TestActivity_DefaultsToShowingAListThatChangedInTheLastTenMinutesAndBlinkin
 
 func TestActivity_CanBeSetInTheUserFileAndOverriddenPerKeyByAProjectFile(t *testing.T) {
 	files := map[string]string{
-		userFile:                   "[activity]\nlive_within = \"2m\"\nblink = false\n",
+		userFile:                   "[activity]\nlive_within = \"2m\"\nfade = false\n",
 		"/repo/.blanc/config.toml": "[activity]\nshow = false\nlive_within = \"30s\"\n",
 	}
 	cfg, err := config.Load(layered("/repo", files))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := config.Activity{Show: false, LiveWithin: 30 * time.Second, Blink: false}
+	want := config.Activity{Show: false, LiveWithin: 30 * time.Second, Fade: false}
 	if cfg.Activity != want {
 		t.Errorf("activity = %+v, want %+v", cfg.Activity, want)
 	}

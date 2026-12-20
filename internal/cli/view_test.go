@@ -248,22 +248,22 @@ func TestInvalidCornersAndColorsAreErrorsThatNameTheFile(t *testing.T) {
 
 func TestConfigShowReportsTheActivityDisplay(t *testing.T) {
 	h := newHarness(t)
-	if out := h.must("config", "show"); !strings.Contains(out, "activity\tshown; live within 30m0s, pulsing\n") {
+	if out := h.must("config", "show"); !strings.Contains(out, "activity\tshown; live within 30m0s, fading\n") {
 		t.Errorf("config show without a config lacks the default activity:\n%s", out)
 	}
-	h.userConfig("[activity]\nlive_within = \"2m\"\nblink = false\n")
+	h.userConfig("[activity]\nlive_within = \"2m\"\nfade = false\n")
 	var got struct {
 		Activity struct {
 			Show       bool   `json:"show"`
 			LiveWithin string `json:"live_within"`
-			Blink      bool   `json:"blink"`
+			Fade       bool   `json:"fade"`
 		} `json:"activity"`
 	}
 	if err := json.Unmarshal([]byte(h.must("config", "show", "--json")), &got); err != nil {
 		t.Fatal(err)
 	}
-	if !got.Activity.Show || got.Activity.LiveWithin != "2m0s" || got.Activity.Blink {
-		t.Errorf("activity = %+v, want shown, 2m0s and no blinking", got.Activity)
+	if !got.Activity.Show || got.Activity.LiveWithin != "2m0s" || got.Activity.Fade {
+		t.Errorf("activity = %+v, want shown, 2m0s and no fade", got.Activity)
 	}
 	if out := h.must("config", "show"); !strings.Contains(out, "activity\tshown; live within 2m0s\n") {
 		t.Errorf("config show lacks the configured activity:\n%s", out)
