@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,6 +104,75 @@ func TestAuthor_ChangesTheLastAuthorButNotTheCreator(t *testing.T) {
 	}
 	if stored.CreatedBy != domain.UserAuthor || stored.UpdatedBy != mark {
 		t.Errorf("stored created_by = %q, updated_by = %q; want user and %s", stored.CreatedBy, stored.UpdatedBy, mark)
+	}
+}
+
+func TestAuthor_CreatorCanBeReplacedAndTheChangeIsRecordedUnderTheCaller(t *testing.T) {
+	ctx := context.Background()
+	mark, claude := author(t, "mark:7"), author(t, "claude:abc")
+	st := openSQLite(t)
+	creator := servicesFor(st)
+	list, err := creator.Lists.Create(ctx, "Work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := creator.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	updated, err := servicesFor(st, app.WithAuthor(mark)).Items.Update(ctx, item.ID, domain.ItemPatch{Creator: &claude})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := creator.Items.Get(ctx, item.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, got := range map[string]domain.Item{"returned": updated, "stored": stored} {
+		if got.CreatedBy != claude || got.UpdatedBy != mark || !got.CreatedAt.Equal(item.CreatedAt) {
+			t.Errorf("%s item %+v: want created_by claude:abc, updated_by mark:7 and created_at kept", name, got)
+		}
+	}
+}
+
+type creatorDroppingStore struct{ app.Store }
+
+func (s creatorDroppingStore) Items() app.ItemRepository {
+	return creatorDroppingItems{s.Store.Items()}
+}
+
+type creatorDroppingItems struct{ app.ItemRepository }
+
+func (r creatorDroppingItems) Update(ctx context.Context, item domain.Item, readAt time.Time) error {
+	stored, err := r.Get(ctx, item.ID)
+	if err != nil {
+		return err
+	}
+	item.CreatedBy = stored.CreatedBy
+	return r.ItemRepository.Update(ctx, item, readAt)
+}
+
+func TestAuthor_CreatorChangeFailsWhenTheStoreDoesNotSaveIt(t *testing.T) {
+	ctx := context.Background()
+	claude := author(t, "claude:abc")
+	st := openSQLite(t)
+	svc := servicesFor(creatorDroppingStore{st})
+	list, err := svc.Lists.Create(ctx, "Work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := svc.Items.Update(ctx, item.ID, domain.ItemPatch{Creator: &claude}); err == nil || !strings.Contains(err.Error(), "does not support changing the creator") {
+		t.Fatalf("Update = %v, want an error saying the store does not support changing the creator", err)
+	}
+	title := "b"
+	if _, err := svc.Items.Update(ctx, item.ID, domain.ItemPatch{Title: &title}); err != nil {
+		t.Errorf("an update that keeps the creator must still work: %v", err)
 	}
 }
 
