@@ -22,6 +22,11 @@ const (
 	exitCancelled = 130
 
 	defaultTimeout = 5 * time.Minute
+
+	// runnerFailed is the exit status of the test runner when cases
+	// failed and it ran to the end; any other non-zero status means it
+	// stopped early, by a panic or the timeout.
+	runnerFailed = 1
 )
 
 var version = "dev"
@@ -189,7 +194,7 @@ func conclude(ctx context.Context, rep reporter, o suiteOutcome, took time.Durat
 	case len(o.Cases) == 0 && o.ExitCode == 0:
 		fmt.Fprintln(stderr, "blanc-store-check: --run matched no cases; try 'blanc-store-check --help'")
 		return exitUsage
-	case counts.failed == 0 && o.ExitCode != 0:
+	case o.ExitCode != 0 && (counts.failed == 0 || o.ExitCode != runnerFailed):
 		rep.suiteFailure(o)
 		rep.summary(counts, took)
 		return exitFailure

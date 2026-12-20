@@ -42,6 +42,23 @@ type brokenStore struct{ app.Store }
 
 func (s brokenStore) Items() app.ItemRepository { return idOrderedItems{s.Store.Items()} }
 
+type stalledStatuses struct{ app.StatusRepository }
+
+// All never answers, as a store stuck on a lock would.
+func (stalledStatuses) All(ctx context.Context) ([]domain.Status, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// stallingStore is a broken store that also never lists its statuses.
+type stallingStore struct{ brokenStore }
+
+func (s stallingStore) Statuses() app.StatusRepository {
+	return stalledStatuses{s.brokenStore.Statuses()}
+}
+
+const stallMode = "stall"
+
 func runBrokenBackend() {
 	open := func(ctx context.Context, spec store.Spec, log *slog.Logger) (app.Store, error) {
 		path := spec.Options["scratch_dir"]
@@ -51,6 +68,9 @@ func runBrokenBackend() {
 		st, err := sqlite.Factory(xdg.System())(ctx, spec, log)
 		if err != nil {
 			return nil, err
+		}
+		if os.Getenv(brokenEnv) == stallMode {
+			return stallingStore{brokenStore{st}}, nil
 		}
 		return brokenStore{st}, nil
 	}
@@ -133,6 +153,17 @@ func TestBrokenBackendFailsAndNamesTheCase(t *testing.T) {
 	}
 	if !strings.Contains(out, "contract.go:") || !strings.Contains(out, "0 passed, 1 failed") {
 		t.Errorf("failure detail or summary missing:\n%s", out)
+	}
+}
+
+func TestARunCutShortSaysSo(t *testing.T) {
+	t.Setenv(brokenEnv, stallMode)
+	code, out, _ := runTool("--timeout", "5s", "--run", "^(items|statuses)$", os.Args[0])
+	if code != exitFailure || !strings.Contains(out, "FAIL items") {
+		t.Fatalf("exit %d, want 1 naming the failed case; output:\n%s", code, out)
+	}
+	if !strings.Contains(out, "FAIL suite") || !strings.Contains(out, "0 passed, 1 failed") {
+		t.Errorf("a run that stopped before its last case must say so:\n%s", out)
 	}
 }
 
