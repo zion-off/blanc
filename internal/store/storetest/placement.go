@@ -59,6 +59,31 @@ func testPlacement(t *testing.T, connect Connect) {
 		}
 	})
 
+	t.Run("moves to another list at every position", func(t *testing.T) {
+		from, travellers := listWith(t, st, "From", "m0", "m1", "m2", "m3", "stay", "anchor")
+		to, x := listWith(t, st, "To", "x0", "x1", "x2")
+		for i, at := range []domain.Placement{
+			domain.PlaceTop(), domain.PlaceAfter(x[1].ID), domain.PlaceBefore(x[0].ID), domain.PlaceBottom(),
+		} {
+			moving := travellers[i]
+			siblings := listItems(t, st, to.ID, domain.ItemFilter{})
+			plan := expectedPlan(t, siblings, at, 1)
+			written := updateItems(t, st, domain.ItemUpdate{Item: moveTo(moving, to.ID, epoch.Add(time.Hour)), ReadAt: moving.UpdatedAt, Placement: &at})
+			if got := written.Items[0]; got.ListID != to.ID || got.Rank != plan.Ranks[0] {
+				t.Errorf("move to another list at %s %d: list %d, rank %q; want list %d, rank %q", at.Position(), at.AnchorID, got.ListID, got.Rank, to.ID, plan.Ranks[0])
+			}
+			assertOrder(t, st, to.ID, inserted(idsOf(siblings), gapOf(siblings, at), moving.ID)...)
+		}
+
+		stay, anchor := travellers[4], travellers[5]
+		before := idsOf(listItems(t, st, to.ID, domain.ItemFilter{}))
+		at := domain.PlaceAfter(anchor.ID)
+		_, err := st.Items().Update(ctx, []domain.ItemUpdate{{Item: moveTo(stay, to.ID, epoch.Add(time.Hour)), ReadAt: stay.UpdatedAt, Placement: &at}})
+		expectEntryError(t, "a move to another list anchored on an item of the list it leaves", err, domain.ErrInvalid, 0, stay.ID)
+		assertOrder(t, st, from.ID, stay.ID, anchor.ID)
+		assertOrder(t, st, to.ID, before...)
+	})
+
 	t.Run("a bad placement is invalid", func(t *testing.T) {
 		work, x := listWith(t, st, "Misplaced", "x0", "x1", "x2")
 		for name, at := range map[string]domain.Placement{
