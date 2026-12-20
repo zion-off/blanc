@@ -82,14 +82,6 @@ func distinct(ids []int64) []int64 {
 
 func formatID(id int64) string { return strconv.FormatInt(id, 10) }
 
-func formatIDs(ids []int64) []string {
-	out := make([]string, len(ids))
-	for i, id := range ids {
-		out[i] = formatID(id)
-	}
-	return out
-}
-
 func plural(n int, noun string) string {
 	if n == 1 {
 		return "1 " + noun
