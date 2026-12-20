@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -43,10 +42,9 @@ func (b *itemBatch) place(ctx context.Context, listID int64, at domain.Placement
 	if err != nil {
 		return nil, err
 	}
-	placement := rankPlacement(at)
-	plan, err := rank.Place(siblings, placement, n)
+	plan, err := at.Plan(listID, siblings, n)
 	if err != nil {
-		return nil, placementError(listID, placement, err)
+		return nil, err
 	}
 	for _, rewrite := range plan.Rewrites {
 		if err := b.respace(ctx, rewrite, stamp); err != nil {
@@ -92,23 +90,4 @@ func (b *itemBatch) respace(ctx context.Context, rewrite rank.Ranked, stamp time
 	}
 	b.keep(it)
 	return nil
-}
-
-func rankPlacement(at domain.Placement) rank.Placement {
-	return rank.Placement{Position: rank.Position(at.Position()), AnchorID: at.AnchorID}
-}
-
-// placementError turns a failure of rank.Place into the error the protocol
-// asks for: invalid for a bad placement, internal for ranks that are not
-// valid keys or out of order.
-func placementError(listID int64, at rank.Placement, err error) error {
-	switch {
-	case errors.Is(err, rank.ErrAnchor) && at.AnchorID == 0:
-		return domain.Invalid("placement %q needs anchor_id", at.Position)
-	case errors.Is(err, rank.ErrAnchor):
-		return domain.Invalid("item %d is not in list %d", at.AnchorID, listID)
-	case errors.Is(err, rank.ErrPlacement):
-		return domain.Invalid("%v", err)
-	}
-	return fmt.Errorf("place items in list %d: %w", listID, err)
 }
