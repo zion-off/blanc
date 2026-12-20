@@ -170,21 +170,7 @@ func (f *fakeBackend) Summaries(context.Context) ([]domain.ListSummary, error) {
 	}
 	out := make([]domain.ListSummary, 0, len(f.lists))
 	for _, l := range f.lists {
-		s := domain.ListSummary{List: l}
-		for _, it := range f.items {
-			if it.ListID != l.ID {
-				continue
-			}
-			switch f.category(it.Status) {
-			case domain.CategoryActive:
-				s.Active++
-			case domain.CategoryClosed:
-				s.Closed++
-			default:
-				s.Open++
-			}
-		}
-		out = append(out, s)
+		out = append(out, domain.ListSummary{List: l}.CountByCategory(f.sorted(l.ID), f.category))
 	}
 	return out, nil
 }

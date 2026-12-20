@@ -35,6 +35,8 @@ func (b *statusBook) get(key string) domain.Status {
 	return domain.Status{Key: key, Name: key, Category: domain.CategoryOpen}
 }
 
+func (b *statusBook) category(key string) domain.Category { return b.get(key).Category }
+
 func isCancelled(s domain.Status) bool { return s.Key == domain.StatusCancelled }
 
 func updatedAgo(now, then time.Time) string {

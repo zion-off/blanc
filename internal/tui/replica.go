@@ -114,10 +114,10 @@ func (w *workspace) recount(id int64) {
 	if !ok || !cd.loaded || !w.isShown(id) {
 		return
 	}
-	n := tally(cd.all, w.statuses)
-	cd.list = n.into(cd.list)
+	count := func(s domain.ListSummary) domain.ListSummary { return s.CountByCategory(cd.all, w.statuses.category) }
+	cd.list = count(cd.list)
 	if i := slices.IndexFunc(w.lists, func(l domain.ListSummary) bool { return l.ID == id }); i >= 0 {
-		w.lists[i] = n.into(w.lists[i])
+		w.lists[i] = count(w.lists[i])
 	}
 }
 

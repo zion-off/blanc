@@ -127,14 +127,6 @@ func TestPlacementOf_AnchorsOnANeighbourTheStoreHasPlaced(t *testing.T) {
 	}
 }
 
-func TestTally_CountsByTheCategoryOfEachStatus(t *testing.T) {
-	book := newStatusBook(domain.BuiltinStatuses())
-	rows := []domain.Item{{Status: domain.StatusTodo}, {Status: domain.StatusInProgress}, {Status: domain.StatusDone}, {Status: domain.StatusCancelled}}
-	if got := tally(rows, book); got != (itemCounts{open: 1, active: 1, closed: 2}) {
-		t.Fatalf("counts = %+v", got)
-	}
-}
-
 func TestLoadGuard(t *testing.T) {
 	var g loadGuard[[]int]
 	appendOne := func(xs []int) []int { return append(slices.Clone(xs), 1) }

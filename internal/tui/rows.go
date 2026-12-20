@@ -87,25 +87,3 @@ func placementOf(rows []domain.Item, id int64, unsaved func(int64) bool) domain.
 	}
 	return domain.PlaceTop()
 }
-
-type itemCounts struct{ open, active, closed int }
-
-func tally(rows []domain.Item, book *statusBook) itemCounts {
-	var n itemCounts
-	for _, it := range rows {
-		switch book.get(it.Status).Category {
-		case domain.CategoryActive:
-			n.active++
-		case domain.CategoryClosed:
-			n.closed++
-		default:
-			n.open++
-		}
-	}
-	return n
-}
-
-func (n itemCounts) into(s domain.ListSummary) domain.ListSummary {
-	s.Open, s.Active, s.Closed = n.open, n.active, n.closed
-	return s
-}
