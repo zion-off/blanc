@@ -11,6 +11,28 @@ import (
 	"github.com/zion-off/blanc/internal/rank"
 )
 
+// move works out the rank of an item that moves to the list target, at a
+// placement or the bottom.
+func (b *itemBatch) move(ctx context.Context, it domain.Item, target int64, at *domain.Placement, stamp time.Time) (string, error) {
+	placement := domain.PlaceBottom()
+	if at != nil {
+		placement = *at
+	}
+	if (placement.Kind == domain.PlacedBefore || placement.Kind == domain.PlacedAfter) && placement.AnchorID == it.ID {
+		return "", domain.Invalid("item %d cannot be placed next to itself", it.ID)
+	}
+	if target != it.ListID {
+		if err := b.requireList(ctx, target); err != nil {
+			return "", err
+		}
+	}
+	ranks, err := b.place(ctx, target, placement, it.ID, 1, stamp)
+	if err != nil {
+		return "", err
+	}
+	return ranks[0], nil
+}
+
 // place returns the ranks of n items put into a list at a placement, with
 // rank.Place over the other items of the list. When the place sits inside
 // a tie, it first gives the tied items the distinct ranks Place chose for

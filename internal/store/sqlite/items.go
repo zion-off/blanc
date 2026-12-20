@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"time"
 
 	"github.com/zion-off/blanc/internal/domain"
@@ -102,40 +101,6 @@ func (r *itemRepo) Update(ctx context.Context, it domain.Item, readAt time.Time)
 		return err
 	}
 	return requireUnchanged(ctx, r.db, res, "items", "item", it.ID)
-}
-
-func (r *itemRepo) Delete(ctx context.Context, ids []int64) error {
-	if err := checkBatch("items.delete", ids); err != nil {
-		return err
-	}
-	return r.w.write(ctx, func(tx *sql.Tx) error {
-		for i, id := range ids {
-			res, err := tx.ExecContext(ctx, "DELETE FROM items WHERE id = ?", id)
-			if err == nil {
-				err = requireAffected(res, "item", strconv.FormatInt(id, 10))
-			}
-			if err != nil {
-				return domain.InEntry(i, id, err)
-			}
-		}
-		return nil
-	})
-}
-
-// checkBatch rejects an empty batch, and an id named twice, reporting the
-// second entry that names it.
-func checkBatch(method string, ids []int64) error {
-	if len(ids) == 0 {
-		return domain.Invalid("%s needs at least one item", method)
-	}
-	seen := make(map[int64]bool, len(ids))
-	for i, id := range ids {
-		if seen[id] {
-			return domain.InEntry(i, id, domain.Invalid("item %d appears more than once", id))
-		}
-		seen[id] = true
-	}
-	return nil
 }
 
 // itemsOfListsQuery reads the items of the lists named in a JSON array in
