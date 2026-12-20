@@ -18,6 +18,7 @@ func (p *pointer) resizeInspector(x int) {
 
 func (p *pointer) endInspectorResize(d dragState) {
 	p.c.log.Debug("inspector resize finished", "list_id", d.list, "width", p.inspectorWidthOf(d.list))
+	p.c.inspector.remember(p.ws.split.width)
 }
 
 func (p *pointer) inspectorWidthOf(list int64) int {

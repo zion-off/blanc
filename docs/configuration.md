@@ -144,4 +144,5 @@ Any other key is an error that names the file and the key. A plugin reads its ow
 | `.blanc/config.toml` | Project configuration |
 | `$XDG_DATA_HOME/blanc/blanc.db` | The SQLite database |
 | `$XDG_STATE_HOME/blanc/blanc.log` | Log |
+| `$XDG_STATE_HOME/blanc/tui.json` | What the interactive view remembers, such as the width of the inspector. blanc writes it, so changes belong in the config file |
 | `$XDG_STATE_HOME/blanc/plugins.json` | What each plugin answered to `describe`, kept until its program changes |

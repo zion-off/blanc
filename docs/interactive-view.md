@@ -21,7 +21,7 @@ Each list is a card in a grid, and the items of a list are the rows of its card.
 
 ### Maximize
 
-Press `z`, or click the green light in a card header, to make one card fill the window. An inspector on the right shows the status, assignee, last update, list, notes and metadata of the selected item. Drag the border between the item list and the inspector with the mouse to resize it; the border highlights under the pointer, and the width is kept only for the session. Press `Esc`, `z` or `‹ All lists` to go back.
+Press `z`, or click the green light in a card header, to make one card fill the window. An inspector on the right shows the status, assignee, last update, list, notes and metadata of the selected item. Drag the border between the item list and the inspector with the mouse to resize it; the border highlights under the pointer. blanc remembers the width when you let go and uses it the next time you open the view. A terminal too narrow for the saved width gets the widest inspector that fits. Press `Esc`, `z` or `‹ All lists` to go back.
 
 ### Editing in the inspector
 

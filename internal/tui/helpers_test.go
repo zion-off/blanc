@@ -474,6 +474,7 @@ type harnessOpts struct {
 	width     int
 	height    int
 	assignees AssigneeService
+	prefs     Preferences
 }
 
 func newHarness(t *testing.T, be *fakeBackend, overrides map[string][]string) *harness {
@@ -754,7 +755,7 @@ func newHarnessOn(t *testing.T, svc Services, o harnessOpts) *harness {
 	}
 	h.m = newModel(appDeps{
 		ctx: context.Background(), menus: context.Background(), services: svc, sub: h.sub, log: discardLog(),
-		keys: newKeymap(o.overrides, discardLog()), theme: o.theme, corners: o.corners, colors: o.colors, view: o.view,
+		keys: newKeymap(o.overrides, discardLog()), theme: o.theme, corners: o.corners, colors: o.colors, view: o.view, prefs: o.prefs,
 		now: func() time.Time { return h.clock },
 	})
 	h.send(tea.WindowSizeMsg{Width: o.width, Height: o.height})

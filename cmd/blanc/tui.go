@@ -10,6 +10,7 @@ import (
 
 type tuiLauncher struct {
 	stderr io.Writer
+	prefs  tui.Preferences
 }
 
 func (l tuiLauncher) Launch(ctx context.Context, rt cli.Runtime, view cli.ViewSpec) error {
@@ -18,6 +19,7 @@ func (l tuiLauncher) Launch(ctx context.Context, rt cli.Runtime, view cli.ViewSp
 		tui.WithTheme(rt.Config.Theme),
 		tui.WithCorners(rt.Config.Corners),
 		tui.WithColors(rt.Config.Colors),
+		tui.WithPreferences(l.prefs),
 		tui.WithView(tui.ViewSpec{Name: view.Name, All: view.All, Lists: view.Lists, Maximized: view.Maximized}),
 	)
 }

@@ -35,8 +35,9 @@ type controller struct {
 	log   *slog.Logger
 	jump  jumpMemory
 
-	suggest *suggester
-	actions *actionRunner
+	suggest   *suggester
+	inspector *inspectorMemory
+	actions   *actionRunner
 
 	digitAt time.Time
 
