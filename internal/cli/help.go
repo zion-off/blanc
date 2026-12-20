@@ -9,6 +9,7 @@ import (
 
 	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/plugindist"
+	"github.com/zion-off/blanc/internal/selfupdate"
 )
 
 const rootNotes = `  LIST is a list id or a list name.
@@ -38,6 +39,7 @@ const rootExamples = `  blanc list add Work
   blanc plugins install zion-off/blanc-plugin-acme
   blanc plugins update
   blanc plugins disable claude
+  blanc update
   blanc --lists Work,Home --max Work
   blanc --view work`
 
@@ -50,6 +52,7 @@ func environmentLines() [][2]string {
 		{config.EnvTheme, "interactive view theme: auto, light or dark (default auto)"},
 		{config.EnvCorners, "corners of chips, buttons and dialogs: rounded or square (default square)"},
 		{envPrefix, "where 'blanc plugins' installs programs: PREFIX/bin (default ~/.local)"},
+		{selfupdate.EnvInstallURL, "where 'blanc update' fetches install.sh from (default " + selfupdate.DefaultInstallURL + ")"},
 		{plugindist.EnvAPIURL, "GitHub API address that 'blanc plugins' reads releases from (default https://api.github.com)"},
 		{plugindist.EnvToken, "sent to the GitHub API by 'blanc plugins' to raise its rate limit and to read private repositories (default: the token of the gh cli)"},
 		{"NO_COLOR", "disable color"},

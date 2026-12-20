@@ -72,6 +72,7 @@ type harness struct {
 	tty     bool
 	ttyIn   bool
 	repo    cli.PluginRepo
+	updater cli.Updater
 	environ map[string]string
 	Out     *syncBuffer
 	Err     *syncBuffer
@@ -149,6 +150,7 @@ func (h *harness) runCtx(ctx context.Context, args ...string) int {
 		Registry: cli.DefaultRegistry(), Version: "1.2.3",
 		PluginRepo:   func(cli.Env, *slog.Logger) cli.PluginRepo { return h.repo },
 		ConfigEditor: h.opener,
+		Updater:      func(cli.Env, *slog.Logger) cli.Updater { return h.updater },
 	}
 	return cli.Run(ctx, deps, args)
 }

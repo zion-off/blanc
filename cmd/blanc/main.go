@@ -16,6 +16,7 @@ import (
 	"github.com/zion-off/blanc/internal/cli"
 	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/plugindist"
+	"github.com/zion-off/blanc/internal/selfupdate"
 	"github.com/zion-off/blanc/internal/xdg"
 )
 
@@ -46,6 +47,9 @@ func newDeps(env cli.Env, dirs xdg.Dirs, stderr io.Writer) cli.Deps {
 
 		PluginRepo:   pluginRepo(dirs),
 		ConfigEditor: opener,
+		Updater: func(env cli.Env, log *slog.Logger) cli.Updater {
+			return selfupdate.New(selfupdate.Options{Getenv: env.Getenv, Stdout: env.Stdout, Stderr: env.Stderr}, log)
+		},
 	}
 }
 

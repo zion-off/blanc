@@ -155,6 +155,16 @@ If a check fails or times out, the command saves the change, prints its usual ou
 
 `--prefix DIR` chooses where the programs are, `DIR/bin`. The default is `$BLANC_PREFIX`, then `~/.local`. Every download is checked against the checksums published with its release before anything is written. An unknown name or version stops the command before anything is installed. `enable` and `disable` edit only the `plugins` line of the user configuration file. When that line cannot be edited safely, for example because the list holds a comment, the command changes nothing and says to edit it by hand. See [Plugins](/plugins).
 
+## Updating blanc
+
+| Command | Description |
+| --- | --- |
+| `update` | Update blanc to the latest release. It fetches `install.sh` from the blanc repository and runs it for the install prefix of the running blanc, which is the directory above its `bin` directory. That updates blanc, its store tools and its man page, like running the install script again. A release that is already installed is reported and left alone. Plugins are not touched; use `plugins update`. It fails when blanc is not in a `bin` directory, or when Homebrew or Nix manages it, because those tools must update their own files. A configuration file that cannot be read does not stop the update, and logging to the log file is off for that run. The address of `install.sh` must be an `https` address, or an `http` address on this machine, and a redirect from `https` to `http` is refused. |
+
+| Option | Description |
+| --- | --- |
+| `--release VERSION` | Install this release instead of the latest, which also downgrades. |
+
 ## Settings
 
 | Command | Description |
@@ -190,6 +200,7 @@ Flags win over environment variables, which win over the config file.
 | `BLANC_THEME` | `auto`, `light` or `dark`. |
 | `BLANC_CORNERS` | `rounded` or `square`. |
 | `BLANC_PREFIX` | Where `plugins` installs programs: the `bin` directory under it. The default is `~/.local`. `--prefix` wins. |
+| `BLANC_INSTALL_URL` | Where `update` fetches `install.sh` from, over `https` or over `http` on this machine. The default is `https://raw.githubusercontent.com/zion-off/blanc/main/install.sh`. |
 | `BLANC_API_URL` | GitHub API address that `plugins` reads releases from. The default is `https://api.github.com`. |
 | `GITHUB_TOKEN` | Sent to the GitHub API by `plugins` to raise its rate limit and to read private repositories. Without it, `plugins` uses the token of the `gh` CLI when `gh` is installed and signed in. It is not sent to any address outside the GitHub API. |
 | `NO_COLOR` | Disable color. Color is also off when `TERM` is dumb or the output is not a terminal. |
@@ -214,6 +225,7 @@ blanc watch Work
 blanc plugins
 blanc plugins install claude
 blanc plugins update
+blanc update
 blanc plugins disable claude
 
 blanc --store-opt path=/tmp/test.db list ls

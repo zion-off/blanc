@@ -94,5 +94,6 @@ func DefaultRegistry() *Registry {
 		func() Command { return &pluginsUpdate{} },
 		func() Command { return &pluginsEnable{} },
 		func() Command { return &pluginsDisable{} },
+		func() Command { return &update{} },
 	)
 }
