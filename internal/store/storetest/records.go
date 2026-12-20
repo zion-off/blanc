@@ -27,7 +27,7 @@ func testFeedRecords(t *testing.T, connect Connect) {
 		t.Fatal(err)
 	}
 	defer sub.Close()
-	sub.Watch(domain.ChangeScope{AllLists: true})
+	watchSettled(t, reader, sub, domain.ChangeScope{AllLists: true})
 
 	claude, mark := parseAuthor(t, "claude:abc"), parseAuthor(t, "mark:7")
 	work := storedList(t, writer, fullList(t, writer, "Work", claude).ID)

@@ -275,6 +275,26 @@ func (s *supervisor) call(ctx context.Context, method string, params, result any
 	}
 }
 
+// send writes a request on the current connection and returns without
+// waiting for its answer. A request the connection could not take is sent
+// again once the backend is back.
+func (s *supervisor) send(ctx context.Context, method string, params any) (*pendingCall, error) {
+	for {
+		c, err := s.current(ctx)
+		if err != nil {
+			return nil, err
+		}
+		p, err := c.send(method, params)
+		if !errors.Is(err, errNotSent) {
+			return p, err
+		}
+		s.handleDeath(c)
+		if !s.recovering() {
+			return nil, err
+		}
+	}
+}
+
 func (s *supervisor) withTimeout(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	limit := s.cfg.RequestTimeout
 	if limit <= 0 {

@@ -112,7 +112,7 @@ func testMoveTarget(t *testing.T, connect Connect) {
 		t.Fatal(err)
 	}
 	defer sub.Close()
-	sub.Watch(domain.ChangeScope{ListIDs: []int64{to.ID}})
+	watchSettled(t, reader, sub, domain.ChangeScope{ListIDs: []int64{to.ID}})
 
 	readAt := item.UpdatedAt
 	item.MoveTo(to.ID, domain.UserAuthor, epoch.Add(time.Minute))

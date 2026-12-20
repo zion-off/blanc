@@ -58,10 +58,12 @@ func testFeedRules(t *testing.T, connect Connect) {
 	}
 }
 
-// testWatchOrder checks that a watch takes effect before the store serves
-// a request sent after it on the same connection: once a read sent right
-// after the watch has answered, a write from another connection must
-// reach the subscriber.
+// testWatchOrder checks that a subscription and a watch take effect before
+// the store serves a request sent after them on the same connection: once
+// a read sent right after the watch has answered, a write from another
+// connection must reach the subscriber. Over the protocol the host sends
+// the subscribe, the watch and the read without waiting for the subscribe's
+// answer.
 func testWatchOrder(t *testing.T, connect Connect) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -81,6 +83,19 @@ func testWatchOrder(t *testing.T, connect Connect) {
 	created := newItem(t, writer, work.ID, "after the read", domain.StatusTodo)
 	if c := next(t, sub); c.Entity != domain.EntityItem || c.Ref != itemRef(created) {
 		t.Errorf("change = %s, want the item created after the read that followed the watch", describeChange(c))
+	}
+}
+
+// watchSettled watches scope on sub and then reads from st, the store sub
+// belongs to. A store applies a subscription and a watch before it serves
+// the requests sent after them on the same connection, and orders nothing
+// across connections, so a case writes from another connection only once
+// this read has answered.
+func watchSettled(t *testing.T, st app.Store, sub app.Subscription, scope domain.ChangeScope) {
+	t.Helper()
+	sub.Watch(scope)
+	if _, err := st.Statuses().All(context.Background()); err != nil {
+		t.Fatalf("read after the watch: %v", err)
 	}
 }
 

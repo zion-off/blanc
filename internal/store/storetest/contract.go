@@ -348,7 +348,7 @@ func testFeed(t *testing.T, connect Connect) {
 	if err != nil {
 		t.Fatalf("Subscribe: %v", err)
 	}
-	sub.Watch(domain.ChangeScope{ListIDs: []int64{visible.ID}})
+	watchSettled(t, reader, sub, domain.ChangeScope{ListIDs: []int64{visible.ID}})
 
 	newItem(t, writer, hidden.ID, "not interesting", domain.StatusTodo)
 	wanted := newItem(t, writer, visible.ID, "interesting", domain.StatusTodo)
@@ -373,7 +373,7 @@ func testFeed(t *testing.T, connect Connect) {
 		t.Errorf("list change = %+v, want list created regardless of scope", got)
 	}
 
-	sub.Watch(domain.ChangeScope{AllLists: true})
+	watchSettled(t, reader, sub, domain.ChangeScope{AllLists: true})
 	newItem(t, writer, hidden.ID, "now interesting", domain.StatusTodo)
 	if got := next(t, sub); got.ListID != hidden.ID {
 		t.Errorf("after widening scope got %+v, want change in list %d", got, hidden.ID)
@@ -434,7 +434,7 @@ func testListMoves(t *testing.T, connect Connect) {
 		t.Fatal(err)
 	}
 	defer sub.Close()
-	sub.Watch(domain.ChangeScope{ListIDs: []int64{from.ID}})
+	watchSettled(t, reader, sub, domain.ChangeScope{ListIDs: []int64{from.ID}})
 
 	readAt := item.UpdatedAt
 	item.MoveTo(to.ID, domain.UserAuthor, epoch.Add(time.Minute))

@@ -57,6 +57,9 @@ func (f *feedClient) route(msg wire.Message) {
 	}
 }
 
+// Subscribe returns once the subscribe request is written, without waiting
+// for its answer, so requests sent after it follow on the connection at
+// once. A refused subscription ends: its changes channel closes.
 func (f *feedClient) Subscribe(ctx context.Context) (app.Subscription, error) {
 	if !f.supported.Load() {
 		return nil, errors.New("backend does not support change notifications")
@@ -64,13 +67,15 @@ func (f *feedClient) Subscribe(ctx context.Context) (app.Subscription, error) {
 	id := fmt.Sprintf("sub-%d", f.nextSub.Add(1))
 	sub := newSubscription(id, f)
 	f.register(sub)
-	if _, err := write[wire.SubscribeResult](ctx, f.sup, wire.MethodChangesSubscribe, wire.SubscribeParams{SubscriptionID: id}); err != nil {
+	answer, err := f.sup.send(ctx, wire.MethodChangesSubscribe, wire.SubscribeParams{SubscriptionID: id})
+	if err != nil {
 		f.unregister(id)
 		sub.queue.close()
 		return nil, fmt.Errorf("subscribe to backend changes: %w", err)
 	}
 	sub.active.Store(true)
 	go sub.pump()
+	go sub.confirm(answer)
 	go func() {
 		select {
 		case <-ctx.Done():
@@ -78,7 +83,7 @@ func (f *feedClient) Subscribe(ctx context.Context) (app.Subscription, error) {
 		case <-sub.queue.done:
 		}
 	}()
-	f.log.Debug("subscribed", "subscription_id", id)
+	f.log.Debug("subscribe sent", "subscription_id", id)
 	return sub, nil
 }
 
@@ -160,6 +165,25 @@ func newSubscription(id string, feed *feedClient) *subscription {
 }
 
 func (s *subscription) Changes() <-chan domain.Change { return s.out }
+
+// confirm waits for the answer to the subscribe request. A refusal, or no
+// answer within the request timeout, ends the subscription. A backend that
+// exits first leaves the subscription to the restart, which subscribes it
+// again, or closes it when the backend cannot come back.
+func (s *subscription) confirm(answer *pendingCall) {
+	ctx, cancel, _ := s.feed.sup.withTimeout(context.Background())
+	defer cancel()
+	err := answer.wait(ctx, nil)
+	switch {
+	case err == nil:
+		s.feed.log.Debug("subscribed", "subscription_id", s.id)
+	case errors.Is(err, ErrBackendExited), errors.Is(err, ErrClosed):
+	default:
+		s.feed.log.Warn("backend refused the subscription; live updates end", "subscription_id", s.id, "error", err)
+		s.feed.unregister(s.id)
+		s.queue.close()
+	}
+}
 
 func (s *subscription) Watch(scope domain.ChangeScope) {
 	s.scopeMu.Lock()

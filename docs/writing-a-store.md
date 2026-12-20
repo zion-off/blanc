@@ -74,7 +74,7 @@ func TestContract(t *testing.T) {
 }
 ```
 
-The outer function creates an empty store for one case, with the built-in statuses the case asks for. `Connect` opens a connection to it; the feed cases call it twice to check that two connections to one store see each other's changes. A harness can also set `WriteRanks`, which writes ranks straight into the store so that cases such as `ties` can set up ranks no write produces, and `Probe`, which starts a store program once more and speaks to it one message at a time. Cases that need one of them are skipped without it.
+The outer function creates an empty store for one case, with the built-in statuses the case asks for. `Connect` opens a connection to it; the feed cases call it twice to check that two connections to one store see each other's changes. They write from the second connection only after a request on the subscribing connection has answered, since a store orders requests only within one connection. A harness can also set `WriteRanks`, which writes ranks straight into the store so that cases such as `ties` can set up ranks no write produces, and `Probe`, which starts a store program once more and speaks to it one message at a time. Cases that need one of them are skipped without it.
 
 ## What the suite checks
 
@@ -110,7 +110,7 @@ The outer function creates an empty store for one case, with the built-in status
 | `concurrent-placement` | Items placed at the top of one list from three connections at once: every write succeeds and no two items share a rank |
 | `fresh-ids` | A new list or item never gets the id of a deleted one, on the same connection or a new one |
 | `feed-rules` | A new subscription hears no items, list and status changes reach any scope, a subscriber hears its own changes, a move is exactly one change, a deleted list is reported |
-| `watch-order` | A watch applies before the requests sent after it on the same connection |
+| `watch-order` | A subscription and a watch apply before the requests sent after them on the same connection, though blanc does not wait for the answer to `changes.subscribe` |
 | `batch-checks` | A batch is checked as a whole first, naming its first malformed entry, and then applied, naming the first entry that fails; through the protocol also an entry with no `expected_updated_at`, `items.create` without a placement and `all_lists` with an empty `list_ids` |
 | `respaced-in-batch` | An entry that edits an item an earlier entry respaced: checked against the item as it was before the batch, its `updated_at` never going backwards, the same record in `items` and `respaced` (needs `WriteRanks`) |
 | `corrupt-ranks` | A placement beside a rank that is not a valid key fails with `internal`, the item can still be moved away, a tie of such ranks gets fresh ones, and an empty rank counts as an open end (needs `WriteRanks`) |
