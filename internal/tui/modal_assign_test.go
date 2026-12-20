@@ -208,11 +208,11 @@ func TestAssignModal_ShrinkingKeepsTheSelectionVisibleOrDropsIt(t *testing.T) {
 
 func TestAssignModal_ClickingASuggestionAssignsIt(t *testing.T) {
 	m, got := assignDialog("", testSuggestions)
-	m.update(modalMouse{x: 3, y: assignMenuFirstRow + 1, kind: mouseMotion})
+	m.update(modalMouse{x: m.okX(), y: assignMenuFirstRow + 1, kind: mouseMotion})
 	if m.menu.pointed() != 1 {
 		t.Fatalf("hover = %d, want the second row", m.menu.pointed())
 	}
-	if _, done := m.update(modalMouse{x: 3, y: assignMenuFirstRow + 1, kind: mousePress}); !done || got.value != "ci:build" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: assignMenuFirstRow + 1, kind: mousePress}); !done || got.value != "ci:build" {
 		t.Fatalf("click assigned %q (done %t)", got.value, done)
 	}
 }
@@ -221,18 +221,23 @@ func TestAssignModal_OKButtonMovesBelowTheMenu(t *testing.T) {
 	m, got := assignDialog("", testSuggestions)
 	pressAll(m, "x")
 	m.view()
-	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow() - 1, kind: mousePress}); done {
+	if _, done := m.update(modalMouse{x: m.okX(), y: m.buttonRow() - 1, kind: mousePress}); done {
 		t.Fatal("the row above the buttons is not a button")
 	}
-	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
 		t.Fatalf("clicking OK assigned %q (done %t)", got.value, done)
 	}
+}
+
+func (m *assignModal) okX() int {
+	m.view()
+	return m.prompt.bar.centerOf(0)
 }
 
 func plainAssignView(th *theme, current string, termW, termH int) string {
 	plain := newInputModal(th, inputSpec{title: "Assign item", initial: current, allowEmpty: true}, func(*saveState, string) tea.Cmd { return nil })
 	plain.resize(termW, termH)
-	body := append(plain.field(false), "", plain.bar.render())
+	body := append(plain.field(false), "", plain.bar.render(plain.width))
 	return modalBox(th, plain.spec.title, body, plain.width)
 }
 
@@ -281,15 +286,15 @@ func TestAssignModal_TheMenuIsAttachedToTheField(t *testing.T) {
 func TestAssignModal_AClickAfterTheRowsMovedPointsInsteadOfPicking(t *testing.T) {
 	m, got := assignDialog("", []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
 	row := assignMenuFirstRow + 1
-	m.update(modalMouse{x: 3, y: row, kind: mouseMotion})
+	m.update(modalMouse{x: m.okX(), y: row, kind: mouseMotion})
 	m.menu.update(app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "claude:abc"}, {Assignee: "ci:build"}, {Assignee: "alex"}, {Assignee: "sam"}}})
-	if _, done := m.update(modalMouse{x: 3, y: row, kind: mousePress}); done || got.called {
+	if _, done := m.update(modalMouse{x: m.okX(), y: row, kind: mousePress}); done || got.called {
 		t.Fatalf("a click on a row that changed under the pointer assigned %q", got.value)
 	}
 	if m.menu.pointed() != 1 {
 		t.Fatalf("hover = %d, want the row now under the pointer", m.menu.pointed())
 	}
-	if _, done := m.update(modalMouse{x: 3, y: row, kind: mousePress}); !done || got.value != "ci:build" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: row, kind: mousePress}); !done || got.value != "ci:build" {
 		t.Fatalf("the next click assigned %q (done %t), want what is now under the pointer", got.value, done)
 	}
 }
@@ -303,9 +308,9 @@ func TestAssignModal_AClickThatOnlyPointsIsLogged(t *testing.T) {
 	m, _ := assignDialog("", []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
 	log, out := debugLogCapture()
 	m.log = log
-	m.update(modalMouse{x: 3, y: assignMenuFirstRow, kind: mouseMotion})
+	m.update(modalMouse{x: m.okX(), y: assignMenuFirstRow, kind: mouseMotion})
 	m.menu.update(app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "claude:abc"}, {Assignee: "alex"}, {Assignee: "sam"}}})
-	m.update(modalMouse{x: 3, y: assignMenuFirstRow, kind: mousePress})
+	m.update(modalMouse{x: m.okX(), y: assignMenuFirstRow, kind: mousePress})
 	if want := `msg="suggestion click only pointed; the menu changed under the pointer" row=0 assignee=claude:abc pointed=alex`; !strings.Contains(out.String(), want) {
 		t.Fatalf("log = %q, want %q", out.String(), want)
 	}
@@ -314,13 +319,13 @@ func TestAssignModal_AClickThatOnlyPointsIsLogged(t *testing.T) {
 func TestAssignModal_APressWithNoMoveSinceTheRowsArrivedOnlyPoints(t *testing.T) {
 	m, got := assignDialog("", testSuggestions)
 	row := assignMenuFirstRow + 1
-	if _, done := m.update(modalMouse{x: 3, y: row, kind: mousePress}); done || got.called {
+	if _, done := m.update(modalMouse{x: m.okX(), y: row, kind: mousePress}); done || got.called {
 		t.Fatalf("a press with no move since the rows arrived assigned %q", got.value)
 	}
 	if m.menu.pointed() != 1 {
 		t.Fatalf("hover = %d, want the row under the pointer", m.menu.pointed())
 	}
-	if _, done := m.update(modalMouse{x: 3, y: row, kind: mousePress}); !done || got.value != "ci:build" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: row, kind: mousePress}); !done || got.value != "ci:build" {
 		t.Fatalf("the next press assigned %q (done %t)", got.value, done)
 	}
 }
@@ -329,9 +334,9 @@ func TestAssignModal_AButtonThatStayedPutIsPressedAfterTheListChanges(t *testing
 	m, got := assignDialog("", manySuggestions(10))
 	pressAll(m, "x")
 	m.view()
-	m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mouseMotion})
+	m.update(modalMouse{x: m.okX(), y: m.buttonRow(), kind: mouseMotion})
 	m.menu.update(app.SuggestionUpdate{All: manySuggestions(12)})
-	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
 		t.Fatalf("OK, which did not move, assigned %q (done %t), want the typed text", got.value, done)
 	}
 }
@@ -340,7 +345,7 @@ func TestAssignModal_AButtonPressedWithNoMoveSinceTheDialogOpenedIsPressed(t *te
 	m, got := assignDialog("", nil)
 	pressAll(m, "x")
 	m.view()
-	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
 		t.Fatalf("OK pressed with no pointer move since the dialog opened assigned %q (done %t), want the typed text", got.value, done)
 	}
 }
@@ -348,9 +353,9 @@ func TestAssignModal_AButtonPressedWithNoMoveSinceTheDialogOpenedIsPressed(t *te
 func TestAssignModal_ARowThatKeepsItsAssigneeIsPickedAtOnce(t *testing.T) {
 	m, got := assignDialog("", []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
 	row := assignMenuFirstRow + 1
-	m.update(modalMouse{x: 3, y: row, kind: mouseMotion})
+	m.update(modalMouse{x: m.okX(), y: row, kind: mouseMotion})
 	m.menu.update(app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}, {Assignee: "zoe"}}})
-	if _, done := m.update(modalMouse{x: 3, y: row, kind: mousePress}); !done || got.value != "sam" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: row, kind: mousePress}); !done || got.value != "sam" {
 		t.Fatalf("a click on the assignee still under the pointer assigned %q (done %t)", got.value, done)
 	}
 }
@@ -358,12 +363,12 @@ func TestAssignModal_ARowThatKeepsItsAssigneeIsPickedAtOnce(t *testing.T) {
 func TestAssignModal_ASuggestionThatGrewUnderAStillPointerIsNotPicked(t *testing.T) {
 	m, got := assignDialog("", []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}})
 	pointer := m.buttonRow()
-	m.update(modalMouse{x: 3, y: pointer, kind: mouseMotion})
+	m.update(modalMouse{x: m.okX(), y: pointer, kind: mouseMotion})
 	m.menu.update(app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "claude:abc"}, {Assignee: "ci:build"}, {Assignee: "alex"}, {Assignee: "sam"}}})
-	if _, done := m.update(modalMouse{x: 3, y: pointer, kind: mousePress}); done || got.called {
+	if _, done := m.update(modalMouse{x: m.okX(), y: pointer, kind: mousePress}); done || got.called {
 		t.Fatalf("a click where the OK button was assigned %q, the suggestion that grew under the pointer", got.value)
 	}
-	if _, done := m.update(modalMouse{x: 3, y: pointer, kind: mousePress}); !done || got.value != "sam" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: pointer, kind: mousePress}); !done || got.value != "sam" {
 		t.Fatalf("the next click assigned %q (done %t), want the suggestion now under the pointer", got.value, done)
 	}
 }
@@ -372,17 +377,17 @@ func TestAssignModal_AButtonThatMovedUnderAStillPointerIsNotPressed(t *testing.T
 	m, got := assignDialog("", []app.Suggestion{{Assignee: "alex"}})
 	log, out := debugLogCapture()
 	m.log = log
-	m.update(modalMouse{x: 3, y: assignMenuFirstRow, kind: mouseMotion})
+	m.update(modalMouse{x: m.okX(), y: assignMenuFirstRow, kind: mouseMotion})
 	m.menu.update(app.SuggestionUpdate{All: []app.Suggestion{{Assignee: "alex"}, {Assignee: "sam"}}})
 	pressAll(m, "x")
 	m.view()
-	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); done || got.called {
+	if _, done := m.update(modalMouse{x: m.okX(), y: m.buttonRow(), kind: mousePress}); done || got.called {
 		t.Fatal("a click on a button after the menu changed under a still pointer pressed it")
 	}
 	if want := `msg="dialog button press only pointed; the buttons may have moved under the pointer" dialog=assign`; !strings.Contains(out.String(), want) {
 		t.Fatalf("log = %q, want %q", out.String(), want)
 	}
-	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
 		t.Fatalf("the next click assigned %q (done %t), want the typed text", got.value, done)
 	}
 }
@@ -391,12 +396,12 @@ func TestAssignModal_AClickWhereTheLoadingRowWasOnlyPoints(t *testing.T) {
 	m, got := assignDialog("", manySuggestions(10))
 	m.menu.update(app.SuggestionUpdate{All: manySuggestions(10), Loading: true})
 	loadingRow := assignMenuFirstRow + m.menu.rows() - 1
-	m.update(modalMouse{x: 3, y: loadingRow, kind: mouseMotion})
+	m.update(modalMouse{x: m.okX(), y: loadingRow, kind: mouseMotion})
 	m.menu.update(app.SuggestionUpdate{All: manySuggestions(10)})
-	if _, done := m.update(modalMouse{x: 3, y: loadingRow, kind: mousePress}); done || got.called {
+	if _, done := m.update(modalMouse{x: m.okX(), y: loadingRow, kind: mousePress}); done || got.called {
 		t.Fatalf("a click where the loading row was assigned %q", got.value)
 	}
-	if _, done := m.update(modalMouse{x: 3, y: loadingRow, kind: mousePress}); !done || got.value != "agent-5" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: loadingRow, kind: mousePress}); !done || got.value != "agent-5" {
 		t.Fatalf("the next click assigned %q (done %t), want the suggestion now in that row", got.value, done)
 	}
 }
@@ -412,15 +417,15 @@ func TestAssignModal_TheLoadingRowAddsToTheHeightAndCannotBeClicked(t *testing.T
 		t.Fatalf("button row = %d, want it below the loading row", m.buttonRow())
 	}
 	loadingRow := assignMenuFirstRow + len(testSuggestions)
-	m.update(modalMouse{x: 3, y: loadingRow, kind: mouseMotion})
+	m.update(modalMouse{x: m.okX(), y: loadingRow, kind: mouseMotion})
 	if m.menu.pointed() != noHover {
 		t.Fatalf("hover = %d on the loading row", m.menu.pointed())
 	}
-	if _, done := m.update(modalMouse{x: 3, y: loadingRow, kind: mousePress}); done || got.called {
+	if _, done := m.update(modalMouse{x: m.okX(), y: loadingRow, kind: mousePress}); done || got.called {
 		t.Fatalf("clicking the loading row assigned %q (done %t)", got.value, done)
 	}
 	pressAll(m, "x")
-	if _, done := m.update(modalMouse{x: 3, y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
+	if _, done := m.update(modalMouse{x: m.okX(), y: m.buttonRow(), kind: mousePress}); !done || got.value != "x" {
 		t.Fatalf("clicking OK below the loading row assigned %q (done %t)", got.value, done)
 	}
 }

@@ -85,6 +85,6 @@ func (m *confirmModal) view() string {
 	for _, line := range m.message {
 		body = append(body, m.th.onCard(m.th.text, 0, line))
 	}
-	body = append(append(body, m.save.noteBlock(m.th, confirmContentWidth)...), m.bar.render())
+	body = append(append(body, m.save.noteBlock(m.th, confirmContentWidth)...), m.bar.render(confirmContentWidth))
 	return modalBox(m.th, m.title, body, confirmContentWidth)
 }

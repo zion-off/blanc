@@ -14,6 +14,10 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 
 - A label is dim. The label of the focused field is bright and bold. There is no marker glyph in front of it.
 
+## Buttons
+
+- The action buttons of a dialog are right-aligned on the last row, with the main action first and Cancel after it. `buttonBar.render` takes the width of the dialog and records where each button is, so a click lands on the button that is drawn there.
+
 ## Menus and dialog size
 
 - A menu inside a dialog pushes the content below it down, and the dialog grows to fit it. No rows are reserved for a menu that is closed.

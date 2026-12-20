@@ -364,8 +364,7 @@ func TestInputModal_ClickingOKSubmits(t *testing.T) {
 	for _, r := range "Call dentist" {
 		h.keys(string(r))
 	}
-	box := h.m.modalRect()
-	h.click(box.x+boxInsetX+2, box.y+boxInsetY+inputButtonRow)
+	h.clickButton("OK")
 	if h.m.ov.modals.open() {
 		t.Fatalf("clicking OK must close the dialog:\n%s", h.screen())
 	}
@@ -566,7 +565,7 @@ func TestInputModal_FitsTheSmallestTerminals(t *testing.T) {
 			if box.x < 0 || box.x+box.w > w {
 				t.Fatalf("dialog spans columns %d to %d in a %d column terminal:\n%s", box.x, box.x+box.w, w, h.screen())
 			}
-			h.click(box.x+boxInsetX+2, box.y+boxInsetY+inputButtonRow)
+			h.clickButton("OK")
 			if h.m.ov.modals.open() {
 				t.Fatalf("clicking OK must close the dialog:\n%s", h.screen())
 			}
@@ -685,5 +684,37 @@ func TestHelpModal_WrapsLongKeyListsOnNarrowTerminals(t *testing.T) {
 		if !strings.Contains(plain, " "+k+" ") {
 			t.Errorf("key %q is not shown whole:\n%s", k, plain)
 		}
+	}
+}
+
+func TestDialogs_ActionButtonsAreRightAligned(t *testing.T) {
+	th := newTheme(themeDark, nil, cornersSquare)
+	noop := func(*saveState, string) tea.Cmd { return nil }
+	input := newInputModal(th, inputSpec{title: "Rename"}, noop)
+	notes := newNotesModal(th, "Notes", "", noop, func(modal) {})
+	confirm := newConfirmModal(th, confirmSpec{title: "Delete", message: "Sure?", confirm: "Delete"}, discardLog(), func(*saveState) tea.Cmd { return nil })
+	form, _ := itemForm(nil)
+	assign, _ := assignDialog("", nil)
+	for name, dialog := range map[string]struct {
+		bar   *buttonBar
+		view  func() string
+		width int
+	}{
+		"input":   {input.bar, input.view, input.width},
+		"notes":   {notes.bar, notes.view, notes.width},
+		"confirm": {confirm.bar, confirm.view, confirmContentWidth},
+		"form":    {form.bar, form.view, form.width},
+		"assign":  {assign.prompt.bar, assign.view, assign.prompt.width},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dialog.view()
+			last := dialog.bar.spans[len(dialog.bar.spans)-1]
+			if last.end != dialog.width {
+				t.Errorf("the last button ends at column %d, want the dialog's right edge %d", last.end, dialog.width)
+			}
+			if dialog.bar.spans[0].start <= 0 {
+				t.Errorf("the first button starts at column %d, want it right of the left edge", dialog.bar.spans[0].start)
+			}
+		})
 	}
 }

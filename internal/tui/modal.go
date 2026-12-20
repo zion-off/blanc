@@ -197,7 +197,7 @@ func newButtonBar(th *theme, dimmed func() bool, labels ...string) *buttonBar {
 	return &buttonBar{th: th, dimmed: dimmed, labels: labels, hover: noHover}
 }
 
-func (b *buttonBar) render() string {
+func (b *buttonBar) render(width int) string {
 	t := b.th
 	var l ln
 	b.spans = b.spans[:0]
@@ -224,7 +224,12 @@ func (b *buttonBar) render() string {
 		l.chip(t, t.card, fill, fg, a, label)
 		b.spans = append(b.spans, span{start, l.w})
 	}
-	return l.String()
+	lead := max(0, width-l.w)
+	for i := range b.spans {
+		b.spans[i].start += lead
+		b.spans[i].end += lead
+	}
+	return t.cardPad(lead) + l.String()
 }
 
 func (b *buttonBar) at(x int) int {

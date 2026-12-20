@@ -126,6 +126,6 @@ func (m *assignModal) view() string {
 	body := m.prompt.field(m.menu.rows() > 0)
 	body = append(body, m.menu.lines(m.prompt.width, m.menu.pointed())...)
 	body = append(body, m.prompt.save.noteBlock(m.prompt.th, m.prompt.width)...)
-	body = append(body, m.prompt.bar.render())
+	body = append(body, m.prompt.bar.render(m.prompt.width))
 	return modalBox(m.prompt.th, m.prompt.spec.title, body, m.prompt.width)
 }
