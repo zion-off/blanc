@@ -29,7 +29,7 @@ A project-level `.blanc/config.toml` cannot set any option of a backend that is 
 - Standard error is free-form. blanc forwards each line to its log at info level and keeps the last ten lines to explain a crash. It is never parsed.
 - The host sends requests and notifications. The backend sends responses and `changes.event` notifications. A request from the backend is ignored.
 - A notification (a message without an `id`) never gets a reply, not even an error. Ignore notifications you do not know, without replying.
-- Requests may be sent concurrently (pipelined). A backend may answer in any order and should handle requests concurrently. Match replies by `id`.
+- Requests may be sent concurrently (pipelined). A backend may answer in any order and should handle requests concurrently, except `changes.subscribe` and `changes.watch`, which take effect before anything sent after them (see [Change feed](#change-feed)). Match replies by `id`.
 - `id` is an integer chosen by the host. Echo it exactly. A response whose request could not be parsed uses `"id": null`.
 
 ## Lifecycle
@@ -234,7 +234,7 @@ When a caller gives up on a request (its context ends or the request times out) 
 
 Backends that can report changes set `capabilities.changes` to `true`. blanc uses the feed so a running interactive view updates when another process changes the data.
 
-1. The host sends `changes.subscribe` with a `subscription_id` it chose (so no event can arrive before the host knows the id). Duplicate ids are `already_exists`.
+1. The host sends `changes.subscribe` with a `subscription_id` it chose (so no event can arrive before the host knows the id). Duplicate ids are `already_exists`. The host does not wait for the answer: the `changes.watch` and the requests it sends next can arrive before you answer. Start the subscription before you handle anything sent after it on the same connection, so the watch applies to it and every change committed after those requests is delivered. If you refuse the subscription, the host ends it.
 2. The backend sends one `changes.event` notification for each change committed **after** the subscription started, in commit order.
 3. The host sends `changes.watch` with a `scope` at any time. Apply watches one at a time, in the order they arrive: each replaces the previous scope, so applying two out of order leaves the older scope in force. A watch takes effect before the backend serves any request the host sends after it on the same connection, so a client that watches and then reads misses no change made in between. The scope decides which **item** events are delivered: those whose `list_id` or `previous_list_id` is in `scope.list_ids`, or all of them when `scope.all_lists` is true. A new subscription starts with an empty scope. Events about lists and statuses are always delivered. Filter on the backend; that is the point of the scope on a remote store.
 4. `changes.unsubscribe` ends the subscription.

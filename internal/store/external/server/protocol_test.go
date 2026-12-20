@@ -232,3 +232,49 @@ func TestShutdownBeforeInitializeIsNotInitialized(t *testing.T) {
 		t.Fatal("Serve did not return after EOF")
 	}
 }
+
+// slowFeed takes a while to open a subscription, as a feed on another
+// machine does.
+type slowFeed struct{ *recordingFeed }
+
+func (f slowFeed) Subscribe(ctx context.Context) (app.Subscription, error) {
+	time.Sleep(50 * time.Millisecond)
+	return f.recordingFeed.Subscribe(ctx)
+}
+
+type slowFeedStore struct {
+	app.Store
+	feed slowFeed
+}
+
+func (s *slowFeedStore) Changes() app.ChangeFeed { return s.feed }
+
+func TestAWatchSentBeforeTheSubscribeIsAnsweredAppliesToIt(t *testing.T) {
+	log := &scopeLog{}
+	h := startWrapped(t, func(st app.Store) app.Store {
+		return &slowFeedStore{Store: st, feed: slowFeed{&recordingFeed{ChangeFeed: st.Changes(), log: log}}}
+	})
+	h.initialize()
+	h.nextID++
+	subscribe, err := wire.NewRequest(int64(h.nextID), wire.MethodChangesSubscribe, wire.SubscribeParams{SubscriptionID: "s1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	watch, err := wire.NewNotification(wire.MethodChangesWatch, wire.WatchParams{SubscriptionID: "s1", Scope: wire.Scope{ListIDs: []int64{7}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := wire.Encode(subscribe)
+	second, _ := wire.Encode(watch)
+	h.sendRaw(strings.TrimSuffix(string(first)+string(second), "\n"))
+	if res := h.read(); res.Error != nil {
+		t.Fatalf("subscribe: %v", res.Error)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for len(log.snapshot()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := log.snapshot(); len(got) != 1 || got[0] != 7 {
+		t.Fatalf("applied scopes %v, want the watch sent right after the subscribe", got)
+	}
+}

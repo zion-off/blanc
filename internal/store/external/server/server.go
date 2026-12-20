@@ -149,7 +149,7 @@ func (s *session) dispatch(ctx context.Context, msg wire.Message) {
 		s.reject(msg, &wire.RPCError{Code: wire.CodeMethodNotFound, Message: "method not found: " + msg.Method})
 		return
 	}
-	if msg.Method == wire.MethodChangesWatch {
+	if inOrder(msg.Method) {
 		s.execute(ctx, msg, h)
 		return
 	}
@@ -160,6 +160,13 @@ func (s *session) dispatch(ctx context.Context, msg wire.Message) {
 		defer done()
 		s.execute(reqCtx, msg, h)
 	}()
+}
+
+// inOrder reports whether a method is handled before the next message is
+// read, rather than alongside the others: a subscription and a watch take
+// effect before anything the host sends after them.
+func inOrder(method string) bool {
+	return method == wire.MethodChangesSubscribe || method == wire.MethodChangesWatch
 }
 
 func (s *session) reject(msg wire.Message, e *wire.RPCError) {
