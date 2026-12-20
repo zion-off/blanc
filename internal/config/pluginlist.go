@@ -79,7 +79,7 @@ func configTarget(path string) (string, error) {
 	case !errors.Is(err, fs.ErrNotExist):
 		return "", fmt.Errorf("resolve config %s: %w", path, err)
 	}
-	if _, linkErr := os.Lstat(path); linkErr == nil {
+	if info, linkErr := os.Lstat(path); linkErr == nil && info.Mode()&fs.ModeSymlink != 0 {
 		return "", fmt.Errorf("config %s is a symbolic link to a file that does not exist", path)
 	}
 	return path, nil
