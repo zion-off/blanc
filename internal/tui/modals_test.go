@@ -313,7 +313,7 @@ func TestInputModal_HasNoPromptAndFillsTheField(t *testing.T) {
 func TestModal_IsCenteredOverTheFocusedCard(t *testing.T) {
 	h := newHarnessWith(t, threeLists(), harnessOpts{width: 150, height: 30})
 	h.keys("l", "l")
-	h.keys("a")
+	h.keys("r")
 	box := h.m.modalRect()
 	cell, ok := h.m.ws.cellFor(h.m.ws.focus)
 	if !ok {
@@ -360,7 +360,7 @@ func TestHelpModal_IsCenteredOnTheTerminalEvenWhenItFitsTheFocusedCard(t *testin
 
 func TestInputModal_ClickingOKSubmits(t *testing.T) {
 	h := newHarnessWith(t, threeLists(), harnessOpts{width: 150, height: 30})
-	h.keys("a")
+	h.keys("e")
 	for _, r := range "Call dentist" {
 		h.keys(string(r))
 	}
