@@ -13,6 +13,7 @@ import (
 type listLs struct {
 	jsonFlag
 	archived bool
+	all      bool
 }
 
 func (c *listLs) Spec() Spec {
@@ -21,10 +22,14 @@ func (c *listLs) Spec() Spec {
 
 func (c *listLs) Bind(fs *pflag.FlagSet) {
 	fs.BoolVar(&c.archived, "archived", false, "show the archived lists instead of the active ones")
+	fs.BoolVar(&c.all, "all", false, "show the active and the archived lists")
 	c.bindJSON(fs)
 }
 
 func (c *listLs) Run(ctx context.Context, call *Call) error {
+	if c.archived && c.all {
+		return usagef("list ls: pass --archived or --all, not both")
+	}
 	svc, err := call.Services(ctx)
 	if err != nil {
 		return err
@@ -33,10 +38,7 @@ func (c *listLs) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
-	summaries, archived := domain.PartitionArchived(all)
-	if c.archived {
-		summaries = archived
-	}
+	summaries := c.shown(all)
 	if c.JSON {
 		views := make([]listSummaryView, 0, len(summaries))
 		for _, s := range summaries {
@@ -48,13 +50,35 @@ func (c *listLs) Run(ctx context.Context, call *Call) error {
 		call.Notice(c.emptyNotice())
 		return nil
 	}
+	return call.WriteTable(c.table(summaries))
+}
+
+// table shows the lists with their item counts and, when it holds both
+// kinds, whether each list is archived.
+func (c *listLs) table(summaries []domain.ListSummary) render.Table {
 	table := render.Table{Headers: []string{"id", "name", "assignee", "open", "active", "closed"}}
-	for _, s := range summaries {
-		table.Rows = append(table.Rows, []string{
-			formatID(s.ID), s.Name, s.Assignee, fmt.Sprint(s.Open), fmt.Sprint(s.Active), fmt.Sprint(s.Closed),
-		})
+	if c.all {
+		table.Headers = append(table.Headers, "archived")
 	}
-	return call.WriteTable(table)
+	for _, s := range summaries {
+		row := []string{formatID(s.ID), s.Name, s.Assignee, fmt.Sprint(s.Open), fmt.Sprint(s.Active), fmt.Sprint(s.Closed)}
+		if c.all {
+			row = append(row, fmt.Sprint(s.Archived))
+		}
+		table.Rows = append(table.Rows, row)
+	}
+	return table
+}
+
+func (c *listLs) shown(all []domain.ListSummary) []domain.ListSummary {
+	if c.all {
+		return all
+	}
+	active, archived := domain.PartitionArchived(all)
+	if c.archived {
+		return archived
+	}
+	return active
 }
 
 func (c *listLs) emptyNotice() string {

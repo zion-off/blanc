@@ -74,10 +74,9 @@ func (s *scriptedRunner) Run(_ context.Context, cmd execx.Command) (execx.Result
 	return execx.Result{Stdout: []byte(s.outputs[strings.Join(cmd.Args, " ")])}, nil
 }
 
-func TestClient_ReadsActiveAndArchivedListsAsJSON(t *testing.T) {
+func TestClient_ReadsActiveAndArchivedListsAsJSONWithOneCommand(t *testing.T) {
 	runner := &scriptedRunner{outputs: map[string]string{
-		"list ls --json":            `[{"id":3,"name":"Work","meta":{"claude.cwd":"/w"},"open":1}]`,
-		"list ls --archived --json": `[{"id":4,"name":"Old","meta":{"claude.cwd":"/old"}}]`,
+		"list ls --all --json": `[{"id":3,"name":"Work","meta":{"claude.cwd":"/w"},"open":1},{"id":4,"name":"Old","archived":true,"meta":{"claude.cwd":"/old"}}]`,
 	}}
 	lists, err := blanc.NewClient("blanc", runner, quiet()).Lists(context.Background())
 	if err != nil {
@@ -85,6 +84,9 @@ func TestClient_ReadsActiveAndArchivedListsAsJSON(t *testing.T) {
 	}
 	if len(lists) != 2 || lists[0].ID != 3 || lists[0].Meta["claude.cwd"] != "/w" || lists[1].ID != 4 || lists[1].Meta["claude.cwd"] != "/old" {
 		t.Errorf("lists = %+v", lists)
+	}
+	if len(runner.args) != 1 {
+		t.Errorf("ran %d blanc commands, want one: %v", len(runner.args), runner.args)
 	}
 }
 

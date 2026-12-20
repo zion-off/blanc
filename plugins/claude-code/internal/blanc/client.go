@@ -42,20 +42,9 @@ func (c *Client) SetMeta(ctx context.Context, ref Ref, key, value string) error 
 	return c.edit(ctx, ref, "--meta", key+"="+value)
 }
 
+// Lists reads every list, archived ones too, with one blanc command.
 func (c *Client) Lists(ctx context.Context) ([]List, error) {
-	active, err := c.lists(ctx, "list", "ls", "--json")
-	if err != nil {
-		return nil, err
-	}
-	archived, err := c.lists(ctx, "list", "ls", "--archived", "--json")
-	if err != nil {
-		return nil, err
-	}
-	return append(active, archived...), nil
-}
-
-func (c *Client) lists(ctx context.Context, args ...string) ([]List, error) {
-	result, err := c.runner.Run(ctx, execx.Command{Name: c.bin, Args: args})
+	result, err := c.runner.Run(ctx, execx.Command{Name: c.bin, Args: []string{"list", "ls", "--all", "--json"}})
 	if err != nil {
 		return nil, fmt.Errorf("list the lists: %w", err)
 	}

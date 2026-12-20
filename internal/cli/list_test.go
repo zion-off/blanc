@@ -188,6 +188,20 @@ func TestListArchiveHidesTheListUntilItIsRestored(t *testing.T) {
 	}
 }
 
+func TestListLsAllShowsTheActiveAndTheArchivedLists(t *testing.T) {
+	h := newHarness(t)
+	h.must("list", "add", "Work")
+	h.must("list", "add", "Home")
+	h.must("list", "archive", "Work")
+	if out := h.must("list", "ls", "--all"); out != "1\tWork\t\t0\t0\t0\ttrue\n2\tHome\t\t0\t0\t0\tfalse\n" {
+		t.Errorf("ls --all = %q, want each list marked archived or not", out)
+	}
+	if out := h.must("list", "ls"); out != "2\tHome\t\t0\t0\t0\n" {
+		t.Errorf("ls = %q, want the active lists without an archived column", out)
+	}
+	h.expectExit(cli.ExitUsage, "list", "ls", "--all", "--archived")
+}
+
 func TestListLsEmptyArchivedTerminalSaysSoOnStderr(t *testing.T) {
 	h := newHarness(t).terminal()
 	h.must("list", "add", "Work")
