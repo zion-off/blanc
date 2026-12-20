@@ -47,7 +47,7 @@ func testAuthorship(t *testing.T, connect Connect) {
 	changed.UpdatedBy = domain.UserAuthor
 	changed.CreatedBy = reassigned
 	changed.UpdatedAt = epoch.Add(time.Minute)
-	if err := second.Items().Update(ctx, changed, gotItem.UpdatedAt); err != nil {
+	if _, err := updateItem(t, second, changed, gotItem.UpdatedAt); err != nil {
 		t.Fatalf("update item: %v", err)
 	}
 	updated := getItem(t, first, item.ID)

@@ -37,7 +37,7 @@ func testItemRules(t *testing.T, connect Connect) {
 	item := newItem(t, st, list.ID, "task", domain.StatusTodo)
 	ghost := item
 	ghost.ID = item.ID + 1000
-	if err := st.Items().Update(ctx, ghost, item.UpdatedAt); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := updateItem(t, st, ghost, item.UpdatedAt); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("update of an unknown id: got %v, want ErrNotFound", err)
 	}
 
@@ -48,7 +48,7 @@ func testItemRules(t *testing.T, connect Connect) {
 		t.Fatal(err)
 	}
 	item.CreatedAt = later
-	if err := st.Items().Update(ctx, item, readAt); err != nil {
+	if _, err := updateItem(t, st, item, readAt); err != nil {
 		t.Fatalf("Update: %v", err)
 	}
 	got := getItem(t, st, item.ID)
@@ -109,7 +109,7 @@ func testMoveTarget(t *testing.T, connect Connect) {
 	sub.Watch(domain.ChangeScope{ListIDs: []int64{to.ID}})
 
 	item.ListID, item.Rank = to.ID, "b0"
-	if err := writer.Items().Update(ctx, item, itemReadAt(t, writer, item.ID)); err != nil {
+	if _, err := updateItem(t, writer, item, itemReadAt(t, writer, item.ID)); err != nil {
 		t.Fatalf("move to another list: %v", err)
 	}
 	c := next(t, sub)

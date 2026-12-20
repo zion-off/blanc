@@ -41,12 +41,12 @@ func testConflicts(t *testing.T, connect Connect) {
 	done, title := domain.StatusDone, "renamed task"
 	theirItem := item
 	theirItem.Apply(domain.ItemPatch{Status: &done}, domain.UserAuthor, epoch.Add(time.Minute))
-	if err := second.Items().Update(ctx, theirItem, stale); err != nil {
+	if _, err := updateItem(t, second, theirItem, stale); err != nil {
 		t.Fatalf("item update with the read updated_at: %v", err)
 	}
 	ourItem := item
 	ourItem.Apply(domain.ItemPatch{Title: &title}, domain.UserAuthor, epoch.Add(time.Minute))
-	if err := first.Items().Update(ctx, ourItem, stale); !errors.Is(err, domain.ErrConflict) {
+	if _, err := updateItem(t, first, ourItem, stale); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("item update with a stale updated_at: got %v, want ErrConflict", err)
 	}
 	if got := getItem(t, first, item.ID); got.Status != done || got.Title != "task" || !got.UpdatedAt.Equal(theirItem.UpdatedAt) {
@@ -55,7 +55,7 @@ func testConflicts(t *testing.T, connect Connect) {
 	fresh := getItem(t, first, item.ID)
 	readAt := fresh.UpdatedAt
 	fresh.Apply(domain.ItemPatch{Title: &title}, domain.UserAuthor, epoch.Add(time.Minute))
-	if err := first.Items().Update(ctx, fresh, readAt); err != nil {
+	if _, err := updateItem(t, first, fresh, readAt); err != nil {
 		t.Errorf("item update after re-reading: %v", err)
 	}
 	if got := getItem(t, second, item.ID); got.Title != title || got.Status != done {
@@ -64,7 +64,7 @@ func testConflicts(t *testing.T, connect Connect) {
 	if err := second.Items().Delete(ctx, []int64{item.ID}); err != nil {
 		t.Fatal(err)
 	}
-	if err := first.Items().Update(ctx, fresh, fresh.UpdatedAt); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := updateItem(t, first, fresh, fresh.UpdatedAt); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("update of a deleted item: got %v, want ErrNotFound", err)
 	}
 }

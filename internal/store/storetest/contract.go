@@ -186,7 +186,7 @@ func testItems(t *testing.T, connect Connect) {
 
 	who := "Sam"
 	second.Apply(domain.ItemPatch{Assignee: &who}, domain.UserAuthor, epoch)
-	if err := st.Items().Update(ctx, second, itemReadAt(t, st, second.ID)); err != nil {
+	if _, err := updateItem(t, st, second, itemReadAt(t, st, second.ID)); err != nil {
 		t.Fatal(err)
 	}
 	assigned := listItems(t, st, list.ID, domain.ItemFilter{Assignee: "sam"})
@@ -201,7 +201,7 @@ func testItems(t *testing.T, connect Connect) {
 
 	bad := first
 	bad.Status = "no-such-status"
-	if err := st.Items().Update(ctx, bad, itemReadAt(t, st, bad.ID)); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := updateItem(t, st, bad, itemReadAt(t, st, bad.ID)); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown status on update: got %v, want ErrInvalid", err)
 	}
 	orphan, _ := domain.NewItem(unknownID, domain.ItemDraft{Title: "x", Status: domain.StatusTodo}, domain.UserAuthor, epoch)
@@ -299,7 +299,7 @@ func testFeed(t *testing.T, connect Connect) {
 
 	done := domain.StatusDone
 	wanted.Apply(domain.ItemPatch{Status: &done}, domain.UserAuthor, epoch)
-	if err := writer.Items().Update(ctx, wanted, itemReadAt(t, writer, wanted.ID)); err != nil {
+	if _, err := updateItem(t, writer, wanted, itemReadAt(t, writer, wanted.ID)); err != nil {
 		t.Fatal(err)
 	}
 	if got := next(t, sub); got.Op != domain.OpUpdated || got.Ref == "" {
@@ -374,7 +374,7 @@ func testListMoves(t *testing.T, connect Connect) {
 	sub.Watch(domain.ChangeScope{ListIDs: []int64{from.ID}})
 
 	item.ListID, item.Rank = to.ID, "b0"
-	if err := writer.Items().Update(ctx, item, itemReadAt(t, writer, item.ID)); err != nil {
+	if _, err := updateItem(t, writer, item, itemReadAt(t, writer, item.ID)); err != nil {
 		t.Fatalf("move to another list: %v", err)
 	}
 	if got := getItem(t, writer, item.ID); got.ListID != to.ID || got.Rank != "b0" {
@@ -391,7 +391,7 @@ func testListMoves(t *testing.T, connect Connect) {
 	}
 
 	item.ListID = 9999
-	if err := writer.Items().Update(ctx, item, itemReadAt(t, writer, item.ID)); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := updateItem(t, writer, item, itemReadAt(t, writer, item.ID)); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("move to a missing list: got %v, want ErrInvalid", err)
 	}
 }

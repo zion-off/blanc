@@ -93,6 +93,16 @@ func getItem(t *testing.T, st app.Store, id int64) domain.Item {
 	return items[0]
 }
 
+// updateItem writes one item and returns it as stored, or the error of
+// the write.
+func updateItem(t *testing.T, st app.Store, it domain.Item, readAt time.Time) (domain.Item, error) {
+	t.Helper()
+	if err := st.Items().Update(context.Background(), it, readAt); err != nil {
+		return domain.Item{}, err
+	}
+	return getItem(t, st, it.ID), nil
+}
+
 // checkWritten stops the case when a batch write returned another number
 // of items than it had entries, so later checks never index past them.
 func checkWritten(t *testing.T, method string, written domain.ItemsWritten, entries int) []domain.Item {
