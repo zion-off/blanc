@@ -23,14 +23,12 @@ func testAuthorship(t *testing.T, connect Connect) {
 	if err := first.Lists().Create(ctx, &list); err != nil {
 		t.Fatalf("create list: %v", err)
 	}
-	item, err := domain.NewItem(list.ID, domain.ItemDraft{Title: "task", Meta: domain.Meta{"claude.session": "abc", "pr": "12"}}, "a0", claude, epoch)
+	item, err := domain.NewItem(list.ID, domain.ItemDraft{Title: "task", Meta: domain.Meta{"claude.session": "abc", "pr": "12"}}, "", claude, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := first.Items().Create(ctx, &item); err != nil {
-		t.Fatalf("create item: %v", err)
-	}
-	plain := newItem(t, first, list.ID, "plain", domain.StatusTodo, "a1")
+	item = createItems(t, first, list.ID, domain.PlaceBottom(), item)[0]
+	plain := newItem(t, first, list.ID, "plain", domain.StatusTodo)
 
 	gotList, err := second.Lists().Get(ctx, list.ID)
 	if err != nil || !reflect.DeepEqual(gotList.Meta, list.Meta) || gotList.CreatedBy != domain.UserAuthor || gotList.UpdatedBy != domain.UserAuthor {

@@ -37,7 +37,7 @@ func testItemRules(t *testing.T, connect Connect) {
 		t.Errorf("unknown status on create: got %v, want ErrInvalid", err)
 	}
 
-	item := newItem(t, st, list.ID, "task", domain.StatusTodo, "a0")
+	item := newItem(t, st, list.ID, "task", domain.StatusTodo)
 	ghost := item
 	ghost.ID = item.ID + 1000
 	if err := st.Items().Update(ctx, ghost, item.UpdatedAt); !errors.Is(err, domain.ErrNotFound) {
@@ -102,7 +102,7 @@ func testMoveTarget(t *testing.T, connect Connect) {
 
 	from := newList(t, writer, "from")
 	to := newList(t, writer, "to")
-	item := newItem(t, writer, from.ID, "traveller", domain.StatusTodo, "a0")
+	item := newItem(t, writer, from.ID, "traveller", domain.StatusTodo)
 
 	sub, err := reader.Changes().Subscribe(ctx)
 	if err != nil {
@@ -169,7 +169,7 @@ func testBuiltinReseed(t *testing.T, connect Connect) {
 	seed := connect(t)
 	t.Cleanup(func() { seed.Close() })
 	list := newList(t, seed, "Work")
-	item := newItem(t, seed, list.ID, "survivor", domain.StatusInProgress, "a0")
+	item := newItem(t, seed, list.ID, "survivor", domain.StatusInProgress)
 	custom, _ := domain.NewStatus("someday", "Someday", domain.CategoryOpen)
 	if _, err := seed.Statuses().Create(ctx, custom); err != nil {
 		t.Fatal(err)

@@ -2,11 +2,13 @@ package storetest
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/rank"
 )
 
 func newList(t *testing.T, st app.Store, name string) domain.List {
@@ -21,16 +23,47 @@ func newList(t *testing.T, st app.Store, name string) domain.List {
 	return l
 }
 
-func newItem(t *testing.T, st app.Store, listID int64, title, status, rank string) domain.Item {
+func draftItem(t *testing.T, listID int64, draft domain.ItemDraft) domain.Item {
 	t.Helper()
-	it, err := domain.NewItem(listID, domain.ItemDraft{Title: title, Status: status}, rank, domain.UserAuthor, epoch)
+	it, err := domain.NewItem(listID, draft, "", domain.UserAuthor, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Items().Create(context.Background(), &it); err != nil {
-		t.Fatalf("create item %q: %v", title, err)
-	}
 	return it
+}
+
+// createItems creates items next to each other at a placement in a list
+// and returns them as stored.
+func createItems(t *testing.T, st app.Store, listID int64, at domain.Placement, items ...domain.Item) []domain.Item {
+	t.Helper()
+	present := listItems(t, st, listID, domain.ItemFilter{})
+	siblings := make([]rank.Ranked, len(present))
+	for i, it := range present {
+		siblings[i] = rank.Ranked{ID: it.ID, Rank: it.Rank}
+	}
+	plan, err := at.Plan(listID, siblings, len(items))
+	if err != nil || len(plan.Rewrites) > 0 {
+		t.Fatalf("place %d items in list %d: %+v, %v", len(items), listID, plan, err)
+	}
+	created := make([]domain.Item, len(items))
+	for i, it := range items {
+		it.ListID, it.Rank = listID, plan.Ranks[i]
+		if err := st.Items().Create(context.Background(), &it); err != nil {
+			t.Fatalf("create item %q: %v", it.Title, err)
+		}
+		created[i] = it
+	}
+	return created
+}
+
+func placeItem(t *testing.T, st app.Store, listID int64, at domain.Placement, title, status string) domain.Item {
+	t.Helper()
+	return createItems(t, st, listID, at, draftItem(t, listID, domain.ItemDraft{Title: title, Status: status}))[0]
+}
+
+func newItem(t *testing.T, st app.Store, listID int64, title, status string) domain.Item {
+	t.Helper()
+	return placeItem(t, st, listID, domain.PlaceBottom(), title, status)
 }
 
 func itemReadAt(t *testing.T, st app.Store, id int64) time.Time {
@@ -63,6 +96,23 @@ func listItems(t *testing.T, st app.Store, listID int64, filter domain.ItemFilte
 		t.Fatalf("items of list %d = %+v, %v", listID, lists, err)
 	}
 	return lists[0].Items
+}
+
+func idsOf(items []domain.Item) []int64 {
+	ids := make([]int64, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+	}
+	return ids
+}
+
+func assertOrder(t *testing.T, st app.Store, listID int64, want ...int64) {
+	t.Helper()
+	items := listItems(t, st, listID, domain.ItemFilter{})
+	got := idsOf(items)
+	if !slices.Equal(got, want) {
+		t.Errorf("list %d is in order %v, want %v (items %+v)", listID, got, want, items)
+	}
 }
 
 func next(t *testing.T, sub app.Subscription) domain.Change {

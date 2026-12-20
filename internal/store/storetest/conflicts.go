@@ -36,7 +36,7 @@ func testConflicts(t *testing.T, connect Connect) {
 		t.Errorf("update of a missing list: got %v, want ErrNotFound", err)
 	}
 
-	item := newItem(t, first, list.ID, "task", domain.StatusTodo, "a0")
+	item := newItem(t, first, list.ID, "task", domain.StatusTodo)
 	stale = item.UpdatedAt
 	done, title := domain.StatusDone, "renamed task"
 	theirItem := item

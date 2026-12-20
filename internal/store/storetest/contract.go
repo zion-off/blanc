@@ -138,9 +138,9 @@ func testLists(t *testing.T, connect Connect) {
 		t.Errorf("rename onto existing: got %v, want ErrAlreadyExists", err)
 	}
 
-	newItem(t, st, work.ID, "a", domain.StatusTodo, "a0")
-	newItem(t, st, work.ID, "b", domain.StatusInProgress, "a1")
-	newItem(t, st, work.ID, "c", domain.StatusDone, "a2")
+	newItem(t, st, work.ID, "a", domain.StatusTodo)
+	newItem(t, st, work.ID, "b", domain.StatusInProgress)
+	newItem(t, st, work.ID, "c", domain.StatusDone)
 	summaries, err := st.Lists().Summaries(ctx)
 	if err != nil || len(summaries) != 2 {
 		t.Fatalf("Summaries = %+v, %v", summaries, err)
@@ -172,21 +172,12 @@ func testItems(t *testing.T, connect Connect) {
 	t.Cleanup(func() { st.Close() })
 	list := newList(t, st, "Work")
 
-	third := newItem(t, st, list.ID, "third", domain.StatusDone, "a2")
-	first := newItem(t, st, list.ID, "first", domain.StatusTodo, "a0")
-	second := newItem(t, st, list.ID, "second", domain.StatusInProgress, "a1")
-	upper := newItem(t, st, list.ID, "upper-case rank sorts before lower-case", domain.StatusTodo, "a1V")
+	second := newItem(t, st, list.ID, "second", domain.StatusInProgress)
+	third := newItem(t, st, list.ID, "third", domain.StatusDone)
+	first := placeItem(t, st, list.ID, domain.PlaceTop(), "first", domain.StatusTodo)
+	upper := placeItem(t, st, list.ID, domain.PlaceAfter(second.ID), "between second and third", domain.StatusTodo)
 
-	items := listItems(t, st, list.ID, domain.ItemFilter{})
-	want := []int64{first.ID, second.ID, upper.ID, third.ID}
-	if len(items) != len(want) {
-		t.Fatalf("got %d items, want %d", len(items), len(want))
-	}
-	for i, id := range want {
-		if items[i].ID != id {
-			t.Errorf("position %d = %q, want id %d", i, items[i].Title, id)
-		}
-	}
+	assertOrder(t, st, list.ID, first.ID, second.ID, upper.ID, third.ID)
 
 	filtered := listItems(t, st, list.ID, domain.ItemFilter{Statuses: []string{domain.StatusTodo, domain.StatusDone}})
 	if len(filtered) != 3 {
@@ -204,8 +195,8 @@ func testItems(t *testing.T, connect Connect) {
 	}
 
 	got := getItem(t, st, second.ID)
-	if got.Assignee != "Sam" || got.Rank != "a1" {
-		t.Errorf("Get after update = %+v", got)
+	if got.Assignee != "Sam" || got.Rank != second.Rank {
+		t.Errorf("Get after update = %+v, want the assignee changed and the rank kept", got)
 	}
 
 	bad := first
@@ -266,7 +257,7 @@ func testStatuses(t *testing.T, connect Connect) {
 	}
 
 	list := newList(t, st, "Work")
-	newItem(t, st, list.ID, "needs review", "in-review", "a0")
+	newItem(t, st, list.ID, "needs review", "in-review")
 	if err := st.Statuses().Delete(ctx, "in-review"); !errors.Is(err, domain.ErrInUse) {
 		t.Errorf("delete in-use status: got %v, want ErrInUse", err)
 	}
@@ -298,8 +289,8 @@ func testFeed(t *testing.T, connect Connect) {
 	}
 	sub.Watch(domain.ChangeScope{ListIDs: []int64{visible.ID}})
 
-	newItem(t, writer, hidden.ID, "not interesting", domain.StatusTodo, "a0")
-	wanted := newItem(t, writer, visible.ID, "interesting", domain.StatusTodo, "a0")
+	newItem(t, writer, hidden.ID, "not interesting", domain.StatusTodo)
+	wanted := newItem(t, writer, visible.ID, "interesting", domain.StatusTodo)
 
 	got := next(t, sub)
 	if got.Entity != domain.EntityItem || got.Op != domain.OpCreated || got.ListID != visible.ID {
@@ -321,7 +312,7 @@ func testFeed(t *testing.T, connect Connect) {
 	}
 
 	sub.Watch(domain.ChangeScope{AllLists: true})
-	newItem(t, writer, hidden.ID, "now interesting", domain.StatusTodo, "a1")
+	newItem(t, writer, hidden.ID, "now interesting", domain.StatusTodo)
 	if got := next(t, sub); got.ListID != hidden.ID {
 		t.Errorf("after widening scope got %+v, want change in list %d", got, hidden.ID)
 	}
@@ -340,18 +331,16 @@ func testFeed(t *testing.T, connect Connect) {
 }
 
 func testTextSearch(t *testing.T, connect Connect) {
-	ctx := context.Background()
 	st := connect(t)
 	t.Cleanup(func() { st.Close() })
 	list := newList(t, st, "Work")
 	other := newList(t, st, "Other")
 
-	report := newItem(t, st, list.ID, "Write the Quarterly report", domain.StatusTodo, "a0")
-	notes, _ := domain.NewItem(list.ID, domain.ItemDraft{Title: "Plan", Notes: "mention the REPORT deadline"}, "a1", domain.UserAuthor, epoch)
-	st.Items().Create(ctx, &notes)
-	newItem(t, st, list.ID, "Unrelated", domain.StatusTodo, "a2")
-	newItem(t, st, list.ID, "100% done_ish", domain.StatusTodo, "a3")
-	newItem(t, st, other.ID, "report in another list", domain.StatusTodo, "a0")
+	report := newItem(t, st, list.ID, "Write the Quarterly report", domain.StatusTodo)
+	notes := createItems(t, st, list.ID, domain.PlaceBottom(), draftItem(t, list.ID, domain.ItemDraft{Title: "Plan", Notes: "mention the REPORT deadline"}))[0]
+	newItem(t, st, list.ID, "Unrelated", domain.StatusTodo)
+	newItem(t, st, list.ID, "100% done_ish", domain.StatusTodo)
+	newItem(t, st, other.ID, "report in another list", domain.StatusTodo)
 
 	got := listItems(t, st, list.ID, domain.ItemFilter{Text: "report"})
 	if len(got) != 2 || got[0].ID != report.ID || got[1].ID != notes.ID {
@@ -375,7 +364,7 @@ func testListMoves(t *testing.T, connect Connect) {
 
 	from := newList(t, writer, "from")
 	to := newList(t, writer, "to")
-	item := newItem(t, writer, from.ID, "traveller", domain.StatusTodo, "a0")
+	item := newItem(t, writer, from.ID, "traveller", domain.StatusTodo)
 
 	sub, err := reader.Changes().Subscribe(ctx)
 	if err != nil {

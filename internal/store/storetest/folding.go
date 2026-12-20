@@ -25,11 +25,8 @@ func testFolding(t *testing.T, connect Connect) {
 		}
 	}
 
-	zoe, _ := domain.NewItem(uber.ID, domain.ItemDraft{Title: "Read the ΟΔΥΣΣΕΥΣ chapter", Assignee: "ZOË"}, "a0", domain.UserAuthor, epoch)
-	if err := st.Items().Create(ctx, &zoe); err != nil {
-		t.Fatalf("create item: %v", err)
-	}
-	newItem(t, st, uber.ID, "Unrelated", domain.StatusTodo, "a1")
+	zoe := createItems(t, st, uber.ID, domain.PlaceBottom(), draftItem(t, uber.ID, domain.ItemDraft{Title: "Read the ΟΔΥΣΣΕΥΣ chapter", Assignee: "ZOË"}))[0]
+	newItem(t, st, uber.ID, "Unrelated", domain.StatusTodo)
 
 	if got := listItems(t, st, uber.ID, domain.ItemFilter{Assignee: "zoë"}); len(got) != 1 || got[0].ID != zoe.ID {
 		t.Errorf("assignee filter zoë = %+v; want the item assigned to ZOË", got)
