@@ -130,6 +130,62 @@ func TestWatchJSONLines(t *testing.T) {
 	}
 }
 
+func TestWatchJSONNamesTheListAMovedItemLeft(t *testing.T) {
+	h := newHarness(t)
+	h.must("list", "add", "Work")
+	h.must("list", "add", "Home")
+	watcher := newHarness(t)
+	watcher.dbPath, watcher.opener = h.dbPath, h.opener
+	watcher.resetIO()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go watcher.runCtx(ctx, "watch", "--json")
+	deadline := time.After(20 * time.Second)
+	for !strings.Contains(watcherOut(watcher), `"entity":"item"`) {
+		h.must("item", "add", "Work", "ping")
+		select {
+		case <-deadline:
+			t.Fatalf("no json line; stdout = %q", watcherOut(watcher))
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+
+	id := strings.TrimSpace(h.must("item", "add", "Work", "mover"))
+	h.must("item", "mv", id, "--list", "Home")
+	h.must("item", "edit", id, "--title", "moved")
+	var changes []map[string]any
+	for len(changes) < 3 {
+		select {
+		case <-deadline:
+			t.Fatalf("want 3 changes of item %s; stdout = %q", id, watcherOut(watcher))
+		case <-time.After(20 * time.Millisecond):
+		}
+		changes = changesOf(t, watcherOut(watcher), id)
+	}
+	if move := changes[1]; move["op"] != "updated" || move["list_id"] != 2.0 || move["previous_list_id"] != 1.0 {
+		t.Errorf("move = %v, want one change under list 2 that names list 1 as the previous list", move)
+	}
+	if edit, ok := changes[2]["previous_list_id"]; ok {
+		t.Errorf("an edit within the list carries previous_list_id %v", edit)
+	}
+}
+
+// changesOf returns the JSON lines of out about the item with the id.
+func changesOf(t *testing.T, out, id string) []map[string]any {
+	t.Helper()
+	var changes []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		var change map[string]any
+		if err := json.Unmarshal([]byte(line), &change); err != nil {
+			t.Fatalf("line %q is not JSON: %v", line, err)
+		}
+		if change["entity"] == "item" && change["ref"] == id {
+			changes = append(changes, change)
+		}
+	}
+	return changes
+}
+
 func TestWatchUnknownListFails(t *testing.T) {
 	h := newHarness(t)
 	h.expectExit(cli.ExitFailure, "watch", "ghost")

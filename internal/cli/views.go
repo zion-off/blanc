@@ -62,10 +62,11 @@ type runView struct {
 }
 
 type changeView struct {
-	Entity domain.Entity `json:"entity"`
-	Op     domain.Op     `json:"op"`
-	ListID int64         `json:"list_id"`
-	Ref    string        `json:"ref"`
+	Entity         domain.Entity `json:"entity"`
+	Op             domain.Op     `json:"op"`
+	ListID         int64         `json:"list_id"`
+	Ref            string        `json:"ref"`
+	PreviousListID int64         `json:"previous_list_id,omitempty"`
 }
 
 func newListView(l domain.List) listView {
@@ -92,7 +93,7 @@ func newStatusView(s domain.Status) statusView {
 }
 
 func newChangeView(c domain.Change) changeView {
-	return changeView{Entity: c.Entity, Op: c.Op, ListID: c.ListID, Ref: c.Ref}
+	return changeView{Entity: c.Entity, Op: c.Op, ListID: c.ListID, Ref: c.Ref, PreviousListID: c.PreviousListID}
 }
 
 func actionViews(actions []app.Action) []actionView {

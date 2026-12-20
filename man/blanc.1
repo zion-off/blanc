@@ -413,11 +413,15 @@ Print changes as they happen, one per line, until interrupted.
 Columns are entity, operation, list id and reference.
 Without LIST every list is watched.
 Changes made by other processes, including the interactive view, are included.
+An item moved to another list is one change, listed under its new list.
 If the store stops sending changes, it says so on standard error and exits with status 1.
 .RS
 .TP
 .B \-\-json
 Print one JSON object per line.
+A moved item also has
+.BR previous_list_id ,
+the list it left.
 .RE
 .SS Plugins
 .TP

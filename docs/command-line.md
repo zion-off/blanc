@@ -133,7 +133,7 @@ If a check fails or times out, the command saves the change, prints its usual ou
 
 ## Watching
 
-`blanc watch [LIST]` prints changes as they happen, one per line, until interrupted. The columns are entity, operation, list id and reference. Without LIST, every list is watched. Changes made by other processes, including the interactive view, are included. With `--json` it prints one JSON object per line. If the store stops sending changes, it says so on standard error and exits with status 1.
+`blanc watch [LIST]` prints changes as they happen, one per line, until interrupted. The columns are entity, operation, list id and reference. Without LIST, every list is watched. Changes made by other processes, including the interactive view, are included. With `--json` it prints one JSON object per line. An item moved to another list is one change, listed under its new list; with `--json` it also has `previous_list_id`, the list it left. If the store stops sending changes, it says so on standard error and exits with status 1.
 
 ## Plugins
 
