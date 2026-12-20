@@ -96,12 +96,16 @@ func testLists(t *testing.T, connect Connect) {
 	if err := home.Apply(domain.ListPatch{Name: &name, Assignee: &assignee}, domain.UserAuthor, epoch.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Lists().Update(ctx, home, listReadAt(t, st, home.ID)); err != nil {
+	stored, err := st.Lists().Update(ctx, home, listReadAt(t, st, home.ID))
+	if err != nil {
 		t.Fatalf("Update: %v", err)
+	}
+	if stored.ID != home.ID || stored.Name != name || stored.Assignee != assignee || !stored.UpdatedAt.Equal(home.UpdatedAt) || !stored.CreatedAt.Equal(epoch) {
+		t.Errorf("Update returned %+v, want the list as stored", stored)
 	}
 	for i, want := range []bool{true, false, true} {
 		home.SetArchived(want, domain.UserAuthor, epoch.Add(time.Duration(2+i)*time.Hour))
-		if err := st.Lists().Update(ctx, home, listReadAt(t, st, home.ID)); err != nil {
+		if _, err := st.Lists().Update(ctx, home, listReadAt(t, st, home.ID)); err != nil {
 			t.Fatalf("Update archived=%v: %v", want, err)
 		}
 		if got, err := st.Lists().Get(ctx, home.ID); err != nil || got.Archived != want {
@@ -130,7 +134,7 @@ func testLists(t *testing.T, connect Connect) {
 	clash := "work"
 	other := home
 	other.Name = clash
-	if err := st.Lists().Update(ctx, other, listReadAt(t, st, other.ID)); !errors.Is(err, domain.ErrAlreadyExists) {
+	if _, err := st.Lists().Update(ctx, other, listReadAt(t, st, other.ID)); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("rename onto existing: got %v, want ErrAlreadyExists", err)
 	}
 
@@ -249,14 +253,19 @@ func testStatuses(t *testing.T, connect Connect) {
 	}
 
 	review, _ := domain.NewStatus("in-review", "In review", domain.CategoryActive)
-	if err := st.Statuses().Create(ctx, review); err != nil {
+	review.Builtin, review.Position = true, 99
+	created, err := st.Statuses().Create(ctx, review)
+	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if err := st.Statuses().Create(ctx, review); !errors.Is(err, domain.ErrAlreadyExists) {
+	want := domain.Status{Key: "in-review", Name: "In review", Category: domain.CategoryActive, Builtin: false, Position: len(builtins)}
+	if created != want {
+		t.Errorf("Create returned %+v, want the status as stored %+v", created, want)
+	}
+	if _, err := st.Statuses().Create(ctx, review); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("duplicate status: got %v, want ErrAlreadyExists", err)
 	}
-	got, err := st.Statuses().Get(ctx, "in-review")
-	if err != nil || got.Builtin || got.Position != len(builtins) || got.Category != domain.CategoryActive {
+	if got, err := st.Statuses().Get(ctx, "in-review"); err != nil || got != want {
 		t.Errorf("Get custom = %+v, %v", got, err)
 	}
 
@@ -267,7 +276,7 @@ func testStatuses(t *testing.T, connect Connect) {
 	}
 
 	unused, _ := domain.NewStatus("someday", "Someday", domain.CategoryOpen)
-	if err := st.Statuses().Create(ctx, unused); err != nil {
+	if _, err := st.Statuses().Create(ctx, unused); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.Statuses().Delete(ctx, "someday"); err != nil {

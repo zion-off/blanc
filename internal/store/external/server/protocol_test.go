@@ -193,7 +193,11 @@ func TestVoidMethodsReplyNull(t *testing.T) {
 	call(wire.MethodChangesSubscribe, wire.SubscribeParams{SubscriptionID: "s1"}, nil)
 
 	created.List.Name = "Renamed"
-	void(wire.MethodListsUpdate, wire.ListUpdateParams{List: created.List, ExpectedUpdatedAt: created.List.UpdatedAt})
+	var renamed wire.ListResult
+	call(wire.MethodListsUpdate, wire.ListUpdateParams{List: created.List, ExpectedUpdatedAt: created.List.UpdatedAt}, &renamed)
+	if renamed.List.Name != "Renamed" || renamed.List.ID != created.List.ID {
+		t.Errorf("lists.update result = %+v, want the list as stored", renamed.List)
+	}
 	made.Item.Title = "renamed"
 	void(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: made.Item, ExpectedUpdatedAt: made.Item.UpdatedAt})
 	void(wire.MethodChangesWatch, wire.WatchParams{SubscriptionID: "s1", Scope: wire.Scope{AllLists: true}})

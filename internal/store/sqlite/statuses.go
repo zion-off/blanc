@@ -27,16 +27,19 @@ func scanStatus(row scanner) (domain.Status, error) {
 	return s, nil
 }
 
-func (r *statusRepo) Create(ctx context.Context, s domain.Status) error {
-	return r.w.write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx,
-			"INSERT INTO statuses (key, name, category, builtin, position) SELECT ?, ?, ?, 0, COALESCE(MAX(position) + 1, 0) FROM statuses",
-			s.Key, s.Name, string(s.Category))
+func (r *statusRepo) Create(ctx context.Context, s domain.Status) (domain.Status, error) {
+	var stored domain.Status
+	err := r.w.write(ctx, func(tx *sql.Tx) error {
+		var err error
+		stored, err = scanStatus(tx.QueryRowContext(ctx,
+			"INSERT INTO statuses (key, name, category, builtin, position) SELECT ?, ?, ?, 0, COALESCE(MAX(position) + 1, 0) FROM statuses RETURNING "+statusColumns,
+			s.Key, s.Name, string(s.Category)))
 		if isUniqueViolation(err) {
 			return domain.AlreadyExists("status", s.Key)
 		}
 		return err
 	})
+	return stored, err
 }
 
 func (r *statusRepo) Get(ctx context.Context, key string) (domain.Status, error) {

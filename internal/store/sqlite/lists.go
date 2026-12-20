@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 	"time"
 
@@ -121,26 +122,25 @@ func (r *listRepo) Summaries(ctx context.Context) ([]domain.ListSummary, error) 
 	return summaries, rows.Err()
 }
 
-func (r *listRepo) Update(ctx context.Context, l domain.List, readAt time.Time) error {
+func (r *listRepo) Update(ctx context.Context, l domain.List, readAt time.Time) (domain.List, error) {
 	meta, err := encodeMeta(l.Meta)
 	if err != nil {
-		return err
+		return domain.List{}, err
 	}
-	return r.w.write(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx,
-			"UPDATE lists SET name = ?, name_fold = ?, assignee = ?, archived = ?, meta = ?, updated_by = ?, updated_at = ? WHERE id = ? AND updated_at = ?",
-			l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, meta, l.UpdatedBy.String(), toMicro(l.UpdatedAt), l.ID, toMicro(readAt))
-		if isUniqueViolation(err) {
+	var stored domain.List
+	err = r.w.write(ctx, func(tx *sql.Tx) error {
+		stored, err = scanList(tx.QueryRowContext(ctx,
+			"UPDATE lists SET name = ?, name_fold = ?, assignee = ?, archived = ?, meta = ?, updated_by = ?, updated_at = ? WHERE id = ? AND updated_at = ? RETURNING "+listColumns,
+			l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, meta, l.UpdatedBy.String(), toMicro(l.UpdatedAt), l.ID, toMicro(readAt)))
+		switch {
+		case isUniqueViolation(err):
 			return domain.AlreadyExists("list", l.Name)
+		case errors.Is(err, sql.ErrNoRows):
+			return staleOrMissing(ctx, tx, "lists", "list", l.ID)
 		}
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n > 0 {
-			return err
-		}
-		return staleOrMissing(ctx, tx, "lists", "list", l.ID)
+		return err
 	})
+	return stored, err
 }
 
 func (r *listRepo) Delete(ctx context.Context, id int64) error {

@@ -11,9 +11,9 @@ type statusClient struct {
 	sup *supervisor
 }
 
-func (r *statusClient) Create(ctx context.Context, status domain.Status) error {
-	_, err := write[wire.StatusResult](ctx, r.sup, wire.MethodStatusesCreate, wire.StatusParams{Status: wire.StatusFromDomain(status)})
-	return err
+func (r *statusClient) Create(ctx context.Context, status domain.Status) (domain.Status, error) {
+	res, err := write[wire.StatusResult](ctx, r.sup, wire.MethodStatusesCreate, wire.StatusParams{Status: wire.StatusFromDomain(status)})
+	return res.Status.ToDomain(), err
 }
 
 func (r *statusClient) Get(ctx context.Context, key string) (domain.Status, error) {

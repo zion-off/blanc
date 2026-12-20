@@ -55,10 +55,10 @@ func (r *listClient) Summaries(ctx context.Context) ([]domain.ListSummary, error
 	return summaries, nil
 }
 
-func (r *listClient) Update(ctx context.Context, list domain.List, readAt time.Time) error {
+func (r *listClient) Update(ctx context.Context, list domain.List, readAt time.Time) (domain.List, error) {
 	params := wire.ListUpdateParams{List: wire.ListFromDomain(list), ExpectedUpdatedAt: readAt}
-	_, err := write[wire.Empty](ctx, r.sup, wire.MethodListsUpdate, params)
-	return err
+	res, err := write[wire.ListResult](ctx, r.sup, wire.MethodListsUpdate, params)
+	return res.List.ToDomain(), err
 }
 
 func (r *listClient) Delete(ctx context.Context, id int64) error {

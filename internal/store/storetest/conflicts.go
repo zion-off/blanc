@@ -19,12 +19,12 @@ func testConflicts(t *testing.T, connect Connect) {
 	renamed, assignee := "Office", "sam"
 	theirs := list
 	theirs.Apply(domain.ListPatch{Name: &renamed}, domain.UserAuthor, epoch.Add(time.Minute))
-	if err := second.Lists().Update(ctx, theirs, stale); err != nil {
+	if _, err := second.Lists().Update(ctx, theirs, stale); err != nil {
 		t.Fatalf("list update with the read updated_at: %v", err)
 	}
 	ours := list
 	ours.Apply(domain.ListPatch{Assignee: &assignee}, domain.UserAuthor, epoch.Add(time.Minute))
-	if err := first.Lists().Update(ctx, ours, stale); !errors.Is(err, domain.ErrConflict) {
+	if _, err := first.Lists().Update(ctx, ours, stale); !errors.Is(err, domain.ErrConflict) {
 		t.Errorf("list update with a stale updated_at: got %v, want ErrConflict", err)
 	}
 	if got, err := first.Lists().Get(ctx, list.ID); err != nil || got.Name != renamed || got.Assignee != "" || !got.UpdatedAt.Equal(theirs.UpdatedAt) {
@@ -32,7 +32,7 @@ func testConflicts(t *testing.T, connect Connect) {
 	}
 	ghost := list
 	ghost.ID = 9999
-	if err := first.Lists().Update(ctx, ghost, stale); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := first.Lists().Update(ctx, ghost, stale); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("update of a missing list: got %v, want ErrNotFound", err)
 	}
 

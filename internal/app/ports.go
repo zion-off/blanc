@@ -14,7 +14,9 @@ type ListRepository interface {
 	FindByName(ctx context.Context, name string) (domain.List, error)
 	All(ctx context.Context) ([]domain.List, error)
 	Summaries(ctx context.Context) ([]domain.ListSummary, error)
-	Update(ctx context.Context, list domain.List, readAt time.Time) error
+	// Update replaces the list if it still has the updated_at readAt and
+	// returns it as stored.
+	Update(ctx context.Context, list domain.List, readAt time.Time) (domain.List, error)
 	Delete(ctx context.Context, id int64) error
 }
 
@@ -27,7 +29,8 @@ type ItemRepository interface {
 }
 
 type StatusRepository interface {
-	Create(ctx context.Context, status domain.Status) error
+	// Create adds a custom status and returns it as stored.
+	Create(ctx context.Context, status domain.Status) (domain.Status, error)
 	Get(ctx context.Context, key string) (domain.Status, error)
 	All(ctx context.Context) ([]domain.Status, error)
 	Delete(ctx context.Context, key string) error

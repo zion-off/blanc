@@ -100,7 +100,6 @@ func TestVoidResultsAcceptNullAndEmptyObject(t *testing.T) {
 			list := domain.List{ID: 1, Name: "Work"}
 			item := domain.Item{ID: 2, ListID: 1, Title: "task", Status: domain.StatusTodo, Rank: "a0"}
 			for name, call := range map[string]func() error{
-				wire.MethodListsUpdate:    func() error { return st.Lists().Update(ctx, list, readAt) },
 				wire.MethodListsDelete:    func() error { return st.Lists().Delete(ctx, list.ID) },
 				wire.MethodItemsUpdate:    func() error { return st.Items().Update(ctx, item, readAt) },
 				wire.MethodItemsDelete:    func() error { return st.Items().Delete(ctx, item.ID) },

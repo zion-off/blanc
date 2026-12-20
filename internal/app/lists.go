@@ -126,11 +126,8 @@ func (s *Lists) modify(ctx context.Context, edit listEdit, id int64, change func
 		if err := rec.check(ctx, listChange(event, current, next)); err != nil {
 			return err
 		}
-		if err := s.repo.Update(ctx, next, current.UpdatedAt); err != nil {
-			return err
-		}
-		after = next
-		return nil
+		after, err = s.repo.Update(ctx, next, current.UpdatedAt)
+		return err
 	}, "list_id", id)
 	if err != nil {
 		return domain.List{}, failed(ctx, s.log, edit.op, err, append([]any{"list_id", id}, edit.attrs...)...)

@@ -10,11 +10,7 @@ import (
 func statusHandlers(repo app.StatusRepository) table {
 	return table{
 		wire.MethodStatusesCreate: handle(func(ctx context.Context, p wire.StatusParams) (wire.StatusResult, error) {
-			status := p.Status.ToDomain()
-			if err := repo.Create(ctx, status); err != nil {
-				return wire.StatusResult{}, err
-			}
-			stored, err := repo.Get(ctx, status.Key)
+			stored, err := repo.Create(ctx, p.Status.ToDomain())
 			return wire.StatusResult{Status: wire.StatusFromDomain(stored)}, err
 		}),
 		wire.MethodStatusesGet: handle(func(ctx context.Context, p wire.KeyParams) (wire.StatusResult, error) {

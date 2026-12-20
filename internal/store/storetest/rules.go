@@ -174,7 +174,7 @@ func testBuiltinReseed(t *testing.T, connect Connect) {
 	list := newList(t, seed, "Work")
 	item := newItem(t, seed, list.ID, "survivor", domain.StatusInProgress, "a0")
 	custom, _ := domain.NewStatus("someday", "Someday", domain.CategoryOpen)
-	if err := seed.Statuses().Create(ctx, custom); err != nil {
+	if _, err := seed.Statuses().Create(ctx, custom); err != nil {
 		t.Fatal(err)
 	}
 

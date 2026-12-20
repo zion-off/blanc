@@ -50,14 +50,11 @@ func (s *Statuses) Add(ctx context.Context, key, name string, category domain.Ca
 	if err := rec.check(ctx, statusEvent(domain.EventStatusCreated, status)); err != nil {
 		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", status.Key)
 	}
-	if err := s.repo.Create(ctx, status); err != nil {
-		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", status.Key)
-	}
-	s.log.InfoContext(ctx, "status added", "key", status.Key, "name", status.Name, "category", status.Category)
-	stored, err := s.repo.Get(ctx, status.Key)
+	stored, err := s.repo.Create(ctx, status)
 	if err != nil {
 		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", status.Key)
 	}
+	s.log.InfoContext(ctx, "status added", "key", stored.Key, "name", stored.Name, "category", stored.Category)
 	rec.publish(ctx, statusEvent(domain.EventStatusCreated, stored))
 	return stored, nil
 }

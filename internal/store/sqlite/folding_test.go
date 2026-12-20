@@ -68,19 +68,19 @@ func TestListNamesConflictAcrossUnicodeCase(t *testing.T) {
 	other := createList(t, st, "Other")
 	clash := other
 	clash.Name = "ärger"
-	if err := st.Lists().Update(ctx, clash, other.UpdatedAt); !errors.Is(err, domain.ErrAlreadyExists) {
+	if _, err := st.Lists().Update(ctx, clash, other.UpdatedAt); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("rename Other to ärger while Ärger exists: got %v, want ErrAlreadyExists", err)
 	}
 
 	recased := anger
 	recased.Name = "ÄRGER"
-	if err := st.Lists().Update(ctx, recased, anger.UpdatedAt); err != nil {
+	if _, err := st.Lists().Update(ctx, recased, anger.UpdatedAt); err != nil {
 		t.Errorf("rename Ärger to ÄRGER, its own name in another case: %v", err)
 	}
 
 	moved := other
 	moved.Name = "Ölung"
-	if err := st.Lists().Update(ctx, moved, other.UpdatedAt); err != nil {
+	if _, err := st.Lists().Update(ctx, moved, other.UpdatedAt); err != nil {
 		t.Fatalf("rename Other to Ölung: %v", err)
 	}
 	if got, err := st.Lists().FindByName(ctx, "ölung"); err != nil || got.ID != other.ID {

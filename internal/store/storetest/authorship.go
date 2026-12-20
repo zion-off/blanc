@@ -68,7 +68,7 @@ func testAuthorship(t *testing.T, connect Connect) {
 	changedList.UpdatedBy = mark
 	changedList.CreatedBy = intruder
 	changedList.UpdatedAt = epoch.Add(time.Minute)
-	if err := second.Lists().Update(ctx, changedList, gotList.UpdatedAt); err != nil {
+	if _, err := second.Lists().Update(ctx, changedList, gotList.UpdatedAt); err != nil {
 		t.Fatalf("update list: %v", err)
 	}
 	summaries, err := first.Lists().Summaries(ctx)
