@@ -58,3 +58,11 @@ func (c RGBA) Over(backdrop RGBA) RGBA {
 	}
 	return RGBA{R: blend(c.R, backdrop.R), G: blend(c.G, backdrop.G), B: blend(c.B, backdrop.B), A: 255}
 }
+
+func Mix(from, to RGBA, amount float64) RGBA {
+	amount = min(max(amount, 0), 1)
+	blend := func(a, b uint8) uint8 {
+		return uint8(float64(a) + (float64(b)-float64(a))*amount + 0.5)
+	}
+	return RGBA{R: blend(from.R, to.R), G: blend(from.G, to.G), B: blend(from.B, to.B), A: blend(from.A, to.A)}
+}

@@ -248,7 +248,7 @@ func TestInvalidCornersAndColorsAreErrorsThatNameTheFile(t *testing.T) {
 
 func TestConfigShowReportsTheActivityDisplay(t *testing.T) {
 	h := newHarness(t)
-	if out := h.must("config", "show"); !strings.Contains(out, "activity\tshown; live within 10m0s, blinking\n") {
+	if out := h.must("config", "show"); !strings.Contains(out, "activity\tshown; live within 10m0s, pulsing\n") {
 		t.Errorf("config show without a config lacks the default activity:\n%s", out)
 	}
 	h.userConfig("[activity]\nlive_within = \"2m\"\nblink = false\n")

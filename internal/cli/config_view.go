@@ -144,7 +144,7 @@ func (a activityView) summary() string {
 		return "hidden"
 	}
 	if a.Blink {
-		return "shown; live within " + a.LiveWithin + ", blinking"
+		return "shown; live within " + a.LiveWithin + ", pulsing"
 	}
 	return "shown; live within " + a.LiveWithin
 }

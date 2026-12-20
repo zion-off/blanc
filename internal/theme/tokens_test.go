@@ -57,3 +57,19 @@ func TestTokens(t *testing.T) {
 		t.Error("Tokens must return a copy")
 	}
 }
+
+func TestMix(t *testing.T) {
+	from, to := theme.RGBA{R: 200, G: 100, B: 0, A: 255}, theme.RGBA{R: 100, G: 200, B: 50, A: 255}
+	if got := theme.Mix(from, to, 0); got != from {
+		t.Errorf("mix at 0 = %+v, want the first color", got)
+	}
+	if got := theme.Mix(from, to, 1); got != to {
+		t.Errorf("mix at 1 = %+v, want the second color", got)
+	}
+	if got, want := theme.Mix(from, to, 0.5), (theme.RGBA{R: 150, G: 150, B: 25, A: 255}); got != want {
+		t.Errorf("mix at 0.5 = %+v, want %+v", got, want)
+	}
+	if theme.Mix(from, to, -3) != from || theme.Mix(from, to, 9) != to {
+		t.Error("the amount must be limited to 0 through 1")
+	}
+}

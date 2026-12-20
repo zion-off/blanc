@@ -89,6 +89,10 @@ func (t *theme) rebuildDialog() {
 
 func (t *theme) noColor() bool { return t.depth == tokens.Mono }
 
+func (t *theme) pulse(level float64) color.Color {
+	return lipgloss.Color(tokens.Mix(t.res.Dim, t.res.Live, level).String())
+}
+
 func (t *theme) setBackground(isDark bool) bool {
 	if t.mode != themeAuto || t.dark == isDark {
 		return false
