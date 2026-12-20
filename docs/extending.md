@@ -54,9 +54,11 @@ Anything that should react to changes can implement `app.EventSink`:
 
 ```go
 type EventSink interface {
-    Publish(ctx context.Context, event domain.Event)
+    Publish(ctx context.Context, events ...domain.Event)
 }
 ```
+
+Each call carries the events of one change: two for a status change (`item.updated`, then `item.status_changed`), one for any other. A command that changes several items calls it once per item.
 
 Pass it with `app.WithEventSink(sink)` when building the services. The hook runner and the plugin runner are sinks. An audit log, a metrics counter or a webhook sender would be another. A sink is called after the change succeeded, and it must not block for long. Hand slow work to another goroutine, as the hook runner does.
 
