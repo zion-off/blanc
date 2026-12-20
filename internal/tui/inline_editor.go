@@ -25,6 +25,7 @@ type fieldSpec struct {
 	name        string
 	op          string
 	multiline   bool
+	maxRows     int
 	placeholder string
 	clean       func(string) string
 	save        func(s itemSaves, t editTarget, key, value string) tea.Cmd
@@ -42,7 +43,7 @@ var fieldSpecs = map[fieldKind]fieldSpec{
 		save: func(s itemSaves, t editTarget, _, v string) tea.Cmd { return s.setAssignee(t.list, t.item, v) },
 	},
 	fieldNotes: {
-		name: "notes", op: opEditNotes, multiline: true, clean: strings.TrimSpace,
+		name: "notes", op: opEditNotes, multiline: true, maxRows: inspectorNotesRows, clean: strings.TrimSpace,
 		save: func(s itemSaves, t editTarget, _, v string) tea.Cmd { return s.setNotes(t.list, t.item, v) },
 	},
 	fieldMetaKey: {name: "metadata key", placeholder: "key", clean: strings.TrimSpace},
@@ -366,9 +367,23 @@ func (e *inlineEditor) block(width, maxRows int) editorBlock {
 	if e.s.save.busy() {
 		widget = widget.blurred()
 	}
+	if limit := fieldSpecs[e.s.kind].maxRows; limit > 0 {
+		maxRows = min(maxRows, limit)
+	}
 	lines := widget.view(width, maxRows)
 	notes, fg := e.s.save.rows(e.th, width)
 	return editorBlock{lines: lines, cursor: clamp(e.s.widget.cursorRow(), 0, len(lines)-1), notes: notes, noteFg: fg}
+}
+
+func (e *inlineEditor) wheel(dir int) bool {
+	if e.s == nil {
+		return false
+	}
+	scrolling, ok := e.s.widget.(scrollable)
+	if ok {
+		scrolling.scroll(dir)
+	}
+	return ok
 }
 
 func (e *inlineEditor) menuLines(width, maxRows int) (lines []string, first, picks int) {

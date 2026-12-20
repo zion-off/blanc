@@ -184,6 +184,9 @@ func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 			return nil
 		}
 	}
+	if t.kind == hitInspectorEditor && p.ov.editor.wheel(dir) {
+		return nil
+	}
 	if inInspector(t.kind) {
 		if cd, ok := p.ws.cards[t.list]; ok {
 			cd.inspector.by(dir * wheelStep)

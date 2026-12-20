@@ -29,14 +29,14 @@ Press `z`, or click the green light in a card header, to make one card fill the 
 While the inspector is visible, the title, assignee, notes and metadata of the selected item are edited in place, without a dialog. Click a value, or press `e` (title), `A` (assignee), `N` (notes) or `M` (metadata), and the value turns into an input.
 
 - In a single-line field `Enter` saves, `Esc` cancels, and the text scrolls sideways when it is longer than the field.
-- In the notes `Enter` adds a line, `Ctrl+s` saves and `Esc` cancels. The text wraps to the width of the inspector, and the inspector scrolls to keep the cursor in view.
+- In the notes `Enter` adds a line, `Ctrl+s` saves and `Esc` cancels. The text wraps to the width of the inspector. The editor grows with the text up to 8 rows and then scrolls inside its box, so the rest of the inspector stays in view. A marker on its right edge shows where you are in the text, the arrow keys follow the cursor, and the mouse wheel over the box scrolls the text without moving the cursor.
 - Clicking anywhere else saves the edit. A value that did not change is not written.
 - When blanc rejects a value, for example an assignee that is too long or a metadata key with capital letters, the message appears under the field in red and the input stays open with your text.
 - The status is a choice from a list, so it keeps its [popover](#statuses): click it, or press `s`.
 
 Metadata has its own `META` section below the notes. Each key is shown with an `×` that removes it, and its value below. Click a value to edit it; the key itself stays fixed, so renaming a key means removing it and adding it again. An empty value is kept. Click `+ add`, or press `M`, to add a key: type the key and press `Enter`, then type the value and press `Enter` again. `Esc` at either step drops the new row, and a key that already exists jumps to editing its value. While editing a value, `Ctrl+d` removes the key.
 
-Scroll the wheel over the inspector when its content is taller than the window. An open editor keeps itself in view.
+Scroll the wheel over the inspector when its content is taller than the window. An open editor keeps itself in view. The line of editing keys at the bottom of the inspector stays on the row of `＋ Add item` however far the inspector is scrolled, unless the window is too short to spare the rows.
 
 Every metadata save changes one key, so editing one key never overwrites a key that another process added in the meantime.
 

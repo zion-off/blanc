@@ -110,7 +110,7 @@ func TestMaximize_InspectorTruncatesAuthorshipAndMetadataAtTheMinimumWidth(t *te
 	be.items[0].UpdatedBy = author(t, "ci-bot")
 	be.items[0].Meta = domain.Meta{"pipeline.run.identifier.with.a.long.suffix": "build-number-123456789-and-more-and-more"}
 	width := inspectorMin + 2*gridMarginX
-	h := newHarnessWith(t, be, harnessOpts{width: width, height: 24})
+	h := newHarnessWith(t, be, harnessOpts{width: width, height: 30})
 	h.keys("z")
 	for _, want := range []string{"CREATED BY", "a-very-long-author-…", "…dentifier.with.a.long.suffix ×", "build-number-123456789-and-more"} {
 		h.requireText(want)
