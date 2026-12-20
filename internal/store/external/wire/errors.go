@@ -33,8 +33,12 @@ type RPCError struct {
 	Data    *ErrorData `json:"data,omitempty"`
 }
 
+// ErrorData is the data of a domain error. Index and ID name the entry of
+// a batch write that failed; Index is a pointer so that entry 0 is sent.
 type ErrorData struct {
-	Kind string `json:"kind"`
+	Kind  string `json:"kind"`
+	Index *int   `json:"index,omitempty"`
+	ID    int64  `json:"id,omitempty"`
 }
 
 func (e *RPCError) Error() string { return e.Message }
@@ -44,7 +48,13 @@ func ErrorFor(err error) *RPCError {
 	if errors.As(err, &rpc) {
 		return rpc
 	}
-	return &RPCError{Code: CodeServer, Message: err.Error(), Data: &ErrorData{Kind: kindOf(err)}}
+	data := &ErrorData{Kind: kindOf(err)}
+	var entry *domain.BatchError
+	if errors.As(err, &entry) {
+		index := entry.Index
+		data.Index, data.ID = &index, entry.ID
+	}
+	return &RPCError{Code: CodeServer, Message: err.Error(), Data: data}
 }
 
 func kindOf(err error) string {
@@ -60,6 +70,14 @@ func (e *RPCError) ToError() error {
 	if e.Code != CodeServer || e.Data == nil {
 		return fmt.Errorf("backend protocol error %d: %s", e.Code, e.Message)
 	}
+	err := e.domainError()
+	if e.Data.Index != nil {
+		return domain.InEntry(*e.Data.Index, e.Data.ID, err)
+	}
+	return err
+}
+
+func (e *RPCError) domainError() error {
 	for _, k := range kinds {
 		if k.kind == e.Data.Kind {
 			return domain.WithKind(k.sentinel, e.Message)

@@ -144,6 +144,38 @@ func TestToError_ProtocolFaults(t *testing.T) {
 	}
 }
 
+func TestBatchErrorsNameTheEntry(t *testing.T) {
+	cases := []struct {
+		name  string
+		err   error
+		index int
+		id    int64
+		kind  error
+	}{
+		{"the first entry", domain.InEntry(0, 12, domain.Conflict("item", "12")), 0, 12, domain.ErrConflict},
+		{"an entry without an id", domain.InEntry(2, 0, domain.Invalid("status \"x\" does not exist")), 2, 0, domain.ErrInvalid},
+	}
+	for _, tc := range cases {
+		rpc := roundTrip(t, wire.ErrorFor(tc.err))
+		if rpc.Data == nil || rpc.Data.Index == nil || *rpc.Data.Index != tc.index || rpc.Data.ID != tc.id {
+			t.Errorf("%s: data = %+v, want index %d and id %d", tc.name, rpc.Data, tc.index, tc.id)
+		}
+		var entry *domain.BatchError
+		back := rpc.ToError()
+		if !errors.As(back, &entry) || entry.Index != tc.index || entry.ID != tc.id || back.Error() != tc.err.Error() || !errors.Is(back, tc.kind) {
+			t.Errorf("%s: round trip = %#v", tc.name, back)
+		}
+	}
+	raw, _ := json.Marshal(wire.ErrorFor(domain.InEntry(0, 0, domain.Invalid("bad"))))
+	if !bytes.Contains(raw, []byte(`"index":0`)) || bytes.Contains(raw, []byte(`"id"`)) {
+		t.Errorf("%s: want index 0 sent and id left out", raw)
+	}
+	whole, _ := json.Marshal(wire.ErrorFor(domain.Invalid("bad")))
+	if bytes.Contains(whole, []byte(`"index"`)) || bytes.Contains(whole, []byte(`"id"`)) {
+		t.Errorf("%s: a failure of the whole request names no entry", whole)
+	}
+}
+
 func TestPlacementsAndUpdates(t *testing.T) {
 	for _, at := range []domain.Placement{domain.PlaceTop(), domain.PlaceBottom(), domain.PlaceBefore(3), domain.PlaceAfter(4)} {
 		back, err := roundTrip(t, wire.PlacementFromDomain(at)).ToDomain()
