@@ -1,8 +1,10 @@
 package rank
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Ranked is an item of a list: its id and its rank. A list orders its items
@@ -10,6 +12,11 @@ import (
 type Ranked struct {
 	ID   int64  `json:"id"`
 	Rank string `json:"rank"`
+}
+
+// Compare orders a and b as a list orders its items: by rank, then by id.
+func Compare(a, b Ranked) int {
+	return cmp.Or(strings.Compare(a.Rank, b.Rank), cmp.Compare(a.ID, b.ID))
 }
 
 // Position names where a placement puts items.
@@ -82,7 +89,7 @@ func Place(siblings []Ranked, at Placement, n int) (Plan, error) {
 func checkOrder(siblings []Ranked) error {
 	for i := 1; i < len(siblings); i++ {
 		prev, next := siblings[i-1], siblings[i]
-		if prev.Rank > next.Rank || (prev.Rank == next.Rank && prev.ID >= next.ID) {
+		if Compare(prev, next) >= 0 {
 			return fmt.Errorf("%w: item %d sorts after item %d", ErrOrder, prev.ID, next.ID)
 		}
 	}

@@ -140,3 +140,22 @@ func TestPlacementCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestCompare(t *testing.T) {
+	cases := []struct {
+		a, b rank.Ranked
+		want int
+	}{
+		{rank.Ranked{ID: 2, Rank: "a0"}, rank.Ranked{ID: 1, Rank: "a1"}, -1},
+		{rank.Ranked{ID: 1, Rank: "a1"}, rank.Ranked{ID: 2, Rank: "a0"}, 1},
+		{rank.Ranked{ID: 1, Rank: "a0"}, rank.Ranked{ID: 2, Rank: "a0"}, -1},
+		{rank.Ranked{ID: 2, Rank: "a0"}, rank.Ranked{ID: 1, Rank: "a0"}, 1},
+		{rank.Ranked{ID: 1, Rank: "a0"}, rank.Ranked{ID: 1, Rank: "a0"}, 0},
+		{rank.Ranked{ID: 1, Rank: ""}, rank.Ranked{ID: 2, Rank: "a0"}, -1},
+	}
+	for _, tc := range cases {
+		if got := rank.Compare(tc.a, tc.b); got != tc.want {
+			t.Errorf("Compare(%+v, %+v) = %d, want %d", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
