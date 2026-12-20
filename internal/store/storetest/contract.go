@@ -87,6 +87,7 @@ func cases() []contractCase {
 		{name: "concurrent-placement", run: connected(testConcurrentPlacement)},
 		{name: "fresh-ids", run: connected(testFreshIDs)},
 		{name: "feed-rules", run: connected(testFeedRules)},
+		{name: "watch-order", run: connected(testWatchOrder)},
 		{name: "batch-checks", run: connected(testBatchChecks)},
 		{name: "respaced-in-batch", run: testRespacedInBatch},
 		{name: "corrupt-ranks", run: testCorruptRanks},

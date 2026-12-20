@@ -58,6 +58,32 @@ func testFeedRules(t *testing.T, connect Connect) {
 	}
 }
 
+// testWatchOrder checks that a watch takes effect before the store serves
+// a request sent after it on the same connection: once a read sent right
+// after the watch has answered, a write from another connection must
+// reach the subscriber.
+func testWatchOrder(t *testing.T, connect Connect) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	reader, writer := connect(t), connect(t)
+	t.Cleanup(func() { reader.Close(); writer.Close() })
+	work := newList(t, writer, "Work")
+
+	sub, err := reader.Changes().Subscribe(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sub.Close()
+	sub.Watch(domain.ChangeScope{ListIDs: []int64{work.ID}})
+	if _, err := reader.Lists().Get(ctx, work.ID); err != nil {
+		t.Fatal(err)
+	}
+	created := newItem(t, writer, work.ID, "after the read", domain.StatusTodo)
+	if c := next(t, sub); c.Entity != domain.EntityItem || c.Ref != itemRef(created) {
+		t.Errorf("change = %s, want the item created after the read that followed the watch", describeChange(c))
+	}
+}
+
 // nextOf returns the next change of the given entity, failing on an item
 // change on the way, since the case expects none.
 func nextOf(t *testing.T, sub app.Subscription, entity domain.Entity) domain.Change {
