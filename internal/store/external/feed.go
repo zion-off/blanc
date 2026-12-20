@@ -52,7 +52,9 @@ func (f *feedClient) route(msg wire.Message) {
 		f.log.Debug("dropping change event for unknown subscription", "subscription_id", params.SubscriptionID)
 		return
 	}
-	sub.queue.push(params.Change.ToDomain())
+	if sub.queue.push(params.Change.ToDomain()) {
+		f.log.Warn("changes arrived faster than they were read; dropped the backlog for a resync", "subscription_id", sub.id, "limit", maxQueuedChanges)
+	}
 }
 
 func (f *feedClient) Subscribe(ctx context.Context) (app.Subscription, error) {
@@ -154,7 +156,7 @@ type subscription struct {
 }
 
 func newSubscription(id string, feed *feedClient) *subscription {
-	return &subscription{id: id, feed: feed, queue: newChangeQueue(), out: make(chan domain.Change)}
+	return &subscription{id: id, feed: feed, queue: newChangeQueue(maxQueuedChanges), out: make(chan domain.Change)}
 }
 
 func (s *subscription) Changes() <-chan domain.Change { return s.out }

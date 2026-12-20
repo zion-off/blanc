@@ -6,7 +6,15 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
+// maxQueuedChanges is how many changes a subscription holds for a reader
+// that has not taken them yet.
+const maxQueuedChanges = 1024
+
+// changeQueue holds the changes of a subscription until its reader takes
+// them. It holds at most limit: a change that arrives when it is full drops
+// the whole backlog for a single resync, which tells the reader to reload.
 type changeQueue struct {
+	limit  int
 	mu     sync.Mutex
 	items  []domain.Change
 	wake   chan struct{}
@@ -14,22 +22,28 @@ type changeQueue struct {
 	closed bool
 }
 
-func newChangeQueue() *changeQueue {
-	return &changeQueue{wake: make(chan struct{}, 1), done: make(chan struct{})}
+func newChangeQueue(limit int) *changeQueue {
+	return &changeQueue{limit: limit, wake: make(chan struct{}, 1), done: make(chan struct{})}
 }
 
-func (q *changeQueue) push(c domain.Change) {
+// push queues c and reports whether the backlog was dropped to make room.
+func (q *changeQueue) push(c domain.Change) (overflowed bool) {
 	q.mu.Lock()
 	if q.closed {
 		q.mu.Unlock()
-		return
+		return false
 	}
-	q.items = append(q.items, c)
+	if len(q.items) >= q.limit {
+		q.items, overflowed = []domain.Change{{Op: domain.OpResync}}, true
+	} else {
+		q.items = append(q.items, c)
+	}
 	q.mu.Unlock()
 	select {
 	case q.wake <- struct{}{}:
 	default:
 	}
+	return overflowed
 }
 
 func (q *changeQueue) pop() (domain.Change, bool) {
