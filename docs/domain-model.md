@@ -26,7 +26,7 @@ A new list or item has `UpdatedAt` equal to `CreatedAt`. Every change after that
 
 An `Author` is a single-line label of at most 100 characters without control characters. It names whoever made a change: `user` for a person, or something an agent or plugin chooses, such as `claude:abc`. `Author` is an opaque type, so `ParseAuthor` is the only way to make one; its zero value means no author, and a service replaces it with `user`.
 
-Every change takes an author. `NewItem` and `NewList` store it as `CreatedBy` and `UpdatedBy`. `Apply`, `SetArchived` and `Place` store it as `UpdatedBy` and never change `CreatedBy`. Renumbering the ranks of tied items (`Rerank`) keeps `UpdatedBy`, because it changes no content. The author is chosen per process: `--author` or `BLANC_AUTHOR` for the command line, and always the configured user name for the interactive view. The user name is the `user` setting of the config file and defaults to `user`.
+Every change takes an author. `NewItem` and `NewList` store it as `CreatedBy` and `UpdatedBy`. `Apply`, `SetArchived` and `Place` store it as `UpdatedBy`. Only `Item.Apply` with `ItemPatch.Creator` changes `CreatedBy`, and it refuses an empty author; a list never changes its `CreatedBy`. Renumbering the ranks of tied items (`Rerank`) keeps `UpdatedBy`, because it changes no content. The author is chosen per process: `--author` or `BLANC_AUTHOR` for the command line, and always the configured user name for the interactive view. The user name is the `user` setting of the config file and defaults to `user`.
 
 ### Metadata
 
