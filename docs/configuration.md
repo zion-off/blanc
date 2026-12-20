@@ -116,19 +116,19 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 
 ## Activity
 
-The footer of each card shows how long ago the list last changed, as `Updated 3m ago`. A change to the list or to any of its items counts, but deleting an item does not. A list that changed within the last 10 minutes is live: its time is drawn in the `live` color, which is yellow by default, and it fades to the dim color and back every two seconds, so you can see at a glance which lists agents are working on.
+The footer of each card shows how long ago the list last changed, as `Updated 3m ago`. A change to the list or to any of its items counts, but deleting an item does not. A list that changed within the last 30 minutes is live: its time is drawn in the `live` color, which is yellow by default, and it fades to the dim color and back every two seconds, so you can see at a glance which lists agents are working on.
 
 ```toml
 [activity]
 show = true
-live_within = "10m"
+live_within = "30m"
 blink = true
 ```
 
 | Key | Meaning |
 | --- | --- |
 | `show` | `true` or `false`. The default is `true`. `false` removes the time from the cards. |
-| `live_within` | How recent a change must be for the list to be live, such as `2m` or `1h`. The default is `10m`. `0s` highlights nothing. |
+| `live_within` | How recent a change must be for the list to be live, such as `2m` or `1h`. The default is `30m`. `0s` highlights nothing. |
 | `blink` | `true` or `false`. The default is `true`. `false` keeps a live list in the live color without the fade. |
 
 Change the color with `live` in `[colors.dark]` and `[colors.light]`. A project file can set `[activity]` too. The time is left out when the card is too narrow for it, and while the card is filtered.
