@@ -111,7 +111,7 @@ sequenceDiagram
     Note over Store,View: List 7 is not on screen,<br/>so nothing is sent
 ```
 
-Each change carries the record as the store saved it, so the view updates its copy without asking the store again, and drops the changes it made itself. Changes to lists and statuses always arrive, whatever the scope. If a store drops events, it sends a `resync` change and the view reloads everything.
+Each change carries the record as the store saved it, so the view updates its copy without asking the store again. After its own writes, the view shows the records each write returns, so the changes it made itself arrive with nothing new and change nothing. When it starts, it subscribes and watches every list first, then reads the lists, the statuses and the items of every list at the same time, so the reads take one round trip and no change made while it starts is lost. A view of a few lists reads the items of every list at start too, which keeps it to one round trip. Changes to lists and statuses always arrive, whatever the scope. If a store drops events, it sends a `resync` change and the view reloads everything.
 
 The SQLite store records each change in a table with triggers, so a change made by any process is visible to the others, and it watches the database file instead of polling. External stores report changes over the protocol.
 

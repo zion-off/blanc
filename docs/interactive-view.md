@@ -72,7 +72,9 @@ Dialogs that save stay open until the save ends. If the save takes longer than 1
 
 The title, assignee, notes and metadata fields of the inspector work the same way. A field stays open while it saves. After 150 ms it shows "Saving…" and the newest progress report on a line of its own below the field, or below the assignee menu when the menu is open. A refusal shows in red on that line, and the field keeps your text. `Esc` cancels the save.
 
-Changes that need no dialog mark what they change while they save. If the save takes longer than 150 ms, the row of an item that you mark done, give a status or move goes dim, with a dim `…` before its status. A metadata key that you remove in the inspector goes dim with its value, and a dim `…` takes the place of its `×`. The header of a list that you archive goes dim, with a dim `…` after the list's name. A list that you restore goes dim in the Archived lists dialog, and a dim `…` takes the place of its Restore and Delete buttons. The mark clears when the board shows the change. If a plugin refuses the change, an error notice gives the reason and nothing changes. You can change a row again while it saves, and the mark stays until every change has saved.
+Changes that need no dialog mark what they change while they save. If the save takes longer than 150 ms, the row of an item that you mark done, give a status or move goes dim, with a dim `…` before its status. A metadata key that you remove in the inspector goes dim with its value, and a dim `…` takes the place of its `×`. The header of a list that you archive goes dim, with a dim `…` after the list's name. A list that you restore goes dim in the Archived lists dialog, and a dim `…` takes the place of its Restore and Delete buttons. The mark clears when the save ends, and the board shows what was saved. If a plugin refuses the change, an error notice gives the reason and nothing changes. You can change a row again while it saves, and the mark stays until every change has saved.
+
+An item that you move with `J`, `K` or the mouse takes its new place at once. Press `J` three times and it moves three places, even while the first move is still saving. Moves of one item that you make before the previous one has saved are saved as one; moves of different items are saved one after another. The row stays dim until its last move has saved. If a move fails, the card goes back to the order the store has.
 
 When a plugin's check fails or times out, blanc saves the change anyway and a notice says so, such as "Saved without claude's check: timed out after 5s".
 
@@ -116,7 +118,7 @@ Keys follow Vim. Many accept a count (`3j`) and some are sequences (`dd`). Run `
 | `m` | Move the item to another list |
 | `p` | Run a plugin action on the item |
 | `dd`, `D` | Delete the item |
-| `/` | Search the focused list; `Esc` clears the search |
+| `/` | Search the focused list as you type; `Esc` clears the search |
 | `z` | Maximize or restore the focused card |
 | `c`, `u` | Hide the focused card, undo the last hide |
 | `H`, `L` | Move the focused card left or right |

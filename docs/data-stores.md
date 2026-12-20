@@ -56,7 +56,7 @@ After `max_restarts` failed attempts in a row (5 by default), every command fail
 
 ## Live updates
 
-The interactive view updates when another process changes the data. The store reports changes, and blanc asks only for changes to the lists on screen. A store that cannot report changes still works, and the view then updates when you act.
+The interactive view updates when another process changes the data. The store reports changes, and blanc asks only for changes to the lists on screen. A store that cannot report changes still works; press `Ctrl+R` in the view to see changes made elsewhere.
 
 ## Using a store on another machine
 
