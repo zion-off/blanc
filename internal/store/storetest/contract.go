@@ -143,7 +143,9 @@ func testLists(t *testing.T, connect Connect) {
 	if err := home.Apply(domain.ListPatch{Name: &name, Assignee: &assignee}, domain.UserAuthor, epoch.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	stored, err := st.Lists().Update(ctx, home, listReadAt(t, st, home.ID))
+	sent := home
+	sent.CreatedAt = epoch.Add(time.Hour)
+	stored, err := st.Lists().Update(ctx, sent, listReadAt(t, st, home.ID))
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}

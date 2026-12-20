@@ -221,11 +221,18 @@ func checkStatuses(t *testing.T, st app.Store, custom string) {
 // customBuiltins stand in for a host whose built-in statuses differ from
 // blanc's, to check that a store seeds the ones it is given and none of
 // its own.
+// The last two share a position and are given out of key order, so
+// statuses.all must put finished before parked.
 var customBuiltins = []domain.Status{
 	{Key: "triage", Name: "Triage", Category: domain.CategoryOpen, Builtin: true, Position: 0},
 	{Key: "doing", Name: "Doing", Category: domain.CategoryActive, Builtin: true, Position: 1},
+	{Key: "parked", Name: "Parked", Category: domain.CategoryOpen, Builtin: true, Position: 2},
 	{Key: "finished", Name: "Finished", Category: domain.CategoryClosed, Builtin: true, Position: 2},
 }
+
+// customOrder is customBuiltins as statuses.all orders them: by position,
+// then key.
+var customOrder = []domain.Status{customBuiltins[0], customBuiltins[1], customBuiltins[3], customBuiltins[2]}
 
 func testBuiltinStatuses(t *testing.T, connect Connect) {
 	ctx := context.Background()
@@ -235,8 +242,8 @@ func testBuiltinStatuses(t *testing.T, connect Connect) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(all, customBuiltins) {
-		t.Fatalf("a new store has statuses %+v, want exactly the built-in statuses of initialize %+v", all, customBuiltins)
+	if !reflect.DeepEqual(all, customOrder) {
+		t.Fatalf("a new store has statuses %+v, want exactly the built-in statuses of initialize, by position then key %+v", all, customOrder)
 	}
 	list := newList(t, first, "Work")
 	if _, err := first.Items().Create(ctx, list.ID, domain.PlaceBottom(), draftItems(t, list.ID, "uses todo")); !errors.Is(err, domain.ErrInvalid) {
@@ -244,7 +251,7 @@ func testBuiltinStatuses(t *testing.T, connect Connect) {
 	}
 	second := connect(t)
 	t.Cleanup(func() { second.Close() })
-	if again, err := second.Statuses().All(ctx); err != nil || !reflect.DeepEqual(again, customBuiltins) {
+	if again, err := second.Statuses().All(ctx); err != nil || !reflect.DeepEqual(again, customOrder) {
 		t.Errorf("statuses after a second start = %+v, %v; want them unchanged", again, err)
 	}
 }

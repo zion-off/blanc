@@ -35,6 +35,14 @@ func testFolding(t *testing.T, connect Connect) {
 		t.Errorf("text search οδυσσευς = %+v; want the item titled with ΟΔΥΣΣΕΥΣ", got)
 	}
 
+	strasse := newList(t, st, "Straße")
+	if got, err := st.Lists().FindByName(ctx, "STRASSE"); !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("find_by_name STRASSE = %+v, %v; want not found: ß and SS are not equal under simple folding", got, err)
+	}
+	if got, err := st.Lists().FindByName(ctx, "STRAßE"); err != nil || got.ID != strasse.ID {
+		t.Errorf("find_by_name STRAßE = %+v, %v; want list %d named Straße", got, err, strasse.ID)
+	}
+
 	newList(t, st, "Ärger")
 	other := newList(t, st, "Other")
 	other.Name = "ärger"
