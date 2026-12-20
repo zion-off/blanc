@@ -120,6 +120,7 @@ func TestPassesAgainstTheReferenceBackend(t *testing.T) {
 		"move-target", "duplicate-subscription", "builtin-reseed", "builtin-statuses", "authorship", "by-lists", "items-get",
 		"create-batch", "update-batch", "delete-batch", "placement", "feed-records", "version",
 		"protocol", "many-ids", "concurrent-placement", "fresh-ids",
+		"batch-checks",
 	} {
 		if !regexp.MustCompile(`(?m)^PASS ` + name + ` \(\d+ms\)$`).MatchString(out) {
 			t.Errorf("missing PASS line for %s in:\n%s", name, out)
