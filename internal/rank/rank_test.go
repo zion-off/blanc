@@ -218,3 +218,24 @@ func TestSpread(t *testing.T) {
 		t.Errorf("corrupt bound: got %v, want ErrInvalidKey", err)
 	}
 }
+
+func TestSpread_OpenEndStepsLikeRepeatedAppends(t *testing.T) {
+	cases := []struct {
+		lower, upper string
+		want         []string
+	}{
+		{"", "", []string{"a0", "a1", "a2"}},
+		{"a5", "", []string{"a6", "a7", "a8"}},
+		{"", "a0", []string{"Zx", "Zy", "Zz"}},
+		{"a0", "a1", []string{"a0G", "a0V", "a0l"}},
+	}
+	for _, tc := range cases {
+		got, err := rank.Spread(tc.lower, tc.upper, len(tc.want))
+		if err != nil {
+			t.Fatalf("Spread(%q, %q, %d): %v", tc.lower, tc.upper, len(tc.want), err)
+		}
+		if strings.Join(got, " ") != strings.Join(tc.want, " ") {
+			t.Errorf("Spread(%q, %q, %d) = %v, want %v", tc.lower, tc.upper, len(tc.want), got, tc.want)
+		}
+	}
+}

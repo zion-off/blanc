@@ -44,28 +44,60 @@ func Between(lower, upper string) (string, error) {
 	}
 }
 
+// Spread returns n keys in increasing order, strictly between lower and
+// upper. With an open end ("") the keys step away from the other bound the
+// way repeated appends or prepends would, which keeps them short; between
+// two keys they split the gap evenly.
 func Spread(lower, upper string, n int) ([]string, error) {
-	keys := make([]string, 0, max(n, 0))
-	if err := spread(lower, upper, n, &keys); err != nil {
-		return nil, err
+	keys := make([]string, max(n, 0))
+	if n <= 0 {
+		return keys, nil
 	}
-	return keys, nil
+	switch {
+	case upper == "":
+		return keys, stepUp(lower, keys)
+	case lower == "":
+		return keys, stepDown(upper, keys)
+	}
+	return keys, split(lower, upper, keys)
 }
 
-func spread(lower, upper string, n int, keys *[]string) error {
-	if n <= 0 {
+func stepUp(lower string, keys []string) error {
+	for i := range keys {
+		key, err := Between(lower, "")
+		if err != nil {
+			return err
+		}
+		keys[i], lower = key, key
+	}
+	return nil
+}
+
+func stepDown(upper string, keys []string) error {
+	for i := len(keys) - 1; i >= 0; i-- {
+		key, err := Between("", upper)
+		if err != nil {
+			return err
+		}
+		keys[i], upper = key, key
+	}
+	return nil
+}
+
+func split(lower, upper string, keys []string) error {
+	if len(keys) == 0 {
 		return nil
 	}
 	mid, err := Between(lower, upper)
 	if err != nil {
 		return err
 	}
-	left := (n - 1) / 2
-	if err := spread(lower, mid, left, keys); err != nil {
+	left := (len(keys) - 1) / 2
+	keys[left] = mid
+	if err := split(lower, mid, keys[:left]); err != nil {
 		return err
 	}
-	*keys = append(*keys, mid)
-	return spread(mid, upper, n-1-left, keys)
+	return split(mid, upper, keys[left+1:])
 }
 
 func before(upper string) (string, error) {
