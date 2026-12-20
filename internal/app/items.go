@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"strconv"
 
@@ -148,15 +149,39 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 		if err := s.items.Update(ctx, next, current.UpdatedAt); err != nil {
 			return err
 		}
+		if current.CreatedBy != next.CreatedBy {
+			if err := s.confirmCreator(ctx, next); err != nil {
+				return err
+			}
+		}
 		before, after = current, next
 		return nil
 	}, "item_id", id)
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, op, err, "item_id", id)
 	}
-	s.log.With(attrs...).InfoContext(ctx, "item updated", "item_id", after.ID, "list_id", after.ListID, "status_from", before.Status, "status_to", after.Status)
+	s.log.With(attrs...).With(creatorAttrs(before, after)...).InfoContext(ctx, "item updated", "item_id", after.ID, "list_id", after.ListID, "status_from", before.Status, "status_to", after.Status)
 	rec.publish(ctx, updateEvents(before, after)...)
 	return after, nil
+}
+
+func (s *Items) confirmCreator(ctx context.Context, want domain.Item) error {
+	stored, err := s.items.Get(ctx, want.ID)
+	if err != nil {
+		return err
+	}
+	if stored.CreatedBy != want.CreatedBy {
+		s.log.ErrorContext(ctx, "store ignored the change of created_by", "item_id", want.ID, "created_by_stored", stored.CreatedBy.String(), "created_by_wanted", want.CreatedBy.String())
+		return fmt.Errorf("the store kept created_by %q instead of saving %q; it does not support changing the creator of an item", stored.CreatedBy, want.CreatedBy)
+	}
+	return nil
+}
+
+func creatorAttrs(before, after domain.Item) []any {
+	if before.CreatedBy == after.CreatedBy {
+		return nil
+	}
+	return []any{"created_by_from", before.CreatedBy.String(), "created_by_to", after.CreatedBy.String()}
 }
 
 func updateEvents(before, after domain.Item) []domain.Event {
