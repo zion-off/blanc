@@ -43,6 +43,11 @@ func (s *Statuses) All(ctx context.Context) ([]domain.Status, error) {
 	return statuses, nil
 }
 
+// Cached returns every status in (position, key) order as the catalog
+// holds them, without a read. It reports false when the catalog holds no
+// statuses: before the first read and after a resync until the next one.
+func (s *Statuses) Cached() ([]domain.Status, bool) { return s.catalog.cached() }
+
 // Refresh reads every status from the store again and returns them.
 func (s *Statuses) Refresh(ctx context.Context) ([]domain.Status, error) {
 	statuses, err := s.catalog.refresh(ctx)

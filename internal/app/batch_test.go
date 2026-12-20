@@ -309,6 +309,38 @@ func TestStatuses_TheCatalogReadsOnceAndFollowsChanges(t *testing.T) {
 	requests(t, st, map[string]int{"statuses.all": 1})
 }
 
+func TestStatuses_CachedAnswersFromTheCatalogWithoutARead(t *testing.T) {
+	ctx := context.Background()
+	st := countRequests(openSQLite(t))
+	svc := servicesFor(st)
+	if _, ok := svc.Statuses.Cached(); ok {
+		t.Fatal("Cached before the first read reports statuses")
+	}
+	if _, err := svc.Statuses.All(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st.take()
+
+	shipped := domain.Status{Key: "shipped", Name: "Shipped", Category: domain.CategoryClosed, Position: 9}
+	svc.Statuses.Apply(domain.Change{Entity: domain.EntityStatus, Op: domain.OpCreated, Ref: "shipped", Status: &shipped})
+	svc.Statuses.Apply(domain.Change{Entity: domain.EntityStatus, Op: domain.OpDeleted, Ref: domain.StatusBlocked})
+	cached, ok := svc.Statuses.Cached()
+	keys := make([]string, len(cached))
+	for i, s := range cached {
+		keys[i] = s.Key
+	}
+	if want := []string{"todo", "in-progress", "done", "cancelled", "shipped"}; !ok || !slices.Equal(keys, want) {
+		t.Errorf("Cached = %v, %v; want %v, true", keys, ok, want)
+	}
+	requests(t, st, map[string]int{})
+
+	svc.Statuses.Apply(domain.Change{Op: domain.OpResync})
+	if _, ok := svc.Statuses.Cached(); ok {
+		t.Error("Cached after a resync reports statuses before they are read again")
+	}
+	requests(t, st, map[string]int{})
+}
+
 // slowRefusing refuses the change to the item with the id at once and
 // answers every other change only when its check is stopped or after a
 // while, counting the changes it was asked about.

@@ -41,6 +41,17 @@ func (c *statusCatalog) all(ctx context.Context) ([]domain.Status, error) {
 	return slices.Clone(c.statuses), nil
 }
 
+// cached returns every status in (position, key) order without reading
+// the store, and false when the catalog holds none.
+func (c *statusCatalog) cached() ([]domain.Status, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.loaded {
+		return nil, false
+	}
+	return slices.Clone(c.statuses), true
+}
+
 // refresh reads every status from the store again.
 func (c *statusCatalog) refresh(ctx context.Context) ([]domain.Status, error) {
 	c.mu.Lock()
