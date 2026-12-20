@@ -107,6 +107,7 @@ func itemChanges(before, after domain.Item) []string {
 		add("assignee", before.Assignee != after.Assignee).
 		add("list_id", before.ListID != after.ListID).
 		add("rank", before.Rank != after.Rank).
+		add("created_by", before.CreatedBy != after.CreatedBy).
 		add("meta", !maps.Equal(before.Meta, after.Meta))
 }
 
