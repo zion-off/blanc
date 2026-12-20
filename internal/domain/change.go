@@ -19,11 +19,19 @@ const (
 	OpResync  Op = "resync"
 )
 
+// Change is one committed change reported by a store. A created or updated
+// record comes with the record as stored right after the change, in the
+// field that matches Entity; a deleted one carries only its ref. An item
+// moved to another list names the list it left in PreviousListID.
 type Change struct {
-	Entity Entity
-	Op     Op
-	ListID int64
-	Ref    string
+	Entity         Entity
+	Op             Op
+	ListID         int64
+	Ref            string
+	PreviousListID int64
+	List           *List
+	Item           *Item
+	Status         *Status
 }
 
 type ChangeScope struct {
@@ -32,8 +40,8 @@ type ChangeScope struct {
 }
 
 func (c Change) InScope(scope ChangeScope) bool {
-	if c.Op == OpResync || c.Entity != EntityItem {
+	if c.Op == OpResync || c.Entity != EntityItem || scope.AllLists {
 		return true
 	}
-	return scope.AllLists || slices.Contains(scope.ListIDs, c.ListID)
+	return slices.Contains(scope.ListIDs, c.ListID) || (c.PreviousListID != 0 && slices.Contains(scope.ListIDs, c.PreviousListID))
 }

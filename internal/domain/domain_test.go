@@ -164,6 +164,7 @@ func TestBuiltinStatuses(t *testing.T) {
 
 func TestChangeInScope(t *testing.T) {
 	item := domain.Change{Entity: domain.EntityItem, ListID: 2}
+	moved := domain.Change{Entity: domain.EntityItem, ListID: 2, PreviousListID: 1}
 	cases := []struct {
 		name   string
 		change domain.Change
@@ -174,6 +175,9 @@ func TestChangeInScope(t *testing.T) {
 		{"item in other list", item, domain.ChangeScope{ListIDs: []int64{1}}, false},
 		{"item with empty scope", item, domain.ChangeScope{}, false},
 		{"item with all lists", item, domain.ChangeScope{AllLists: true}, true},
+		{"item moved out of a listed list", moved, domain.ChangeScope{ListIDs: []int64{1}}, true},
+		{"item moved into a listed list", moved, domain.ChangeScope{ListIDs: []int64{2}}, true},
+		{"item moved between other lists", moved, domain.ChangeScope{ListIDs: []int64{3}}, false},
 		{"list change ignores scope", domain.Change{Entity: domain.EntityList, ListID: 9}, domain.ChangeScope{}, true},
 		{"status change ignores scope", domain.Change{Entity: domain.EntityStatus}, domain.ChangeScope{}, true},
 		{"resync always passes", domain.Change{Op: domain.OpResync}, domain.ChangeScope{}, true},
