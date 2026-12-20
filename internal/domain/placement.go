@@ -87,6 +87,15 @@ func (p Placement) Plan(listID int64, siblings []rank.Ranked, n int) (rank.Plan,
 	return plan, nil
 }
 
+// validate reports a placement that fits no list.
+func (p Placement) validate() error {
+	at := p.Rank()
+	if err := at.Check(); err != nil {
+		return placementError(at, 0, err)
+	}
+	return nil
+}
+
 func placementError(at rank.Placement, listID int64, err error) error {
 	switch {
 	case errors.Is(err, rank.ErrAnchor) && at.AnchorID == 0:
