@@ -64,7 +64,7 @@ type ItemInput struct {
 // ItemUpdate is one entry of items.update.
 type ItemUpdate struct {
 	ID                int64     `json:"id"`
-	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at,omitzero"`
 	Title             string    `json:"title"`
 	Notes             string    `json:"notes"`
 	Status            string    `json:"status"`

@@ -240,6 +240,18 @@ func TestAnUnknownPositionIsNamedAfterEarlierMalformedEntries(t *testing.T) {
 	}
 }
 
+func TestAnExpectedUpdatedAtThatWasNotSetIsLeftOut(t *testing.T) {
+	for name, v := range map[string]any{
+		"items.update": wire.ItemsUpdateParams{Updates: wire.ItemUpdatesFromDomain([]domain.ItemUpdate{{Item: domain.Item{ID: 1}}})},
+		"lists.update": wire.ListUpdateParams{List: wire.List{ID: 1}},
+	} {
+		raw, _ := json.Marshal(v)
+		if bytes.Contains(raw, []byte("expected_updated_at")) {
+			t.Errorf("%s: %s sends a zero expected_updated_at, want it left out", name, raw)
+		}
+	}
+}
+
 func TestMessageClassification(t *testing.T) {
 	req, _ := wire.NewRequest(7, "lists.all", nil)
 	note, _ := wire.NewNotification("changes.watch", wire.WatchParams{SubscriptionID: "s"})

@@ -48,7 +48,7 @@ type ListParams struct {
 
 type ListUpdateParams struct {
 	List              List      `json:"list"`
-	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
+	ExpectedUpdatedAt time.Time `json:"expected_updated_at,omitzero"`
 }
 
 type ListResult struct {
