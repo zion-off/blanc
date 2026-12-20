@@ -22,8 +22,9 @@ Prefer an external program unless the store has to be part of the `blanc` binary
 
 1. Read the [store protocol](/store-protocol). It is the whole contract.
 2. Implement every method in the table, in any language. The Python sketch in the protocol shows the shape of the main loop.
-3. Put the program on `PATH` as `blanc-store-NAME`, or point `store.NAME.command` at it.
-4. Test it:
+3. Port the rank algorithm in `internal/rank`, which places items in a list, and check your port against the test vectors in `internal/rank/testdata` (see [Ranks](/store-protocol#ranks)).
+4. Put the program on `PATH` as `blanc-store-NAME`, or point `store.NAME.command` at it.
+5. Test it:
 
 ```sh
 blanc-store-check ./blanc-store-yours
@@ -40,7 +41,8 @@ Inside this repository, the `internal/store/external/server` package implements 
 
 An adapter implements `app.Store`:
 
-- `ListRepository`, `ItemRepository`, `StatusRepository`: CRUD, plus `FindByName`, `Summaries` and `ByList` with a `domain.ItemFilter`.
+- `ListRepository`, `StatusRepository`: CRUD, plus `FindByName` and `Summaries`.
+- `ItemRepository`: the item methods of the protocol. Items are read by id and by lists with a `domain.ItemFilter`, and written in batches that apply all or nothing. Writes that place items call `rank.Place` in the same transaction.
 - `ChangeFeed`: `Subscribe` returns a `Subscription` with a `Changes()` channel, `Watch(scope)` and `Close()`.
 
 Register it with the registry in `internal/bootstrap`:
@@ -79,7 +81,7 @@ The outer function creates an empty store for one case. The inner function opens
 | `items` | Creation, ordering by `(rank, id)`, updates, filters by status, assignee and text |
 | `statuses` | Built-in statuses, custom statuses, `in_use` and `not_found` errors |
 | `feed` | Change delivery in commit order, scope filtering, two connections to one store |
-| `moves` | Moving an item to another list and reporting a change for both lists |
+| `moves` | Moving an item to another list and reporting one change that names both lists |
 | `search` | Case-insensitive text search across titles and notes |
 | `folding` | Unicode case folding in list names, lookup by name, the assignee filter and text search |
 | `conflicts` | Updates checked against the `updated_at` the caller read: `conflict` when it is stale, `not_found` when the record is gone, two connections to one store |
