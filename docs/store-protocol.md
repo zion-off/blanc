@@ -340,7 +340,7 @@ Item 1 is still `todo` after request 7, because the batch failed as a whole. Mea
 
 ## Minimal Python 3 backend (sketch)
 
-A backend without a change feed reports `"changes": false`; blanc then runs without live updates. This sketch keeps everything in memory and implements only a few `lists.*` methods and `items.by_lists` to show the shape. It has no items, so its summaries count zero and every list it returns from `items.by_lists` is empty. It is not complete and is not tested by this repository.
+A backend without a change feed reports `"changes": false`; blanc then runs without live updates. This sketch keeps everything in memory and implements only a few `lists.*` methods, `items.by_lists` and the retention methods to show the shape. It has no items, so its summaries count zero and every list it returns from `items.by_lists` is empty, and its sweep archives and deletes nothing. It is not complete and is not tested by this repository.
 
 ```python
 #!/usr/bin/env python3
@@ -350,6 +350,7 @@ import sys
 PROTOCOL_VERSION = 2
 lists = {}
 next_id = 1
+retention = {"archive_after_days": None, "delete_after_days": None}
 INITIALIZED = False
 
 
@@ -399,12 +400,34 @@ def items_by_lists(p):
     return {"lists": [{"list_id": i, "items": []} for i in ids]}
 
 
+def lists_sweep(p):
+    if not p.get("now") or not p.get("by"):
+        raise RpcError("invalid", "a sweep needs now and by")
+    # A real backend archives and deletes the lists past the cut-offs here.
+    return {"archived": [], "deleted": []}
+
+
+def retention_get(_):
+    return dict(retention)
+
+
+def retention_set(p):
+    present = {k: p[k] for k in retention if p.get(k) is not None}
+    if any(days < 0 for days in present.values()):
+        raise RpcError("invalid", "retention days must not be negative")
+    retention.update(present)
+    return dict(retention)
+
+
 HANDLERS = {
     "lists.create": lists_create,
     "lists.get": lists_get,
     "lists.all": lists_all,
     "lists.summaries": lists_summaries,
     "items.by_lists": items_by_lists,
+    "lists.sweep": lists_sweep,
+    "retention.get": retention_get,
+    "retention.set": retention_set,
 }
 
 
