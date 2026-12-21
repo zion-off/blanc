@@ -30,9 +30,9 @@ func (d deadlineItems) Update(ctx context.Context, id int64, patch domain.ItemPa
 	return d.ItemService.Update(ctx, id, patch)
 }
 
-func (d deadlineItems) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
+func (d deadlineItems) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
 	d.observe(ctx)
-	return d.ItemService.ByList(ctx, listID, filter)
+	return d.ItemService.ByLists(ctx, scope, filter)
 }
 
 func TestDeadlines_ASaveGetsTheLongestCheckTimeoutOnTopOfItsOwn(t *testing.T) {
@@ -52,7 +52,7 @@ func TestDeadlines_ASaveGetsTheLongestCheckTimeoutOnTopOfItsOwn(t *testing.T) {
 			return ops.toggle(listID, itemID)
 		}, serviceTimeout},
 		{"a reload", 5 * time.Second, func(_ *operations, loads *loader, listID, _ int64) tea.Cmd {
-			return loads.load(plan(false, listID), []itemQuery{{listID: listID}})
+			return loads.load(plan(false, listID), []int64{listID})
 		}, serviceTimeout},
 	}
 	for _, tc := range cases {

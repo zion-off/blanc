@@ -17,7 +17,7 @@ type ListService interface {
 }
 
 type ItemService interface {
-	ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error)
+	ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error)
 	Add(ctx context.Context, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error)
 	Update(ctx context.Context, id int64, patch domain.ItemPatch) (domain.Item, error)
 	Toggle(ctx context.Context, id int64) (domain.Item, error)
@@ -54,8 +54,8 @@ func servicesFrom(svc *app.Services) Services {
 // it writes it.
 type itemsByID struct{ items *app.Items }
 
-func (s itemsByID) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
-	return s.items.ByList(ctx, listID, filter)
+func (s itemsByID) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
+	return s.items.ByLists(ctx, scope, filter)
 }
 
 func (s itemsByID) Add(ctx context.Context, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {

@@ -12,31 +12,24 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-type gatedItems struct {
+// countingItems counts the item reads and can fail them.
+type countingItems struct {
 	ItemService
-	inflight, peak atomic.Int64
-	failList       int64
-	hold           time.Duration
+	calls  atomic.Int64
+	scopes []domain.ListScope
+	mu     sync.Mutex
+	fail   error
 }
 
-func (g *gatedItems) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
-	now := g.inflight.Add(1)
-	defer g.inflight.Add(-1)
-	for {
-		peak := g.peak.Load()
-		if now <= peak || g.peak.CompareAndSwap(peak, now) {
-			break
-		}
+func (c *countingItems) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
+	c.calls.Add(1)
+	c.mu.Lock()
+	c.scopes = append(c.scopes, scope)
+	c.mu.Unlock()
+	if c.fail != nil {
+		return nil, c.fail
 	}
-	select {
-	case <-time.After(g.hold):
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	if listID == g.failList {
-		return nil, errors.New("store unavailable")
-	}
-	return []domain.Item{{ID: listID * 10, ListID: listID, Title: fmt.Sprintf("item of %d", listID)}}, nil
+	return c.ItemService.ByLists(ctx, scope, filter)
 }
 
 type rendezvousService struct {
@@ -94,50 +87,39 @@ func loaderOver(items ItemService) (*loader, *fakeBackend) {
 	return &loader{ctx: context.Background(), lists: svc.Lists, items: items, statuses: svc.Statuses, log: discardLog()}, be
 }
 
-func queriesFor(n int) []itemQuery {
-	queries := make([]itemQuery, n)
-	for i := range queries {
-		queries[i] = itemQuery{listID: int64(i + 1), text: fmt.Sprintf("q%d", i)}
+func seededLoader(lists int) (*loader, *countingItems) {
+	be := newFakeBackend()
+	for i := range lists {
+		be.seedList(fmt.Sprintf("List %d", i+1), fmt.Sprintf("item of %d", i+1))
 	}
-	return queries
+	svc := be.services()
+	items := &countingItems{ItemService: svc.Items}
+	return &loader{ctx: context.Background(), lists: svc.Lists, items: items, statuses: svc.Statuses, log: discardLog()}, items
 }
 
-func TestLoader_FetchesTheItemsOfSeveralListsConcurrentlyWithinTheLimit(t *testing.T) {
-	items := &gatedItems{hold: 30 * time.Millisecond}
-	l, _ := loaderOver(items)
-	started := time.Now()
-	msg := l.load(reloadPlan{}, queriesFor(12))().(loadedMsg)
+func TestLoader_ReadsTheItemsOfSeveralListsInOneCall(t *testing.T) {
+	l, items := seededLoader(12)
+	msg := l.load(reloadPlan{}, []int64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12})().(loadedMsg)
 	if msg.err != nil {
 		t.Fatal(msg.err)
 	}
-	if peak := items.peak.Load(); peak < 2 || peak > maxConcurrentLoads {
-		t.Errorf("peak concurrency = %d, want between 2 and %d", peak, maxConcurrentLoads)
+	if n := items.calls.Load(); n != 1 {
+		t.Errorf("%d item reads for 12 lists, want 1", n)
 	}
-	if took := time.Since(started); took > 12*30*time.Millisecond/2 {
-		t.Errorf("loading 12 lists took %v; the fetches look serial", took)
-	}
-}
-
-func TestLoader_KeepsEachListsItemsAndTheTextItWasAskedWith(t *testing.T) {
-	l, _ := loaderOver(&gatedItems{hold: time.Millisecond})
-	msg := l.load(reloadPlan{}, queriesFor(12))().(loadedMsg)
-	if len(msg.items) != 12 {
-		t.Fatalf("items for %d lists, want 12", len(msg.items))
-	}
-	for i := range 12 {
-		id := int64(i + 1)
+	for id := int64(1); id <= 12; id++ {
 		got := msg.items[id]
-		if len(got.items) != 1 || got.items[0].ListID != id || got.text != fmt.Sprintf("q%d", i) {
+		if len(got) != 1 || got[0].ListID != id {
 			t.Errorf("list %d = %+v", id, got)
 		}
 	}
 }
 
-func TestLoader_OneFailingListFailsTheWholeLoad(t *testing.T) {
-	l, _ := loaderOver(&gatedItems{hold: time.Millisecond, failList: 5})
-	msg := l.load(reloadPlan{}, queriesFor(8))().(loadedMsg)
-	if msg.err == nil || msg.items != nil {
-		t.Fatalf("err = %v, items = %v; want the error and no items", msg.err, msg.items)
+func TestLoader_AFailedReadFailsTheWholeLoad(t *testing.T) {
+	l, items := seededLoader(3)
+	items.fail = errors.New("store unavailable")
+	msg := l.load(reloadPlan{summaries: true}, []int64{1, 2})().(loadedMsg)
+	if msg.err == nil {
+		t.Fatal("the load did not fail")
 	}
 }
 
@@ -145,9 +127,9 @@ func TestLoader_ReloadsSummariesAndStatusesTogetherWithTheItems(t *testing.T) {
 	be := newFakeBackend()
 	be.seedList("Work", "w1")
 	svc := be.services()
-	meeting := newRendezvous(2)
-	l := &loader{ctx: context.Background(), lists: meetingLists{svc.Lists, meeting}, items: svc.Items, statuses: meetingStatuses{svc.Statuses, meeting}, log: discardLog()}
-	msg := l.load(reloadPlan{summaries: true, statuses: true}, queriesFor(1))().(loadedMsg)
+	meeting := newRendezvous(3)
+	l := &loader{ctx: context.Background(), lists: meetingLists{svc.Lists, meeting}, items: meetingItems{svc.Items, meeting}, statuses: meetingStatuses{svc.Statuses, meeting}, live: newLiveSync(nil, discardLog()), log: discardLog()}
+	msg := l.load(reloadPlan{summaries: true, statuses: true}, []int64{1})().(loadedMsg)
 	if msg.err != nil || len(msg.summaries) != 1 || len(msg.statuses) == 0 || len(msg.items) != 1 {
 		t.Fatalf("msg = %+v", msg)
 	}
@@ -163,4 +145,16 @@ func TestLoader_TheFirstLoadFetchesTheSummariesAndTheStatusesTogether(t *testing
 	if msg.err != nil || len(msg.summaries) != 1 || len(msg.statuses) == 0 || len(msg.ids) != 1 {
 		t.Fatalf("msg = %+v", msg)
 	}
+}
+
+type meetingItems struct {
+	ItemService
+	meeting *rendezvousService
+}
+
+func (m meetingItems) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
+	if err := m.meeting.meet(); err != nil {
+		return nil, err
+	}
+	return m.ItemService.ByLists(ctx, scope, filter)
 }

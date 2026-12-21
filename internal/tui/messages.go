@@ -37,22 +37,12 @@ func plan(summaries bool, lists ...int64) reloadPlan {
 	return p
 }
 
-type itemQuery struct {
-	listID int64
-	text   string
-}
-
-type itemsResult struct {
-	text  string
-	items []domain.Item
-}
-
 type loadedMsg struct {
 	plan      reloadPlan
 	settles   []*job
 	summaries []domain.ListSummary
 	statuses  []domain.Status
-	items     map[int64]itemsResult
+	items     map[int64][]domain.Item
 	err       error
 }
 

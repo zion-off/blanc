@@ -12,7 +12,8 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-func (c *controller) queries(p reloadPlan) []itemQuery {
+// listsToRead returns the shown lists a plan names.
+func (c *controller) listsToRead(p reloadPlan) []int64 {
 	var ids []int64
 	if p.items[allShownLists] {
 		ids = slices.Clone(c.ws.shown)
@@ -22,13 +23,7 @@ func (c *controller) queries(p reloadPlan) []itemQuery {
 			ids = append(ids, id)
 		}
 	}
-	out := make([]itemQuery, 0, len(ids))
-	for _, id := range ids {
-		if cd, ok := c.ws.cards[id]; ok {
-			out = append(out, itemQuery{listID: id, text: cd.query})
-		}
-	}
-	return out
+	return ids
 }
 
 func (c *controller) reload(p reloadPlan) tea.Cmd { return c.reloadAfter(p) }
@@ -39,7 +34,7 @@ func (c *controller) reloadAfter(p reloadPlan, saves ...*job) tea.Cmd {
 		return nil
 	}
 	c.log.Debug("reload requested", "summaries", p.summaries, "statuses", p.statuses, "lists", len(p.items))
-	return c.loads.load(p, c.queries(p), saves...)
+	return c.loads.load(p, c.listsToRead(p), saves...)
 }
 
 func (c *controller) onChange(change domain.Change) reloadPlan {
@@ -89,12 +84,12 @@ func (c *controller) applyLoaded(msg loadedMsg) tea.Cmd {
 			c.log.Info("lists left the view", "list_ids", diff.removed)
 		}
 	}
-	for id, res := range msg.items {
+	for id, items := range msg.items {
 		cd, ok := c.ws.cards[id]
-		if !ok || cd.query != res.text {
+		if !ok {
 			continue
 		}
-		cd.set(res.items)
+		cd.set(items)
 		if c.pendingItem != 0 && cd.selectID(c.pendingItem) {
 			c.pendingItem = 0
 		}

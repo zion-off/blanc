@@ -74,23 +74,6 @@ func (s storeLists) All(context.Context) ([]domain.List, error) {
 	return append([]domain.List(nil), s.lists...), nil
 }
 
-// storeItems reads the items of every list of the fake backend, as the
-// assignee read asks for them.
-type storeItems struct{ itemAdapter }
-
-func (s storeItems) ByLists(ctx context.Context, _ domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
-	lists, _ := storeLists{s.fakeBackend}.All(ctx)
-	entries := make([]domain.ListItems, len(lists))
-	for i, l := range lists {
-		items, err := s.ByList(ctx, l.ID, filter)
-		if err != nil {
-			return nil, err
-		}
-		entries[i] = domain.ListItems{ListID: l.ID, Items: items}
-	}
-	return entries, nil
-}
-
 type fixedOffers []app.Suggestion
 
 func (f fixedOffers) Suggest(context.Context, app.Subject, string) <-chan app.Offer {
@@ -171,7 +154,7 @@ func TestAssign_MergesPluginSuggestionsWithTheStoreAssignees(t *testing.T) {
 	be.items[1].Assignee = "bob"
 	be.lists[2].Assignee = "Bob"
 	source := fixedOffers{{Assignee: "claude:abc", Label: "Write the report"}}
-	assignees := app.NewAssignees(storeLists{be}, storeItems{itemAdapter{be}}, source, app.NewRecorder(nil, domain.Author{}, nil), discardLog())
+	assignees := app.NewAssignees(storeLists{be}, itemAdapter{be}, source, app.NewRecorder(nil, domain.Author{}, nil), discardLog())
 	h := newHarnessWith(t, be, harnessOpts{assignees: assignees})
 	h.keys("A")
 	dialog := assignDialogOf(t, h)

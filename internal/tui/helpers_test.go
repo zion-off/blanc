@@ -224,21 +224,41 @@ func (a listAdapter) Delete(_ context.Context, id int64) error {
 
 type itemAdapter struct{ *fakeBackend }
 
-func (a itemAdapter) ByList(_ context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
+func listCall(scope domain.ListScope) string {
+	if scope.AllLists {
+		return "items all"
+	}
+	ids := make([]string, len(scope.ListIDs))
+	for i, id := range scope.ListIDs {
+		ids[i] = fmt.Sprint(id)
+	}
+	return "items " + strings.Join(ids, ",")
+}
+
+func (a itemAdapter) ByLists(_ context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	call := fmt.Sprintf("items %d", listID)
-	if filter.Text != "" {
-		call += " text=" + filter.Text
-	}
-	if err := a.record(call); err != nil {
+	if err := a.record(listCall(scope)); err != nil {
 		return nil, err
 	}
-	var out []domain.Item
-	for _, it := range a.sorted(listID) {
-		if filter.Matches(it) {
-			out = append(out, it)
+	ids := scope.ListIDs
+	if scope.AllLists {
+		ids = nil
+		for _, l := range a.lists {
+			if !l.Archived || scope.IncludeArchived {
+				ids = append(ids, l.ID)
+			}
 		}
+	}
+	out := make([]domain.ListItems, 0, len(ids))
+	for _, id := range ids {
+		entry := domain.ListItems{ListID: id}
+		for _, it := range a.sorted(id) {
+			if filter.Matches(it) {
+				entry.Items = append(entry.Items, it)
+			}
+		}
+		out = append(out, entry)
 	}
 	return out, nil
 }

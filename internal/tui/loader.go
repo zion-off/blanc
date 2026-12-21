@@ -12,10 +12,7 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-const (
-	serviceTimeout     = 10 * time.Second
-	maxConcurrentLoads = 8
-)
+const serviceTimeout = 10 * time.Second
 
 // subscriber opens the subscription to the store's changes.
 type subscriber interface {
@@ -34,19 +31,18 @@ type loader struct {
 func (l *loader) boot(spec ViewSpec) tea.Cmd {
 	return func() tea.Msg {
 		msg := bootMsg{sub: l.live.open(l.ctx)}
-		ctx, cancel := context.WithTimeout(l.ctx, serviceTimeout)
-		defer cancel()
 		started := time.Now()
-		group, groupCtx := errgroup.WithContext(ctx)
-		group.Go(func() (err error) {
-			msg.summaries, err = l.lists.Summaries(groupCtx)
-			return err
-		})
-		group.Go(func() (err error) {
-			msg.statuses, err = l.statuses.All(groupCtx)
-			return err
-		})
-		if msg.err = group.Wait(); msg.err != nil {
+		msg.err = l.together(
+			func(ctx context.Context) (err error) {
+				msg.summaries, err = l.lists.Summaries(ctx)
+				return err
+			},
+			func(ctx context.Context) (err error) {
+				msg.statuses, err = l.statuses.All(ctx)
+				return err
+			},
+		)
+		if msg.err != nil {
 			l.log.Error("initial load failed", "error", msg.err)
 			return msg
 		}
@@ -57,47 +53,60 @@ func (l *loader) boot(spec ViewSpec) tea.Cmd {
 	}
 }
 
-func (l *loader) load(p reloadPlan, queries []itemQuery, settles ...*job) tea.Cmd {
+func (l *loader) load(p reloadPlan, lists []int64, settles ...*job) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(l.ctx, serviceTimeout)
-		defer cancel()
 		started := time.Now()
 		msg := loadedMsg{plan: p, settles: settles}
-		group, groupCtx := errgroup.WithContext(ctx)
-		group.SetLimit(maxConcurrentLoads)
+		var reads []func(ctx context.Context) error
 		if p.summaries {
-			group.Go(func() (err error) {
-				msg.summaries, err = l.lists.Summaries(groupCtx)
+			reads = append(reads, func(ctx context.Context) (err error) {
+				msg.summaries, err = l.lists.Summaries(ctx)
 				return err
 			})
 		}
 		if p.statuses {
-			group.Go(func() (err error) {
-				msg.statuses, err = l.statuses.All(groupCtx)
+			reads = append(reads, func(ctx context.Context) (err error) {
+				msg.statuses, err = l.statuses.All(ctx)
 				return err
 			})
 		}
-		results := make([]itemsResult, len(queries))
-		for i, q := range queries {
-			group.Go(func() (err error) {
-				results[i].text = q.text
-				results[i].items, err = l.items.ByList(groupCtx, q.listID, domain.ItemFilter{Text: q.text})
+		if len(lists) > 0 {
+			reads = append(reads, func(ctx context.Context) (err error) {
+				msg.items, err = l.readLists(ctx, lists)
 				return err
 			})
 		}
-		err := group.Wait()
-		if len(queries) > 0 && err == nil {
-			msg.items = make(map[int64]itemsResult, len(queries))
-			for i, q := range queries {
-				msg.items[q.listID] = results[i]
-			}
-		}
-		msg.err = err
-		if err != nil {
-			l.log.Error("reload failed", "summaries", p.summaries, "statuses", p.statuses, "lists", len(queries), "error", err)
+		msg.err = l.together(reads...)
+		attrs := []any{"summaries", p.summaries, "statuses", p.statuses, "lists", len(lists)}
+		if msg.err != nil {
+			l.log.Error("reload failed", append(attrs, "error", msg.err)...)
 		} else {
-			l.log.Debug("reloaded", "summaries", p.summaries, "statuses", p.statuses, "lists", len(queries), "took", time.Since(started))
+			l.log.Debug("reloaded", append(attrs, "took", time.Since(started))...)
 		}
 		return msg
 	}
+}
+
+// together runs reads at the same time under one deadline and returns the
+// first error.
+func (l *loader) together(reads ...func(ctx context.Context) error) error {
+	ctx, cancel := context.WithTimeout(l.ctx, serviceTimeout)
+	defer cancel()
+	group, groupCtx := errgroup.WithContext(ctx)
+	for _, read := range reads {
+		group.Go(func() error { return read(groupCtx) })
+	}
+	return group.Wait()
+}
+
+func (l *loader) readLists(ctx context.Context, ids []int64) (map[int64][]domain.Item, error) {
+	lists, err := l.items.ByLists(ctx, domain.ListsOf(ids...), domain.ItemFilter{})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64][]domain.Item, len(lists))
+	for _, list := range lists {
+		out[list.ListID] = list.Items
+	}
+	return out, nil
 }

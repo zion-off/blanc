@@ -211,23 +211,11 @@ func TestLive_MovingBetweenListsKeepsTheScopeAndReloadsOnlyShownCards(t *testing
 	be.calls = nil
 	h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpUpdated, ListID: 2, PreviousListID: 1}})
 	h.send(reloadTickMsg{})
-	for _, id := range []string{"items 1", "items 2"} {
-		if !slices.ContainsFunc(be.calls, func(c string) bool { return strings.HasPrefix(c, id) }) {
-			t.Errorf("shown list %q was not reloaded: %v", id, be.calls)
-		}
+	if !slices.ContainsFunc(be.calls, func(c string) bool { return c == "items 1,2" || c == "items 2,1" }) {
+		t.Errorf("the shown lists were not reloaded in one read: %v", be.calls)
 	}
-	if slices.ContainsFunc(be.calls, func(c string) bool { return strings.HasPrefix(c, "items 3") }) {
+	if slices.ContainsFunc(be.calls, func(c string) bool { return strings.HasPrefix(c, "items") && strings.Contains(c, "3") }) {
 		t.Errorf("a hidden list must not be reloaded: %v", be.calls)
-	}
-}
-
-func TestLoad_StaleFilterResponseIsDropped(t *testing.T) {
-	h := newHarness(t, fiveItems(), nil)
-	h.send(loadedMsg{plan: plan(false, 1), items: map[int64]itemsResult{
-		1: {text: "old", items: []domain.Item{{ID: 77, ListID: 1, Title: "stale", Status: domain.StatusTodo}}},
-	}})
-	if h.contains("stale") {
-		t.Fatal("a response for a different filter text must be ignored")
 	}
 }
 
