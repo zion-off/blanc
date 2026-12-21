@@ -4,10 +4,10 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -38,6 +38,9 @@ type harness struct {
 	done   chan error
 	spy    *closeSpy
 	nextID int
+	// held keeps the messages that arrived while call waited for its
+	// reply, for read to return first.
+	held []wire.Message
 }
 
 func start(t *testing.T) *harness {
@@ -76,7 +79,18 @@ func (h *harness) sendRaw(line string) {
 	}
 }
 
+// read returns the next message the server sent, notifications included.
 func (h *harness) read() wire.Message {
+	h.t.Helper()
+	if len(h.held) > 0 {
+		msg := h.held[0]
+		h.held = h.held[1:]
+		return msg
+	}
+	return h.readLine()
+}
+
+func (h *harness) readLine() wire.Message {
 	h.t.Helper()
 	type result struct {
 		line []byte
@@ -100,6 +114,8 @@ func (h *harness) read() wire.Message {
 	}
 }
 
+// call sends a request and returns the reply to it. Messages that arrive
+// before the reply, such as change notifications, are held for read.
 func (h *harness) call(method string, params any) wire.Message {
 	h.t.Helper()
 	h.nextID++
@@ -109,7 +125,14 @@ func (h *harness) call(method string, params any) wire.Message {
 	}
 	line, _ := wire.Encode(req)
 	h.sendRaw(string(line[:len(line)-1]))
-	return h.read()
+	id := strconv.Itoa(h.nextID)
+	for {
+		msg := h.readLine()
+		if msg.IsResponse() && string(msg.ID) == id {
+			return msg
+		}
+		h.held = append(h.held, msg)
+	}
 }
 
 func (h *harness) initialize() {
@@ -320,8 +343,8 @@ func TestNotificationsNeverGetReplies(t *testing.T) {
 	h.sendRaw(`{"jsonrpc":"2.0","method":"changes.watch","params":{"subscription_id":"ghost"}}`)
 
 	reply := h.call(wire.MethodListsAll, nil)
-	if reply.Error != nil || string(reply.ID) != fmt.Sprint(h.nextID) {
-		t.Fatalf("the next message must be the reply to the request, got %+v", reply)
+	if reply.Error != nil || len(h.held) != 0 {
+		t.Fatalf("the next message must be the reply to the request, got %+v after %+v", reply, h.held)
 	}
 }
 
