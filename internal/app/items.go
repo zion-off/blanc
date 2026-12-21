@@ -154,15 +154,14 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 		if err := rec.check(ctx, updateEvents(current, next)...); err != nil {
 			return err
 		}
-		if _, err := s.write(ctx, domain.ItemUpdate{Item: next, ReadAt: current.UpdatedAt}); err != nil {
+		stored, err := s.write(ctx, domain.ItemUpdate{Item: next, ReadAt: current.UpdatedAt})
+		if err != nil {
 			return err
 		}
-		if current.CreatedBy != next.CreatedBy {
-			if err := s.confirmCreator(ctx, next); err != nil {
-				return err
-			}
+		if err := s.confirmCreator(ctx, stored, next); err != nil {
+			return err
 		}
-		before, after = current, next
+		before, after = current, stored
 		return nil
 	}, "item_id", id)
 	if err != nil {
@@ -173,11 +172,7 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 	return after, nil
 }
 
-func (s *Items) confirmCreator(ctx context.Context, want domain.Item) error {
-	stored, err := s.read(ctx, want.ID)
-	if err != nil {
-		return err
-	}
+func (s *Items) confirmCreator(ctx context.Context, stored, want domain.Item) error {
 	if stored.CreatedBy != want.CreatedBy {
 		s.log.ErrorContext(ctx, "store ignored the change of created_by", "item_id", want.ID, "created_by_stored", stored.CreatedBy.String(), "created_by_wanted", want.CreatedBy.String())
 		return fmt.Errorf("the store kept created_by %q instead of saving %q; it does not support changing the creator of an item", stored.CreatedBy, want.CreatedBy)
