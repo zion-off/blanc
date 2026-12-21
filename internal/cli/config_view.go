@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/zion-off/blanc/internal/bootstrap"
 	"github.com/zion-off/blanc/internal/cli/render"
 	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/hooks"
@@ -12,8 +13,6 @@ import (
 )
 
 const maskedValue = "********"
-
-var secretMarkers = []string{"password", "secret", "token", "key"}
 
 type hookView struct {
 	Event   string `json:"event"`
@@ -82,21 +81,11 @@ func maskedOptions(options map[string]string) map[string]string {
 	masked := make(map[string]string, len(options))
 	for key, value := range options {
 		masked[key] = value
-		if isSecretKey(key) && value != "" {
+		if bootstrap.SecretOption(key) && value != "" {
 			masked[key] = maskedValue
 		}
 	}
 	return masked
-}
-
-func isSecretKey(key string) bool {
-	lower := strings.ToLower(key)
-	for _, marker := range secretMarkers {
-		if strings.Contains(lower, marker) {
-			return true
-		}
-	}
-	return false
 }
 
 func hookViews(specs []config.Hook) []hookView {

@@ -7,7 +7,6 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -44,9 +43,13 @@ type Session struct {
 	hooks    *hooks.Runner
 	router   *plugins.Router
 	plugins  *plugins.Set
+	sweep    *backgroundSweep
 }
 
+// Close waits a short while for the retention sweep the session started,
+// then closes the hooks, plugins and store.
 func (s *Session) Close() error {
+	s.sweep.stop(sweepWaitAtExit)
 	var hookErr, pluginErr error
 	if s.hooks != nil {
 		hookErr = s.hooks.Close()
@@ -67,6 +70,9 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 	}
 	session := &Session{store: st}
 	opts := []app.Option{app.WithAuthor(cfg.Author)}
+	if o.StateDir != "" {
+		opts = append(opts, app.WithSweepLog(newSweepLogFile(o.StateDir, newStoreIdentity(cfg.Backend, cfg.Store))))
+	}
 	var sinks eventSinks
 	if runner := o.hookRunner(ctx, cfg, log); runner != nil {
 		session.hooks = runner
@@ -89,6 +95,7 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 		opts = append(opts, app.WithEventSink(sinks))
 	}
 	session.Services = app.NewServices(st, o.Clock, log, opts...)
+	session.sweep = startSweep(ctx, session.Services.Retention)
 	return session, nil
 }
 
@@ -113,13 +120,7 @@ func pluginEnv(cfg config.Config, bin string, log *slog.Logger) []string {
 			log.Warn("store option not passed to plugins: its name is not lowercase letters, digits and _", "component", "plugins", "key", key)
 			continue
 		}
-		value := cfg.Store[key]
-		if key == "path" && value != "" {
-			if abs, err := filepath.Abs(value); err == nil {
-				value = abs
-			}
-		}
-		env = append(env, config.EnvStorePrefix+strings.ToUpper(key)+"="+value)
+		env = append(env, config.EnvStorePrefix+strings.ToUpper(key)+"="+storeOptionValue(key, cfg.Store[key]))
 	}
 	return env
 }
