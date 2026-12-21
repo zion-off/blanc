@@ -44,6 +44,10 @@ Store options such as `dsn` are sent to the program when it starts, over its sta
 
 To write your own, read [Writing a store](/writing-a-store) and the [Store protocol](/store-protocol). The program `blanc-store-sqlite` is a complete working example, and `blanc-store-check` tests any store.
 
+## Retention
+
+The [retention](/concepts#retention) settings are kept in the store, so every machine and agent that uses it shares them. The rule itself lives in blanc: blanc works out which lists are due and asks the store to archive and delete them in one step, so a store program needs no timer of its own. Each machine remembers when it last did this for each store in `~/.local/state/blanc/sweeps/`, one small file per store. Deleting the files is safe.
+
 ## When a store program crashes
 
 blanc starts the program again, with growing waits between attempts (100 ms up to 3 s). Meanwhile:
