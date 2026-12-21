@@ -7,38 +7,37 @@ order: 0
 
 # blanc
 
-blanc is the control pane for you and your agents.
-
-You and your agents work from the same lists. You use the interactive view, where each list is a card, and your agents use the command line. When an agent moves a task to review, the card on your screen changes at the same moment.
-
-blanc has no AI built in. Any agent that can run a shell command can use it, and so can your scripts.
+blanc is the control pane for you and your agents. You keep your lists of work in it and assign an item to a person or an agent the same way. Agents read and update their items with commands, and you work in the interactive view. Any agent that can run a shell command can use blanc, and so can your scripts.
 
 ```sh
-blanc                                                        # open the interactive view
-blanc item add Backlog "Fix the flaky login test" --assignee claude
-blanc item ls Backlog --assignee claude --json               # what the agent reads
-blanc watch --json                                           # every change as it happens
+blanc item ls Backlog --assignee claude --json
+blanc item edit 1 --notes "Opened PR #41"
+blanc item set-status 1 in-review
 ```
 
 ## Lists and items
 
-A list holds items. Each item has a title, notes, a status and an assignee. The assignee is a name, so you give work to `claude` the same way you give it to `sam`. Statuses show where each task stands, and you can add your own, such as `in-review` for work an agent has finished and you should check.
+A list holds items. Each item has a title, notes, a status and an assignee. The assignee is a name, so you give work to `claude` the same way you give it to `sam`. You can add your own statuses, such as `in-review` for work an agent has finished and you should check.
+
+## Agents update blanc with the command line
+
+Every command that prints data takes `--json`. [Command line](/command-line) covers every command and exit status.
+
+## Claude Code
+
+The [Claude Code plugin](/claude-code) assigns items to the Claude Code sessions running on your machine, or to a new one. Install it with `blanc plugins install claude`.
 
 ## The interactive view
 
-Run `blanc` with no command and each list opens as a card. Drag an item to reorder it or onto another card to move it, double-click it to rename it, or work from the keyboard with Vim keys. Cards update as soon as any item on them changes, without polling. [Interactive view](/interactive-view) covers the mouse, every key and saved views.
-
-## The command line
-
-Every command that prints data takes `--json`, and piped output keeps a fixed column order. A command that would ask for confirmation exits with an error instead of waiting when no one is at the keyboard. [Command line](/command-line) covers every command and exit status.
+`blanc` with no command opens the interactive view, where you assign work and look it over once an agent moves it to review. [Interactive view](/interactive-view) covers every key and saved views.
 
 ## Hooks
 
-Hooks run a command when something changes. A hook can start an agent when you assign it a task, or notify you when a task moves to review. A hook runs only in the process that made the change, so use `blanc watch` to follow every change from every process. [Hooks](/hooks) lists every event and what a hook receives.
+Hooks run a command when something changes. A hook can start an agent when you assign it a task, or notify you when a task moves to review. [Hooks](/hooks) lists every event and what a hook receives.
 
 ## Extending blanc
 
-Lists live in SQLite by default, and any other store is a program you can write in any language. The interactive view and the command line share one core, so a new front end gets the same rules and hooks. A [plugin](/plugins) connects assignees to something outside blanc, such as a Claude Code session, without a change to blanc. Read [Data stores](/data-stores) to use another store, or [Extending blanc](/extending) to add a command, a front end or an event sink.
+Lists live in SQLite by default, and any other store is a program you can write in any language. A [plugin](/plugins) connects assignees to something outside blanc, such as a Claude Code session. Read [Data stores](/data-stores) to use another store, or [Extending blanc](/extending) to add a command, a front end or an event sink.
 
 ## Get started
 

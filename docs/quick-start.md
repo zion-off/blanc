@@ -1,76 +1,45 @@
 ---
 title: Quick start
-summary: Create a list, add items and finish them in five minutes.
+summary: Hand an item to an agent and review its work in five minutes.
 section: getting-started
 order: 2
 ---
 
 # Quick start
 
-This walks through the commands you will use most. Run them in any terminal after [installing](/installation) blanc.
+This walks through giving an item to an agent and reviewing what it did. After [installing](/installation) blanc, run `blanc` in a terminal. Keep a second terminal open for the commands an agent would run.
 
-## Create a list and add items
+## Create a list and an item
 
-```sh
-blanc list add Work
-blanc item add Work "Write the report" --status in-progress
-blanc item add Work "Call Sam" --assignee sam
-```
+Press `n`, type `Work` and press Enter. Then press `a` to add an item. Type the title `Write the report`, press `Tab` to move to the assignee, type `claude` and press Enter.
 
-`Work` is a list name. Anywhere a command takes a list, a name or an id works. Items have ids that are unique across all lists.
+An assignee is only a name. An agent finds its work by asking for the items assigned to its name, and a [plugin](/plugins) such as [Claude Code](/claude-code) can connect the name to a running session.
 
-Add many items at once by piping one title per line:
+## Add a status for review
 
-```sh
-blanc list add Home
-printf 'Book flights\nRenew passport\n' | blanc item add Home -
-```
+Press `s` on the item and pick `New status…`. Enter the name `In review` and choose the category `Active`. The category (`open`, `active` or `closed`) tells blanc what the status means. It decides what counts as finished and what `blanc item reopen` does. Commands refer to the status by its key, which is `in-review` here.
 
-## Look at the list
+## Work as the agent
+
+In the second terminal, run what an agent would run:
 
 ```sh
-blanc item ls Work
-```
-
-On a terminal the output is aligned in columns. When the output is piped, it becomes tab-separated with no header, which is easy to process with `cut` or `awk`. For structured data, add `--json`:
-
-```sh
-blanc item ls Work --status todo --json | jq '.[].title'
-```
-
-## Change things
-
-```sh
-blanc item done 1                 # finish an item
-blanc item set-status 2 blocked   # any status
-blanc item mv 4 --top             # put an item first
-blanc item mv 4 --list Work       # move it to another list
-blanc item edit 2 --notes "Waiting for the invoice"
-```
-
-## Add your own status
-
-```sh
-blanc status add in-review --name "In review" --category active
+blanc item ls Work --assignee claude --json
+blanc item set-status 1 in-progress
+blanc item edit 1 --notes "Opened the report draft"
 blanc item set-status 1 in-review
 ```
 
-The category (`open`, `active` or `closed`) tells blanc what the status means. It decides what counts as finished and what `blanc item reopen` does.
+Anywhere a command takes a list, a name or an id works. Item ids are unique across all lists, and `blanc item ls Work` shows the id of each item. When the output is piped, tables are tab-separated with no header, so `cut` and `awk` work on them, and `--json` gives structured data.
 
-## Open the interactive view
+Back in the first terminal, the item reads `In review`. Press `I` to see its notes, and `x` to mark it done. `?` lists every key and `q` quits. [Interactive view](/interactive-view) covers them all.
 
-```sh
-blanc
-```
+## Follow changes from a script
 
-You see every list as a card. Click an item, press `j` and `k` to move, `x` to finish an item and `?` for the full list of keys. Press `q` to leave. The [Interactive view](/interactive-view) page covers it in full.
-
-## Watch changes from another terminal
-
-Leave this running in one terminal:
+Leave this running in a terminal:
 
 ```sh
 blanc watch
 ```
 
-Then change something in another terminal, in a script, or in the interactive view. Each change appears as one line.
+Each change appears as one line, whether it came from the interactive view, a script or an agent. [Command line](/command-line) covers every command.
