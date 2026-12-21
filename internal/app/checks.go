@@ -2,8 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -108,7 +112,64 @@ type recording struct {
 	failures []FailedCheck
 }
 
+// maxConcurrentChecks bounds how many changes of one batch are checked at
+// once.
+const maxConcurrentChecks = 8
+
+// pendingChange is one change of a batch before it is written: the item it
+// names, 0 for a new one, the events it will publish, and the status it
+// gives the item, or "" when the item keeps its status.
+type pendingChange struct {
+	id     int64
+	events []domain.Event
+	status string
+}
+
+// check asks the checker about one change, with the events it will publish.
 func (c *recording) check(ctx context.Context, events ...domain.Event) error {
+	failures, err := c.verdict(ctx, events)
+	if err != nil {
+		return err
+	}
+	c.failures = failures
+	return nil
+}
+
+// checkBatch asks the checker about every change of a batch, several at a
+// time. The first refusal stops the checks still running or waiting, and
+// the batch fails as the entry of the lowest refused change, so nothing of
+// it may be written.
+func (c *recording) checkBatch(ctx context.Context, batch []pendingChange) error {
+	failures := make([][]FailedCheck, len(batch))
+	errs := make([]error, len(batch))
+	group, checking := errgroup.WithContext(ctx)
+	group.SetLimit(maxConcurrentChecks)
+	for i, change := range batch {
+		group.Go(func() error {
+			if checking.Err() != nil {
+				return nil
+			}
+			failures[i], errs[i] = c.verdict(checking, change.events)
+			return errs[i]
+		})
+	}
+	_ = group.Wait()
+	for i, err := range errs {
+		if err != nil && !stoppedByAnotherCheck(ctx, err) {
+			return domain.InEntry(i, batch[i].id, err)
+		}
+	}
+	c.failures = slices.Concat(failures...)
+	return nil
+}
+
+// stoppedByAnotherCheck reports whether a check failed only because another
+// check of its batch stopped it, rather than because the caller gave up.
+func stoppedByAnotherCheck(ctx context.Context, err error) bool {
+	return errors.Is(err, context.Canceled) && ctx.Err() == nil && !checksStopped(ctx)
+}
+
+func (c *recording) verdict(ctx context.Context, events []domain.Event) ([]FailedCheck, error) {
 	stamped := make([]domain.Event, len(events))
 	for i, e := range events {
 		stamped[i] = c.rec.stamp(e)
@@ -117,16 +178,15 @@ func (c *recording) check(ctx context.Context, events ...domain.Event) error {
 	defer cancel()
 	verdict := c.rec.checker.Check(checking, stamped)
 	if err := checking.Err(); err != nil {
-		return err
+		return nil, err
 	}
 	if checksStopped(ctx) {
-		return context.Canceled
+		return nil, context.Canceled
 	}
 	if len(verdict.Refusals) > 0 {
-		return &RefusedError{Refusals: verdict.Refusals}
+		return nil, &RefusedError{Refusals: verdict.Refusals}
 	}
-	c.failures = verdict.Failures
-	return nil
+	return verdict.Failures, nil
 }
 
 func (c *recording) publish(ctx context.Context, events ...domain.Event) {
