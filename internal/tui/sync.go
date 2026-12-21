@@ -30,8 +30,18 @@ func (c *controller) applyChange(change domain.Change) reloadPlan {
 		return everything()
 	case change.Entity == domain.EntityStatus:
 		return c.syncStatuses()
+	case change.Entity == domain.EntityList && change.Op == domain.OpDeleted:
+		c.dropList(change.ListID)
+		return reloadPlan{}
 	}
 	return c.ws.apply(change)
+}
+
+// dropList forgets a deleted list: its card, its chip and what the view
+// kept about its activity.
+func (c *controller) dropList(id int64) {
+	c.ws.dropList(id)
+	c.autoHide.forget(id)
 }
 
 // syncStatuses shows the statuses of the catalog, or reads them when the
@@ -94,8 +104,6 @@ func (w *workspace) apply(change domain.Change) reloadPlan {
 
 func (w *workspace) applyListChange(change domain.Change) reloadPlan {
 	switch change.Op {
-	case domain.OpDeleted:
-		w.dropList(change.ListID)
 	case domain.OpCreated:
 		w.putList(*change.List)
 		w.startEmpty(change.ListID)

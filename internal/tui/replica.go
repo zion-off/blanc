@@ -117,6 +117,7 @@ func putSummary(lists []domain.ListSummary, l domain.List) []domain.ListSummary 
 
 func (w *workspace) dropList(id int64) summaryDiff {
 	w.gone.lists[id] = true
+	delete(w.heard, id)
 	return w.editLists(func(lists []domain.ListSummary) []domain.ListSummary {
 		return slices.DeleteFunc(slices.Clone(lists), func(l domain.ListSummary) bool { return l.ID == id })
 	})

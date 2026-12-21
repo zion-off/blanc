@@ -187,7 +187,7 @@ func (c *controller) applyListOutcome(out outcome) (load []int64) {
 		load = c.ws.putList(*out.list).added
 	}
 	if out.removedList != 0 {
-		c.ws.dropList(out.removedList)
+		c.dropList(out.removedList)
 	}
 	if out.selectList != 0 && c.focusList(out.selectList) {
 		load = append(load, out.selectList)

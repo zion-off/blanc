@@ -95,6 +95,9 @@ func (a *autoHider) due(lists []listActivity, now time.Time) []int64 {
 	return out
 }
 
+// forget drops what the hider found about a deleted list.
+func (a *autoHider) forget(id int64) { delete(a.settled, id) }
+
 // toggle turns the switch of a list over and remembers it. A list switched
 // back on counts as settled at its current activity, so its card does not
 // vanish under the pointer.

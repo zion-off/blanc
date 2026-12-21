@@ -343,6 +343,26 @@ func TestAutoHide_HidesQuietListsWhenTheActivityIsNotShown(t *testing.T) {
 	}
 }
 
+func TestAutoHide_ForgetsTheActivityOfADeletedList(t *testing.T) {
+	be := threeLists()
+	h := autoHideHarness(t, be, harnessOpts{})
+	h.tickAutoHideAt(2 * day)
+	if _, err := (listAdapter{be}).Update(context.Background(), be.lists[1], domain.ListPatch{Name: new("House")}); err != nil {
+		t.Fatal(err)
+	}
+	h.deliver()
+	if err := (listAdapter{be}).Delete(context.Background(), be.lists[1]); err != nil {
+		t.Fatal(err)
+	}
+	h.deliver()
+	if _, heard := h.m.ws.heard[2]; heard {
+		t.Error("the arrival time of the deleted list's last change was kept")
+	}
+	if _, settled := h.m.ctl.autoHide.settled[2]; settled {
+		t.Error("the time the deleted list was found idle was kept")
+	}
+}
+
 func TestActivity_TheFooterCountsTheArrivalOfAnItemDeletion(t *testing.T) {
 	be := threeLists()
 	h := activityHarness(t, liveActivity, 36, be)
