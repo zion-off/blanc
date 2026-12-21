@@ -29,8 +29,11 @@ type ItemService interface {
 	Delete(ctx context.Context, held []domain.Item) error
 }
 
+// StatusService keeps a catalog of statuses in memory and reads them from
+// the store again on Refresh.
 type StatusService interface {
 	All(ctx context.Context) ([]domain.Status, error)
+	Refresh(ctx context.Context) ([]domain.Status, error)
 	Add(ctx context.Context, key, name string, category domain.Category) (domain.Status, error)
 }
 

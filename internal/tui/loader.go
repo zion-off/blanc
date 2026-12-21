@@ -73,7 +73,7 @@ func (l *loader) load(req loadRequest) tea.Cmd {
 		}
 		if req.statuses != 0 {
 			reads = append(reads, func(ctx context.Context) (err error) {
-				msg.statuses, err = l.statuses.All(ctx)
+				msg.statuses, err = l.statuses.Refresh(ctx)
 				return err
 			})
 		}

@@ -82,6 +82,13 @@ func (m meetingStatuses) All(ctx context.Context) ([]domain.Status, error) {
 	return m.StatusService.All(ctx)
 }
 
+func (m meetingStatuses) Refresh(ctx context.Context) ([]domain.Status, error) {
+	if err := m.meeting.meet(); err != nil {
+		return nil, err
+	}
+	return m.StatusService.Refresh(ctx)
+}
+
 func loaderOver(items ItemService) (*loader, *fakeBackend) {
 	be := newFakeBackend()
 	svc := be.services()
