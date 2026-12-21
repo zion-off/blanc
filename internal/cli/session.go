@@ -17,8 +17,8 @@ type session struct {
 	err    error
 }
 
-func newSession(opener ServiceOpener, global Global, mirrorLogs bool) *session {
-	return &session{opener: opener, req: OpenRequest{Global: global, MirrorLogs: mirrorLogs}}
+func newSession(opener ServiceOpener, req OpenRequest) *session {
+	return &session{opener: opener, req: req}
 }
 
 func (s *session) Runtime(ctx context.Context) (Runtime, error) {

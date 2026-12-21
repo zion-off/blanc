@@ -51,6 +51,9 @@ func (o ConfigOpener) Open(ctx context.Context, req OpenRequest) (Runtime, io.Cl
 		logFile.Close()
 		return Runtime{}, nil, err
 	}
+	if req.Sweep == SweepOnOpen {
+		sess.StartSweep(ctx)
+	}
 	closer := closerFunc(func() error { return errors.Join(sess.Close(), logFile.Close()) })
 	return Runtime{Services: sess.Services, Log: log, Config: cfg}, closer, nil
 }

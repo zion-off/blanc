@@ -41,6 +41,7 @@ func (c *retentionShow) Run(ctx context.Context, call *Call) error {
 
 type retentionSet struct {
 	jsonFlag
+	retentionChange
 	archiveAfter, deleteAfter int
 }
 

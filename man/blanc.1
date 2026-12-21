@@ -433,6 +433,14 @@ The settings are kept in the store, so every machine and agent using it follows 
 Any blanc process that opens the store applies them at most once an hour per machine, beside its own work;
 .B watch
 and the interactive view also apply them every hour while they stay open.
+.BR "retention set" ,
+.B list edit
+and
+.B list unarchive
+don't apply them, so the change they make is in place before blanc next applies them.
+To recover lists from an old copy of a store, run
+.B retention set \-\-archive\-after 0 \-\-delete\-after 0
+on the copy before any other command.
 .TP
 .B retention
 Show how many days a list may be idle before it is archived and how many days it stays archived before it is deleted.

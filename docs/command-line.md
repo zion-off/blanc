@@ -142,6 +142,8 @@ blanc archives a list after a number of days without activity and deletes it aft
 | `retention` | Show the settings. A setting that was never changed shows its default, 7 and 30 days, marked `(default)`; `off` means the rule is turned off. With `--json`: `archive_after` and `delete_after`, each with `days` (`0` when off) and `default`. |
 | `retention set` | Change the settings for everyone using the store. `--archive-after DAYS` archives a list after DAYS without activity, and `--delete-after DAYS` deletes an archived list after DAYS in the archive. `0` turns a rule off. Only the options you give change anything. |
 
+`retention set`, `list edit` and `list unarchive` don't apply the settings themselves, so they never archive or delete a list with the settings or switches they are changing. Every other command that opens the store may.
+
 ## Watching
 
 `blanc watch [LIST]` prints changes as they happen, one per line, until interrupted. The columns are entity, operation, list id and reference. Without LIST, every list is watched. Changes made by other processes, including the interactive view, are included. With `--json` it prints one JSON object per line. An item moved to another list is one change, listed under its new list; with `--json` it also has `previous_list_id`, the list it left. If the store stops sending changes, it says so on standard error and exits with status 1. While it runs, it also applies the [retention](#retention) settings every hour.

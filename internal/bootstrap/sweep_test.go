@@ -83,6 +83,7 @@ func openProbed(t *testing.T, opener bootstrap.Opener, db string) *bootstrap.Ses
 	if err != nil {
 		t.Fatal(err)
 	}
+	session.StartSweep(context.Background())
 	return session
 }
 

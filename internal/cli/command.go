@@ -27,6 +27,25 @@ type Command interface {
 	Run(ctx context.Context, call *Call) error
 }
 
+// changesRetention is a Command that changes what the retention sweep
+// would do, by changing the settings or a list's archive state or
+// switches. Its session opens without the startup sweep.
+type changesRetention interface {
+	changesRetention()
+}
+
+// retentionChange marks a Command as changesRetention.
+type retentionChange struct{}
+
+func (retentionChange) changesRetention() {}
+
+func startupSweep(cmd Command) StartupSweep {
+	if _, ok := cmd.(changesRetention); ok {
+		return NoSweepOnOpen
+	}
+	return SweepOnOpen
+}
+
 type Call struct {
 	Args    []string
 	Flags   *pflag.FlagSet

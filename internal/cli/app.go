@@ -98,7 +98,7 @@ func (a *application) openInteractive(ctx context.Context, global Global, flags 
 	if err != nil {
 		return err
 	}
-	sess := newSession(a.Opener, global, false)
+	sess := newSession(a.Opener, OpenRequest{Global: global})
 	defer sess.closeInto(&err)
 	rt, err := sess.Runtime(ctx)
 	if err != nil {
@@ -147,7 +147,7 @@ func (a *application) runCommand(ctx context.Context, root rootOptions, args []s
 		return err
 	}
 	merged := root.global.Merge(b.global)
-	sess := newSession(a.Opener, merged, merged.Verbose)
+	sess := newSession(a.Opener, OpenRequest{Global: merged, MirrorLogs: merged.Verbose, Sweep: startupSweep(b.cmd)})
 	defer sess.closeInto(&err)
 	call := &Call{Args: cmdArgs, Flags: b.fs, Global: merged, Env: a.Env, session: sess, loader: a.Config, plugins: a.Plugins, keys: a.Keys, repos: a.PluginRepo, editor: a.ConfigEditor, updater: a.Updater}
 	printer := &stderrPrinter{w: a.Env.Stderr}

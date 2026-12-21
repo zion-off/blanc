@@ -116,6 +116,7 @@ func (c *listAdd) Run(ctx context.Context, call *Call) error {
 
 type listEdit struct {
 	jsonFlag
+	retentionChange
 	name, assignee          string
 	autoArchive, autoDelete switchFlag
 	meta                    metaEditFlags
@@ -215,7 +216,10 @@ func (c *listArchive) Run(ctx context.Context, call *Call) error {
 	return setArchived(ctx, call, c.JSON, true)
 }
 
-type listUnarchive struct{ jsonFlag }
+type listUnarchive struct {
+	jsonFlag
+	retentionChange
+}
 
 func (c *listUnarchive) Spec() Spec {
 	return Spec{Name: "list unarchive", Args: "LIST", Summary: "bring an archived list back", MinArgs: 1, MaxArgs: 1}

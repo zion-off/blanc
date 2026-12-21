@@ -98,7 +98,20 @@ type UpdaterFactory func(env Env, log *slog.Logger) Updater
 type OpenRequest struct {
 	Global     Global
 	MirrorLogs bool
+	Sweep      StartupSweep
 }
+
+// StartupSweep says whether a session applies the retention settings to
+// the store as it opens it.
+type StartupSweep int
+
+const (
+	SweepOnOpen StartupSweep = iota
+	// NoSweepOnOpen leaves the sweep to the next process, for a command
+	// that changes what the sweep would do: a sweep started beside it would
+	// race its change with the settings and switches as they stood before.
+	NoSweepOnOpen
+)
 
 type ServiceOpener interface {
 	Open(ctx context.Context, req OpenRequest) (Runtime, io.Closer, error)

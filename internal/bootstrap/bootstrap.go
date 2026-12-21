@@ -46,10 +46,18 @@ type Session struct {
 	sweep    *backgroundSweep
 }
 
+// StartSweep starts a retention sweep beside the session's own requests.
+// Close waits a short while for it.
+func (s *Session) StartSweep(ctx context.Context) {
+	s.sweep = startSweep(ctx, s.Services.Retention)
+}
+
 // Close waits a short while for the retention sweep the session started,
 // then closes the hooks, plugins and store.
 func (s *Session) Close() error {
-	s.sweep.stop(sweepWaitAtExit)
+	if s.sweep != nil {
+		s.sweep.stop(sweepWaitAtExit)
+	}
 	var hookErr, pluginErr error
 	if s.hooks != nil {
 		hookErr = s.hooks.Close()
@@ -95,7 +103,6 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 		opts = append(opts, app.WithEventSink(sinks))
 	}
 	session.Services = app.NewServices(st, o.Clock, log, opts...)
-	session.sweep = startSweep(ctx, session.Services.Retention)
 	return session, nil
 }
 
