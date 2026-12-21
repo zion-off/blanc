@@ -84,8 +84,8 @@ func (c *card) show(all []domain.Item) {
 }
 
 // put stores the record of an item, unless the card holds the same or a
-// newer one. An item whose move waits to save keeps the place the view
-// gave it. A read on its way is answered once the moves have saved, so it
+// newer one. While a move waits to save, the rows the view ranked itself
+// keep the places the view gave them. A read on its way is answered once the moves have saved, so it
 // takes the record as the store has it.
 func (c *card) put(it domain.Item) {
 	kept := c.moves.keepPlace(it, c.all)

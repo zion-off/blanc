@@ -78,6 +78,46 @@ func TestMoves_AnEditElsewhereWhileAMoveWaitsKeepsTheMove(t *testing.T) {
 	h.requireRows(1, "one", "two", "five", "three, edited elsewhere", "four")
 }
 
+func TestMoves_AnEditElsewhereToASiblingAWaitingMoveRespacedKeepsTheMove(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("Tie", "three", "one", "two", "y")
+	be.items[2].Rank = be.items[1].Rank
+	h, gate := gatedHarness(t, be)
+	h.keys("G", "3")
+	h.pressAsync("K")
+	h.keys("j")
+	h.pressAsync("J")
+	h.requireRows(1, "y", "one", "three", "two")
+	one := h.be.items[1]
+	if _, err := (itemAdapter{h.be}).Update(context.Background(), []domain.Item{one}, domain.ItemPatch{Title: new("one, edited elsewhere")}); err != nil {
+		t.Fatal(err)
+	}
+	h.deliver()
+	h.requireRows(1, "y", "one, edited elsewhere", "three", "two")
+	for range 2 {
+		h.saveNext(gate)
+	}
+	h.requireStored(1, "y", "one, edited elsewhere", "three", "two")
+	h.requireRows(1, "y", "one, edited elsewhere", "three", "two")
+}
+
+func TestMoves_TheViewsOwnEditOfASiblingAWaitingMoveRespacedKeepsTheMove(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("Tie", "three", "one", "two", "y")
+	be.items[2].Rank = be.items[1].Rank
+	h, gate := gatedHarness(t, be)
+	h.keys("G", "3")
+	h.pressAsync("K")
+	h.keys("j")
+	h.pressAsync("J")
+	h.keys("k", "x", "j")
+	h.requireRows(1, "y", "one", "three", "two")
+	h.saveNext(gate)
+	h.saveNext(gate)
+	h.requireStored(1, "y", "one", "three", "two")
+	h.requireRows(1, "y", "one", "three", "two")
+}
+
 func TestMoves_TheViewsOwnEditWhileAMoveWaitsKeepsTheMove(t *testing.T) {
 	h, gate := gatedHarness(t, fiveItems())
 	h.keys("G")

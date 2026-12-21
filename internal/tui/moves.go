@@ -75,9 +75,10 @@ func (q *moveQueue) next() int64 {
 	return id
 }
 
-// keepPlace returns the record of an item to store in rows. An item whose
-// move waits to be sent keeps the rank the view gave it; the store's rank
-// is what a failed save goes back to.
+// keepPlace returns the record of an item to store in rows. While a move
+// waits to be sent, every row the view ranked itself keeps the rank the
+// view gave it, since the waiting move is sent relative to those rows; the
+// store's rank is what a failed save goes back to.
 func (q *moveQueue) keepPlace(it domain.Item, rows []domain.Item) domain.Item {
 	_, held := q.stored[it.ID]
 	i := rowIndex(rows, it.ID)
@@ -85,7 +86,7 @@ func (q *moveQueue) keepPlace(it domain.Item, rows []domain.Item) domain.Item {
 		return it
 	}
 	q.stored[it.ID] = it.Rank
-	if q.unsaved(it.ID) {
+	if len(q.waiting) > 0 {
 		it.Rank = rows[i].Rank
 	}
 	return it
