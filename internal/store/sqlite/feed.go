@@ -191,9 +191,11 @@ func (s *subscription) deliver(ctx context.Context) {
 	s.log.Debug("changes delivered", "read", len(changes), "delivered", delivered)
 }
 
+// pending reads the changes committed after the cursor and moves the
+// cursor past them.
 func (s *subscription) pending(ctx context.Context) ([]domain.Change, error) {
 	rows, err := s.db.QueryContext(ctx,
-		"SELECT seq, entity, op, list_id, ref FROM changes WHERE seq > ? ORDER BY seq", s.cursor)
+		"SELECT seq, entity, op, list_id, ref, previous_list_id, COALESCE(record, '') FROM changes WHERE seq > ? ORDER BY seq", s.cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -201,20 +203,20 @@ func (s *subscription) pending(ctx context.Context) ([]domain.Change, error) {
 	var changes []domain.Change
 	for rows.Next() {
 		var (
-			seq            int64
-			entity, op, rf string
-			listID         int64
+			seq    int64
+			c      domain.Change
+			record string
 		)
-		if err := rows.Scan(&seq, &entity, &op, &listID, &rf); err != nil {
+		if err := rows.Scan(&seq, &c.Entity, &c.Op, &c.ListID, &c.Ref, &c.PreviousListID, &record); err != nil {
 			return nil, err
 		}
 		s.cursor = seq
-		changes = append(changes, domain.Change{
-			Entity: domain.Entity(entity),
-			Op:     domain.Op(op),
-			ListID: listID,
-			Ref:    rf,
-		})
+		if record != "" {
+			if err := attachRecord(&c, record); err != nil {
+				return nil, err
+			}
+		}
+		changes = append(changes, c)
 	}
 	return changes, rows.Err()
 }

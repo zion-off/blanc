@@ -388,8 +388,9 @@ func testListMoves(t *testing.T, connect Connect) {
 		t.Errorf("item still listed in the old list: %+v", left)
 	}
 	assertOrder(t, writer, to.ID, resident.ID, item.ID)
-	if c := next(t, sub); c.Entity != domain.EntityItem || c.ListID != from.ID {
-		t.Errorf("a subscriber of the old list must hear about the move, got %+v", c)
+	c := next(t, sub)
+	if c.Entity != domain.EntityItem || c.Op != domain.OpUpdated || c.ListID != to.ID || c.PreviousListID != from.ID {
+		t.Errorf("a subscriber of the old list must hear about the move, with both lists named, got %+v", c)
 	}
 
 	readAt = moved.UpdatedAt

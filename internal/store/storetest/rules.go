@@ -119,7 +119,7 @@ func testMoveTarget(t *testing.T, connect Connect) {
 		t.Fatalf("move to another list: %v", err)
 	}
 	c := next(t, sub)
-	if c.Entity != domain.EntityItem || c.Op != domain.OpUpdated || c.ListID != to.ID || c.Ref != strconv.FormatInt(item.ID, 10) {
+	if c.Entity != domain.EntityItem || c.Op != domain.OpUpdated || c.ListID != to.ID || c.PreviousListID != from.ID || c.Ref != strconv.FormatInt(item.ID, 10) {
 		t.Errorf("a subscriber of the new list must hear about the move, got %+v", c)
 	}
 }
