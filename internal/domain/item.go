@@ -104,11 +104,6 @@ func (it *Item) Apply(p ItemPatch, by Author, now time.Time) error {
 	return nil
 }
 
-func (it *Item) Rerank(rank string, now time.Time) {
-	it.Rank = rank
-	it.UpdatedAt = revised(it.UpdatedAt, now)
-}
-
 // Place records a move of the item to the list listID, which may be the
 // list it is in. Its rank is unknown until the store picks one.
 func (it *Item) Place(listID int64, by Author, now time.Time) {

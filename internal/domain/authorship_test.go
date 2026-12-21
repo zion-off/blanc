@@ -220,20 +220,13 @@ func TestItemApply_WithoutMetadataKeepsTheMetadata(t *testing.T) {
 	}
 }
 
-func TestItemPlace_RecordsTheAuthorButRerankKeepsTheLastOne(t *testing.T) {
+func TestItemPlace_RecordsTheAuthor(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	mark, claude := author(t, "mark:7"), author(t, "claude:abc")
+	claude := author(t, "claude:abc")
 	it, _ := domain.NewItem(1, domain.ItemDraft{Title: "t"}, domain.UserAuthor, at)
-	title := "renamed"
-	if err := it.Apply(domain.ItemPatch{Title: &title}, mark, at.Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	it.Rerank("a1", at.Add(2*time.Minute))
-	if it.Rank != "a1" || it.UpdatedBy != mark || !it.UpdatedAt.After(at.Add(time.Minute)) {
-		t.Errorf("Rerank = %+v", it)
-	}
+	it.Rank = "a0"
 	it.Place(2, claude, at.Add(time.Hour))
-	if it.ListID != 2 || it.Rank != "" || it.UpdatedBy != claude || it.CreatedBy != domain.UserAuthor {
+	if it.ListID != 2 || it.Rank != "" || it.UpdatedBy != claude || it.CreatedBy != domain.UserAuthor || !it.UpdatedAt.After(at) {
 		t.Errorf("Place = %+v", it)
 	}
 }
