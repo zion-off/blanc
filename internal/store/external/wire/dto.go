@@ -228,57 +228,24 @@ func ItemUpdatesFromDomain(in []domain.ItemUpdate) []ItemUpdate {
 	})
 }
 
-// ItemUpdatesToDomain converts the entries of items.update. An entry with
-// an unknown position cannot be converted. It is malformed like the
-// entries domain.ValidateItemsUpdate rejects, so it is named only when no
-// earlier entry is malformed, as the store would.
-func ItemUpdatesToDomain(in []ItemUpdate) ([]domain.ItemUpdate, error) {
-	out := make([]domain.ItemUpdate, 0, len(in))
-	for i, u := range in {
-		update, err := u.toDomain()
-		if err != nil {
-			return nil, firstMalformed(out, domain.InEntry(i, u.ID, err))
+func ItemUpdatesToDomain(in []ItemUpdate) []domain.ItemUpdate {
+	return convertAll(in, func(u ItemUpdate) domain.ItemUpdate {
+		return domain.ItemUpdate{
+			Item: domain.Item{
+				ID: u.ID, ListID: u.ListID, Title: u.Title, Notes: u.Notes, Status: u.Status, Assignee: u.Assignee,
+				Authorship: u.Authorship, UpdatedAt: u.UpdatedAt.UTC(),
+			},
+			ReadAt:    u.ExpectedUpdatedAt.UTC(),
+			Placement: convertOptional(u.Placement, Placement.ToDomain),
 		}
-		out = append(out, update)
-	}
-	return out, nil
-}
-
-// firstMalformed is the error of the first malformed entry among the
-// converted entries before the one that failed with err, or err.
-func firstMalformed(before []domain.ItemUpdate, err error) error {
-	if len(before) == 0 {
-		return err
-	}
-	if earlier := domain.ValidateItemsUpdate(before); earlier != nil {
-		return earlier
-	}
-	return err
-}
-
-func (u ItemUpdate) toDomain() (domain.ItemUpdate, error) {
-	out := domain.ItemUpdate{
-		Item: domain.Item{
-			ID: u.ID, ListID: u.ListID, Title: u.Title, Notes: u.Notes, Status: u.Status, Assignee: u.Assignee,
-			Authorship: u.Authorship, UpdatedAt: u.UpdatedAt.UTC(),
-		},
-		ReadAt: u.ExpectedUpdatedAt.UTC(),
-	}
-	if u.Placement != nil {
-		at, err := u.Placement.ToDomain()
-		if err != nil {
-			return domain.ItemUpdate{}, err
-		}
-		out.Placement = &at
-	}
-	return out, nil
+	})
 }
 
 func PlacementFromDomain(p domain.Placement) Placement {
 	return Placement{Position: p.Position(), AnchorID: p.AnchorID}
 }
 
-func (p Placement) ToDomain() (domain.Placement, error) {
+func (p Placement) ToDomain() domain.Placement {
 	return domain.ParsePlacement(p.Position, p.AnchorID)
 }
 

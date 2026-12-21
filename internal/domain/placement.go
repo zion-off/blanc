@@ -14,6 +14,8 @@ const (
 	PlacedTop
 	PlacedBefore
 	PlacedAfter
+	// placedNowhere is a position the store protocol does not name.
+	placedNowhere PlacementKind = -1
 )
 
 type Placement struct {
@@ -61,16 +63,16 @@ func (p Placement) Rank() rank.Placement {
 // after.
 func (p Placement) Position() string { return string(p.Rank().Position) }
 
-// ParsePlacement reads a placement by the name of its position. It rejects
-// an unknown position; whether the anchor fits the position is checked
-// with the rest of the request.
-func ParsePlacement(position string, anchorID int64) (Placement, error) {
+// ParsePlacement reads a placement by the name of its position. An unknown
+// position gives a placement that fits no list; it is rejected, like an
+// anchor that does not fit the position, with the rest of the request.
+func ParsePlacement(position string, anchorID int64) Placement {
 	for _, pos := range positions {
 		if string(pos.position) == position {
-			return Placement{Kind: pos.kind, AnchorID: anchorID}, nil
+			return Placement{Kind: pos.kind, AnchorID: anchorID}
 		}
 	}
-	return Placement{}, Invalid("placement position %q must be one of top, bottom, before, after", position)
+	return Placement{Kind: placedNowhere, AnchorID: anchorID}
 }
 
 // Plan works out the ranks of n items placed at p in the list listID, whose

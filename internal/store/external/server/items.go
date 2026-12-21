@@ -19,19 +19,11 @@ func itemHandlers(repo app.ItemRepository) table {
 			return wire.ByListsResult{Lists: wire.ListItemsFromDomain(lists)}, err
 		}),
 		wire.MethodItemsCreate: handle(func(ctx context.Context, p wire.ItemsCreateParams) (wire.ItemsWrittenResult, error) {
-			at, err := placement(p.Placement)
-			if err != nil {
-				return wire.ItemsWrittenResult{}, err
-			}
-			written, err := repo.Create(ctx, p.ListID, at, wire.ItemInputsToDomain(p.Items))
+			written, err := repo.Create(ctx, p.ListID, placement(p.Placement), wire.ItemInputsToDomain(p.Items))
 			return wire.ItemsWrittenFromDomain(written), err
 		}),
 		wire.MethodItemsUpdate: handle(func(ctx context.Context, p wire.ItemsUpdateParams) (wire.ItemsWrittenResult, error) {
-			updates, err := wire.ItemUpdatesToDomain(p.Updates)
-			if err != nil {
-				return wire.ItemsWrittenResult{}, err
-			}
-			written, err := repo.Update(ctx, updates)
+			written, err := repo.Update(ctx, wire.ItemUpdatesToDomain(p.Updates))
 			return wire.ItemsWrittenFromDomain(written), err
 		}),
 		wire.MethodItemsDelete: handleVoid(func(ctx context.Context, p wire.IDsParams) error {
@@ -42,9 +34,9 @@ func itemHandlers(repo app.ItemRepository) table {
 
 // placement converts the placement of items.create, bottom when it is
 // left out.
-func placement(p *wire.Placement) (domain.Placement, error) {
+func placement(p *wire.Placement) domain.Placement {
 	if p == nil {
-		return domain.PlaceBottom(), nil
+		return domain.PlaceBottom()
 	}
 	return p.ToDomain()
 }

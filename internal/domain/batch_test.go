@@ -49,12 +49,12 @@ func TestBatchErrorKeepsTheKindAndMessageOfTheEntry(t *testing.T) {
 
 func TestPlacementPositionsRoundTrip(t *testing.T) {
 	for _, at := range []domain.Placement{domain.PlaceTop(), domain.PlaceBottom(), domain.PlaceBefore(3), domain.PlaceAfter(4)} {
-		got, err := domain.ParsePlacement(at.Position(), at.AnchorID)
-		if err != nil || got != at {
-			t.Errorf("ParsePlacement(%q) = %+v, %v; want %+v", at.Position(), got, err, at)
+		if got := domain.ParsePlacement(at.Position(), at.AnchorID); got != at {
+			t.Errorf("ParsePlacement(%q) = %+v, want %+v", at.Position(), got, at)
 		}
 	}
-	if _, err := domain.ParsePlacement("middle", 0); !errors.Is(err, domain.ErrInvalid) {
+	middle := domain.ParsePlacement("middle", 0)
+	if err := domain.ValidateItemsCreate(middle, []domain.ItemInput{{Title: "t"}}); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown position: got %v, want ErrInvalid", err)
 	}
 }

@@ -250,25 +250,25 @@ func TestBatchErrorsNameTheEntry(t *testing.T) {
 
 func TestPlacementsAndUpdates(t *testing.T) {
 	for _, at := range []domain.Placement{domain.PlaceTop(), domain.PlaceBottom(), domain.PlaceBefore(3), domain.PlaceAfter(4)} {
-		back, err := roundTrip(t, wire.PlacementFromDomain(at)).ToDomain()
-		if err != nil || back != at {
-			t.Errorf("placement %+v round trip = %+v, %v", at, back, err)
+		if back := roundTrip(t, wire.PlacementFromDomain(at)).ToDomain(); back != at {
+			t.Errorf("placement %+v round trip = %+v", at, back)
 		}
 	}
-	if _, err := (wire.Placement{Position: "middle"}).ToDomain(); !errors.Is(err, domain.ErrInvalid) {
-		t.Errorf("unknown position: got %v, want ErrInvalid", err)
+	middle := (wire.Placement{Position: "middle"}).ToDomain()
+	if err := domain.ValidateItemsCreate(middle, []domain.ItemInput{{Title: "t"}}); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("unknown position: got %v, want the store's check to reject it as invalid", err)
 	}
 	update := domain.ItemUpdate{
 		Item:      domain.Item{ID: 9, ListID: 4, Title: "t", Status: "todo", Authorship: domain.Authorship{Meta: domain.Meta{}, CreatedBy: domain.UserAuthor, UpdatedBy: domain.UserAuthor}, UpdatedAt: stamp},
 		ReadAt:    stamp.Add(-time.Second),
 		Placement: &domain.Placement{Kind: domain.PlacedAfter, AnchorID: 3},
 	}
-	back, err := wire.ItemUpdatesToDomain(roundTrip(t, wire.ItemUpdatesFromDomain([]domain.ItemUpdate{update})))
-	if err != nil || !reflect.DeepEqual(back, []domain.ItemUpdate{update}) {
-		t.Errorf("update round trip = %+v, %v; want %+v", back, err, update)
+	back := wire.ItemUpdatesToDomain(roundTrip(t, wire.ItemUpdatesFromDomain([]domain.ItemUpdate{update})))
+	if !reflect.DeepEqual(back, []domain.ItemUpdate{update}) {
+		t.Errorf("update round trip = %+v; want %+v", back, update)
 	}
-	if back, err := wire.ItemUpdatesToDomain([]wire.ItemUpdate{{ID: 9}}); err != nil || !back[0].ReadAt.IsZero() {
-		t.Errorf("an update without expected_updated_at = %+v, %v; want it passed on for the store to reject", back, err)
+	if back := wire.ItemUpdatesToDomain([]wire.ItemUpdate{{ID: 9}}); !back[0].ReadAt.IsZero() {
+		t.Errorf("an update without expected_updated_at = %+v; want it passed on for the store to reject", back)
 	}
 	raw, _ := json.Marshal(wire.ItemsWrittenFromDomain(domain.ItemsWritten{}))
 	if !bytes.Contains(raw, []byte(`"items":[]`)) || !bytes.Contains(raw, []byte(`"respaced":[]`)) {
@@ -276,7 +276,7 @@ func TestPlacementsAndUpdates(t *testing.T) {
 	}
 }
 
-func TestAnUnknownPositionIsNamedAfterEarlierMalformedEntries(t *testing.T) {
+func TestTheStoresCheckNamesAnUnknownPositionAfterEarlierMalformedEntries(t *testing.T) {
 	stamp := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 	middle := &wire.Placement{Position: "middle"}
 	for _, c := range []struct {
@@ -290,7 +290,7 @@ func TestAnUnknownPositionIsNamedAfterEarlierMalformedEntries(t *testing.T) {
 		{"after an entry without expected_updated_at", []wire.ItemUpdate{{ID: 1}, {ID: 2, ExpectedUpdatedAt: stamp, Placement: middle}}, 0, 1},
 		{"after a repeated id", []wire.ItemUpdate{{ID: 1, ExpectedUpdatedAt: stamp}, {ID: 1, ExpectedUpdatedAt: stamp}, {ID: 2, ExpectedUpdatedAt: stamp, Placement: middle}}, 1, 1},
 	} {
-		_, err := wire.ItemUpdatesToDomain(c.updates)
+		err := domain.ValidateItemsUpdate(wire.ItemUpdatesToDomain(c.updates))
 		var entry *domain.BatchError
 		if !errors.Is(err, domain.ErrInvalid) || !errors.As(err, &entry) || entry.Index != c.index || entry.ID != c.id {
 			t.Errorf("%s: got %v, want invalid naming entry %d, id %d", c.what, err, c.index, c.id)
