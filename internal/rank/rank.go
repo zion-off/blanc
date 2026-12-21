@@ -1,3 +1,7 @@
+// Package rank holds the keys that order the items of a list and the
+// placement algorithm every store follows to pick them. It is the reference
+// a store in another language ports; testdata/vectors.json lets the port
+// check itself against it.
 package rank
 
 import (
@@ -18,6 +22,9 @@ var (
 	ErrOrder      = errors.New("lower rank must sort before upper rank")
 )
 
+// Between returns a key that sorts strictly between lower and upper, ""
+// meaning no bound on that side. It fails with ErrInvalidKey when a bound is
+// not a valid key and with ErrOrder when lower does not sort before upper.
 func Between(lower, upper string) (string, error) {
 	if lower != "" {
 		if err := validate(lower); err != nil {
