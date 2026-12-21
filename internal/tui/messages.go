@@ -7,6 +7,7 @@ import (
 
 const allShownLists int64 = 0
 
+// reloadPlan says what the view reads from the store again.
 type reloadPlan struct {
 	summaries bool
 	statuses  bool
@@ -76,8 +77,8 @@ type bootMsg struct {
 type opResultMsg struct {
 	job       *job
 	err       error
-	plan      reloadPlan
 	out       outcome
+	lists     []int64
 	unchecked []app.FailedCheck
 }
 

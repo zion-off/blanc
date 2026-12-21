@@ -134,9 +134,18 @@ func (c *controller) applySummaries(seq int, summaries []domain.ListSummary) tea
 func (c *controller) applyResult(msg opResultMsg) tea.Cmd {
 	handled := msg.job.finish(msg.err)
 	if msg.err != nil {
-		return c.failureNotice(msg, handled)
+		return tea.Batch(c.reloadAfterFailure(msg), c.failureNotice(msg, handled))
 	}
-	return tea.Batch(c.applyOutcome(msg.out), c.reload(msg.plan), c.resultNotice(msg))
+	return tea.Batch(c.applyOutcome(msg.out), c.resultNotice(msg))
+}
+
+// reloadAfterFailure reads the lists of a failed write again, unless
+// nothing can have changed: the write was cancelled or a plugin refused it.
+func (c *controller) reloadAfterFailure(msg opResultMsg) tea.Cmd {
+	if failureOf(msg.err) != writeFailed {
+		return nil
+	}
+	return c.reload(plan(false, msg.lists...))
 }
 
 func (c *controller) failureNotice(msg opResultMsg, handled bool) tea.Cmd {

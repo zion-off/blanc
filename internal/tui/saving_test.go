@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -480,8 +481,9 @@ func TestSaving_AChangeSavedAfterItsDialogClosedStillShows(t *testing.T) {
 	save := &saveState{}
 	save.whenSaved(func() {})
 	j := abandonedSave(save)
-	be.items[0].Title = "w1 draft"
-	h.send(opResultMsg{job: j, plan: plan(true, be.lists[0].ID), out: outcome{selectItem: be.items[0].ID}})
+	stored := h.heldItem(be.items[0].ID)
+	stored.Title, stored.UpdatedAt = "w1 draft", stored.UpdatedAt.Add(time.Second)
+	h.send(opResultMsg{job: j, out: outcome{written: domain.ItemsWritten{Items: []domain.Item{stored}}, selectItem: stored.ID}})
 	h.requireText("w1 draft")
 }
 
@@ -500,7 +502,7 @@ func TestOperations_LogAFailedSaveAtTheLevelOfItsCause(t *testing.T) {
 			var logs syncBuffer
 			log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 			ops := &operations{ctx: context.Background(), checkLimit: checkLimit(0), log: log, inflight: &inflight{}, owner: unowned{}}
-			ops.run(saveOf("edit title", reloadPlan{}), func(context.Context) (outcome, error) { return outcome{}, tc.err })()
+			ops.run(saveOf("edit title"), func(context.Context) (outcome, error) { return outcome{}, tc.err })()
 			if !strings.Contains(logs.String(), tc.line) {
 				t.Errorf("log = %q, want %s", logs.String(), tc.line)
 			}

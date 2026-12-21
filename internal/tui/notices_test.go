@@ -33,7 +33,6 @@ func TestNotices_SayWhenAChangeWasSavedWithoutAPluginsCheck(t *testing.T) {
 			h := newCheckedHarness(t, harnessOpts{})
 			h.keys("D")
 			h.submitAnswered(app.Verdict{Failures: tc.failures}, "y")
-			h.await(is[loadedMsg])
 			h.requireText(tc.notice)
 			if h.contains("Item deleted") {
 				t.Error("the usual notice hid the failed check")
