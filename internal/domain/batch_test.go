@@ -3,6 +3,7 @@ package domain_test
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/zion-off/blanc/internal/domain"
@@ -54,8 +55,15 @@ func TestPlacementPositionsRoundTrip(t *testing.T) {
 		}
 	}
 	middle := domain.ParsePlacement("middle", 0)
-	if err := domain.ValidateItemsCreate(middle, []domain.ItemInput{{Title: "t"}}); !errors.Is(err, domain.ErrInvalid) {
-		t.Errorf("unknown position: got %v, want ErrInvalid", err)
+	err := domain.ValidateItemsCreate(middle, []domain.ItemInput{{Title: "t"}})
+	if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), `"middle"`) {
+		t.Errorf("unknown position: got %v, want ErrInvalid naming \"middle\"", err)
+	}
+	if got := middle.Position(); got != "middle" {
+		t.Errorf("Position() = %q, want the name that was parsed", got)
+	}
+	if err := domain.ValidateItemsCreate(domain.ParsePlacement("", 0), []domain.ItemInput{{Title: "t"}}); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("empty position: got %v, want ErrInvalid", err)
 	}
 }
 

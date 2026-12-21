@@ -14,13 +14,17 @@ const (
 	PlacedTop
 	PlacedBefore
 	PlacedAfter
-	// placedNowhere is a position the store protocol does not name.
-	placedNowhere PlacementKind = -1
+	// placedUnknown is a position the store protocol does not name; the
+	// placement keeps the name that was sent.
+	placedUnknown PlacementKind = -1
 )
 
 type Placement struct {
 	Kind     PlacementKind
 	AnchorID int64
+	// unknown is the name of a placedUnknown position, kept so the error
+	// that rejects it names what was sent.
+	unknown string
 }
 
 func PlaceBottom() Placement { return Placement{Kind: PlacedBottom} }
@@ -47,10 +51,11 @@ var positions = []struct {
 	{PlacedAfter, rank.After},
 }
 
-// Rank is the placement as the rank package takes it. An unknown kind has
-// an empty position, which rank rejects.
+// Rank is the placement as the rank package takes it. An unknown position
+// keeps the name that was sent (an unknown kind has an empty one), which
+// rank rejects.
 func (p Placement) Rank() rank.Placement {
-	at := rank.Placement{AnchorID: p.AnchorID}
+	at := rank.Placement{Position: rank.Position(p.unknown), AnchorID: p.AnchorID}
 	for _, pos := range positions {
 		if pos.kind == p.Kind {
 			at.Position = pos.position
@@ -64,15 +69,16 @@ func (p Placement) Rank() rank.Placement {
 func (p Placement) Position() string { return string(p.Rank().Position) }
 
 // ParsePlacement reads a placement by the name of its position. An unknown
-// position gives a placement that fits no list; it is rejected, like an
-// anchor that does not fit the position, with the rest of the request.
+// position gives a placement that fits no list and keeps the name; it is
+// rejected, like an anchor that does not fit the position, with the rest
+// of the request.
 func ParsePlacement(position string, anchorID int64) Placement {
 	for _, pos := range positions {
 		if string(pos.position) == position {
 			return Placement{Kind: pos.kind, AnchorID: anchorID}
 		}
 	}
-	return Placement{Kind: placedNowhere, AnchorID: anchorID}
+	return Placement{Kind: placedUnknown, AnchorID: anchorID, unknown: position}
 }
 
 // Plan works out the ranks of n items placed at p in the list listID, whose

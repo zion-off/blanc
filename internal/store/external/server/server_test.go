@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -472,4 +473,7 @@ func TestUnknownPlacementIsInvalid(t *testing.T) {
 	json.Unmarshal(h.call(wire.MethodListsCreate, wire.ListParams{List: wire.List{Name: "Work"}}).Result, &list)
 	res := h.call(wire.MethodItemsCreate, wire.ItemsCreateParams{ListID: list.List.ID, Placement: &wire.Placement{Position: "middle"}, Items: []wire.ItemInput{{Title: "t", Status: "todo"}}})
 	wantError(t, res, wire.CodeServer, wire.KindInvalid)
+	if !strings.Contains(res.Error.Message, `"middle"`) {
+		t.Errorf("message = %q, want it to name the position sent", res.Error.Message)
+	}
 }
