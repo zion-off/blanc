@@ -57,7 +57,6 @@ type listRead struct {
 
 type loadedMsg struct {
 	req       loadRequest
-	settles   []*job
 	summaries []domain.ListSummary
 	statuses  []domain.Status
 	items     map[int64][]domain.Item

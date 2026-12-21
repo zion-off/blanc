@@ -69,7 +69,7 @@ func addTicket(h checkedHarness) {
 	for _, key := range d.submit {
 		h.pressAsync(key)
 	}
-	h.awaitAll(reloadAfterSave, is[jobGraceMsg])
+	h.awaitAll(isResult, is[jobGraceMsg])
 	if h.m.ov.editor.active() || h.item("w1").Meta["ticket"] != "ENG-1" {
 		h.t.Fatalf("the ticket was not saved:\n%s", h.screen())
 	}
@@ -78,7 +78,7 @@ func addTicket(h checkedHarness) {
 func archiveHomeAndOpenArchived(h checkedHarness) {
 	h.keys("l")
 	h.pressAsync("Z")
-	h.awaitAll(reloadAfterSave, is[jobGraceMsg])
+	h.awaitAll(isResult, is[jobGraceMsg])
 	h.keys("V")
 }
 
@@ -244,12 +244,8 @@ func checkMarkOutcomes(t *testing.T, c markedChange) {
 		}
 		release()
 		h.awaitResult()
-		if !c.saved(h) || !c.marked(h) {
-			t.Errorf("saved %v, marked %v; the mark stays until the reload after the save arrives", c.saved(h), c.marked(h))
-		}
-		h.await(func(tea.Msg) bool { return !c.marked(h) })
-		if !c.shown(h) {
-			t.Errorf("the mark cleared before the screen showed the change:\n%s", h.screen())
+		if !c.saved(h) || c.marked(h) || !c.shown(h) {
+			t.Errorf("saved %v, marked %v, shown %v; when the write returns, the board shows what it stored and the mark clears:\n%s", c.saved(h), c.marked(h), c.shown(h), h.screen())
 		}
 	})
 	t.Run("refusal", func(t *testing.T) {
@@ -257,7 +253,7 @@ func checkMarkOutcomes(t *testing.T, c markedChange) {
 		c.start(h)
 		h.checker.Answer(refusal)
 		c.change(h)
-		h.awaitAll(is[opResultMsg], is[jobGraceMsg])
+		h.awaitAll(isResult, is[jobGraceMsg])
 		if c.saved(h) || c.shown(h) || c.marked(h) {
 			t.Errorf("saved %v, shown %v, marked %v; a refusal saves nothing and leaves no mark:\n%s", c.saved(h), c.shown(h), c.marked(h), h.screen())
 		}
@@ -304,13 +300,11 @@ func TestMarks_ARowChangedTwiceStaysMarkedUntilBothChangesSave(t *testing.T) {
 	h.pressAsync("x")
 	releaseFirst()
 	h.awaitResult()
-	h.awaitReloadAfterSave()
 	if !marked(h) {
 		t.Errorf("the mark cleared while the second change was still saving:\n%s", h.screen())
 	}
 	releaseSecond()
 	h.awaitResult()
-	h.awaitReloadAfterSave()
 	if marked(h) {
 		t.Errorf("the mark stayed after both changes saved:\n%s", h.screen())
 	}
@@ -407,11 +401,13 @@ func TestMarks_ARowMarkDimsTheRowWithAnEllipsisBeforeItsStatus(t *testing.T) {
 	}
 }
 
-func TestMarks_ASaveThatReloadsNothingClearsItsMarkAtOnce(t *testing.T) {
+func TestMarks_AMarkClearsWhenTheWriteReturns(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 	j := h.showMark(rowMark(1))
-	if cmd := h.m.ctl.reloadAfter(reloadPlan{}, j); cmd != nil || h.m.ws.marks.shown(rowMark(1)) {
-		t.Errorf("reload %v, mark shown %v; a save with nothing to reload leaves no mark behind", cmd != nil, h.m.ws.marks.shown(rowMark(1)))
+	j.owner = pendingMark{board: h.m.ws.marks, key: rowMark(1)}
+	h.send(opResultMsg{job: j})
+	if h.m.ws.marks.shown(rowMark(1)) {
+		t.Error("the mark stayed after its write returned")
 	}
 }
 

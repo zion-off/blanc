@@ -74,9 +74,9 @@ func (p pendingMark) started(j *job) tea.Cmd {
 
 func (p pendingMark) graced(j *job) { p.board.grace(p.key, j) }
 
-func (p pendingMark) finished(j *job, err error) (errorShown bool) {
-	if err != nil {
-		p.board.settle(j)
-	}
+// finished clears the mark when the write returns: by then the board shows
+// what the write stored.
+func (p pendingMark) finished(j *job, _ error) (errorShown bool) {
+	p.board.settle(j)
 	return false
 }

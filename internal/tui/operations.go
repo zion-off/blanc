@@ -14,10 +14,18 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
+// outcome is what a write changed, as stored, so the view can show it
+// without reading it back.
 type outcome struct {
-	selectItem int64
-	selectList int64
-	toast      string
+	written     domain.ItemsWritten
+	deleted     []domain.Item
+	list        *domain.List
+	newList     *domain.List
+	removedList int64
+	status      *domain.Status
+	selectItem  int64
+	selectList  int64
+	toast       string
 }
 
 // write describes one save: plan names what the view reads again once it
@@ -115,7 +123,6 @@ func (o *operations) fail(w write, err error) tea.Cmd {
 	return o.run(w, func(context.Context) (outcome, error) { return outcome{}, err })
 }
 
-// withList runs a write on the record of a list the view holds.
 // withItem runs a write on the record of an item the view holds. An item
 // the view no longer holds fails the save as not found.
 func (o *operations) withItem(w write, listID, id int64, fn func(ctx context.Context, held domain.Item) (outcome, error)) tea.Cmd {
@@ -135,44 +142,46 @@ func (o *operations) withList(w write, id int64, fn func(ctx context.Context, he
 	return o.run(w, func(ctx context.Context) (outcome, error) { return fn(ctx, held) })
 }
 
+func stored(l domain.List, err error) (outcome, error) { return outcome{list: &l}, err }
+
 func (o *operations) createList(name string) tea.Cmd {
 	return o.run(saveOf("create list", reloadPlan{summaries: true}), func(ctx context.Context) (outcome, error) {
 		l, err := o.lists.Create(ctx, name, "")
-		return outcome{selectList: l.ID, toast: "Created “" + name + "”"}, err
+		return outcome{newList: &l, toast: "Created “" + name + "”"}, err
 	})
 }
 
 func (o *operations) renameList(id int64, name string) tea.Cmd {
 	return o.withList(saveOf("rename list", reloadPlan{summaries: true}), id, func(ctx context.Context, held domain.List) (outcome, error) {
-		_, err := o.lists.Update(ctx, held, domain.ListPatch{Name: &name})
-		return outcome{}, err
+		return stored(o.lists.Update(ctx, held, domain.ListPatch{Name: &name}))
 	})
 }
 
 func (o *operations) assignList(id int64, assignee string) tea.Cmd {
 	return o.withList(saveOf("assign list", reloadPlan{summaries: true}), id, func(ctx context.Context, held domain.List) (outcome, error) {
-		_, err := o.lists.Update(ctx, held, domain.ListPatch{Assignee: &assignee})
-		return outcome{}, err
+		return stored(o.lists.Update(ctx, held, domain.ListPatch{Assignee: &assignee}))
 	})
 }
 
 func (o *operations) archiveList(id int64, name string) tea.Cmd {
 	return o.withList(saveOf("archive list", reloadPlan{summaries: true}), id, func(ctx context.Context, held domain.List) (outcome, error) {
-		_, err := o.lists.SetArchived(ctx, held, true)
-		return outcome{toast: "Archived “" + name + "”"}, err
+		out, err := stored(o.lists.SetArchived(ctx, held, true))
+		out.toast = "Archived “" + name + "”"
+		return out, err
 	})
 }
 
 func (o *operations) unarchiveList(id int64, name string) tea.Cmd {
 	return o.withList(saveOf("unarchive list", reloadPlan{summaries: true}), id, func(ctx context.Context, held domain.List) (outcome, error) {
-		_, err := o.lists.SetArchived(ctx, held, false)
-		return outcome{selectList: id, toast: "Restored “" + name + "”"}, err
+		out, err := stored(o.lists.SetArchived(ctx, held, false))
+		out.selectList, out.toast = id, "Restored “"+name+"”"
+		return out, err
 	})
 }
 
 func (o *operations) deleteList(id int64) tea.Cmd {
 	return o.withList(saveOf("delete list", reloadPlan{summaries: true}), id, func(ctx context.Context, held domain.List) (outcome, error) {
-		return outcome{toast: "List deleted"}, o.lists.Delete(ctx, held)
+		return outcome{removedList: id, toast: "List deleted"}, o.lists.Delete(ctx, held)
 	})
 }
 
@@ -182,41 +191,41 @@ func (o *operations) addItem(listID int64, draft domain.ItemDraft, at domain.Pla
 		if err != nil {
 			return outcome{}, err
 		}
-		return outcome{selectItem: written.Items[0].ID}, nil
+		return outcome{written: written, selectItem: written.Items[0].ID}, nil
 	})
 }
 
 func (o *operations) patchItem(op string, listID, id int64, patch domain.ItemPatch) tea.Cmd {
 	return o.withItem(saveOf(op, plan(true, listID)), listID, id, func(ctx context.Context, held domain.Item) (outcome, error) {
-		_, err := o.items.Update(ctx, []domain.Item{held}, patch)
-		return outcome{selectItem: id}, err
+		written, err := o.items.Update(ctx, []domain.Item{held}, patch)
+		return outcome{written: written, selectItem: id}, err
 	})
 }
 
 func (o *operations) toggle(listID, id int64) tea.Cmd {
 	return o.withItem(saveOf("toggle item", plan(true, listID)), listID, id, func(ctx context.Context, held domain.Item) (outcome, error) {
-		_, err := o.items.Toggle(ctx, held)
-		return outcome{selectItem: id}, err
+		written, err := o.items.Toggle(ctx, held)
+		return outcome{written: written, selectItem: id}, err
 	})
 }
 
 func (o *operations) move(listID, id int64, at domain.Placement) tea.Cmd {
 	return o.withItem(saveOf("move item", plan(true, listID)), listID, id, func(ctx context.Context, held domain.Item) (outcome, error) {
-		_, err := o.items.Move(ctx, held, at)
-		return outcome{selectItem: id}, err
+		written, err := o.items.Move(ctx, held, at)
+		return outcome{written: written, selectItem: id}, err
 	})
 }
 
 func (o *operations) deleteItem(listID, id int64) tea.Cmd {
 	return o.withItem(saveOf("delete item", plan(true, listID)), listID, id, func(ctx context.Context, held domain.Item) (outcome, error) {
-		return outcome{toast: "Item deleted"}, o.items.Delete(ctx, []domain.Item{held})
+		return outcome{deleted: []domain.Item{held}, toast: "Item deleted"}, o.items.Delete(ctx, []domain.Item{held})
 	})
 }
 
 func (o *operations) moveToList(from, to, itemID int64, at domain.Placement, listName string, selectNext int64) tea.Cmd {
 	return o.withItem(saveOf("move item to list", plan(true, from, to)), from, itemID, func(ctx context.Context, held domain.Item) (outcome, error) {
-		_, err := o.items.MoveToList(ctx, held, to, at)
-		return outcome{selectItem: selectNext, toast: "Moved to " + listName}, err
+		written, err := o.items.MoveToList(ctx, held, to, at)
+		return outcome{written: written, selectItem: selectNext, toast: "Moved to " + listName}, err
 	})
 }
 
@@ -224,11 +233,16 @@ func (o *operations) addStatusAndApply(listID, itemID int64, name string, catego
 	w := saveOf("add status", reloadPlan{statuses: true, summaries: true, items: map[int64]bool{allShownLists: true}})
 	w.checks = 2
 	return o.withItem(w, listID, itemID, func(ctx context.Context, held domain.Item) (outcome, error) {
+		out := outcome{selectItem: itemID, toast: "Status “" + name + "” added"}
 		key := slugify(name)
-		if _, err := o.statuses.Add(ctx, key, name, category); err != nil && !errors.Is(err, domain.ErrAlreadyExists) {
+		status, err := o.statuses.Add(ctx, key, name, category)
+		switch {
+		case err == nil:
+			out.status = &status
+		case !errors.Is(err, domain.ErrAlreadyExists):
 			return outcome{}, err
 		}
-		_, err := o.items.Update(ctx, []domain.Item{held}, domain.ItemPatch{Status: &key})
-		return outcome{selectItem: itemID, toast: "Status “" + name + "” added"}, err
+		out.written, err = o.items.Update(ctx, []domain.Item{held}, domain.ItemPatch{Status: &key})
+		return out, err
 	})
 }

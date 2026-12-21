@@ -42,9 +42,7 @@ type controller struct {
 
 	digitAt time.Time
 
-	pendingList int64
-	pendingItem int64
-	booted      bool
+	booted bool
 
 	viewLists []int64
 }

@@ -60,10 +60,10 @@ func (l *loader) boot() tea.Cmd {
 	}
 }
 
-func (l *loader) load(req loadRequest, settles ...*job) tea.Cmd {
+func (l *loader) load(req loadRequest) tea.Cmd {
 	return func() tea.Msg {
 		started := time.Now()
-		msg := loadedMsg{req: req, settles: settles}
+		msg := loadedMsg{req: req}
 		var reads []func(ctx context.Context) error
 		if req.summaries != 0 {
 			reads = append(reads, func(ctx context.Context) (err error) {

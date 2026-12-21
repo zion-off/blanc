@@ -134,6 +134,9 @@ type reloadScheduler struct {
 }
 
 func (s *reloadScheduler) request(p reloadPlan) tea.Cmd {
+	if p.empty() {
+		return nil
+	}
 	s.pending.merge(p)
 	if s.armed {
 		return nil

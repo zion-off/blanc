@@ -32,11 +32,8 @@ func (c *controller) askReads(p reloadPlan) []listRead {
 	return out
 }
 
-func (c *controller) reload(p reloadPlan) tea.Cmd { return c.reloadAfter(p) }
-
-func (c *controller) reloadAfter(p reloadPlan, saves ...*job) tea.Cmd {
+func (c *controller) reload(p reloadPlan) tea.Cmd {
 	if p.empty() {
-		c.ws.marks.settle(saves...)
 		return nil
 	}
 	req := loadRequest{lists: c.askReads(p)}
@@ -47,15 +44,10 @@ func (c *controller) reloadAfter(p reloadPlan, saves ...*job) tea.Cmd {
 		req.statuses = c.ws.statusReads.ask()
 	}
 	if req.summaries == 0 && req.statuses == 0 && len(req.lists) == 0 {
-		c.ws.marks.settle(saves...)
 		return nil
 	}
 	c.log.Debug("reload requested", "summaries", p.summaries, "statuses", p.statuses, "lists", len(req.lists))
-	return c.loads.load(req, saves...)
-}
-
-func (c *controller) onChange(change domain.Change) reloadPlan {
-	return planFor(change, c.ws.isShown)
+	return c.loads.load(req)
 }
 
 // reloadAll reads all the view shows again, or runs the first load again
@@ -65,6 +57,10 @@ func (c *controller) reloadAll() tea.Cmd {
 		return c.loads.boot()
 	}
 	return c.reload(everything())
+}
+
+func (c *controller) onChange(change domain.Change) reloadPlan {
+	return planFor(change, c.ws.isShown)
 }
 
 func (c *controller) scope() domain.ChangeScope {
@@ -97,7 +93,6 @@ func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
 }
 
 func (c *controller) applyLoaded(msg loadedMsg) tea.Cmd {
-	c.ws.marks.settle(msg.settles...)
 	if msg.err != nil {
 		c.ws.reads.fail(msg.req.summaries)
 		c.ws.statusReads.fail(msg.req.statuses)
@@ -121,9 +116,6 @@ func (c *controller) applyLoaded(msg loadedMsg) tea.Cmd {
 			continue
 		}
 		c.ws.receiveRows(cd, r.seq, msg.items[r.listID])
-		if c.pendingItem != 0 && cd.selectID(c.pendingItem) {
-			c.pendingItem = 0
-		}
 	}
 	return tea.Batch(cmds...)
 }
@@ -133,56 +125,86 @@ func (c *controller) applySummaries(seq int, summaries []domain.ListSummary) tea
 	if !ok {
 		return nil
 	}
-	var cmds []tea.Cmd
-	if c.pendingList != 0 {
-		cmds = append(cmds, c.revealNewList())
-	}
-	if len(diff.added) > 0 && c.ws.follow {
-		cmds = append(cmds, c.loadNewlyShown(diff.added...))
-	}
 	if len(diff.removed) > 0 {
 		c.log.Info("lists left the view", "list_ids", diff.removed)
 	}
-	return tea.Batch(cmds...)
-}
-
-func (c *controller) revealNewList() tea.Cmd {
-	id := c.pendingList
-	if _, ok := c.ws.list(id); !ok {
-		return nil
-	}
-	c.pendingList = 0
-	if !c.ws.isShown(id) {
-		c.ws.show(id)
-	}
-	c.ws.setFocus(id)
-	c.ws.revealFocus = true
-	c.log.Info("new list focused", "list_id", id)
-	return c.loadNewlyShown(id)
+	return c.loadNewlyShown(diff.added...)
 }
 
 func (c *controller) applyResult(msg opResultMsg) tea.Cmd {
 	handled := msg.job.finish(msg.err)
 	if msg.err != nil {
-		if handled || failureOf(msg.err) == writeCancelled {
-			return nil
-		}
-		return c.notify(errorText(msg.err), true)
+		return c.failureNotice(msg, handled)
 	}
-	if msg.out.selectList != 0 {
-		c.pendingList = msg.out.selectList
+	return tea.Batch(c.applyOutcome(msg.out), c.reload(msg.plan), c.resultNotice(msg))
+}
+
+func (c *controller) failureNotice(msg opResultMsg, handled bool) tea.Cmd {
+	if handled || failureOf(msg.err) == writeCancelled {
+		return nil
 	}
-	if msg.out.selectItem != 0 {
-		c.pendingItem = msg.out.selectItem
-	}
-	cmds := []tea.Cmd{c.reloadAfter(msg.plan, msg.job)}
+	return c.notify(errorText(msg.err), true)
+}
+
+func (c *controller) resultNotice(msg opResultMsg) tea.Cmd {
 	switch {
 	case len(msg.unchecked) > 0:
-		cmds = append(cmds, c.notify(uncheckedNotice(msg.unchecked), false))
+		return c.notify(uncheckedNotice(msg.unchecked), false)
 	case msg.out.toast != "":
-		cmds = append(cmds, c.notify(msg.out.toast, false))
+		return c.notify(msg.out.toast, false)
 	}
-	return tea.Batch(cmds...)
+	return nil
+}
+
+// applyOutcome shows what a write stored, without reading it back.
+func (c *controller) applyOutcome(out outcome) tea.Cmd {
+	p := c.ws.putStored(out.status, out.written, out.deleted)
+	load := c.applyListOutcome(out)
+	if out.selectItem != 0 {
+		c.selectHeld(out.selectItem)
+	}
+	return tea.Batch(c.loadNewlyShown(load...), c.sched.request(p))
+}
+
+// applyListOutcome stores the lists a write stored and returns the lists
+// that became shown and must be read.
+func (c *controller) applyListOutcome(out outcome) (load []int64) {
+	if out.newList != nil {
+		c.ws.putList(*out.newList)
+		c.focusList(out.newList.ID)
+		c.ws.startEmpty(out.newList.ID)
+	}
+	if out.list != nil {
+		load = c.ws.putList(*out.list).added
+	}
+	if out.removedList != 0 {
+		c.ws.dropList(out.removedList)
+	}
+	if out.selectList != 0 && c.focusList(out.selectList) {
+		load = append(load, out.selectList)
+	}
+	return load
+}
+
+// focusList shows and focuses a list the view just created or restored. It
+// reports whether the list was hidden until now.
+func (c *controller) focusList(id int64) (shownNow bool) {
+	if _, ok := c.ws.list(id); !ok {
+		return false
+	}
+	shownNow = c.ws.show(id)
+	c.ws.setFocus(id)
+	c.ws.revealFocus = true
+	c.log.Info("list focused", "list_id", id)
+	return shownNow
+}
+
+func (c *controller) selectHeld(id int64) {
+	for _, cd := range c.ws.cards {
+		if cd.selectID(id) {
+			return
+		}
+	}
 }
 
 const oneLineJoin = " · "

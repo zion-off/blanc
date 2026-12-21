@@ -669,9 +669,12 @@ func (h *harness) apply(msg tea.Msg) {
 	h.async(cmd)
 }
 
+// isResult matches the result of any save.
+func isResult(msg tea.Msg) bool { return is[opResultMsg](msg) }
+
 func (h *harness) awaitResult() {
 	h.t.Helper()
-	h.await(is[opResultMsg])
+	h.await(isResult)
 }
 
 func (h *harness) awaitAll(wanted ...func(tea.Msg) bool) {
@@ -680,16 +683,6 @@ func (h *harness) awaitAll(wanted ...func(tea.Msg) bool) {
 		wanted = slices.DeleteFunc(wanted, func(w func(tea.Msg) bool) bool { return w(msg) })
 		return len(wanted) == 0
 	})
-}
-
-func reloadAfterSave(msg tea.Msg) bool {
-	loaded, ok := msg.(loadedMsg)
-	return ok && len(loaded.settles) > 0
-}
-
-func (h *harness) awaitReloadAfterSave() {
-	h.t.Helper()
-	h.await(reloadAfterSave)
 }
 
 func (h *harness) dialogLines() []string {
