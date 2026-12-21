@@ -200,20 +200,6 @@ func (a listAdapter) Delete(_ context.Context, id int64) error {
 	return nil
 }
 
-func (a listAdapter) Find(_ context.Context, ref string) (domain.List, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.record("find " + ref); err != nil {
-		return domain.List{}, err
-	}
-	for _, l := range a.lists {
-		if strings.EqualFold(l.Name, ref) || fmt.Sprint(l.ID) == ref {
-			return l, nil
-		}
-	}
-	return domain.List{}, domain.NotFound("list", ref)
-}
-
 type itemAdapter struct{ *fakeBackend }
 
 func (a itemAdapter) ByList(_ context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {

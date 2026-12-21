@@ -10,7 +10,6 @@ import (
 
 type ListService interface {
 	Summaries(ctx context.Context) ([]domain.ListSummary, error)
-	Find(ctx context.Context, ref string) (domain.List, error)
 	Create(ctx context.Context, name, assignee string) (domain.List, error)
 	Update(ctx context.Context, id int64, patch domain.ListPatch) (domain.List, error)
 	SetArchived(ctx context.Context, id int64, archived bool) (domain.List, error)

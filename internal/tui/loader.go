@@ -43,8 +43,7 @@ func (l *loader) boot(spec ViewSpec) tea.Cmd {
 			l.log.Error("initial load failed", "error", msg.err)
 			return msg
 		}
-		active, _ := domain.PartitionArchived(msg.summaries)
-		view := resolveView(ctx, l.lists, spec, active, l.log)
+		view := resolveView(spec, msg.summaries, l.log)
 		msg.ids, msg.maxID, msg.follow, msg.warnings = view.ids, view.maxID, view.follow, view.warnings
 		l.log.Debug("initial load finished", "lists", len(msg.summaries), "took", time.Since(started))
 		return msg

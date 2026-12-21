@@ -21,7 +21,7 @@ func idsOf(h *harness) []int64 { return slices.Clone(h.m.ws.shown) }
 
 func TestResolveView_AllFollowsTheStore(t *testing.T) {
 	be := threeLists()
-	got := resolveView(context.Background(), listAdapter{be}, ViewSpec{All: true}, summariesOf(be), discardLog())
+	got := resolveView(ViewSpec{All: true}, summariesOf(be), discardLog())
 	if !got.follow || !slices.Equal(got.ids, []int64{1, 2, 3}) || got.maxID != 0 {
 		t.Fatalf("got %+v", got)
 	}
@@ -29,7 +29,7 @@ func TestResolveView_AllFollowsTheStore(t *testing.T) {
 
 func TestResolveView_EmptySpecMeansAll(t *testing.T) {
 	be := threeLists()
-	got := resolveView(context.Background(), listAdapter{be}, ViewSpec{}, summariesOf(be), discardLog())
+	got := resolveView(ViewSpec{}, summariesOf(be), discardLog())
 	if !got.follow || len(got.ids) != 3 {
 		t.Fatalf("got %+v", got)
 	}
@@ -38,7 +38,7 @@ func TestResolveView_EmptySpecMeansAll(t *testing.T) {
 func TestResolveView_ExplicitListsByNameAndID(t *testing.T) {
 	be := threeLists()
 	spec := ViewSpec{Name: "mix", Lists: []string{"reading", "1"}}
-	got := resolveView(context.Background(), listAdapter{be}, spec, summariesOf(be), discardLog())
+	got := resolveView(spec, summariesOf(be), discardLog())
 	if got.follow {
 		t.Fatalf("explicit views must not follow the store: %+v", got)
 	}
@@ -50,7 +50,7 @@ func TestResolveView_ExplicitListsByNameAndID(t *testing.T) {
 func TestResolveView_UnknownRefsAreSkippedWithWarnings(t *testing.T) {
 	be := threeLists()
 	spec := ViewSpec{Lists: []string{"Work", "Nope", "99"}}
-	got := resolveView(context.Background(), listAdapter{be}, spec, summariesOf(be), discardLog())
+	got := resolveView(spec, summariesOf(be), discardLog())
 	if !slices.Equal(got.ids, []int64{1}) {
 		t.Fatalf("ids = %v, want [1]", got.ids)
 	}
@@ -62,7 +62,7 @@ func TestResolveView_UnknownRefsAreSkippedWithWarnings(t *testing.T) {
 func TestResolveView_DuplicatesCollapse(t *testing.T) {
 	be := threeLists()
 	spec := ViewSpec{Lists: []string{"Work", "work", "1"}}
-	got := resolveView(context.Background(), listAdapter{be}, spec, summariesOf(be), discardLog())
+	got := resolveView(spec, summariesOf(be), discardLog())
 	if !slices.Equal(got.ids, []int64{1}) {
 		t.Fatalf("ids = %v", got.ids)
 	}
@@ -71,7 +71,7 @@ func TestResolveView_DuplicatesCollapse(t *testing.T) {
 func TestResolveView_MaximizedOutsideListsIsAdded(t *testing.T) {
 	be := threeLists()
 	spec := ViewSpec{Lists: []string{"Work"}, Maximized: "Home"}
-	got := resolveView(context.Background(), listAdapter{be}, spec, summariesOf(be), discardLog())
+	got := resolveView(spec, summariesOf(be), discardLog())
 	if got.maxID != 2 || !slices.Equal(got.ids, []int64{1, 2}) {
 		t.Fatalf("got %+v", got)
 	}
@@ -79,7 +79,7 @@ func TestResolveView_MaximizedOutsideListsIsAdded(t *testing.T) {
 
 func TestResolveView_MaximizedAloneIsAnExplicitView(t *testing.T) {
 	be := threeLists()
-	got := resolveView(context.Background(), listAdapter{be}, ViewSpec{Maximized: "Reading"}, summariesOf(be), discardLog())
+	got := resolveView(ViewSpec{Maximized: "Reading"}, summariesOf(be), discardLog())
 	if got.follow || got.maxID != 3 || !slices.Equal(got.ids, []int64{3}) {
 		t.Fatalf("got %+v", got)
 	}
@@ -88,9 +88,22 @@ func TestResolveView_MaximizedAloneIsAnExplicitView(t *testing.T) {
 func TestResolveView_UnknownMaximizedIsSkipped(t *testing.T) {
 	be := threeLists()
 	spec := ViewSpec{Lists: []string{"Work"}, Maximized: "Ghost"}
-	got := resolveView(context.Background(), listAdapter{be}, spec, summariesOf(be), discardLog())
+	got := resolveView(spec, summariesOf(be), discardLog())
 	if got.maxID != 0 || len(got.warnings) != 1 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestResolveView_ArchivedListsAreSkippedWithWarnings(t *testing.T) {
+	be := threeLists()
+	be.lists[1].Archived = true
+	got := resolveView(ViewSpec{Lists: []string{"Work", "home"}}, summariesOf(be), discardLog())
+	if !slices.Equal(got.ids, []int64{1}) || len(got.warnings) != 1 || !strings.Contains(got.warnings[0], "archived") {
+		t.Fatalf("got %+v", got)
+	}
+	all := resolveView(ViewSpec{All: true}, summariesOf(be), discardLog())
+	if !slices.Equal(all.ids, []int64{1, 3}) {
+		t.Fatalf("an all view shows %v, want the lists that are not archived", all.ids)
 	}
 }
 
