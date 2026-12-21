@@ -6,12 +6,14 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-// onChange applies a change of the store's feed, shows the hidden lists it
-// changed and returns what still has to be read. Changes arrive only once
-// the first load is in.
+// onChange applies a change of the store's feed, notes it as activity of
+// the lists it changed, shows those that were hidden and returns what still
+// has to be read. Changes arrive only once the first load is in.
 func (c *controller) onChange(change domain.Change) reloadPlan {
 	p := c.applyChange(change)
-	p.merge(c.revealChanged(change))
+	lists := changedLists(change)
+	c.ws.hear(lists, c.now())
+	p.merge(c.reveal(lists))
 	return p
 }
 

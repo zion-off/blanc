@@ -121,11 +121,9 @@ func (c *controller) hideIdle() {
 	}
 }
 
-// revealChanged notes the activity of the lists a change touches and shows
-// the view's lists among them that were hidden. It returns what to read.
-func (c *controller) revealChanged(change domain.Change) reloadPlan {
-	lists := changedLists(change)
-	c.ws.hear(lists, c.now())
+// reveal shows the view's lists among lists that were hidden. It returns
+// what to read.
+func (c *controller) reveal(lists []int64) reloadPlan {
 	var shown []int64
 	for _, id := range lists {
 		if c.ws.inView(id) && c.ws.show(id) {
