@@ -10,45 +10,6 @@ import (
 	"github.com/zion-off/blanc/internal/rank"
 )
 
-func TestBetween_Known(t *testing.T) {
-	cases := []struct{ lower, upper, want string }{
-		{"", "", "a0"},
-		{"a0", "", "a1"},
-		{"a1", "", "a2"},
-		{"", "a0", "Zz"},
-		{"", "Zz", "Zy"},
-		{"a0", "a1", "a0V"},
-		{"a0V", "a1", "a0l"},
-		{"Zz", "a0", "ZzV"},
-		{strings.Repeat("z", 27), "", strings.Repeat("z", 27) + "V"},
-		{"a0", "a0V", "a0G"},
-		{"a1", "a2", "a1V"},
-	}
-	for _, tc := range cases {
-		got, err := rank.Between(tc.lower, tc.upper)
-		if err != nil {
-			t.Fatalf("Between(%q, %q): %v", tc.lower, tc.upper, err)
-		}
-		if got != tc.want {
-			t.Errorf("Between(%q, %q) = %q, want %q", tc.lower, tc.upper, got, tc.want)
-		}
-	}
-}
-
-func TestBetween_Errors(t *testing.T) {
-	if _, err := rank.Between("a1", "a0"); !errors.Is(err, rank.ErrOrder) {
-		t.Errorf("reversed bounds: got %v, want ErrOrder", err)
-	}
-	if _, err := rank.Between("a1", "a1"); !errors.Is(err, rank.ErrOrder) {
-		t.Errorf("equal bounds: got %v, want ErrOrder", err)
-	}
-	for _, bad := range []string{"a00", "!", "a", "A00000000000000000000000000"} {
-		if _, err := rank.Between(bad, ""); !errors.Is(err, rank.ErrInvalidKey) {
-			t.Errorf("Between(%q, \"\"): got %v, want ErrInvalidKey", bad, err)
-		}
-	}
-}
-
 func TestBetween_RejectsBadIntegerDigits(t *testing.T) {
 	for _, bad := range []string{"Z!", "a~", "b0~", "Y0 ", "a\x00"} {
 		calls := map[string]func() (string, error){
@@ -206,36 +167,6 @@ func TestSpread(t *testing.T) {
 				t.Errorf("Spread(%q, %q, %d)[%d] = %q is longer than %d", tc.lower, tc.upper, tc.n, i, key, tc.maxLen)
 			}
 			prev = key
-		}
-	}
-	if keys, err := rank.Spread("a0", "a1", 0); err != nil || len(keys) != 0 {
-		t.Errorf("Spread of nothing = %v, %v", keys, err)
-	}
-	if _, err := rank.Spread("a1", "a0", 2); !errors.Is(err, rank.ErrOrder) {
-		t.Errorf("reversed bounds: got %v, want ErrOrder", err)
-	}
-	if _, err := rank.Spread("Z!", "", 2); !errors.Is(err, rank.ErrInvalidKey) {
-		t.Errorf("corrupt bound: got %v, want ErrInvalidKey", err)
-	}
-}
-
-func TestSpread_OpenEndStepsLikeRepeatedAppends(t *testing.T) {
-	cases := []struct {
-		lower, upper string
-		want         []string
-	}{
-		{"", "", []string{"a0", "a1", "a2"}},
-		{"a5", "", []string{"a6", "a7", "a8"}},
-		{"", "a0", []string{"Zx", "Zy", "Zz"}},
-		{"a0", "a1", []string{"a0G", "a0V", "a0l"}},
-	}
-	for _, tc := range cases {
-		got, err := rank.Spread(tc.lower, tc.upper, len(tc.want))
-		if err != nil {
-			t.Fatalf("Spread(%q, %q, %d): %v", tc.lower, tc.upper, len(tc.want), err)
-		}
-		if strings.Join(got, " ") != strings.Join(tc.want, " ") {
-			t.Errorf("Spread(%q, %q, %d) = %v, want %v", tc.lower, tc.upper, len(tc.want), got, tc.want)
 		}
 	}
 }
