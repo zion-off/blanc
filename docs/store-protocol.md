@@ -49,7 +49,7 @@ This is version 2. The host sends `protocol_version: 2` in `initialize`, and a b
 Timestamps are RFC 3339 strings in UTC with up to nanosecond precision (`2026-03-04T05:06:07.123456Z`). A backend must keep at least microsecond precision. Identifiers of lists and items are 64-bit integers assigned by the backend. They are never `0`, and never reused: a new list or item never gets the id of one that existed before, even one that was deleted, so a client can tell a late change about a deleted record from a new record. In SQLite, declare the key `INTEGER PRIMARY KEY AUTOINCREMENT`.
 
 ```text
-List        {id, name, assignee, archived, meta, created_by, updated_by, created_at, updated_at}
+List        {id, name, assignee, archived, auto_archive, auto_delete, meta, created_by, updated_by, created_at, updated_at, archived_at, activity_at}
 ListSummary List fields plus {open, active, closed}      // item counts by status category
 Item        {id, list_id, title, notes, status, assignee, rank, meta, created_by, updated_by, created_at, updated_at}
 ItemInput   {title, notes, status, assignee, meta, created_by, updated_by, created_at, updated_at}
@@ -61,9 +61,11 @@ ListScope   {list_ids: [int]} or {all_lists: true, include_archived?: bool}
 ListItems   {list_id, items: [Item]}
 Change      {entity, op, list_id, ref, previous_list_id?, list?, item?, status?}
 Scope       {all_lists: bool, list_ids: [int]}            // the scope of changes.watch
+Sweep       {now, by, archive_idle_before?, delete_archived_before?}
+Retention   {archive_after_days: int | null, delete_after_days: int | null}
 ```
 
-A field marked `?` may be left out. `rank` is read-only: the backend picks it (see [Ranks](#ranks)) and a client never sends one.
+A field marked `?` may be left out. `rank` is read-only: the backend picks it (see [Ranks](#ranks)) and a client never sends one. In a `List`, `auto_archive` and `auto_delete` are `true` when left out of a write, and `archived_at` (a timestamp, or `null` while the list is not archived) and `activity_at` are kept by the backend, which ignores them in a write (see [Retention](#retention)).
 
 ## Methods
 
@@ -80,6 +82,7 @@ A field marked `?` may be left out. `rank` is read-only: the backend picks it (s
 | `lists.summaries` | none | `{lists: [ListSummary]}` |
 | `lists.update` | `{list, expected_updated_at}` | `{list}` as stored |
 | `lists.delete` | `{id}` | `null` |
+| `lists.sweep` | `Sweep` | `{archived: [int], deleted: [int]}` |
 | `items.get` | `{ids: [int]}` | `{items: [Item]}` |
 | `items.by_lists` | `{scope: ListScope, filter?: Filter}` | `{lists: [ListItems]}` |
 | `items.create` | `{list_id, placement?: Placement, items: [ItemInput]}` | `{items: [Item], respaced: [Item]}` |
@@ -89,6 +92,8 @@ A field marked `?` may be left out. `rank` is read-only: the backend picks it (s
 | `statuses.get` | `{key}` | `{status}` |
 | `statuses.all` | none | `{statuses: [Status]}` |
 | `statuses.delete` | `{key}` | `null` |
+| `retention.get` | none | `Retention` |
+| `retention.set` | `{archive_after_days?: int, delete_after_days?: int}` | `Retention` as stored |
 | `changes.subscribe` | `{subscription_id}` | `{subscription_id}` |
 | `changes.watch` | `{subscription_id, scope}` | `null` (the host sends it as a notification, so no reply) |
 | `changes.unsubscribe` | `{subscription_id}` | `null` |
@@ -135,6 +140,35 @@ The result of `items.create` and `items.update` has one item for each entry, and
 
 Both `items.create` and `items.update` also return `respaced`: the items that were already in a list and whose rank the backend changed to make room (see [Ranks](#ranks)), each once. It is `[]` when there were none, which is almost always. `items` and `respaced` both hold each record as it stands when the batch commits, so an item that one entry writes and another respaces is in both, with the same record.
 
+## Retention
+
+blanc archives lists that have been idle for a while and deletes lists that have been archived for a while. The rules, and the periods they use, belong to blanc. A backend keeps two times on each list and runs the sweep blanc sends it, and nothing more: it has no timer of its own and never archives or deletes a list unless asked.
+
+### The times on a list
+
+- **`archived_at`** is when the list was archived. A write that turns `archived` from `false` to `true` sets it to the write's `updated_at`; a write that turns it back to `false` sets it to `null`; any other write leaves it as it is. A list created archived gets its `updated_at`.
+- **`activity_at`** is the list's last activity. `lists.create` sets it to `created_at`. After that it is raised, and never lowered:
+  - to the list's `updated_at` on every `lists.update`, and on every list a sweep archives;
+  - to an item's `updated_at` when an item in the list is created or updated, respacing included. An item moved to another list raises both lists;
+  - to the backend's current time when an item in the list is deleted, since `items.delete` carries no time.
+
+  "Raised to T" means set to T only when T is later than the stored value. Raising `activity_at` is not a change of the list: it sends no change event by itself and leaves `updated_at` alone. A list record that a later change event or read carries shows the current value.
+
+`lists.summaries` returns both times too, since its entries are lists.
+
+### Sweeps
+
+**`lists.sweep`** applies blanc's cut-offs in one atomic step: one transaction, with nothing else written between its reads and its writes.
+
+1. With `delete_archived_before`, it deletes every list with `archived: true`, `auto_delete: true` and an `archived_at` earlier than `delete_archived_before`, with its items, as `lists.delete` does.
+2. Then, with `archive_idle_before`, it archives every list with `archived: false`, `auto_archive: true` and an `activity_at` earlier than `archive_idle_before`. Each one gets `archived: true`, `archived_at` and `updated_at` set to `now`, and `updated_by` set to `by`; its `activity_at` is raised to `now`.
+
+A cut-off that is left out turns its rule off, so a sweep with neither changes nothing. `now` and `by` are required (`invalid` without them). The result lists the ids of the lists archived and deleted, each in id order, `[]` when there are none. Each list a sweep archives is an ordinary `list` `updated` change, and each list it deletes an ordinary `list` `deleted` change, with its items as `lists.delete` reports them, so every client sees what the sweep did.
+
+### Retention settings
+
+The backend keeps two numbers for blanc, shared by every client of the store: `archive_after_days` and `delete_after_days`. **`retention.get`** returns them, each `null` until it is first set. **`retention.set`** replaces each one that is present and keeps the other, then returns both as stored. A negative number is `invalid`, and then nothing is stored. Any other non-negative integer is stored as it is: what a number means, `0` included, and which defaults apply while one is `null`, is up to blanc.
+
 ## Ranks
 
 The items of a list are kept in a manual order. Each item has a `rank`, and a list is ordered by `(rank, id)`. The backend owns the ranks: a client says where an item goes with a `Placement`, and the backend works out the rank.
@@ -171,7 +205,7 @@ A rank is a string over the characters `0-9A-Za-z`, compared **bytewise**: binar
 These rules are what blanc's services assume. They are checked by the contract suite (see below).
 
 - **Case-insensitive** means Unicode simple case folding, the comparison of Go's `strings.EqualFold`: each character also matches the other members of its case-folding group, so `Work` and `work`, `Über` and `über`, and `σ`, `ς` and `Σ` are equal, while `ß` and `SS` are not. SQLite's `NOCASE` collation and `LIKE` fold only ASCII letters, so they are not enough.
-- **Lists.** `name` is unique **case-insensitively**: `Work` and `work`, or `Über` and `über`, conflict (`already_exists`, also on `lists.update`). `lists.find_by_name` matches case-insensitively. `lists.all` and `lists.summaries` are ordered by `id`. `lists.update` stores `archived` and `lists.get`, `lists.all` and `lists.summaries` return it; archived lists are still returned by `lists.all` and `lists.summaries`, and the front ends decide what to show. `lists.update` replaces `name`, `assignee`, `archived`, `meta`, `updated_by` and `updated_at`, never changes `created_by` or `created_at`, and returns the list as stored. `lists.delete` also deletes the list's items.
+- **Lists.** `name` is unique **case-insensitively**: `Work` and `work`, or `Über` and `über`, conflict (`already_exists`, also on `lists.update`). `lists.find_by_name` matches case-insensitively. `lists.all` and `lists.summaries` are ordered by `id`. `lists.update` stores `archived` and `lists.get`, `lists.all` and `lists.summaries` return it; archived lists are still returned by `lists.all` and `lists.summaries`, and the front ends decide what to show. `lists.update` replaces `name`, `assignee`, `archived`, `auto_archive`, `auto_delete`, `meta`, `updated_by` and `updated_at`, never changes `created_by` or `created_at`, keeps `archived_at` and `activity_at` as [Retention](#retention) says, and returns the list as stored. `lists.delete` also deletes the list's items.
 - **Summaries.** `lists.summaries` returns every list, including empty ones, with `open`, `active` and `closed` set to the number of its items whose status has that category.
 - **Items.** `items.create` fails with `invalid` if the list or the status of an item does not exist. An entry of `items.update` fails with `not_found` for an unknown id, and with `invalid` for an unknown status or a `list_id` that names no list. `created_by` changes when `blanc item edit --created-by` reassigns the creator of an item, so a backend must store the `created_by` it receives.
 - **Filters.** `filter.statuses` matches any of the given status keys. `filter.assignee` matches items whose assignee equals it, ignoring case. `filter.text` matches items whose title or notes contain the text as a substring, ignoring case. An absent filter, or an absent field of it, matches everything.
@@ -180,6 +214,7 @@ These rules are what blanc's services assume. They are checked by the contract s
 - **Statuses.** `statuses.create` ignores `builtin` and `position`: the stored status has `builtin: false` and `position` one greater than the highest existing position, and the result is the status as stored. A duplicate `key` is `already_exists`. `statuses.all` is ordered by `(position, key)`. `statuses.delete` fails with `in_use` while any item has the status, and with `not_found` for an unknown key.
 - **Built-in statuses.** `builtin_statuses` in `initialize` is the list of built-in statuses; a backend has no list of its own. On `initialize`, make sure every status in it exists: insert missing ones with `builtin: true` and the given `position`, and leave existing ones alone. Doing this on every start must be safe when several blanc processes start at once. The contract suite checks starts against a store that already has them, not several first starts of a new one.
 - **Ranks.** Follow [Ranks](#ranks).
+- **Retention.** Keep `archived_at` and `activity_at`, run sweeps and keep the retention settings as [Retention](#retention) says.
 - **Errors.** Use the error kinds below so blanc can react to them.
 
 ## Errors
@@ -214,7 +249,7 @@ When the backend process exits without being asked to (a crash, a kill, running 
 What callers see:
 
 - A request that was **in flight** when the backend died fails with an error that wraps `ErrBackendRestarted` ("backend restarted while lists.create was in flight, so it may or may not have been applied"). blanc never repeats such a mutation by itself, because it cannot know whether the backend applied it before dying.
-- Read requests (`lists.get`, `lists.find_by_name`, `lists.all`, `lists.summaries`, `items.get`, `items.by_lists`, `statuses.get`, `statuses.all`) are repeated once, transparently, after the restart.
+- Read requests (`lists.get`, `lists.find_by_name`, `lists.all`, `lists.summaries`, `items.get`, `items.by_lists`, `statuses.get`, `statuses.all`, `retention.get`) are repeated once, transparently, after the restart.
 - Requests made **while** the backend is restarting wait for it, for as long as their own deadline allows.
 - Change subscriptions are set up again with their last `scope`, and each subscriber gets a `resync` change so it reloads.
 - After the last attempt fails, every request fails at once with the permanent `backend exited` error and subscriptions close.
@@ -272,8 +307,8 @@ The host starts a store, creates a list with two items and adds a third between 
 ```text
 → {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":2,"client":{"name":"blanc","version":"1.0.0"},"options":{"dsn":"postgres://..."},"builtin_statuses":[{"key":"todo","name":"To do","category":"open","builtin":true,"position":0}]}}
 ← {"jsonrpc":"2.0","id":1,"result":{"protocol_version":2,"name":"postgres","capabilities":{"changes":true}}}
-→ {"jsonrpc":"2.0","id":2,"method":"lists.create","params":{"list":{"id":0,"name":"Work","assignee":"","archived":false,"meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
-← {"jsonrpc":"2.0","id":2,"result":{"list":{"id":1,"name":"Work","assignee":"","archived":false,"meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
+→ {"jsonrpc":"2.0","id":2,"method":"lists.create","params":{"list":{"id":0,"name":"Work","assignee":"","archived":false,"auto_archive":true,"auto_delete":true,"meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}
+← {"jsonrpc":"2.0","id":2,"result":{"list":{"id":1,"name":"Work","assignee":"","archived":false,"auto_archive":true,"auto_delete":true,"meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z","archived_at":null,"activity_at":"2026-03-04T05:06:07Z"}}}
 → {"jsonrpc":"2.0","id":3,"method":"items.create","params":{"list_id":1,"placement":{"position":"bottom"},"items":[{"title":"Draft","notes":"","status":"todo","assignee":"","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"},{"title":"Review","notes":"","status":"todo","assignee":"","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"}]}}
 ← {"jsonrpc":"2.0","id":3,"result":{"items":[{"id":1,"list_id":1,"title":"Draft","notes":"","status":"todo","assignee":"","rank":"a0","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"},{"id":2,"list_id":1,"title":"Review","notes":"","status":"todo","assignee":"","rank":"a1","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"}],"respaced":[]}}
 → {"jsonrpc":"2.0","id":4,"method":"items.create","params":{"list_id":1,"placement":{"position":"after","anchor_id":1},"items":[{"title":"Edit","notes":"","status":"todo","assignee":"","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:09Z","updated_at":"2026-03-04T05:06:09Z"}]}}
@@ -295,7 +330,7 @@ The host starts a store, creates a list with two items and adds a third between 
 Item 1 is still `todo` after request 7, because the batch failed as a whole. Meanwhile a second process, which subscribed before request 2 and watches list 1 (`changes.watch` with `{"all_lists":false,"list_ids":[1]}`), receives one event for each change, each with the record as stored:
 
 ```text
-← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"list","op":"created","list_id":1,"ref":"1","list":{"id":1,"name":"Work","assignee":"","archived":false,"meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z"}}}}
+← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"list","op":"created","list_id":1,"ref":"1","list":{"id":1,"name":"Work","assignee":"","archived":false,"auto_archive":true,"auto_delete":true,"meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:07Z","updated_at":"2026-03-04T05:06:07Z","archived_at":null,"activity_at":"2026-03-04T05:06:07Z"}}}}
 ← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"item","op":"created","list_id":1,"ref":"1","item":{"id":1,"list_id":1,"title":"Draft","notes":"","status":"todo","assignee":"","rank":"a0","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"}}}}
 ← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"item","op":"created","list_id":1,"ref":"2","item":{"id":2,"list_id":1,"title":"Review","notes":"","status":"todo","assignee":"","rank":"a1","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:08Z","updated_at":"2026-03-04T05:06:08Z"}}}}
 ← {"jsonrpc":"2.0","method":"changes.event","params":{"subscription_id":"sub-1","change":{"entity":"item","op":"created","list_id":1,"ref":"3","item":{"id":3,"list_id":1,"title":"Edit","notes":"","status":"todo","assignee":"","rank":"a0V","meta":{},"created_by":"user","updated_by":"user","created_at":"2026-03-04T05:06:09Z","updated_at":"2026-03-04T05:06:09Z"}}}}
@@ -327,7 +362,11 @@ def lists_create(p):
     global next_id
     if any(l["name"].lower() == p["list"]["name"].lower() for l in lists.values()):
         raise RpcError("already_exists", 'list "%s" already exists' % p["list"]["name"])
-    created = dict(p["list"], id=next_id)
+    created = dict(p["list"], id=next_id, archived_at=None, activity_at=p["list"]["created_at"])
+    created.setdefault("auto_archive", True)
+    created.setdefault("auto_delete", True)
+    if created["archived"]:
+        created["archived_at"] = created["updated_at"]
     lists[next_id] = created
     next_id += 1
     return {"list": created}
@@ -425,7 +464,7 @@ blanc-store-check [-v] [--run REGEX] [--option KEY=VALUE]... [--timeout DURATION
 blanc-store-check --list [--run REGEX]
 ```
 
-It starts `COMMAND` (with the optional `ARG`s) the way blanc does, once per connection, and runs every case from `internal/store/storetest` through it. The cases check the rules above: framing and lifecycle faults, lists, items and statuses, reading items by id and by lists, batch writes, the order in which a batch is checked and the errors of its entries, placements and the ranks they produce, placements from several connections at once, requests with tens of thousands of ids, ids that are never reused, the records in change events, the scope and order rules of the change feed, moves between lists, stale writes, text search, Unicode case folding, the built-in statuses of `initialize`, duplicate subscription ids, and the protocol version. The `protocol` and `version` cases start your program once more and speak to it one message at a time. The feed cases open two connections to one store, so they exercise two processes sharing data. They write from the second connection only after a request on the subscribing connection, sent after its `changes.subscribe` and `changes.watch`, has answered. A pass shows that your backend keeps the rules for the requests the cases send. Two things no run can prove: writers that place items in one list at the same moment collide only by chance, so `concurrent-placement` can miss a race, and a backend that refuses a large request with `invalid` because of a limit of its own still passes `many-ids`, so choose limits that the way you use blanc stays within. Several processes starting at once against a store that already has the built-in statuses must keep its statuses and items; the suite does not race the first starts of a new store.
+It starts `COMMAND` (with the optional `ARG`s) the way blanc does, once per connection, and runs every case from `internal/store/storetest` through it. The cases check the rules above: framing and lifecycle faults, lists, items and statuses, reading items by id and by lists, batch writes, the order in which a batch is checked and the errors of its entries, placements and the ranks they produce, placements from several connections at once, requests with tens of thousands of ids, ids that are never reused, the records in change events, the scope and order rules of the change feed, moves between lists, stale writes, text search, Unicode case folding, the built-in statuses of `initialize`, duplicate subscription ids, the protocol version, the retention times on a list, sweeps and the retention settings. The `protocol` and `version` cases start your program once more and speak to it one message at a time. The feed cases open two connections to one store, so they exercise two processes sharing data. They write from the second connection only after a request on the subscribing connection, sent after its `changes.subscribe` and `changes.watch`, has answered. A pass shows that your backend keeps the rules for the requests the cases send. Two things no run can prove: writers that place items in one list at the same moment collide only by chance, so `concurrent-placement` can miss a race, and a backend that refuses a large request with `invalid` because of a limit of its own still passes `many-ids`, so choose limits that the way you use blanc stays within. Several processes starting at once against a store that already has the built-in statuses must keep its statuses and items; the suite does not race the first starts of a new store.
 
 Three cases, `ties`, `respaced-in-batch` and `corrupt-ranks`, need ranks that no write produces: items that share a rank, ranks that are not valid keys, and empty ranks. They run only where the suite can write ranks straight into the store, as in blanc's own tests, so the checker reports them as skipped.
 

@@ -43,9 +43,10 @@ An adapter implements `app.Store`:
 
 - `ListRepository`, `StatusRepository`: CRUD, plus `FindByName` and `Summaries`. `Update` on a list and `Create` on a status return the record as stored.
 - `ItemRepository`: the item methods of the protocol. Items are read by id and by lists with a `domain.ItemFilter`, and written in batches that apply all or nothing. A failed entry is a `*domain.BatchError` naming its index and id. Writes that place items work out the ranks with `domain.Placement.Plan` in the same transaction.
+- `RetentionRepository`: `Get` and `Set` keep the retention settings, and `Sweep` runs a `domain.Sweep` in one transaction, as `lists.sweep` does. A list's `ArchivedAt` and `ActivityAt` are the store's to keep, in every write that touches the list or its items (see [Retention](/store-protocol#retention)).
 - `ChangeFeed`: `Subscribe` returns a `Subscription` with a `Changes()` channel, `Watch(scope)` and `Close()`. Each `domain.Change` carries the stored record.
 
-Before it applies a request, a store runs the check for it from `internal/domain`: `ValidateItemsGet`, `ValidateItemsCreate`, `ValidateItemsUpdate`, `ValidateItemsDelete` or `ValidateListUpdate`, and `ListScope.Validate` for `ByLists`. Then every store rejects the same requests and names the same entry.
+Before it applies a request, a store runs the check for it from `internal/domain`: `ValidateItemsGet`, `ValidateItemsCreate`, `ValidateItemsUpdate`, `ValidateItemsDelete`, `ValidateListUpdate`, `ValidateSweep` or `ValidateRetentionPatch`, and `ListScope.Validate` for `ByLists`. Then every store rejects the same requests and names the same entry.
 
 Register it with the registry in `internal/bootstrap`:
 
@@ -113,4 +114,13 @@ The outer function creates an empty store for one case, with the built-in status
 | `watch-order` | A subscription and a watch apply before the requests sent after them on the same connection, though blanc does not wait for the answer to `changes.subscribe` |
 | `batch-checks` | A batch is checked as a whole first, naming its first malformed entry, and then applied, naming the first entry that fails; through the protocol also an entry with no `expected_updated_at`, `items.create` without a placement and `all_lists` with an empty `list_ids` |
 | `respaced-in-batch` | An entry that edits an item an earlier entry respaced: checked against the item as it was before the batch, its `updated_at` never going backwards, the same record in `items` and `respaced` (needs `WriteRanks`) |
+| `activity` | `activity_at` set to `created_at`, raised by list updates and by creating, updating, moving (both lists) and deleting items, never lowered, and no change for a raise alone |
+| `archived-at` | `archived_at` set by archiving, kept while the list stays archived, cleared by unarchiving, and ignored when a write sends it |
+| `retention-switches` | `auto_archive` and `auto_delete` on when left out and stored as sent, in every read, summaries and change events included |
+| `sweep-archive` | A sweep archives only idle lists that are not archived and have `auto_archive`, stamps them with `now` and `by`, and returns their ids in order |
+| `sweep-delete` | A sweep deletes only archived lists with `auto_delete` archived before the cut-off, with their items, and returns their ids in order |
+| `sweep-cutoffs` | A cut-off left out turns its rule off, and a sweep without `now` or `by` is `invalid` |
+| `sweep-feed` | Each list a sweep archives or deletes reaches subscribers as a change |
+| `sweep-concurrent` | Sweeps from two connections at once archive each idle list exactly once |
+| `retention-settings` | `retention.get` is `null` until set, `retention.set` replaces only the values sent and stores `0`, and a negative value is `invalid` and stores nothing |
 | `corrupt-ranks` | A placement beside a rank that is not a valid key fails with `internal`, the item can still be moved away, a tie of such ranks gets fresh ones, and an empty rank counts as an open end (needs `WriteRanks`) |
