@@ -34,6 +34,7 @@ type fakeBackend struct {
 	mu       sync.Mutex
 	nextList int64
 	nextItem int64
+	ticks    int
 	lists    []domain.List
 	items    []domain.Item
 	statuses []domain.Status
@@ -62,6 +63,12 @@ func newFakeBackend() *fakeBackend {
 func (f *fakeBackend) record(call string) error {
 	f.calls = append(f.calls, call)
 	return f.failWith
+}
+
+// now stamps a write later than every earlier one, as a store does.
+func (f *fakeBackend) now() time.Time {
+	f.ticks++
+	return testTime.Add(time.Duration(f.ticks) * time.Microsecond)
 }
 
 func (f *fakeBackend) seedList(name string, titles ...string) domain.List {
@@ -162,63 +169,59 @@ func (f *fakeBackend) Create(_ context.Context, name, assignee string) (domain.L
 	return l, nil
 }
 
-func (f *fakeBackend) updateList(id int64, patch domain.ListPatch) (domain.List, error) {
-	for i := range f.lists {
-		if f.lists[i].ID == id {
-			if err := f.lists[i].Apply(patch, domain.UserAuthor, testTime); err != nil {
-				return domain.List{}, err
-			}
-			return f.lists[i], nil
-		}
-	}
-	return domain.List{}, domain.NotFound("list", fmt.Sprint(id))
-}
-
 type listAdapter struct{ *fakeBackend }
 
-func (a listAdapter) Update(_ context.Context, id int64, patch domain.ListPatch) (domain.List, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.record(fmt.Sprintf("update-list %d", id)); err != nil {
-		return domain.List{}, err
-	}
-	return a.updateList(id, patch)
-}
-
-func (a listAdapter) SetArchived(_ context.Context, id int64, archived bool) (domain.List, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.record(fmt.Sprintf("archive-list %d %t", id, archived)); err != nil {
-		return domain.List{}, err
-	}
-	for i := range a.lists {
-		if a.lists[i].ID == id {
-			a.lists[i].SetArchived(archived, domain.UserAuthor, testTime)
-			return a.lists[i], nil
-		}
-	}
-	return domain.List{}, domain.NotFound("list", fmt.Sprint(id))
-}
-
-func (a listAdapter) Delete(_ context.Context, id int64) error {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.record(fmt.Sprintf("delete-list %d", id)); err != nil {
-		return err
-	}
+func (a listAdapter) listAt(id int64) (int, error) {
 	for i, l := range a.lists {
 		if l.ID == id {
-			a.lists = append(a.lists[:i], a.lists[i+1:]...)
-			break
+			return i, nil
 		}
 	}
-	kept := a.items[:0]
-	for _, it := range a.items {
-		if it.ListID != id {
-			kept = append(kept, it)
-		}
+	return -1, domain.NotFound("list", fmt.Sprint(id))
+}
+
+func (a listAdapter) Update(_ context.Context, held domain.List, patch domain.ListPatch) (domain.List, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("update-list %d", held.ID)); err != nil {
+		return domain.List{}, err
 	}
-	a.items = kept
+	i, err := a.listAt(held.ID)
+	if err != nil {
+		return domain.List{}, err
+	}
+	if err := a.lists[i].Apply(patch, domain.UserAuthor, a.now()); err != nil {
+		return domain.List{}, err
+	}
+	return a.lists[i], nil
+}
+
+func (a listAdapter) SetArchived(_ context.Context, held domain.List, archived bool) (domain.List, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("archive-list %d %t", held.ID, archived)); err != nil {
+		return domain.List{}, err
+	}
+	i, err := a.listAt(held.ID)
+	if err != nil {
+		return domain.List{}, err
+	}
+	a.lists[i].SetArchived(archived, domain.UserAuthor, a.now())
+	return a.lists[i], nil
+}
+
+func (a listAdapter) Delete(_ context.Context, held domain.List) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("delete-list %d", held.ID)); err != nil {
+		return err
+	}
+	i, err := a.listAt(held.ID)
+	if err != nil {
+		return err
+	}
+	a.lists = slices.Delete(a.lists, i, i+1)
+	a.items = slices.DeleteFunc(a.items, func(it domain.Item) bool { return it.ListID == held.ID })
 	return nil
 }
 
@@ -1148,3 +1151,19 @@ func (h *harness) foregroundAt(text string) string {
 }
 
 func limitRows(n int) rowLimits { return rowLimits{ceiling: n, room: n} }
+
+// heldWorkspace holds every list and item of the backend, as the view does
+// once it has loaded them.
+func heldWorkspace(be *fakeBackend) *workspace {
+	ws := newWorkspace(newTheme(themeDark, nil, ""))
+	summaries, _ := be.Summaries(context.Background())
+	ids := make([]int64, len(summaries))
+	for i, l := range summaries {
+		ids[i] = l.ID
+	}
+	ws.init(summaries, ids, 0, true)
+	for id, cd := range ws.cards {
+		cd.receive(cd.reads.ask(), be.sorted(id))
+	}
+	return ws
+}

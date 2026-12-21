@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strconv"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -19,11 +20,19 @@ type outcome struct {
 	toast      string
 }
 
+// heldRecords finds the records the view holds, which every write starts
+// from.
+type heldRecords interface {
+	itemSource
+	list(id int64) (domain.List, bool)
+}
+
 type operations struct {
 	ctx        context.Context
 	lists      ListService
 	items      ItemService
 	statuses   StatusService
+	held       heldRecords
 	checkLimit func() time.Duration
 	log        *slog.Logger
 	inflight   *inflight
@@ -74,6 +83,20 @@ func (o *operations) logFailure(op string, err error, took time.Duration) {
 
 func (o *operations) wait(stderr io.Writer) { o.inflight.wait(o.log, stderr) }
 
+// fail runs a save that fails at once with err.
+func (o *operations) fail(op string, err error) tea.Cmd {
+	return o.run(op, reloadPlan{}, func(context.Context) (outcome, error) { return outcome{}, err })
+}
+
+// withList runs a write on the record of a list the view holds.
+func (o *operations) withList(op string, p reloadPlan, id int64, fn func(ctx context.Context, held domain.List) (outcome, error)) tea.Cmd {
+	held, found := o.held.list(id)
+	if !found {
+		return o.fail(op, domain.NotFound("list", strconv.FormatInt(id, 10)))
+	}
+	return o.run(op, p, func(ctx context.Context) (outcome, error) { return fn(ctx, held) })
+}
+
 func (o *operations) createList(name string) tea.Cmd {
 	return o.run("create list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
 		l, err := o.lists.Create(ctx, name, "")
@@ -82,36 +105,36 @@ func (o *operations) createList(name string) tea.Cmd {
 }
 
 func (o *operations) renameList(id int64, name string) tea.Cmd {
-	return o.run("rename list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
-		_, err := o.lists.Update(ctx, id, domain.ListPatch{Name: &name})
+	return o.withList("rename list", reloadPlan{summaries: true}, id, func(ctx context.Context, held domain.List) (outcome, error) {
+		_, err := o.lists.Update(ctx, held, domain.ListPatch{Name: &name})
 		return outcome{}, err
 	})
 }
 
 func (o *operations) assignList(id int64, assignee string) tea.Cmd {
-	return o.run("assign list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
-		_, err := o.lists.Update(ctx, id, domain.ListPatch{Assignee: &assignee})
+	return o.withList("assign list", reloadPlan{summaries: true}, id, func(ctx context.Context, held domain.List) (outcome, error) {
+		_, err := o.lists.Update(ctx, held, domain.ListPatch{Assignee: &assignee})
 		return outcome{}, err
 	})
 }
 
 func (o *operations) archiveList(id int64, name string) tea.Cmd {
-	return o.run("archive list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
-		_, err := o.lists.SetArchived(ctx, id, true)
+	return o.withList("archive list", reloadPlan{summaries: true}, id, func(ctx context.Context, held domain.List) (outcome, error) {
+		_, err := o.lists.SetArchived(ctx, held, true)
 		return outcome{toast: "Archived “" + name + "”"}, err
 	})
 }
 
 func (o *operations) unarchiveList(id int64, name string) tea.Cmd {
-	return o.run("unarchive list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
-		_, err := o.lists.SetArchived(ctx, id, false)
+	return o.withList("unarchive list", reloadPlan{summaries: true}, id, func(ctx context.Context, held domain.List) (outcome, error) {
+		_, err := o.lists.SetArchived(ctx, held, false)
 		return outcome{selectList: id, toast: "Restored “" + name + "”"}, err
 	})
 }
 
 func (o *operations) deleteList(id int64) tea.Cmd {
-	return o.run("delete list", reloadPlan{summaries: true}, func(ctx context.Context) (outcome, error) {
-		return outcome{toast: "List deleted"}, o.lists.Delete(ctx, id)
+	return o.withList("delete list", reloadPlan{summaries: true}, id, func(ctx context.Context, held domain.List) (outcome, error) {
+		return outcome{toast: "List deleted"}, o.lists.Delete(ctx, held)
 	})
 }
 

@@ -363,9 +363,9 @@ type gatedArchive struct {
 	release chan struct{}
 }
 
-func (g gatedArchive) SetArchived(ctx context.Context, id int64, archived bool) (domain.List, error) {
+func (g gatedArchive) SetArchived(ctx context.Context, held domain.List, archived bool) (domain.List, error) {
 	<-g.release
-	return g.ListService.SetArchived(ctx, id, archived)
+	return g.ListService.SetArchived(ctx, held, archived)
 }
 
 func TestOperations_WaitCoversArchiveAndUnarchive(t *testing.T) {
@@ -382,7 +382,7 @@ func TestOperations_WaitCoversArchiveAndUnarchive(t *testing.T) {
 			id := be.lists[0].ID
 			be.lists[0].SetArchived(!tc.archived, domain.UserAuthor, testTime)
 			gate := gatedArchive{ListService: listAdapter{be}, release: make(chan struct{})}
-			ops := &operations{ctx: context.Background(), lists: gate, checkLimit: checkLimit(0), log: discardLog(), inflight: &inflight{}, owner: unowned{}}
+			ops := &operations{ctx: context.Background(), lists: gate, held: workspaceItems{heldWorkspace(be)}, checkLimit: checkLimit(0), log: discardLog(), inflight: &inflight{}, owner: unowned{}}
 			tc.start(ops, id)
 			waited := make(chan struct{})
 			go func() {

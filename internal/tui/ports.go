@@ -8,12 +8,13 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
+// ListService writes the lists the view holds and returns them as stored.
 type ListService interface {
 	Summaries(ctx context.Context) ([]domain.ListSummary, error)
 	Create(ctx context.Context, name, assignee string) (domain.List, error)
-	Update(ctx context.Context, id int64, patch domain.ListPatch) (domain.List, error)
-	SetArchived(ctx context.Context, id int64, archived bool) (domain.List, error)
-	Delete(ctx context.Context, id int64) error
+	Update(ctx context.Context, held domain.List, patch domain.ListPatch) (domain.List, error)
+	SetArchived(ctx context.Context, held domain.List, archived bool) (domain.List, error)
+	Delete(ctx context.Context, held domain.List) error
 }
 
 type ItemService interface {
@@ -46,7 +47,7 @@ type Services struct {
 }
 
 func servicesFrom(svc *app.Services) Services {
-	return Services{Lists: listsByID{svc.Lists}, Items: itemsByID{svc.Items}, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, CheckLimit: svc.CheckLimit, Changes: svc.Changes}
+	return Services{Lists: svc.Lists, Items: itemsByID{svc.Items}, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, CheckLimit: svc.CheckLimit, Changes: svc.Changes}
 }
 
 // itemsByID serves the id-based ItemService with the app's item service,
@@ -101,32 +102,4 @@ func first(written domain.ItemsWritten, err error) (domain.Item, error) {
 		return domain.Item{}, err
 	}
 	return written.Items[0], nil
-}
-
-// listsByID serves the id-based ListService with the app's list service,
-// which takes the list the caller holds, by reading the list first.
-type listsByID struct{ *app.Lists }
-
-func (s listsByID) Update(ctx context.Context, id int64, patch domain.ListPatch) (domain.List, error) {
-	l, err := s.Get(ctx, id)
-	if err != nil {
-		return domain.List{}, err
-	}
-	return s.Lists.Update(ctx, l, patch)
-}
-
-func (s listsByID) SetArchived(ctx context.Context, id int64, archived bool) (domain.List, error) {
-	l, err := s.Get(ctx, id)
-	if err != nil {
-		return domain.List{}, err
-	}
-	return s.Lists.SetArchived(ctx, l, archived)
-}
-
-func (s listsByID) Delete(ctx context.Context, id int64) error {
-	l, err := s.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	return s.Lists.Delete(ctx, l)
 }
