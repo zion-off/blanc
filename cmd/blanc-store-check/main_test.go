@@ -104,7 +104,7 @@ func TestPassesAgainstTheReferenceBackend(t *testing.T) {
 			t.Errorf("missing PASS line for %s in:\n%s", name, out)
 		}
 	}
-	if !regexp.MustCompile(`(?m)^\d+ passed, 0 failed \(`).MatchString(out) {
+	if !regexp.MustCompile(`(?m)^\d+ passed, 0 failed, 1 skipped \(`).MatchString(out) || !strings.Contains(out, "SKIP ties") {
 		t.Errorf("missing summary in:\n%s", out)
 	}
 	if errOut != "" {

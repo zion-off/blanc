@@ -12,6 +12,7 @@ import (
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/store/sqlite"
+	"github.com/zion-off/blanc/internal/store/sqlite/sqlitetest"
 	"github.com/zion-off/blanc/internal/store/storetest"
 )
 
@@ -49,7 +50,7 @@ func TestContract(t *testing.T) {
 			}
 			return st
 		}
-		return storetest.Harness{Connect: connect}
+		return storetest.Harness{Connect: connect, WriteRanks: sqlitetest.Ranks(path)}
 	})
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/zion-off/blanc/internal/store"
 	"github.com/zion-off/blanc/internal/store/external"
 	"github.com/zion-off/blanc/internal/store/sqlite"
+	"github.com/zion-off/blanc/internal/store/sqlite/sqlitetest"
 	"github.com/zion-off/blanc/internal/store/storetest"
 	"github.com/zion-off/blanc/internal/xdg"
 )
@@ -25,7 +26,7 @@ func TestContract_InProcess(t *testing.T) {
 			}
 			return st
 		}
-		return storetest.Harness{Connect: connect}
+		return storetest.Harness{Connect: connect, WriteRanks: sqlitetest.Ranks(path)}
 	})
 }
 
@@ -40,6 +41,6 @@ func TestContract_RealBinary(t *testing.T) {
 			}
 			return st
 		}
-		return storetest.Harness{Connect: connect}
+		return storetest.Harness{Connect: connect, WriteRanks: sqlitetest.Ranks(path)}
 	})
 }

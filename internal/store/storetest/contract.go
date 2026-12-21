@@ -18,6 +18,10 @@ type Harness struct {
 	// Connect opens a connection to the store. A case may call it more
 	// than once to check that connections see each other's writes.
 	Connect Connect
+	// WriteRanks stores ranks straight into the store, bypassing it, to set
+	// up tied ranks that no write produces. Cases that need it are skipped
+	// when it is nil.
+	WriteRanks func(ctx context.Context, ranks map[int64]string) error
 }
 
 // Backend creates an empty store whose built-in statuses are builtins.
@@ -53,6 +57,7 @@ func cases() []contractCase {
 		{name: "update-batch", run: connected(testUpdateBatch)},
 		{name: "delete-batch", run: connected(testDeleteBatch)},
 		{name: "placement", run: connected(testPlacement)},
+		{name: "ties", run: testTies},
 		{name: "feed-records", run: connected(testFeedRecords)},
 	}
 }
