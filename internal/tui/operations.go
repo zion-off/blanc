@@ -97,6 +97,17 @@ func (o *operations) fail(w write, err error) tea.Cmd {
 }
 
 // withList runs a write on the record of a list the view holds.
+// withItem runs a write on the record of an item the view holds. An item
+// the view no longer holds fails the save as not found.
+func (o *operations) withItem(w write, listID, id int64, fn func(ctx context.Context, held domain.Item) (outcome, error)) tea.Cmd {
+	held, found := o.held.item(listID, id)
+	if !found {
+		return o.fail(w, domain.NotFound("item", strconv.FormatInt(id, 10)))
+	}
+	return o.run(w, func(ctx context.Context) (outcome, error) { return fn(ctx, held) })
+}
+
+// withList runs a write on the record of a list the view holds.
 func (o *operations) withList(w write, id int64, fn func(ctx context.Context, held domain.List) (outcome, error)) tea.Cmd {
 	held, found := o.held.list(id)
 	if !found {
@@ -157,15 +168,15 @@ func (o *operations) addItem(listID int64, draft domain.ItemDraft, at domain.Pla
 }
 
 func (o *operations) patchItem(op string, listID, id int64, patch domain.ItemPatch) tea.Cmd {
-	return o.run(saveOf(op, plan(true, listID)), func(ctx context.Context) (outcome, error) {
-		_, err := o.items.Update(ctx, id, patch)
+	return o.withItem(saveOf(op, plan(true, listID)), listID, id, func(ctx context.Context, held domain.Item) (outcome, error) {
+		_, err := o.items.Update(ctx, []domain.Item{held}, patch)
 		return outcome{selectItem: id}, err
 	})
 }
 
 func (o *operations) toggle(listID, id int64) tea.Cmd {
-	return o.run(saveOf("toggle item", plan(true, listID)), func(ctx context.Context) (outcome, error) {
-		_, err := o.items.Toggle(ctx, id)
+	return o.withItem(saveOf("toggle item", plan(true, listID)), listID, id, func(ctx context.Context, held domain.Item) (outcome, error) {
+		_, err := o.items.Toggle(ctx, held)
 		return outcome{selectItem: id}, err
 	})
 }
@@ -193,12 +204,12 @@ func (o *operations) moveToList(from, to, itemID int64, at domain.Placement, lis
 func (o *operations) addStatusAndApply(listID, itemID int64, name string, category domain.Category) tea.Cmd {
 	w := saveOf("add status", reloadPlan{statuses: true, summaries: true, items: map[int64]bool{allShownLists: true}})
 	w.checks = 2
-	return o.run(w, func(ctx context.Context) (outcome, error) {
+	return o.withItem(w, listID, itemID, func(ctx context.Context, held domain.Item) (outcome, error) {
 		key := slugify(name)
 		if _, err := o.statuses.Add(ctx, key, name, category); err != nil && !errors.Is(err, domain.ErrAlreadyExists) {
 			return outcome{}, err
 		}
-		_, err := o.items.Update(ctx, itemID, domain.ItemPatch{Status: &key})
+		_, err := o.items.Update(ctx, []domain.Item{held}, domain.ItemPatch{Status: &key})
 		return outcome{selectItem: itemID, toast: "Status “" + name + "” added"}, err
 	})
 }

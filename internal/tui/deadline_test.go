@@ -20,14 +20,14 @@ func (d deadlineItems) observe(ctx context.Context) {
 	d.left <- time.Until(deadline)
 }
 
-func (d deadlineItems) Toggle(ctx context.Context, id int64) (domain.Item, error) {
+func (d deadlineItems) Toggle(ctx context.Context, held domain.Item) (domain.ItemsWritten, error) {
 	d.observe(ctx)
-	return d.ItemService.Toggle(ctx, id)
+	return d.ItemService.Toggle(ctx, held)
 }
 
-func (d deadlineItems) Update(ctx context.Context, id int64, patch domain.ItemPatch) (domain.Item, error) {
+func (d deadlineItems) Update(ctx context.Context, held []domain.Item, patch domain.ItemPatch) (domain.ItemsWritten, error) {
 	d.observe(ctx)
-	return d.ItemService.Update(ctx, id, patch)
+	return d.ItemService.Update(ctx, held, patch)
 }
 
 func (d deadlineItems) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
@@ -59,7 +59,8 @@ func TestDeadlines_ASaveGetsTheLongestCheckTimeoutOnTopOfItsOwn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			be := threeLists()
 			items := deadlineItems{ItemService: itemAdapter{be}, left: make(chan time.Duration, 1)}
-			ops := &operations{ctx: context.Background(), items: items, statuses: statusAdapter{be}, checkLimit: checkLimit(tc.limit), log: discardLog(), inflight: &inflight{}, owner: unowned{}}
+			ws := heldWorkspace(be)
+			ops := &operations{ctx: context.Background(), items: items, statuses: statusAdapter{be}, held: workspaceItems{ws}, checkLimit: checkLimit(tc.limit), log: discardLog(), inflight: &inflight{}, owner: unowned{}}
 			loads := &loader{ctx: context.Background(), items: items, log: discardLog()}
 			go tc.start(ops, loads, be.lists[0].ID, be.items[0].ID)()
 			select {

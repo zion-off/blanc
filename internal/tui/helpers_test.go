@@ -277,7 +277,7 @@ func (a itemAdapter) find(id int64) (int, error) {
 
 // rank gives an item the rank of its place in its list, as a store does:
 // with the shared placement algorithm, spreading a tie it lands in. It
-// returns the siblings it respaced.
+// returns the siblings it respaced, stamped later than their stored record.
 func (a itemAdapter) rank(i int, at domain.Placement) []domain.Item {
 	it := a.items[i]
 	var siblings []rank.Ranked
@@ -294,7 +294,7 @@ func (a itemAdapter) rank(i int, at domain.Placement) []domain.Item {
 	var respaced []domain.Item
 	for _, rw := range plan.Rewrites {
 		j, _ := a.find(rw.ID)
-		a.items[j].Rank = rw.Rank
+		a.items[j].Rank, a.items[j].UpdatedAt = rw.Rank, a.now()
 		respaced = append(respaced, a.items[j])
 	}
 	return respaced
@@ -323,38 +323,48 @@ func (a itemAdapter) Add(_ context.Context, listID int64, at domain.Placement, d
 	return written, nil
 }
 
-func (a itemAdapter) Update(_ context.Context, id int64, patch domain.ItemPatch) (domain.Item, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.record(fmt.Sprintf("update-item %d", id)); err != nil {
-		return domain.Item{}, err
-	}
-	i, err := a.find(id)
+// write changes the stored record of a held item, as a store does: only
+// when the held record is the stored one, so a write from a stale copy
+// fails with a conflict.
+func (a itemAdapter) write(held domain.Item, change func(i int) (respaced []domain.Item, err error)) (domain.ItemsWritten, error) {
+	i, err := a.find(held.ID)
 	if err != nil {
-		return domain.Item{}, err
+		return domain.ItemsWritten{}, err
 	}
-	if err := a.items[i].Apply(patch, domain.UserAuthor, testTime); err != nil {
-		return domain.Item{}, err
+	if !held.UpdatedAt.Equal(a.items[i].UpdatedAt) {
+		return domain.ItemsWritten{}, domain.Conflict("item", fmt.Sprint(held.ID))
 	}
-	return a.items[i], nil
+	respaced, err := change(i)
+	if err != nil {
+		return domain.ItemsWritten{}, err
+	}
+	a.items[i].UpdatedAt = a.now()
+	return domain.ItemsWritten{Items: []domain.Item{a.items[i]}, Respaced: respaced}, nil
 }
 
-func (a itemAdapter) Toggle(_ context.Context, id int64) (domain.Item, error) {
+func (a itemAdapter) Update(_ context.Context, held []domain.Item, patch domain.ItemPatch) (domain.ItemsWritten, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.record(fmt.Sprintf("toggle %d", id)); err != nil {
-		return domain.Item{}, err
+	if err := a.record(fmt.Sprintf("update-item %d", held[0].ID)); err != nil {
+		return domain.ItemsWritten{}, err
 	}
-	i, err := a.find(id)
-	if err != nil {
-		return domain.Item{}, err
+	return a.write(held[0], func(i int) ([]domain.Item, error) { return nil, a.items[i].Apply(patch, domain.UserAuthor, testTime) })
+}
+
+func (a itemAdapter) Toggle(_ context.Context, held domain.Item) (domain.ItemsWritten, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("toggle %d", held.ID)); err != nil {
+		return domain.ItemsWritten{}, err
 	}
-	if a.category(a.items[i].Status) == domain.CategoryClosed {
-		a.items[i].Status = domain.StatusTodo
-	} else {
-		a.items[i].Status = domain.StatusDone
-	}
-	return a.items[i], nil
+	return a.write(held, func(i int) ([]domain.Item, error) {
+		if a.category(a.items[i].Status) == domain.CategoryClosed {
+			a.items[i].Status = domain.StatusTodo
+		} else {
+			a.items[i].Status = domain.StatusDone
+		}
+		return nil, nil
+	})
 }
 
 func (a itemAdapter) Move(_ context.Context, id int64, at domain.Placement) (domain.Item, error) {

@@ -20,8 +20,8 @@ type ListService interface {
 type ItemService interface {
 	ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error)
 	Add(ctx context.Context, listID int64, at domain.Placement, drafts []domain.ItemDraft) (domain.ItemsWritten, error)
-	Update(ctx context.Context, id int64, patch domain.ItemPatch) (domain.Item, error)
-	Toggle(ctx context.Context, id int64) (domain.Item, error)
+	Update(ctx context.Context, held []domain.Item, patch domain.ItemPatch) (domain.ItemsWritten, error)
+	Toggle(ctx context.Context, held domain.Item) (domain.ItemsWritten, error)
 	Move(ctx context.Context, id int64, at domain.Placement) (domain.Item, error)
 	MoveToList(ctx context.Context, id, listID int64, at domain.Placement) (domain.Item, error)
 	Delete(ctx context.Context, id int64) error
@@ -63,14 +63,12 @@ func (s itemsByID) Add(ctx context.Context, listID int64, at domain.Placement, d
 	return s.items.Add(ctx, listID, at, drafts)
 }
 
-func (s itemsByID) Update(ctx context.Context, id int64, patch domain.ItemPatch) (domain.Item, error) {
-	return s.with(ctx, id, func(it domain.Item) (domain.ItemsWritten, error) {
-		return s.items.Update(ctx, []domain.Item{it}, patch)
-	})
+func (s itemsByID) Update(ctx context.Context, held []domain.Item, patch domain.ItemPatch) (domain.ItemsWritten, error) {
+	return s.items.Update(ctx, held, patch)
 }
 
-func (s itemsByID) Toggle(ctx context.Context, id int64) (domain.Item, error) {
-	return s.with(ctx, id, func(it domain.Item) (domain.ItemsWritten, error) { return s.items.Toggle(ctx, it) })
+func (s itemsByID) Toggle(ctx context.Context, held domain.Item) (domain.ItemsWritten, error) {
+	return s.items.Toggle(ctx, held)
 }
 
 func (s itemsByID) Move(ctx context.Context, id int64, at domain.Placement) (domain.Item, error) {

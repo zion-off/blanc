@@ -33,14 +33,14 @@ func newGatedToggle(inner ItemService) *gatedToggle {
 	return &gatedToggle{ItemService: inner, reached: make(chan struct{}), release: make(chan struct{})}
 }
 
-func (g *gatedToggle) Toggle(ctx context.Context, id int64) (domain.Item, error) {
+func (g *gatedToggle) Toggle(ctx context.Context, held domain.Item) (domain.ItemsWritten, error) {
 	g.once.Do(func() { close(g.reached) })
 	if g.delay > 0 {
 		time.Sleep(g.delay)
 	} else {
 		<-g.release
 	}
-	it, err := g.ItemService.Toggle(ctx, id)
+	it, err := g.ItemService.Toggle(ctx, held)
 	g.mu.Lock()
 	g.ctxErr = ctx.Err()
 	g.mu.Unlock()
