@@ -40,6 +40,7 @@ type fakeBackend struct {
 	statuses []domain.Status
 	failWith error
 	calls    []string
+	changes  []domain.Change
 
 	assignees  fakeAssignees
 	actions    fakeActions
@@ -69,6 +70,39 @@ func (f *fakeBackend) record(call string) error {
 func (f *fakeBackend) now() time.Time {
 	f.ticks++
 	return testTime.Add(time.Duration(f.ticks) * time.Microsecond)
+}
+
+// report records the change a store would send for a write.
+func (f *fakeBackend) report(c domain.Change) {
+	f.changes = append(f.changes, c)
+}
+
+func (f *fakeBackend) reportItem(op domain.Op, it domain.Item, from int64) {
+	c := domain.Change{Entity: domain.EntityItem, Op: op, ListID: it.ListID, Ref: fmt.Sprint(it.ID)}
+	if op != domain.OpDeleted {
+		c.Item = &it
+	}
+	if from != it.ListID {
+		c.PreviousListID = from
+	}
+	f.report(c)
+}
+
+func (f *fakeBackend) reportList(op domain.Op, l domain.List) {
+	c := domain.Change{Entity: domain.EntityList, Op: op, ListID: l.ID, Ref: fmt.Sprint(l.ID)}
+	if op != domain.OpDeleted {
+		c.List = &l
+	}
+	f.report(c)
+}
+
+// takeChanges returns the changes reported since the last call.
+func (f *fakeBackend) takeChanges() []domain.Change {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := f.changes
+	f.changes = nil
+	return out
 }
 
 func (f *fakeBackend) seedList(name string, titles ...string) domain.List {
@@ -164,9 +198,11 @@ func (f *fakeBackend) Create(_ context.Context, name, assignee string) (domain.L
 	if err := f.record("create-list " + name); err != nil {
 		return domain.List{}, err
 	}
-	l := f.seedList(name)
-	f.lists[len(f.lists)-1].Assignee = assignee
-	return l, nil
+	f.seedList(name)
+	l := &f.lists[len(f.lists)-1]
+	l.Assignee, l.UpdatedAt = assignee, f.now()
+	f.reportList(domain.OpCreated, *l)
+	return *l, nil
 }
 
 type listAdapter struct{ *fakeBackend }
@@ -193,6 +229,7 @@ func (a listAdapter) Update(_ context.Context, held domain.List, patch domain.Li
 	if err := a.lists[i].Apply(patch, domain.UserAuthor, a.now()); err != nil {
 		return domain.List{}, err
 	}
+	a.reportList(domain.OpUpdated, a.lists[i])
 	return a.lists[i], nil
 }
 
@@ -207,6 +244,7 @@ func (a listAdapter) SetArchived(_ context.Context, held domain.List, archived b
 		return domain.List{}, err
 	}
 	a.lists[i].SetArchived(archived, domain.UserAuthor, a.now())
+	a.reportList(domain.OpUpdated, a.lists[i])
 	return a.lists[i], nil
 }
 
@@ -222,6 +260,7 @@ func (a listAdapter) Delete(_ context.Context, held domain.List) error {
 	}
 	a.lists = slices.Delete(a.lists, i, i+1)
 	a.items = slices.DeleteFunc(a.items, func(it domain.Item) bool { return it.ListID == held.ID })
+	a.reportList(domain.OpDeleted, held)
 	return nil
 }
 
@@ -295,6 +334,7 @@ func (a itemAdapter) rank(i int, at domain.Placement) []domain.Item {
 	for _, rw := range plan.Rewrites {
 		j, _ := a.find(rw.ID)
 		a.items[j].Rank, a.items[j].UpdatedAt = rw.Rank, a.now()
+		a.reportItem(domain.OpUpdated, a.items[j], a.items[j].ListID)
 		respaced = append(respaced, a.items[j])
 	}
 	return respaced
@@ -318,6 +358,7 @@ func (a itemAdapter) Add(_ context.Context, listID int64, at domain.Placement, d
 		written.Respaced = append(written.Respaced, a.rank(len(a.items)-1, at)...)
 		at = domain.PlaceAfter(item.ID)
 		stored := a.items[len(a.items)-1]
+		a.reportItem(domain.OpCreated, stored, listID)
 		written.Items = append(written.Items, stored)
 	}
 	return written, nil
@@ -334,11 +375,13 @@ func (a itemAdapter) write(held domain.Item, change func(i int) (respaced []doma
 	if !held.UpdatedAt.Equal(a.items[i].UpdatedAt) {
 		return domain.ItemsWritten{}, domain.Conflict("item", fmt.Sprint(held.ID))
 	}
+	from := a.items[i].ListID
 	respaced, err := change(i)
 	if err != nil {
 		return domain.ItemsWritten{}, err
 	}
 	a.items[i].UpdatedAt = a.now()
+	a.reportItem(domain.OpUpdated, a.items[i], from)
 	return domain.ItemsWritten{Items: []domain.Item{a.items[i]}, Respaced: respaced}, nil
 }
 
@@ -398,7 +441,9 @@ func (a itemAdapter) Delete(_ context.Context, held []domain.Item) error {
 	if err != nil {
 		return err
 	}
+	gone := a.items[i]
 	a.items = slices.Delete(a.items, i, i+1)
+	a.reportItem(domain.OpDeleted, gone, gone.ListID)
 	return nil
 }
 
@@ -427,6 +472,7 @@ func (a statusAdapter) Add(_ context.Context, key, name string, category domain.
 	}
 	s.Position = len(a.statuses)
 	a.statuses = append(a.statuses, s)
+	a.report(domain.Change{Entity: domain.EntityStatus, Op: domain.OpCreated, Ref: key, Status: &s})
 	return s, nil
 }
 
@@ -1169,6 +1215,16 @@ func heldWorkspace(be *fakeBackend) *workspace {
 		cd.receive(cd.reads.ask(), be.sorted(id))
 	}
 	return ws
+}
+
+// deliver sends the changes the backend reported since the last call, as
+// the store's feed would, and the reload any of them asks for.
+func (h *harness) deliver() {
+	h.t.Helper()
+	for _, c := range h.be.takeChanges() {
+		h.send(changeMsg{change: c})
+	}
+	h.send(reloadTickMsg{})
 }
 
 // heldItem returns the record the view holds for an item.
