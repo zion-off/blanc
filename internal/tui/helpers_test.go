@@ -460,6 +460,8 @@ func (a statusAdapter) All(context.Context) ([]domain.Status, error) {
 
 func (a statusAdapter) Refresh(ctx context.Context) ([]domain.Status, error) { return a.All(ctx) }
 
+func (a statusAdapter) Apply(domain.Change) {}
+
 func (a statusAdapter) Add(_ context.Context, key, name string, category domain.Category) (domain.Status, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()

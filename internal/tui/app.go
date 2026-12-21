@@ -71,7 +71,7 @@ func newModel(d appDeps) *model {
 	ops := &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, held: workspaceItems{m.ws}, checkLimit: d.services.CheckLimit, log: d.log, inflight: &inflight{}}
 	m.ctl = &controller{
 		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
-		ops: ops, inspector: inspector, activity: activity,
+		ops: ops, inspector: inspector, activity: activity, catalog: d.services.Statuses,
 		suggest: &suggester{menus: d.menus, assignees: d.services.Assignees, log: d.log},
 		actions: &actionRunner{runs: d.ctx, menus: d.menus, actions: d.services.Actions, log: d.log, inflight: ops.inflight},
 		size:    func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,

@@ -96,30 +96,3 @@ type filterTickMsg struct {
 }
 
 type dragScrollMsg struct{}
-
-func planFor(c domain.Change, shown func(int64) bool) reloadPlan {
-	if c.Op == domain.OpResync {
-		return reloadPlan{summaries: true, statuses: true, items: map[int64]bool{allShownLists: true}}
-	}
-	switch c.Entity {
-	case domain.EntityStatus:
-		return reloadPlan{statuses: true, items: map[int64]bool{allShownLists: true}}
-	case domain.EntityItem:
-		if lists := shownLists(shown, c.ListID, c.PreviousListID); len(lists) > 0 {
-			return plan(true, lists...)
-		}
-	}
-	return reloadPlan{summaries: true}
-}
-
-// shownLists keeps the ids of lists on screen; an item moved between lists
-// names both.
-func shownLists(shown func(int64) bool, ids ...int64) []int64 {
-	var lists []int64
-	for _, id := range ids {
-		if id != 0 && shown(id) {
-			lists = append(lists, id)
-		}
-	}
-	return lists
-}

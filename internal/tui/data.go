@@ -59,10 +59,6 @@ func (c *controller) reloadAll() tea.Cmd {
 	return c.reload(everything())
 }
 
-func (c *controller) onChange(change domain.Change) reloadPlan {
-	return planFor(change, c.ws.isShown)
-}
-
 func (c *controller) scope() domain.ChangeScope {
 	if c.ws.follow || !c.booted {
 		return domain.ChangeScope{AllLists: true}
