@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -122,6 +123,7 @@ type racer struct {
 	svc   *app.Services
 	other *app.Services
 	raw   app.Store
+	path  string
 	hooks *hooks
 	logs  *lockedBuffer
 }
@@ -150,6 +152,7 @@ func newRacer(t *testing.T, opts ...app.Option) *racer {
 		svc:   app.NewServices(hookedStore{open(), h}, clock, log, opts...),
 		other: app.NewServices(raw, clock, quiet),
 		raw:   raw,
+		path:  path,
 		hooks: h,
 		logs:  logs,
 	}
@@ -157,16 +160,13 @@ func newRacer(t *testing.T, opts ...app.Option) *racer {
 
 func (r *racer) setRank(t *testing.T, key string, items ...domain.Item) {
 	t.Helper()
-	ctx := context.Background()
+	db, err := sql.Open("sqlite", r.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
 	for _, it := range items {
-		found, err := r.raw.Items().Get(ctx, []int64{it.ID})
-		if err != nil {
-			t.Fatal(err)
-		}
-		stored := found[0]
-		next := stored
-		next.Place(stored.ListID, key, domain.UserAuthor, stored.UpdatedAt)
-		if err := r.raw.Items().Update(ctx, next, stored.UpdatedAt); err != nil {
+		if _, err := db.Exec("UPDATE items SET rank = ? WHERE id = ?", key, it.ID); err != nil {
 			t.Fatalf("set rank of item %d to %q: %v", it.ID, key, err)
 		}
 	}
