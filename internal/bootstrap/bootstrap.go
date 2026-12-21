@@ -126,9 +126,9 @@ func pluginEnv(cfg config.Config, bin string, log *slog.Logger) []string {
 
 type eventSinks []app.EventSink
 
-func (s eventSinks) Publish(ctx context.Context, event domain.Event) {
+func (s eventSinks) Publish(ctx context.Context, events ...domain.Event) {
 	for _, sink := range s {
-		sink.Publish(ctx, event)
+		sink.Publish(ctx, events...)
 	}
 }
 

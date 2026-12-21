@@ -22,10 +22,10 @@ type captured struct {
 	events []domain.Event
 }
 
-func (c *captured) Publish(_ context.Context, e domain.Event) {
+func (c *captured) Publish(_ context.Context, events ...domain.Event) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.events = append(c.events, e)
+	c.events = append(c.events, events...)
 }
 
 func (c *captured) names() []string {

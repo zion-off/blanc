@@ -41,7 +41,6 @@ func TestClassify(t *testing.T) {
 		{"an assigned item being deleted", protocol.Event{Name: "item.deleted", Item: item("claude:abc"), AssigneeID: "abc"}, []want{{notice.Deleted, "abc", "claude:abc"}}},
 		{"a move", protocol.Event{Name: "item.moved", Item: item("claude:abc"), Before: &protocol.Before{Item: item("claude:abc")}, Changed: []string{"rank"}, AssigneeID: "abc", BeforeAssigneeID: "abc"}, []want{{notice.Changed, "abc", "claude:abc"}}},
 		{"a list being archived", protocol.Event{Name: "list.archived", List: &protocol.Record{ID: 3, Name: "Work", Assignee: "claude:abc"}, Before: &protocol.Before{List: &protocol.Record{ID: 3, Name: "Work", Assignee: "claude:abc"}}, Changed: []string{"archived"}, AssigneeID: "abc", BeforeAssigneeID: "abc"}, []want{{notice.Changed, "abc", "claude:abc"}}},
-		{"the second event of a status change", protocol.Event{Name: "item.status_changed", Item: item("claude:abc"), Changed: []string{"status"}, AssigneeID: "abc", BeforeAssigneeID: "abc"}, nil},
 		{"a record nobody here owns", update("", "", "", "", "title"), nil},
 		{"an update that changes nothing", update("claude:abc", "claude:abc", "abc", "abc"), nil},
 		{"an event without a record", protocol.Event{Name: "status.created"}, nil},

@@ -131,10 +131,12 @@ func (s *Items) Add(ctx context.Context, listID int64, at domain.Placement, draf
 	if err != nil {
 		return domain.ItemsWritten{}, failed(ctx, s.log, "add items", s.explain(ctx, err, batch), "list_id", listID)
 	}
+	changes := make([][]domain.Event, len(written.Items))
 	for i, item := range written.Items {
 		s.log.With(metaAttrs(domain.MetaPatch{Set: drafts[i].Meta})...).InfoContext(ctx, "item added", "item_id", item.ID, "list_id", listID, "status", item.Status, "rank", item.Rank)
-		rec.publish(ctx, itemEvent(domain.EventItemCreated, item))
+		changes[i] = []domain.Event{itemEvent(domain.EventItemCreated, item)}
 	}
+	rec.publishBatch(ctx, changes)
 	return written, nil
 }
 
@@ -227,10 +229,12 @@ func (s *Items) modify(ctx context.Context, op string, held []domain.Item, chang
 	if err != nil {
 		return domain.ItemsWritten{}, failed(ctx, s.log, op, err, "item_ids", ids)
 	}
+	changes := make([][]domain.Event, len(written.Items))
 	for i, after := range written.Items {
 		s.log.With(attrs...).With(creatorAttrs(before[i], after)...).InfoContext(ctx, "item updated", "item_id", after.ID, "list_id", after.ListID, "status_from", before[i].Status, "status_to", after.Status)
-		rec.publish(ctx, updateEvents(before[i], after)...)
+		changes[i] = updateEvents(before[i], after)
 	}
+	rec.publishBatch(ctx, changes)
 	return written, nil
 }
 
@@ -347,7 +351,7 @@ func (s *Items) Delete(ctx context.Context, held []domain.Item) error {
 	}
 	for _, it := range held {
 		s.log.InfoContext(ctx, "item deleted", "item_id", it.ID, "list_id", it.ListID)
-		rec.publish(ctx, itemEvent(domain.EventItemDeleted, it))
 	}
+	rec.publishBatch(ctx, eventsOf(batch))
 	return nil
 }

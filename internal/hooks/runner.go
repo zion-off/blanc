@@ -38,7 +38,14 @@ func NewRunner(specs []Spec, exec Executor, log *slog.Logger, opts ...Option) *R
 	return r
 }
 
-func (r *Runner) Publish(ctx context.Context, event domain.Event) {
+// Publish runs the hooks that match each event of a change.
+func (r *Runner) Publish(ctx context.Context, events ...domain.Event) {
+	for _, event := range events {
+		r.publish(ctx, event)
+	}
+}
+
+func (r *Runner) publish(ctx context.Context, event domain.Event) {
 	var matched []Spec
 	for _, spec := range r.specs {
 		if spec.Matches(event) {

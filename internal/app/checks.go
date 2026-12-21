@@ -125,42 +125,56 @@ type pendingChange struct {
 	status string
 }
 
+func eventsOf(batch []pendingChange) [][]domain.Event {
+	changes := make([][]domain.Event, len(batch))
+	for i, change := range batch {
+		changes[i] = change.events
+	}
+	return changes
+}
+
 // check asks the checker about one change, with the events it will publish.
 func (c *recording) check(ctx context.Context, events ...domain.Event) error {
-	failures, err := c.verdict(ctx, events)
-	if err != nil {
-		return err
+	_, err := c.checkAll(ctx, [][]domain.Event{events})
+	return err
+}
+
+// checkBatch asks the checker about every change of a batch. When a change
+// is refused, the batch fails as the entry of the lowest refused change, so
+// nothing of it may be written.
+func (c *recording) checkBatch(ctx context.Context, batch []pendingChange) error {
+	if i, err := c.checkAll(ctx, eventsOf(batch)); err != nil {
+		return domain.InEntry(i, batch[i].id, err)
 	}
-	c.failures = failures
 	return nil
 }
 
-// checkBatch asks the checker about every change of a batch, several at a
-// time. The first refusal stops the checks still running or waiting, and
-// the batch fails as the entry of the lowest refused change, so nothing of
-// it may be written.
-func (c *recording) checkBatch(ctx context.Context, batch []pendingChange) error {
-	failures := make([][]FailedCheck, len(batch))
-	errs := make([]error, len(batch))
+// checkAll asks the checker about every change, each with the events it
+// will publish, several at a time. The first refusal stops the checks still
+// running or waiting. It returns the lowest index of a change whose check
+// failed, with why.
+func (c *recording) checkAll(ctx context.Context, changes [][]domain.Event) (int, error) {
+	failures := make([][]FailedCheck, len(changes))
+	errs := make([]error, len(changes))
 	group, checking := errgroup.WithContext(ctx)
 	group.SetLimit(maxConcurrentChecks)
-	for i, change := range batch {
+	for i, events := range changes {
 		group.Go(func() error {
 			if checking.Err() != nil {
 				return nil
 			}
-			failures[i], errs[i] = c.verdict(checking, change.events)
+			failures[i], errs[i] = c.verdict(checking, events)
 			return errs[i]
 		})
 	}
 	_ = group.Wait()
 	for i, err := range errs {
 		if err != nil && !stoppedByAnotherCheck(ctx, err) {
-			return domain.InEntry(i, batch[i].id, err)
+			return i, err
 		}
 	}
 	c.failures = slices.Concat(failures...)
-	return nil
+	return 0, nil
 }
 
 // stoppedByAnotherCheck reports whether a check failed only because another
@@ -189,9 +203,21 @@ func (c *recording) verdict(ctx context.Context, events []domain.Event) ([]Faile
 	return verdict.Failures, nil
 }
 
+// publish publishes the events of one change and reports the checks that
+// failed.
 func (c *recording) publish(ctx context.Context, events ...domain.Event) {
-	for _, e := range events {
-		c.rec.sink.Publish(ctx, c.rec.stamp(e))
+	c.publishBatch(ctx, [][]domain.Event{events})
+}
+
+// publishBatch publishes the events of every change of a batch, one change
+// at a time, and reports the checks that failed.
+func (c *recording) publishBatch(ctx context.Context, changes [][]domain.Event) {
+	for _, events := range changes {
+		stamped := make([]domain.Event, len(events))
+		for i, e := range events {
+			stamped[i] = c.rec.stamp(e)
+		}
+		c.rec.sink.Publish(ctx, stamped...)
 	}
 	for _, f := range c.failures {
 		reportFailedCheck(ctx, f)

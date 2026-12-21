@@ -30,9 +30,6 @@ type Notice struct {
 }
 
 func Classify(e protocol.Event) []Notice {
-	if e.Name == "item.status_changed" {
-		return nil
-	}
 	kind, record, previous := subject(e)
 	if record == nil {
 		return nil

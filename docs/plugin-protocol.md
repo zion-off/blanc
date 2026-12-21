@@ -108,7 +108,7 @@ The payload has the keys of a [hook](/hooks) payload, plus:
 - `changed` lists the fields that differ: `title`, `notes`, `status`, `assignee`, `list_id`, `rank`, `created_by`, `name`, `archived`, `meta`. The plugin does not compare the records itself.
 - `assignee_id` and `before_assignee_id` are the ids the plugin owns on the new and old record, or empty. Assigning to the plugin is `before_assignee_id == ""` with `assignee_id != ""`. Reassigning away from it is the reverse. Both are empty in an event the plugin receives only because it subscribed.
 - There is no separate event for assigning. It is an `item.updated` or `list.updated` with `assignee` in `changed`.
-- A status change sends `item.updated` and then `item.status_changed`, both with `status` in `changed`. A plugin should act on one of them.
+- A status change publishes `item.updated` and then `item.status_changed`, both with `status` in `changed`. A plugin receives only one of them: the first one it subscribed to, or `item.updated` when it gets the change because it owns the record. blanc starts a plugin at most once for a change.
 
 blanc sends an event to the plugin that owns the assignee on the new record and to the one that owns it on the old record. It also sends an event whose name the plugin has subscribed to, whoever owns the record. Only the assignee of the record itself counts: a change to an item is not sent to the owner of the item's list. A plugin already receives the events of a list it owns. To follow the items in that list, it subscribes to the item events it needs, such as `item.created`, and ignores those whose `list_id` is not one of its lists. It can also read the items with the `blanc` command. Anything that wants every event, such as a notifier, is a [hook](/hooks).
 
@@ -134,7 +134,9 @@ The input has the keys of the event payload, built from the change as it would b
 - A new item or list has `id` `0`.
 - `rank` is empty for `item.created` and `item.moved`, because blanc checks those changes before the store picks the rank. For a move, `before` keeps the old rank. The new rank is not known when the check runs.
 - `assignee_id`, `before_assignee_id`, `before` and `changed` mean the same as in an event, and a status event carries `status`.
-- A change is checked once, even when it publishes two events. A status change publishes `item.updated` and `item.status_changed`, so a plugin that lists either name is asked once, and `event` is `item.updated`. A change that publishes no event, such as moving an item to the place it already has, is not checked.
+- A change is checked once, even when it publishes two events. A status change publishes `item.updated` and `item.status_changed`, so a plugin that lists either name is asked once, and `event` is `item.updated`. A change that publishes no event, such as archiving a list that is already archived, is not checked.
+- A command that changes several items at once, such as `blanc item done 3 4 5`, checks each item's change on its own. If a plugin refuses one of them, blanc saves none of them and names the item that was refused.
+- blanc checks a change before the store sees it. A change the store then rejects, such as a list name that is already taken, has been checked but is not saved.
 
 No output, or `{}`, accepts the change. `{"refuse":"Session abc has ended"}` refuses it: blanc saves nothing and shows the reason as `claude refused: Session abc has ended`. The reason is one line of text, and a `refuse` that is empty or longer than one line is invalid output. If the call fails, times out or prints invalid output, blanc logs a warning and saves the change, so a broken plugin cannot block edits. blanc tells the user that the change was saved without that plugin's check.
 

@@ -7,13 +7,16 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
+// EventSink receives what each saved change published. One call carries
+// the events of one change: two for a status change (item.updated, then
+// item.status_changed), one for any other.
 type EventSink interface {
-	Publish(ctx context.Context, event domain.Event)
+	Publish(ctx context.Context, events ...domain.Event)
 }
 
 type discardSink struct{}
 
-func (discardSink) Publish(context.Context, domain.Event) {}
+func (discardSink) Publish(context.Context, ...domain.Event) {}
 
 type Option func(*options)
 

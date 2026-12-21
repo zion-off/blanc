@@ -477,3 +477,41 @@ func TestRouter_AnUpgradedPluginIsDescribedAgainBeforeRouting(t *testing.T) {
 		t.Errorf("calls = %q", verbs)
 	}
 }
+
+func statusChange(author, assignee string) []domain.Event {
+	before := domain.Item{ID: 12, ListID: 1, Title: "Write the report", Status: "todo", Assignee: assignee, Rank: "a0"}
+	after := before
+	after.Status = "done"
+	updated := domain.Event{Name: domain.EventItemUpdated, At: time.Now(), Author: by(author), Item: &after, PreviousItem: &before, PreviousStatus: "todo"}
+	changed := updated
+	changed.Name = domain.EventItemStatusChanged
+	return []domain.Event{updated, changed}
+}
+
+func TestRouter_APluginIsStartedOncePerChange(t *testing.T) {
+	rec := &eventRecorder{describe: map[string]string{
+		"status":  `{"subscribe":["item.status_changed"]}`,
+		"updates": `{"subscribe":["item.updated","item.status_changed"]}`,
+	}}
+	r, _ := rec.router(t, nil, Spec{Name: "claude"}, Spec{Name: "status"}, Spec{Name: "updates"}, Spec{Name: "quiet"})
+	r.Publish(context.Background(), statusChange("user", "claude:abc")...)
+	r.Close()
+	var lines []string
+	for _, e := range rec.got() {
+		lines = append(lines, e.plugin+" "+e.payload["event"].(string))
+	}
+	want := "claude item.updated|status item.status_changed|updates item.updated"
+	if got := strings.Join(lines, "|"); !sameSet(got, want) {
+		t.Errorf("delivered %q, want %q", got, want)
+	}
+}
+
+func TestRouter_AChangeAPluginMadeItselfIsNotSentToIt(t *testing.T) {
+	rec := &eventRecorder{describe: map[string]string{"claude": `{"subscribe":["item.status_changed"]}`}}
+	r, _ := rec.router(t, nil, Spec{Name: "claude"})
+	r.Publish(context.Background(), statusChange("plugin:claude", "claude:abc")...)
+	r.Close()
+	if len(rec.got()) != 0 {
+		t.Errorf("delivered to %q", rec.plugins())
+	}
+}

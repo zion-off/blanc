@@ -271,3 +271,28 @@ func TestShellExecutor_TimeoutKillsTheWholeProcessGroup(t *testing.T) {
 		t.Errorf("hook with a 100ms timeout held Close for %v", elapsed)
 	}
 }
+
+func TestRunner_EveryEventOfAChangeRunsItsHooks(t *testing.T) {
+	rec := &recorder{}
+	runner := hooks.NewRunner([]hooks.Spec{{Event: "*", Run: "audit"}}, rec, discard)
+	updated := doneItem()
+	updated.Name = domain.EventItemUpdated
+
+	runner.Publish(context.Background(), updated, doneItem())
+	runner.Close()
+
+	var events []string
+	for _, call := range rec.calls {
+		var payload struct {
+			Event string `json:"event"`
+		}
+		if err := json.Unmarshal(call.stdin, &payload); err != nil {
+			t.Fatal(err)
+		}
+		events = append(events, payload.Event)
+	}
+	slices.Sort(events)
+	if want := []string{domain.EventItemStatusChanged, domain.EventItemUpdated}; !slices.Equal(events, want) {
+		t.Errorf("hooks ran for %v, want %v", events, want)
+	}
+}
