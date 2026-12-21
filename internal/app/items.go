@@ -176,19 +176,17 @@ func (s *Items) write(ctx context.Context, update domain.ItemUpdate) (domain.Ite
 	return written.Items[0], nil
 }
 
-func (s *Items) Update(ctx context.Context, id int64, patch domain.ItemPatch) (domain.Item, error) {
-	if patch.Status != nil {
-		if _, err := s.statuses.Get(ctx, *patch.Status); err != nil {
-			return domain.Item{}, failed(ctx, s.log, "update item", err, "item_id", id)
-		}
-	}
-	return s.modify(ctx, "update item", id, func(it *domain.Item) error {
+// Update applies a patch to every item the caller holds, in one write.
+// Holding no items writes nothing.
+func (s *Items) Update(ctx context.Context, held []domain.Item, patch domain.ItemPatch) (domain.ItemsWritten, error) {
+	return s.modify(ctx, "update items", held, func(it *domain.Item) error {
 		return it.Apply(patch, s.rec.Author(), s.rec.Now())
 	}, metaAttrs(patch.Meta)...)
 }
 
-func (s *Items) Toggle(ctx context.Context, id int64) (domain.Item, error) {
-	return s.modify(ctx, "toggle item", id, func(it *domain.Item) error {
+// Toggle marks the item done, or todo if its status is closed.
+func (s *Items) Toggle(ctx context.Context, held domain.Item) (domain.ItemsWritten, error) {
+	return s.modify(ctx, "toggle item", []domain.Item{held}, func(it *domain.Item) error {
 		current, err := s.statuses.Get(ctx, it.Status)
 		if err != nil {
 			return err
@@ -201,37 +199,67 @@ func (s *Items) Toggle(ctx context.Context, id int64) (domain.Item, error) {
 	})
 }
 
-func (s *Items) modify(ctx context.Context, op string, id int64, change func(*domain.Item) error, attrs ...any) (domain.Item, error) {
-	rec := s.rec.begin()
-	var before, after domain.Item
-	err := retryOnConflict(ctx, s.log, op, struct{}{}, noReread, func(struct{}) error {
-		current, err := s.readOne(ctx, id)
-		if err != nil {
-			return err
-		}
-		next := current
-		if err := change(&next); err != nil {
-			return err
-		}
-		if err := rec.check(ctx, updateEvents(current, next)...); err != nil {
-			return err
-		}
-		stored, err := s.write(ctx, domain.ItemUpdate{Item: next, ReadAt: current.UpdatedAt})
-		if err != nil {
-			return err
-		}
-		if err := s.confirmCreator(ctx, stored, next); err != nil {
-			return err
-		}
-		before, after = current, stored
-		return nil
-	}, "item_id", id)
-	if err != nil {
-		return domain.Item{}, failed(ctx, s.log, op, err, "item_id", id)
+func (s *Items) modify(ctx context.Context, op string, held []domain.Item, change func(*domain.Item) error, attrs ...any) (domain.ItemsWritten, error) {
+	if len(held) == 0 {
+		return domain.ItemsWritten{}, nil
 	}
-	s.log.With(attrs...).With(creatorAttrs(before, after)...).InfoContext(ctx, "item updated", "item_id", after.ID, "list_id", after.ListID, "status_from", before.Status, "status_to", after.Status)
-	rec.publish(ctx, updateEvents(before, after)...)
-	return after, nil
+	ids := idsOf(held)
+	rec := s.rec.begin()
+	var before []domain.Item
+	var written domain.ItemsWritten
+	reread := func() ([]domain.Item, error) { return s.read(ctx, ids) }
+	err := retryOnConflict(ctx, s.log, op, held, reread, func(current []domain.Item) error {
+		next := make([]domain.Item, len(current))
+		updates := make([]domain.ItemUpdate, len(current))
+		batch := make([]pendingChange, len(current))
+		for i, it := range current {
+			next[i] = it
+			if err := change(&next[i]); err != nil {
+				return domain.InEntry(i, it.ID, err)
+			}
+			updates[i] = domain.ItemUpdate{Item: next[i], ReadAt: it.UpdatedAt}
+			batch[i] = pendingChange{id: it.ID, events: updateEvents(it, next[i]), status: givenStatus(it, next[i])}
+		}
+		if err := rec.checkBatch(ctx, batch); err != nil {
+			return err
+		}
+		stored, err := s.items.Update(ctx, updates)
+		if err != nil {
+			return s.explain(ctx, err, batch)
+		}
+		for i := range stored.Items {
+			if err := s.confirmCreator(ctx, stored.Items[i], next[i]); err != nil {
+				return domain.InEntry(i, next[i].ID, err)
+			}
+		}
+		before, written = current, stored
+		return nil
+	}, "item_ids", ids)
+	if err != nil {
+		return domain.ItemsWritten{}, failed(ctx, s.log, op, err, "item_ids", ids)
+	}
+	for i, after := range written.Items {
+		s.log.With(attrs...).With(creatorAttrs(before[i], after)...).InfoContext(ctx, "item updated", "item_id", after.ID, "list_id", after.ListID, "status_from", before[i].Status, "status_to", after.Status)
+		rec.publish(ctx, updateEvents(before[i], after)...)
+	}
+	return written, nil
+}
+
+func idsOf(items []domain.Item) []int64 {
+	ids := make([]int64, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+	}
+	return ids
+}
+
+// givenStatus is the status a change gives an item, or "" when the item
+// keeps its status.
+func givenStatus(before, after domain.Item) string {
+	if after.Status == before.Status {
+		return ""
+	}
+	return after.Status
 }
 
 func (s *Items) confirmCreator(ctx context.Context, stored, want domain.Item) error {

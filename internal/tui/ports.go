@@ -64,11 +64,13 @@ func (s itemsByID) Add(ctx context.Context, listID int64, draft domain.ItemDraft
 }
 
 func (s itemsByID) Update(ctx context.Context, id int64, patch domain.ItemPatch) (domain.Item, error) {
-	return s.items.Update(ctx, id, patch)
+	return s.with(ctx, id, func(it domain.Item) (domain.ItemsWritten, error) {
+		return s.items.Update(ctx, []domain.Item{it}, patch)
+	})
 }
 
 func (s itemsByID) Toggle(ctx context.Context, id int64) (domain.Item, error) {
-	return s.items.Toggle(ctx, id)
+	return s.with(ctx, id, func(it domain.Item) (domain.ItemsWritten, error) { return s.items.Toggle(ctx, it) })
 }
 
 func (s itemsByID) Move(ctx context.Context, id int64, at domain.Placement) (domain.Item, error) {
@@ -81,6 +83,14 @@ func (s itemsByID) MoveToList(ctx context.Context, id, listID int64, at domain.P
 
 func (s itemsByID) Delete(ctx context.Context, id int64) error {
 	return s.items.Delete(ctx, id)
+}
+
+func (s itemsByID) with(ctx context.Context, id int64, write func(domain.Item) (domain.ItemsWritten, error)) (domain.Item, error) {
+	it, err := s.items.Get(ctx, id)
+	if err != nil {
+		return domain.Item{}, err
+	}
+	return first(write(it))
 }
 
 func first(written domain.ItemsWritten, err error) (domain.Item, error) {

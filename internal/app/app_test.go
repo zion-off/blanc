@@ -42,6 +42,29 @@ func titles(t *testing.T, svc *app.Services, listID int64) []string {
 	return out
 }
 
+// addOne adds one item and returns it as stored.
+func addOne(ctx context.Context, svc *app.Services, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {
+	return first(svc.Items.Add(ctx, listID, at, []domain.ItemDraft{draft}))
+}
+
+// current reads the item with the id as it is stored now.
+func current(t *testing.T, svc *app.Services, id int64) domain.Item {
+	t.Helper()
+	it, err := svc.Items.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return it
+}
+
+// first returns the first item a write stored.
+func first(written domain.ItemsWritten, err error) (domain.Item, error) {
+	if err != nil {
+		return domain.Item{}, err
+	}
+	return written.Items[0], nil
+}
+
 func equal(a, b []string) bool {
 	if len(a) != len(b) {
 		return false
@@ -52,19 +75,6 @@ func equal(a, b []string) bool {
 		}
 	}
 	return true
-}
-
-// addOne adds one item and returns it as stored.
-func addOne(ctx context.Context, svc *app.Services, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {
-	return first(svc.Items.Add(ctx, listID, at, []domain.ItemDraft{draft}))
-}
-
-// first returns the first item a write stored.
-func first(written domain.ItemsWritten, err error) (domain.Item, error) {
-	if err != nil {
-		return domain.Item{}, err
-	}
-	return written.Items[0], nil
 }
 
 func addItems(t *testing.T, svc *app.Services, listID int64, names ...string) []domain.Item {
@@ -259,7 +269,7 @@ func TestItems_StatusRules(t *testing.T) {
 	}
 	it := addItems(t, svc, list.ID, "task")[0]
 	review := "in-review"
-	if got, err := svc.Items.Update(ctx, it.ID, domain.ItemPatch{Status: &review}); err != nil || got.Status != review {
+	if got, err := first(svc.Items.Update(ctx, []domain.Item{it}, domain.ItemPatch{Status: &review})); err != nil || got.Status != review {
 		t.Fatalf("custom status update = %+v, %v", got, err)
 	}
 	if err := svc.Statuses.Remove(ctx, "in-review"); !errors.Is(err, domain.ErrInUse) {
@@ -273,11 +283,11 @@ func TestItems_ToggleUsesStatusCategory(t *testing.T) {
 	list, _ := svc.Lists.Create(ctx, "Work", "")
 	it := addItems(t, svc, list.ID, "task")[0]
 
-	got, err := svc.Items.Toggle(ctx, it.ID)
+	got, err := first(svc.Items.Toggle(ctx, it))
 	if err != nil || got.Status != domain.StatusDone {
 		t.Fatalf("first toggle = %+v, %v", got, err)
 	}
-	got, _ = svc.Items.Toggle(ctx, it.ID)
+	got, _ = first(svc.Items.Toggle(ctx, it))
 	if got.Status != domain.StatusTodo {
 		t.Errorf("second toggle status = %q, want todo", got.Status)
 	}
@@ -286,8 +296,8 @@ func TestItems_ToggleUsesStatusCategory(t *testing.T) {
 		t.Fatal(err)
 	}
 	shipped := "shipped"
-	svc.Items.Update(ctx, it.ID, domain.ItemPatch{Status: &shipped})
-	got, _ = svc.Items.Toggle(ctx, it.ID)
+	first(svc.Items.Update(ctx, []domain.Item{it}, domain.ItemPatch{Status: &shipped}))
+	got, _ = first(svc.Items.Toggle(ctx, it))
 	if got.Status != domain.StatusTodo {
 		t.Errorf("toggling a custom closed status gave %q, want todo", got.Status)
 	}

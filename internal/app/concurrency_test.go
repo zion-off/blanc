@@ -38,6 +38,7 @@ func (b *lockedBuffer) String() string {
 type hooks struct {
 	mu          sync.Mutex
 	itemRead    func(id int64)
+	itemWriting func(id int64)
 	listWriting func(id int64)
 	itemWrite   func(item domain.Item) error
 	itemWritten func(item domain.Item)
@@ -72,6 +73,9 @@ func (r hookedItems) Get(ctx context.Context, ids []int64) ([]domain.Item, error
 }
 
 func (r hookedItems) Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error) {
+	for _, u := range updates {
+		r.h.fire(func(h *hooks) func(int64) { return h.itemWriting }, u.Item.ID)
+	}
 	r.h.mu.Lock()
 	write, written := r.h.itemWrite, r.h.itemWritten
 	r.h.mu.Unlock()
@@ -123,7 +127,7 @@ type racer struct {
 
 // newRacer opens two stores on one database, as two blanc processes would.
 // svc runs on the first through hooks that let a test make other write
-// between svc's read and its write.
+// after svc read a record and before svc writes it.
 func newRacer(t *testing.T, opts ...app.Option) *racer {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "blanc.db")
@@ -165,8 +169,8 @@ func TestItems_MoveKeepsConcurrentRename(t *testing.T) {
 	it := addItems(t, r.svc, list.ID, "one", "two", "three")
 	renamed := "renamed"
 	r.hooks.set(func(h *hooks) {
-		h.itemRead = once(func() {
-			if _, err := r.other.Items.Update(ctx, it[2].ID, domain.ItemPatch{Title: &renamed}); err != nil {
+		h.itemWriting = once(func() {
+			if _, err := first(r.other.Items.Update(ctx, []domain.Item{it[2]}, domain.ItemPatch{Title: &renamed})); err != nil {
 				t.Error(err)
 			}
 		})
@@ -193,13 +197,13 @@ func TestItems_UpdateKeepsConcurrentListMove(t *testing.T) {
 	it := addItems(t, r.svc, from.ID, "task")[0]
 	title := "retitled"
 	r.hooks.set(func(h *hooks) {
-		h.itemRead = once(func() {
+		h.itemWriting = once(func() {
 			if _, err := r.other.Items.MoveToList(ctx, it.ID, to.ID, domain.PlaceBottom()); err != nil {
 				t.Error(err)
 			}
 		})
 	})
-	if _, err := r.svc.Items.Update(ctx, it.ID, domain.ItemPatch{Title: &title}); err != nil {
+	if _, err := first(r.svc.Items.Update(ctx, []domain.Item{it}, domain.ItemPatch{Title: &title})); err != nil {
 		t.Fatal(err)
 	}
 	got, err := r.other.Items.Get(ctx, it.ID)
@@ -221,13 +225,13 @@ func TestItems_UpdateKeepsConcurrentToggle(t *testing.T) {
 	it := addItems(t, r.svc, list.ID, "task")[0]
 	title := "retitled"
 	r.hooks.set(func(h *hooks) {
-		h.itemRead = once(func() {
-			if _, err := r.other.Items.Toggle(ctx, it.ID); err != nil {
+		h.itemWriting = once(func() {
+			if _, err := first(r.other.Items.Toggle(ctx, it)); err != nil {
 				t.Error(err)
 			}
 		})
 	})
-	if _, err := r.svc.Items.Update(ctx, it.ID, domain.ItemPatch{Title: &title}); err != nil {
+	if _, err := first(r.svc.Items.Update(ctx, []domain.Item{it}, domain.ItemPatch{Title: &title})); err != nil {
 		t.Fatal(err)
 	}
 	got, err := r.other.Items.Get(ctx, it.ID)
@@ -248,13 +252,13 @@ func TestItems_ConcurrentTogglesBothCount(t *testing.T) {
 	}
 	it := addItems(t, r.svc, list.ID, "task")[0]
 	r.hooks.set(func(h *hooks) {
-		h.itemRead = once(func() {
-			if _, err := r.other.Items.Toggle(ctx, it.ID); err != nil {
+		h.itemWriting = once(func() {
+			if _, err := first(r.other.Items.Toggle(ctx, it)); err != nil {
 				t.Error(err)
 			}
 		})
 	})
-	toggled, err := r.svc.Items.Toggle(ctx, it.ID)
+	toggled, err := first(r.svc.Items.Toggle(ctx, it))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,15 +307,15 @@ func TestItems_UpdateKeepsMetadataKeysSetByAConcurrentWriter(t *testing.T) {
 	}
 	it := addItems(t, r.svc, list.ID, "task")[0]
 	r.hooks.set(func(h *hooks) {
-		h.itemRead = once(func() {
+		h.itemWriting = once(func() {
 			patch := domain.ItemPatch{Meta: domain.MetaPatch{Set: domain.Meta{"ci": "green"}}}
-			if _, err := r.other.Items.Update(ctx, it.ID, patch); err != nil {
+			if _, err := first(r.other.Items.Update(ctx, []domain.Item{it}, patch)); err != nil {
 				t.Error(err)
 			}
 		})
 	})
 	patch := domain.ItemPatch{Meta: domain.MetaPatch{Set: domain.Meta{"pr": "12"}}}
-	if _, err := r.svc.Items.Update(ctx, it.ID, patch); err != nil {
+	if _, err := first(r.svc.Items.Update(ctx, []domain.Item{it}, patch)); err != nil {
 		t.Fatal(err)
 	}
 	got, err := r.other.Items.Get(ctx, it.ID)
@@ -386,25 +390,25 @@ func TestItems_ConflictSurfacesAfterOneRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	it := addItems(t, r.svc, list.ID, "task")[0]
-	reads := 0
+	writes := 0
 	r.hooks.set(func(h *hooks) {
-		h.itemRead = func(int64) {
-			reads++
-			if _, err := r.other.Items.Toggle(ctx, it.ID); err != nil {
+		h.itemWriting = func(int64) {
+			writes++
+			if _, err := first(r.other.Items.Toggle(ctx, it)); err != nil {
 				t.Error(err)
 			}
 		}
 	})
 	title := "retitled"
-	if _, err := r.svc.Items.Update(ctx, it.ID, domain.ItemPatch{Title: &title}); !errors.Is(err, domain.ErrConflict) {
+	if _, err := first(r.svc.Items.Update(ctx, []domain.Item{it}, domain.ItemPatch{Title: &title})); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("got %v, want ErrConflict", err)
 	}
-	if reads != 2 {
-		t.Errorf("item read %d times, want 2 (one retry)", reads)
+	if writes != 2 {
+		t.Errorf("item written %d times, want 2 (one retry)", writes)
 	}
 	logs := r.logs.String()
-	if !strings.Contains(logs, `level=DEBUG msg="update item raced a concurrent change; retrying"`) ||
-		!strings.Contains(logs, `level=WARN msg="update item failed"`) {
+	if !strings.Contains(logs, `level=DEBUG msg="update items raced a concurrent change; retrying"`) ||
+		!strings.Contains(logs, `level=WARN msg="update items failed"`) {
 		t.Errorf("want a debug retry line and a warning for the surfaced conflict, got:\n%s", logs)
 	}
 	if got, err := r.other.Items.Get(ctx, it.ID); err != nil || got.Title != "task" {
@@ -450,7 +454,7 @@ func TestItems_MoveOfDeletedItemIsNotFound(t *testing.T) {
 	}
 	it := addItems(t, r.svc, list.ID, "one", "two")
 	r.hooks.set(func(h *hooks) {
-		h.itemRead = once(func() {
+		h.itemWriting = once(func() {
 			if err := r.other.Items.Delete(ctx, it[1].ID); err != nil {
 				t.Error(err)
 			}

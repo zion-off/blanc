@@ -130,7 +130,7 @@ func TestLive_TwoTerminalsOnDifferentViewsStayInSyncWithARealStore(t *testing.T)
 	all.pumpUntil(func() bool { return containsText(all.m, "added by the CLI") })
 	only.pumpUntil(func() bool { return containsText(only.m, "added by the CLI") })
 
-	if _, err := cli.Services.Items.Toggle(ctx, added.ID); err != nil {
+	if _, err := cli.Services.Items.Toggle(ctx, added); err != nil {
 		t.Fatal(err)
 	}
 	all.pumpUntil(func() bool { return containsText(all.m, "Work 1/2") })

@@ -50,7 +50,7 @@ func TestSession_HooksRunAndCloseWaitsForThem(t *testing.T) {
 	ctx := context.Background()
 	list, _ := session.Services.Lists.Create(ctx, "Work", "")
 	written, _ := session.Services.Items.Add(ctx, list.ID, domain.PlaceBottom(), []domain.ItemDraft{{Title: "finish it"}})
-	if _, err := session.Services.Items.Toggle(ctx, written.Items[0].ID); err != nil {
+	if _, err := session.Services.Items.Toggle(ctx, written.Items[0]); err != nil {
 		t.Fatal(err)
 	}
 	if err := session.Close(); err != nil {

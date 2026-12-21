@@ -746,7 +746,7 @@ func TestPicker_ShowsSavingDimAfterThePickedLabel(t *testing.T) {
 func (h checkedHarness) openAssigneeMenuWithAlex(key string) {
 	h.t.Helper()
 	alex := "alex"
-	if _, err := h.svc.Items.Update(context.Background(), h.item("h1").ID, domain.ItemPatch{Assignee: &alex}); err != nil {
+	if _, err := h.svc.Items.Update(context.Background(), []domain.Item{h.item("h1")}, domain.ItemPatch{Assignee: &alex}); err != nil {
 		h.t.Fatal(err)
 	}
 	h.pressAsync(key)

@@ -34,7 +34,10 @@ func TestLogs_NameTheAuthorOfEveryChange(t *testing.T) {
 	}
 	title := "b"
 	steps := []func() error{
-		func() error { _, err := svc.Items.Update(ctx, item.ID, domain.ItemPatch{Title: &title}); return err },
+		func() error {
+			_, err := first(svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Title: &title}))
+			return err
+		},
 		func() error { _, err := svc.Items.Move(ctx, item.ID, domain.PlaceTop()); return err },
 		func() error { _, err := svc.Lists.Update(ctx, list, domain.ListPatch{Name: &title}); return err },
 		func() error { _, err := svc.Lists.SetArchived(ctx, list, true); return err },
@@ -74,7 +77,7 @@ func TestLogs_NameTheMetadataKeysOfAnUpdateButNeverTheValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	patch := domain.ItemPatch{Meta: domain.MetaPatch{Set: domain.Meta{"pr": "12", "ci": "green"}, Unset: []string{"link"}}}
-	if _, err := svc.Items.Update(ctx, item.ID, patch); err != nil {
+	if _, err := first(svc.Items.Update(ctx, []domain.Item{item}, patch)); err != nil {
 		t.Fatal(err)
 	}
 	listPatch := domain.ListPatch{Meta: domain.MetaPatch{Set: domain.Meta{"mark.run": "tok-9"}}}
@@ -101,8 +104,8 @@ func TestLogs_ARefusalIsAWarningAndACancelledCheckIsNotAnError(t *testing.T) {
 		arrange func(t *testing.T, c *testsupport.Checker) context.Context
 		line    string
 	}{
-		{"refused", refusedByClaude, `level=WARN msg="update item failed"`},
-		{"cancelled", cancelledWhileChecking, `level=INFO msg="update item failed"`},
+		{"refused", refusedByClaude, `level=WARN msg="update items failed"`},
+		{"cancelled", cancelledWhileChecking, `level=INFO msg="update items failed"`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,7 +114,7 @@ func TestLogs_ARefusalIsAWarningAndACancelledCheckIsNotAnError(t *testing.T) {
 			list, _ := svc.Lists.Create(context.Background(), "Work", "")
 			item := addItems(t, svc, list.ID, "a")[0]
 			title := "b"
-			if _, err := svc.Items.Update(tc.arrange(t, checker), item.ID, domain.ItemPatch{Title: &title}); err == nil {
+			if _, err := first(svc.Items.Update(tc.arrange(t, checker), []domain.Item{item}, domain.ItemPatch{Title: &title})); err == nil {
 				t.Fatal("the update was saved")
 			}
 			if !strings.Contains(logs.String(), tc.line) {

@@ -65,8 +65,8 @@ func TestEvents_EmittedForEveryMutation(t *testing.T) {
 	item, _ := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
 	second, _ := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "b"}, domain.PlaceBottom())
 	assignee := "sam"
-	svc.Items.Update(ctx, item.ID, domain.ItemPatch{Assignee: &assignee})
-	svc.Items.Toggle(ctx, item.ID)
+	first(svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Assignee: &assignee}))
+	first(svc.Items.Toggle(ctx, item))
 	svc.Items.Move(ctx, second.ID, domain.PlaceTop())
 	svc.Items.Delete(ctx, second.ID)
 	svc.Statuses.Add(ctx, "later", "", domain.CategoryOpen)
@@ -101,7 +101,7 @@ func TestEvents_CarryTheAffectedEntity(t *testing.T) {
 	item, _ := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "ship"}, domain.PlaceBottom())
 	sink.reset()
 
-	svc.Items.Toggle(ctx, item.ID)
+	first(svc.Items.Toggle(ctx, item))
 	var changed domain.Event
 	for _, e := range sink.events {
 		if e.Name == domain.EventItemStatusChanged {
@@ -160,8 +160,8 @@ func TestEvents_ChangesCarryTheRecordAsItWas(t *testing.T) {
 	sink.reset()
 
 	assignee := "ci:build"
-	svc.Items.Update(ctx, item.ID, domain.ItemPatch{Assignee: &assignee})
-	svc.Items.Toggle(ctx, item.ID)
+	first(svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Assignee: &assignee}))
+	first(svc.Items.Toggle(ctx, item))
 	svc.Items.Move(ctx, item.ID, domain.PlaceBottom())
 	svc.Items.MoveToList(ctx, item.ID, other.ID, domain.PlaceBottom())
 	name := "Renamed"
@@ -268,7 +268,7 @@ func changeEverything(t *testing.T, svc *app.Services) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Items.Toggle(ctx, item.ID); err != nil {
+	if _, err := first(svc.Items.Toggle(ctx, item)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Lists.SetArchived(ctx, list, true); err != nil {

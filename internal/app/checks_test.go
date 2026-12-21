@@ -183,7 +183,7 @@ func TestChecks_TheAnswerDecidesWhetherTheChangeIsSaved(t *testing.T) {
 			saveCtx := app.WithFailedChecks(tc.arrange(t, r.checker), func(fc app.FailedCheck) { reported = append(reported, fc.String()) })
 
 			title := "New"
-			_, err := r.svc.Items.Update(saveCtx, item.ID, domain.ItemPatch{Title: &title})
+			_, err := first(r.svc.Items.Update(saveCtx, []domain.Item{item}, domain.ItemPatch{Title: &title}))
 
 			if got := errorText(err); got != tc.err {
 				t.Errorf("error = %q, want %q", got, tc.err)
@@ -216,7 +216,7 @@ func TestChecks_AFailedCheckIsReportedOnlyWhenTheChangeIsSaved(t *testing.T) {
 	var reported []app.FailedCheck
 	ctx := app.WithFailedChecks(context.Background(), func(f app.FailedCheck) { reported = append(reported, f) })
 	title := "New"
-	if _, err := r.svc.Items.Update(ctx, r.first.ID, domain.ItemPatch{Title: &title}); err == nil {
+	if _, err := first(r.svc.Items.Update(ctx, []domain.Item{r.first}, domain.ItemPatch{Title: &title})); err == nil {
 		t.Fatal("the update was saved although the store failed")
 	}
 	if len(r.checker.Asked()) == 0 || len(reported) != 0 {
@@ -293,7 +293,7 @@ func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) 
 			name: "update",
 			change: func(ctx context.Context, svc *app.Services, f fixture) error {
 				title := "renamed"
-				_, err := svc.Items.Update(ctx, f.first.ID, domain.ItemPatch{Title: &title})
+				_, err := first(svc.Items.Update(ctx, []domain.Item{f.first}, domain.ItemPatch{Title: &title}))
 				return err
 			},
 			events: []string{domain.EventItemUpdated},
@@ -306,7 +306,7 @@ func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) 
 		{
 			name: "toggle",
 			change: func(ctx context.Context, svc *app.Services, f fixture) error {
-				_, err := svc.Items.Toggle(ctx, f.first.ID)
+				_, err := first(svc.Items.Toggle(ctx, f.first))
 				return err
 			},
 			events: []string{domain.EventItemUpdated, domain.EventItemStatusChanged},
@@ -502,8 +502,15 @@ func TestChecks_AStopThatComesBeforeTheChecksEndStopsTheSave(t *testing.T) {
 		arrange func(r checkedRace, stop chan struct{})
 	}{
 		{"before the check starts", func(_ checkedRace, stop chan struct{}) { close(stop) }},
-		{"during the read before the check", func(r checkedRace, stop chan struct{}) {
-			r.hooks.set(func(h *hooks) { h.itemRead = once(func() { close(stop) }) })
+		{"during the read after a conflict", func(r checkedRace, stop chan struct{}) {
+			r.hooks.set(func(h *hooks) {
+				h.itemWriting = once(func() {
+					if _, err := first(r.other.Items.Toggle(context.Background(), r.first)); err != nil {
+						panic(err)
+					}
+				})
+				h.itemRead = once(func() { close(stop) })
+			})
 		}},
 		{"during a check that returns at once", func(r checkedRace, stop chan struct{}) {
 			r.checker.During(func(context.Context) { close(stop) })
@@ -516,7 +523,7 @@ func TestChecks_AStopThatComesBeforeTheChecksEndStopsTheSave(t *testing.T) {
 			stop := make(chan struct{})
 			tc.arrange(r, stop)
 			title := "retitled"
-			if _, err := r.svc.Items.Update(app.WithCheckStop(ctx, stop), r.first.ID, domain.ItemPatch{Title: &title}); !errors.Is(err, context.Canceled) {
+			if _, err := first(r.svc.Items.Update(app.WithCheckStop(ctx, stop), []domain.Item{r.first}, domain.ItemPatch{Title: &title})); !errors.Is(err, context.Canceled) {
 				t.Errorf("error = %v, want the save stopped", err)
 			}
 			if got, _ := r.other.Items.Get(ctx, r.first.ID); got.Title == title {
@@ -539,7 +546,7 @@ func TestChecks_StoppingTheChecksAfterTheyAcceptDoesNotStopTheSave(t *testing.T)
 		}
 	})
 	title := "retitled"
-	if _, err := r.svc.Items.Update(app.WithCheckStop(ctx, stop), it.ID, domain.ItemPatch{Title: &title}); err != nil {
+	if _, err := first(r.svc.Items.Update(app.WithCheckStop(ctx, stop), []domain.Item{it}, domain.ItemPatch{Title: &title})); err != nil {
 		t.Fatalf("the save failed after its checks accepted: %v", err)
 	}
 	if got, _ := r.other.Items.Get(ctx, it.ID); got.Title != title {
@@ -555,7 +562,7 @@ func TestChecks_AStopThatNeverComesLeavesNothingRunning(t *testing.T) {
 	before := runtime.NumGoroutine()
 	for i := range 50 {
 		title := fmt.Sprintf("title %d", i)
-		if _, err := c.svc.Items.Update(app.WithCheckStop(ctx, stop), f.first.ID, domain.ItemPatch{Title: &title}); err != nil {
+		if _, err := first(c.svc.Items.Update(app.WithCheckStop(ctx, stop), []domain.Item{f.first}, domain.ItemPatch{Title: &title})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -605,21 +612,20 @@ func TestChecks_AChangeThatPublishesNoEventIsNotChecked(t *testing.T) {
 		})
 	}
 }
-
 func TestChecks_ASaveThatRacesAnotherIsCheckedAgainstTheRecordItReads(t *testing.T) {
 	ctx := context.Background()
 	r := newCheckedRace(t)
 	it := r.first
 	r.hooks.set(func(h *hooks) {
-		h.itemRead = once(func() {
-			if _, err := r.other.Items.Toggle(ctx, it.ID); err != nil {
+		h.itemWriting = once(func() {
+			if _, err := first(r.other.Items.Toggle(ctx, it)); err != nil {
 				t.Error(err)
 			}
 		})
 	})
 	asked := len(r.checker.Asked())
 	title := "retitled"
-	if _, err := r.svc.Items.Update(ctx, it.ID, domain.ItemPatch{Title: &title}); err != nil {
+	if _, err := first(r.svc.Items.Update(ctx, []domain.Item{it}, domain.ItemPatch{Title: &title})); err != nil {
 		t.Fatal(err)
 	}
 	checks := r.checker.Asked()[asked:]

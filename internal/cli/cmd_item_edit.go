@@ -78,11 +78,16 @@ func (c *itemEdit) Run(ctx context.Context, call *Call) error {
 			return err
 		}
 	}
-	item, err := svc.Items.Update(ctx, id, patch)
+	item, err := svc.Items.Get(ctx, id)
+	if err != nil {
+		return withHint(err, itemHint)
+	}
+	written, err := svc.Items.Update(ctx, []domain.Item{item}, patch)
 	if err != nil {
 		return err
 	}
-	return call.Result(c.JSON, newItemView(item), nil, fmt.Sprintf("updated item %d", item.ID))
+	updated := written.Items[0]
+	return call.Result(c.JSON, newItemView(updated), nil, fmt.Sprintf("updated item %d", updated.ID))
 }
 
 type transition struct {
@@ -108,11 +113,11 @@ func applyTransition(ctx context.Context, call *Call, ids []int64, t transition)
 			call.Confirm("%s", skip)
 			continue
 		}
-		updated, err := svc.Items.Update(ctx, id, domain.ItemPatch{Status: &target})
+		written, err := svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Status: &target})
 		if err != nil {
 			return err
 		}
-		call.Confirm("%s", t.done(updated))
+		call.Confirm("%s", t.done(written.Items[0]))
 	}
 	return nil
 }

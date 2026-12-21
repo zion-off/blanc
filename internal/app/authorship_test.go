@@ -63,7 +63,7 @@ func TestAuthor_IsRecordedOnEveryKindOfChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	status := domain.StatusDone
-	updated, err := svc.Items.Update(ctx, item.ID, domain.ItemPatch{Status: &status})
+	updated, err := first(svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Status: &status}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestAuthor_ChangesTheLastAuthorButNotTheCreator(t *testing.T) {
 	}
 
 	title := "b"
-	updated, err := servicesFor(st, app.WithAuthor(mark)).Items.Update(ctx, item.ID, domain.ItemPatch{Title: &title})
+	updated, err := first(servicesFor(st, app.WithAuthor(mark)).Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Title: &title}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestAuthor_CreatorCanBeReplacedAndTheChangeIsRecordedUnderTheCaller(t *test
 		t.Fatal(err)
 	}
 
-	updated, err := servicesFor(st, app.WithAuthor(mark)).Items.Update(ctx, item.ID, domain.ItemPatch{Creator: &claude})
+	updated, err := first(servicesFor(st, app.WithAuthor(mark)).Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Creator: &claude}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,11 +169,11 @@ func TestAuthor_CreatorChangeFailsWhenTheStoreDoesNotSaveIt(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := svc.Items.Update(ctx, item.ID, domain.ItemPatch{Creator: &claude}); err == nil || !strings.Contains(err.Error(), "does not support changing the creator") {
+	if _, err := first(svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Creator: &claude})); err == nil || !strings.Contains(err.Error(), "does not support changing the creator") {
 		t.Fatalf("Update = %v, want an error saying the store does not support changing the creator", err)
 	}
 	title := "b"
-	if _, err := svc.Items.Update(ctx, item.ID, domain.ItemPatch{Title: &title}); err != nil {
+	if _, err := first(svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Title: &title})); err != nil {
 		t.Errorf("an update that keeps the creator must still work: %v", err)
 	}
 }
@@ -190,7 +190,7 @@ func TestMetadata_PatchesChangeOnlyTheNamedKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	patch := domain.ItemPatch{Meta: domain.MetaPatch{Set: domain.Meta{"b": "3", "c": "4"}, Unset: []string{"a"}}}
-	if _, err := svc.Items.Update(ctx, item.ID, patch); err != nil {
+	if _, err := first(svc.Items.Update(ctx, []domain.Item{item}, patch)); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := svc.Items.Get(ctx, item.ID)
