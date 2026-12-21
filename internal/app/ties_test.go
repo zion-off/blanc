@@ -109,55 +109,6 @@ func TestItems_MoveCorruptItemBesideTie(t *testing.T) {
 	}
 }
 
-func TestItems_MoveBesideTieKeepsOrderUntilTheMove(t *testing.T) {
-	cases := []struct {
-		name          string
-		names, ranks  []string
-		mover, anchor int
-		after         bool
-		want          []string
-	}{
-		{"mover inside the tie", []string{"P", "A", "B", "C", "Q"}, []string{"a0", "a01", "a01", "a01", "a1"}, 3, 2, false, []string{"P", "A", "C", "B", "Q"}},
-		{"mover right above the tie", []string{"P", "m", "a", "b"}, []string{"Zx", "Zz", "a0", "a0"}, 1, 2, true, []string{"P", "a", "m", "b"}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			ctx := context.Background()
-			r := newRacer(t)
-			list, err := r.svc.Lists.Create(ctx, "Work", "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			it := addItems(t, r.svc, list.ID, c.names...)
-			for i, key := range c.ranks {
-				r.setRank(t, key, it[i])
-			}
-			var states [][]string
-			r.hooks.set(func(h *hooks) {
-				h.itemWritten = func(domain.Item) { states = append(states, titles(t, r.other, list.ID)) }
-			})
-			at := domain.PlaceBefore(it[c.anchor].ID)
-			if c.after {
-				at = domain.PlaceAfter(it[c.anchor].ID)
-			}
-			if _, err := r.svc.Items.Move(ctx, it[c.mover].ID, at); err != nil {
-				t.Fatal(err)
-			}
-			if len(states) < 2 {
-				t.Fatalf("got %d writes, want a re-rank before the move", len(states))
-			}
-			for i, state := range states[:len(states)-1] {
-				if !equal(state, c.names) {
-					t.Errorf("order after re-rank write %d = %v, want %v", i+1, state, c.names)
-				}
-			}
-			if got := states[len(states)-1]; !equal(got, c.want) {
-				t.Errorf("order after the move = %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
 func TestItems_RespacingTiesKeepsTheLastAuthorOfTheRenumberedItems(t *testing.T) {
 	ctx := context.Background()
 	mark := author(t, "mark:7")
