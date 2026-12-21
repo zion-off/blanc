@@ -256,7 +256,8 @@ func (c *controller) loadNewlyShown(ids ...int64) tea.Cmd {
 
 func (c *controller) escape() tea.Cmd {
 	if cd := c.ws.focused(); cd != nil && cd.filterActive() {
-		return c.dropFilter(cd)
+		c.dropFilter(cd)
+		return nil
 	}
 	if c.ws.maxed != 0 {
 		c.ws.maxed = 0

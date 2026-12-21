@@ -31,7 +31,6 @@ type card struct {
 	query     string
 	filter    textinput.Model
 	filtering bool
-	filterSeq int
 	inspector inspectorScroll
 }
 
@@ -252,7 +251,6 @@ func (c *card) draft() string { return strings.TrimSpace(c.filter.Value()) }
 func (c *card) editFilter(msg tea.Msg) tea.Cmd {
 	var cmd tea.Cmd
 	c.filter, cmd = c.filter.Update(msg)
-	c.filterSeq++
 	return cmd
 }
 
@@ -264,6 +262,7 @@ func (c *card) stopFilterEdit() {
 func (c *card) commitFilter() bool {
 	changed := c.query != c.draft()
 	c.query = c.draft()
+	c.refilter()
 	return changed
 }
 
@@ -272,7 +271,7 @@ func (c *card) clearFilter() bool {
 	c.stopFilterEdit()
 	c.filter.SetValue("")
 	c.query = ""
-	c.filterSeq++
+	c.refilter()
 	return changed
 }
 

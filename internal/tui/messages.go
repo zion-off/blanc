@@ -97,9 +97,4 @@ type reloadTickMsg struct{}
 
 type toastExpiredMsg struct{ seq int }
 
-type filterTickMsg struct {
-	list int64
-	seq  int
-}
-
 type dragScrollMsg struct{}

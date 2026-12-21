@@ -1,15 +1,11 @@
 package tui
 
 import (
-	"time"
-
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
-
-const filterDebounce = 150 * time.Millisecond
 
 func (c *controller) item(a action) (*card, domain.Item, bool) {
 	cd, ok := c.card(a)
@@ -297,44 +293,35 @@ func (c *controller) filterKey(cd *card, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "enter":
 		cd.stopFilterEdit()
-		return c.applyFilter(cd)
+		c.applyFilter(cd)
+		return nil
 	case "esc", "ctrl+c":
-		return c.dropFilter(cd)
+		c.dropFilter(cd)
+		return nil
 	}
 	return c.typed(cd, msg)
 }
 
 func (c *controller) filterPaste(cd *card, msg tea.PasteMsg) tea.Cmd { return c.typed(cd, msg) }
 
+// typed narrows the rows as the search is typed. The card holds every item
+// of its list, so the search reads nothing.
 func (c *controller) typed(cd *card, msg tea.Msg) tea.Cmd {
 	input := cd.editFilter(msg)
-	list, seq := cd.list.ID, cd.filterSeq
-	tick := tea.Tick(filterDebounce, func(time.Time) tea.Msg { return filterTickMsg{list: list, seq: seq} })
-	return tea.Batch(input, tick)
+	c.applyFilter(cd)
+	return input
 }
 
-func (c *controller) onFilterTick(msg filterTickMsg) tea.Cmd {
-	cd, ok := c.ws.cards[msg.list]
-	if !ok || msg.seq != cd.filterSeq {
-		return nil
+func (c *controller) applyFilter(cd *card) {
+	if cd.commitFilter() {
+		c.log.Debug("filter applied", "list_id", cd.list.ID, "text", cd.query, "matches", len(cd.rows))
 	}
-	return c.applyFilter(cd)
 }
 
-func (c *controller) applyFilter(cd *card) tea.Cmd {
-	if !cd.commitFilter() {
-		return nil
+func (c *controller) dropFilter(cd *card) {
+	if cd.clearFilter() {
+		c.log.Debug("filter cleared", "list_id", cd.list.ID)
 	}
-	c.log.Debug("filter applied", "list_id", cd.list.ID, "text", cd.query)
-	return c.reload(plan(false, cd.list.ID))
-}
-
-func (c *controller) dropFilter(cd *card) tea.Cmd {
-	if !cd.clearFilter() {
-		return nil
-	}
-	c.log.Debug("filter cleared", "list_id", cd.list.ID)
-	return c.reload(plan(false, cd.list.ID))
 }
 
 func (c *controller) openInspectorStatus(t hitTarget, anchor rect) tea.Cmd {

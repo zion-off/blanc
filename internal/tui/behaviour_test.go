@@ -302,7 +302,6 @@ func TestPaste_GoesToTheOpenTextFields(t *testing.T) {
 	h.keys("esc", "/")
 	h.send(tea.PasteMsg{Content: "plan"})
 	cd := h.m.ws.focused()
-	h.send(filterTickMsg{list: 1, seq: cd.filterSeq})
 	if cd.query != "plan" {
 		t.Fatalf("filter = %q", cd.query)
 	}

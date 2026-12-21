@@ -152,8 +152,6 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		return m.ctl.reload(m.ctl.sched.take())
 	case activityTickMsg:
 		return m.ctl.onActivityTick()
-	case filterTickMsg:
-		return m.ctl.onFilterTick(msg)
 	case dragScrollMsg:
 		return m.ptr.onDragScroll()
 	case toastExpiredMsg:

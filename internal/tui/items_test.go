@@ -9,7 +9,7 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-func TestFilter_SlashFiltersOnlyTheFocusedCardServerSide(t *testing.T) {
+func TestFilter_SlashFiltersOnlyTheFocusedCard(t *testing.T) {
 	be := threeLists()
 	be.seedItem(1, "milk run")
 	h := newHarness(t, be, nil)
@@ -24,33 +24,49 @@ func TestFilter_SlashFiltersOnlyTheFocusedCardServerSide(t *testing.T) {
 	h.requireText("r1")
 }
 
-func TestFilter_TypingDebouncesThroughATick(t *testing.T) {
+func TestFilter_NarrowsTheRowsAsYouTypeWithoutReading(t *testing.T) {
 	be := threeLists()
 	be.seedItem(1, "milk run")
+	be.seedItem(1, "Ünïcode MILK")
 	h := newHarness(t, be, nil)
+	be.calls = nil
 	h.keys("/")
 	h.typeText("milk")
 	cd := h.m.ws.focused()
-	if cd.query != "" {
-		t.Fatalf("query committed before the debounce: %q", cd.query)
+	if got := rowTitlesOf(cd); !slices.Equal(got, []string{"milk run", "Ünïcode MILK"}) {
+		t.Fatalf("rows = %v, want the items whose title holds the text, ignoring case", got)
 	}
-	h.send(filterTickMsg{list: 1, seq: cd.filterSeq})
-	if cd.query != "milk" {
-		t.Fatalf("query = %q after the tick", cd.query)
+	h.keys("esc")
+	if got := rowTitlesOf(cd); len(got) != 4 {
+		t.Fatalf("rows after clearing = %v, want every item back", got)
 	}
-	h.requireText("milk run")
+	if len(be.calls) != 0 {
+		t.Fatalf("calls = %v; the search reads nothing", be.calls)
+	}
 }
 
-func TestFilter_StaleTicksAreIgnored(t *testing.T) {
-	h := newHarness(t, threeLists(), nil)
-	h.keys("/")
-	h.typeText("w")
-	cd := h.m.ws.focused()
-	stale := cd.filterSeq
-	h.typeText("1")
-	h.send(filterTickMsg{list: 1, seq: stale})
-	if cd.query != "" {
-		t.Fatalf("a stale tick committed %q", cd.query)
+func TestFilter_FoldsCaseTheWayTheStoreDoes(t *testing.T) {
+	cases := []struct {
+		query string
+		want  []string
+	}{
+		{"über", []string{"Über Straße", "ÜBER plan"}},
+		{"ς", []string{"σίγμα ΣΊΓΜΑ"}},
+		{"ΊΓ", []string{"σίγμα ΣΊΓΜΑ"}},
+		{"kelvin k", []string{"Kelvin \u212a"}},
+		{"straSSe", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.query, func(t *testing.T) {
+			be := newFakeBackend()
+			be.seedList("Work", "Über Straße", "ÜBER plan", "σίγμα ΣΊΓΜΑ", "Kelvin \u212a")
+			h := newHarness(t, be, nil)
+			h.keys("/")
+			h.typeText(tc.query)
+			if got := rowTitlesOf(h.m.ws.focused()); !slices.Equal(got, tc.want) {
+				t.Fatalf("rows = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

@@ -159,7 +159,7 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		return do(actAddEnd)
 	case hitFilterClear:
 		if cd, ok := p.ws.cards[t.list]; ok {
-			return p.c.dropFilter(cd)
+			p.c.dropFilter(cd)
 		}
 	case hitCardBody, hitCardTop:
 		return do(actFocusCard)
