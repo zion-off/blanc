@@ -52,7 +52,7 @@ func TestDeadlines_ASaveGetsTheLongestCheckTimeoutOnTopOfItsOwn(t *testing.T) {
 			return ops.toggle(listID, itemID)
 		}, serviceTimeout},
 		{"a reload", 5 * time.Second, func(_ *operations, loads *loader, listID, _ int64) tea.Cmd {
-			return loads.load(plan(false, listID), []int64{listID})
+			return loads.load(loadRequest{lists: []listRead{{listID: listID, seq: 1}}})
 		}, serviceTimeout},
 	}
 	for _, tc := range cases {

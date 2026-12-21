@@ -37,8 +37,21 @@ func plan(summaries bool, lists ...int64) reloadPlan {
 	return p
 }
 
+// loadRequest numbers each part of a reload, so an answer older than the
+// data already shown is dropped. A zero number means the part is not read.
+type loadRequest struct {
+	summaries int
+	statuses  int
+	lists     []listRead
+}
+
+type listRead struct {
+	listID int64
+	seq    int
+}
+
 type loadedMsg struct {
-	plan      reloadPlan
+	req       loadRequest
 	settles   []*job
 	summaries []domain.ListSummary
 	statuses  []domain.Status

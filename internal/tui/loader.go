@@ -53,31 +53,31 @@ func (l *loader) boot(spec ViewSpec) tea.Cmd {
 	}
 }
 
-func (l *loader) load(p reloadPlan, lists []int64, settles ...*job) tea.Cmd {
+func (l *loader) load(req loadRequest, settles ...*job) tea.Cmd {
 	return func() tea.Msg {
 		started := time.Now()
-		msg := loadedMsg{plan: p, settles: settles}
+		msg := loadedMsg{req: req, settles: settles}
 		var reads []func(ctx context.Context) error
-		if p.summaries {
+		if req.summaries != 0 {
 			reads = append(reads, func(ctx context.Context) (err error) {
 				msg.summaries, err = l.lists.Summaries(ctx)
 				return err
 			})
 		}
-		if p.statuses {
+		if req.statuses != 0 {
 			reads = append(reads, func(ctx context.Context) (err error) {
 				msg.statuses, err = l.statuses.All(ctx)
 				return err
 			})
 		}
-		if len(lists) > 0 {
+		if len(req.lists) > 0 {
 			reads = append(reads, func(ctx context.Context) (err error) {
-				msg.items, err = l.readLists(ctx, lists)
+				msg.items, err = l.readLists(ctx, req.lists)
 				return err
 			})
 		}
 		msg.err = l.together(reads...)
-		attrs := []any{"summaries", p.summaries, "statuses", p.statuses, "lists", len(lists)}
+		attrs := []any{"summaries", req.summaries != 0, "statuses", req.statuses != 0, "lists", len(req.lists)}
 		if msg.err != nil {
 			l.log.Error("reload failed", append(attrs, "error", msg.err)...)
 		} else {
@@ -99,7 +99,11 @@ func (l *loader) together(reads ...func(ctx context.Context) error) error {
 	return group.Wait()
 }
 
-func (l *loader) readLists(ctx context.Context, ids []int64) (map[int64][]domain.Item, error) {
+func (l *loader) readLists(ctx context.Context, reads []listRead) (map[int64][]domain.Item, error) {
+	ids := make([]int64, len(reads))
+	for i, r := range reads {
+		ids[i] = r.listID
+	}
 	lists, err := l.items.ByLists(ctx, domain.ListsOf(ids...), domain.ItemFilter{})
 	if err != nil {
 		return nil, err

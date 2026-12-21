@@ -87,6 +87,14 @@ func loaderOver(items ItemService) (*loader, *fakeBackend) {
 	return &loader{ctx: context.Background(), lists: svc.Lists, items: items, statuses: svc.Statuses, log: discardLog()}, be
 }
 
+func readsOf(ids ...int64) []listRead {
+	reads := make([]listRead, len(ids))
+	for i, id := range ids {
+		reads[i] = listRead{listID: id, seq: i + 1}
+	}
+	return reads
+}
+
 func seededLoader(lists int) (*loader, *countingItems) {
 	be := newFakeBackend()
 	for i := range lists {
@@ -99,7 +107,7 @@ func seededLoader(lists int) (*loader, *countingItems) {
 
 func TestLoader_ReadsTheItemsOfSeveralListsInOneCall(t *testing.T) {
 	l, items := seededLoader(12)
-	msg := l.load(reloadPlan{}, []int64{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12})().(loadedMsg)
+	msg := l.load(loadRequest{lists: readsOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)})().(loadedMsg)
 	if msg.err != nil {
 		t.Fatal(msg.err)
 	}
@@ -117,7 +125,7 @@ func TestLoader_ReadsTheItemsOfSeveralListsInOneCall(t *testing.T) {
 func TestLoader_AFailedReadFailsTheWholeLoad(t *testing.T) {
 	l, items := seededLoader(3)
 	items.fail = errors.New("store unavailable")
-	msg := l.load(reloadPlan{summaries: true}, []int64{1, 2})().(loadedMsg)
+	msg := l.load(loadRequest{summaries: 1, lists: readsOf(1, 2)})().(loadedMsg)
 	if msg.err == nil {
 		t.Fatal("the load did not fail")
 	}
@@ -129,7 +137,7 @@ func TestLoader_ReloadsSummariesAndStatusesTogetherWithTheItems(t *testing.T) {
 	svc := be.services()
 	meeting := newRendezvous(3)
 	l := &loader{ctx: context.Background(), lists: meetingLists{svc.Lists, meeting}, items: meetingItems{svc.Items, meeting}, statuses: meetingStatuses{svc.Statuses, meeting}, live: newLiveSync(nil, discardLog()), log: discardLog()}
-	msg := l.load(reloadPlan{summaries: true, statuses: true}, []int64{1})().(loadedMsg)
+	msg := l.load(loadRequest{summaries: 1, statuses: 1, lists: readsOf(1)})().(loadedMsg)
 	if msg.err != nil || len(msg.summaries) != 1 || len(msg.statuses) == 0 || len(msg.items) != 1 {
 		t.Fatalf("msg = %+v", msg)
 	}

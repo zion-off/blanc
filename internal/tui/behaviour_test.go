@@ -219,6 +219,17 @@ func TestLive_MovingBetweenListsKeepsTheScopeAndReloadsOnlyShownCards(t *testing
 	}
 }
 
+func TestLoad_AnOlderReadDoesNotOverwriteNewerRows(t *testing.T) {
+	h := newHarness(t, fiveItems(), nil)
+	cd := h.m.ws.cards[1]
+	older, newer := cd.reads.ask(), cd.reads.ask()
+	h.send(loadedMsg{req: loadRequest{lists: []listRead{{listID: 1, seq: newer}}}, items: map[int64][]domain.Item{1: {{ID: 1, ListID: 1, Title: "fresh", Status: domain.StatusTodo, Rank: "a0"}}}})
+	h.send(loadedMsg{req: loadRequest{lists: []listRead{{listID: 1, seq: older}}}, items: map[int64][]domain.Item{1: {{ID: 77, ListID: 1, Title: "stale", Status: domain.StatusTodo, Rank: "a0"}}}})
+	if h.contains("stale") || !h.contains("fresh") {
+		t.Fatalf("an older read replaced the rows of a newer one:\n%s", h.screen())
+	}
+}
+
 func TestFilter_NoMatchesExplainsItself(t *testing.T) {
 	h := newHarness(t, fiveItems(), nil)
 	h.keys("/")
