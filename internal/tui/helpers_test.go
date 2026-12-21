@@ -266,19 +266,13 @@ func (a itemAdapter) ByLists(_ context.Context, scope domain.ListScope, filter d
 	return out, nil
 }
 
-func (a itemAdapter) MoveToList(_ context.Context, id, listID int64, at domain.Placement) (domain.Item, error) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if err := a.record(fmt.Sprintf("move-to-list %d -> %d", id, listID)); err != nil {
-		return domain.Item{}, err
+func (a itemAdapter) find(id int64) (int, error) {
+	for i, it := range a.items {
+		if it.ID == id {
+			return i, nil
+		}
 	}
-	i, err := a.find(id)
-	if err != nil {
-		return domain.Item{}, err
-	}
-	a.items[i].ListID = listID
-	a.rank(i, at)
-	return a.items[i], nil
+	return -1, domain.NotFound("item", fmt.Sprint(id))
 }
 
 // rank gives an item the rank of its place in its list, as a store does:
@@ -306,30 +300,27 @@ func (a itemAdapter) rank(i int, at domain.Placement) []domain.Item {
 	return respaced
 }
 
-func (a itemAdapter) Add(_ context.Context, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {
+func (a itemAdapter) Add(_ context.Context, listID int64, at domain.Placement, drafts []domain.ItemDraft) (domain.ItemsWritten, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.record("add-item " + draft.Title); err != nil {
-		return domain.Item{}, err
+	if err := a.record("add-item " + drafts[0].Title); err != nil {
+		return domain.ItemsWritten{}, err
 	}
-	a.nextItem++
-	item, err := domain.NewItem(listID, draft, domain.UserAuthor, testTime)
-	if err != nil {
-		return domain.Item{}, err
-	}
-	item.ID = a.nextItem
-	a.items = append(a.items, item)
-	a.rank(len(a.items)-1, at)
-	return a.items[len(a.items)-1], nil
-}
-
-func (a itemAdapter) find(id int64) (int, error) {
-	for i, it := range a.items {
-		if it.ID == id {
-			return i, nil
+	var written domain.ItemsWritten
+	for _, draft := range drafts {
+		item, err := domain.NewItem(listID, draft, domain.UserAuthor, a.now())
+		if err != nil {
+			return domain.ItemsWritten{}, err
 		}
+		a.nextItem++
+		item.ID = a.nextItem
+		a.items = append(a.items, item)
+		written.Respaced = append(written.Respaced, a.rank(len(a.items)-1, at)...)
+		at = domain.PlaceAfter(item.ID)
+		stored := a.items[len(a.items)-1]
+		written.Items = append(written.Items, stored)
 	}
-	return -1, domain.NotFound("item", fmt.Sprint(id))
+	return written, nil
 }
 
 func (a itemAdapter) Update(_ context.Context, id int64, patch domain.ItemPatch) (domain.Item, error) {
@@ -376,6 +367,21 @@ func (a itemAdapter) Move(_ context.Context, id int64, at domain.Placement) (dom
 	if err != nil {
 		return domain.Item{}, err
 	}
+	a.rank(i, at)
+	return a.items[i], nil
+}
+
+func (a itemAdapter) MoveToList(_ context.Context, id, listID int64, at domain.Placement) (domain.Item, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if err := a.record(fmt.Sprintf("move-to-list %d -> %d", id, listID)); err != nil {
+		return domain.Item{}, err
+	}
+	i, err := a.find(id)
+	if err != nil {
+		return domain.Item{}, err
+	}
+	a.items[i].ListID = listID
 	a.rank(i, at)
 	return a.items[i], nil
 }

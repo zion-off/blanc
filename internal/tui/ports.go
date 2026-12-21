@@ -19,7 +19,7 @@ type ListService interface {
 
 type ItemService interface {
 	ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error)
-	Add(ctx context.Context, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error)
+	Add(ctx context.Context, listID int64, at domain.Placement, drafts []domain.ItemDraft) (domain.ItemsWritten, error)
 	Update(ctx context.Context, id int64, patch domain.ItemPatch) (domain.Item, error)
 	Toggle(ctx context.Context, id int64) (domain.Item, error)
 	Move(ctx context.Context, id int64, at domain.Placement) (domain.Item, error)
@@ -59,8 +59,8 @@ func (s itemsByID) ByLists(ctx context.Context, scope domain.ListScope, filter d
 	return s.items.ByLists(ctx, scope, filter)
 }
 
-func (s itemsByID) Add(ctx context.Context, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {
-	return first(s.items.Add(ctx, listID, at, []domain.ItemDraft{draft}))
+func (s itemsByID) Add(ctx context.Context, listID int64, at domain.Placement, drafts []domain.ItemDraft) (domain.ItemsWritten, error) {
+	return s.items.Add(ctx, listID, at, drafts)
 }
 
 func (s itemsByID) Update(ctx context.Context, id int64, patch domain.ItemPatch) (domain.Item, error) {

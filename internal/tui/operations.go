@@ -148,8 +148,11 @@ func (o *operations) deleteList(id int64) tea.Cmd {
 
 func (o *operations) addItem(listID int64, draft domain.ItemDraft, at domain.Placement) tea.Cmd {
 	return o.run(saveOf("add item", plan(true, listID)), func(ctx context.Context) (outcome, error) {
-		it, err := o.items.Add(ctx, listID, draft, at)
-		return outcome{selectItem: it.ID}, err
+		written, err := o.items.Add(ctx, listID, at, []domain.ItemDraft{draft})
+		if err != nil {
+			return outcome{}, err
+		}
+		return outcome{selectItem: written.Items[0].ID}, nil
 	})
 }
 
