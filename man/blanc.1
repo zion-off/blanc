@@ -1036,7 +1036,7 @@ The default is
 .IR ~/.local/state/blanc/blanc.log .
 .TP
 .I $XDG_STATE_HOME/blanc/tui.json
-What the interactive view remembers, such as the width of the inspector.
+What the interactive view remembers, such as the width of the inspector and the lists whose auto\-hide is off.
 blanc writes the file, and it is safe to delete.
 The default is
 .IR ~/.local/state/blanc/tui.json .
@@ -1224,7 +1224,7 @@ the time since the last update of a list that changed recently
 .B [activity]
 What the card of a list shows about its recent changes.
 The footer of a card shows how long ago the list or any of its items last changed.
-Deleting an item does not count.
+Deleting an item counts too.
 A list that changed within
 .B live_within
 is drawn in the
