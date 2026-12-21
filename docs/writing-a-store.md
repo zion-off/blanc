@@ -114,10 +114,10 @@ The outer function creates an empty store for one case, with the built-in status
 | `watch-order` | A subscription and a watch apply before the requests sent after them on the same connection, though blanc does not wait for the answer to `changes.subscribe` |
 | `batch-checks` | A batch is checked as a whole first, naming its first malformed entry, and then applied, naming the first entry that fails; through the protocol also an entry with no `expected_updated_at`, `items.create` without a placement and `all_lists` with an empty `list_ids` |
 | `respaced-in-batch` | An entry that edits an item an earlier entry respaced: checked against the item as it was before the batch, its `updated_at` never going backwards, the same record in `items` and `respaced` (needs `WriteRanks`) |
-| `activity` | `activity_at` set to `created_at`, raised by list updates and by creating, updating, moving (both lists) and deleting items, never lowered, and no change for a raise alone |
+| `activity` | `activity_at` set to `created_at`, raised by list updates and by creating, updating, moving (both lists) and deleting items, never lowered, and no change for a raise alone; times compare as instants, even within one second |
 | `archived-at` | `archived_at` set by archiving, kept while the list stays archived, cleared by unarchiving, and ignored when a write sends it |
 | `retention-switches` | `auto_archive` and `auto_delete` on when left out and stored as sent, in every read, summaries and change events included |
-| `sweep-archive` | A sweep archives only idle lists that are not archived and have `auto_archive`, stamps them with `now` and `by`, and returns their ids in order |
+| `sweep-archive` | A sweep archives only idle lists that are not archived and have `auto_archive`, stamps them with `now` and `by`, and returns their ids in order; a cut-off later in the same second counts |
 | `sweep-delete` | A sweep deletes only archived lists with `auto_delete` archived before the cut-off, with their items, and returns their ids in order |
 | `sweep-cutoffs` | A cut-off left out turns its rule off, and a sweep without `now` or `by` is `invalid` |
 | `sweep-feed` | Each list a sweep archives or deletes reaches subscribers as a change |

@@ -16,7 +16,7 @@ import (
 // testSweepArchive checks that a sweep archives exactly the lists that are
 // not archived, have auto_archive and were last active before the cut-off,
 // stamps each with the sweep's time and author, and returns their ids in
-// order.
+// order. Times compare as instants, even within one second.
 func testSweepArchive(t *testing.T, connect Connect) {
 	st := connect(t)
 	t.Cleanup(func() { st.Close() })
@@ -53,6 +53,11 @@ func testSweepArchive(t *testing.T, connect Connect) {
 
 	if again := sweepLists(t, st, domain.Sweep{Now: now.Add(time.Hour), By: sweeper, ArchiveIdleBefore: cutoff}); len(again.Archived) != 0 || len(again.Deleted) != 0 {
 		t.Errorf("a second sweep = %+v, want nothing left to do", again)
+	}
+
+	quiet := listAt(t, st, "Quiet", epoch)
+	if swept := sweepLists(t, st, domain.Sweep{Now: now, By: sweeper, ArchiveIdleBefore: epoch.Add(sameSecond)}); !slices.Equal(swept.Archived, []int64{quiet.ID}) {
+		t.Errorf("a sweep with a cut-off later in the same second = %+v, want list %d archived", swept, quiet.ID)
 	}
 }
 

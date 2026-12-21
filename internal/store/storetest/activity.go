@@ -16,11 +16,16 @@ import (
 // the store's clock, cannot raise an activity_at that is already there.
 var farFuture = time.Date(2200, 1, 1, 0, 0, 0, 0, time.UTC)
 
+// sameSecond is a step within one second, so its time has a fraction that
+// the whole second before it lacks: compared as text, ...:05.5Z sorts
+// before ...:05Z, so a store that compares times as text gets it wrong.
+const sameSecond = 500 * time.Millisecond
+
 // testActivity checks activity_at: created_at at first, then raised by
 // list updates and by item creates, updates, moves (in both lists) and
 // deletes, never lowered, and never reported as a change by itself. A
 // delete counts at the store's clock, which the case takes to be later
-// than its epoch.
+// than its epoch. Times compare as instants, even within one second.
 func testActivity(t *testing.T, connect Connect) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -75,6 +80,10 @@ func testActivity(t *testing.T, connect Connect) {
 
 	marker := writeList(t, st, storedList(t, st, home.ID), epoch.Add(5*time.Hour), rename("House"))
 	expectListChange(t, sub, domain.OpUpdated, marker, "the renamed list, and no change for the activity raised by deletes")
+
+	quick := listAt(t, st, "Quick", epoch)
+	soon := itemAt(t, st, quick.ID, "soon", epoch.Add(sameSecond))
+	expectActivity(t, "an item written later in the same second", storedList(t, st, quick.ID), soon.UpdatedAt)
 }
 
 // expectListChange waits for the next list change, which must carry l.
