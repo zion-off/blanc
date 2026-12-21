@@ -3,9 +3,6 @@ package sqlite
 import (
 	"context"
 	"errors"
-	"io"
-	"log/slog"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,16 +11,6 @@ import (
 
 	"github.com/zion-off/blanc/internal/domain"
 )
-
-func openForTest(t *testing.T) *Store {
-	t.Helper()
-	st, err := Open(context.Background(), filepath.Join(t.TempDir(), "blanc.db"), domain.BuiltinStatuses(), slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { st.Close() })
-	return st
-}
 
 // lowerLengthLimit keeps the store on one connection whose limit on the
 // length of a value is n bytes.
