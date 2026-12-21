@@ -44,11 +44,19 @@ type Session struct {
 	router   *plugins.Router
 	plugins  *plugins.Set
 	sweep    *backgroundSweep
+	inHook   bool
+	log      *slog.Logger
 }
 
 // StartSweep starts a retention sweep beside the session's own requests.
-// Close waits a short while for it.
+// Close waits a short while for it. A session inside a hook or plugin
+// leaves the sweep to the process that started it, which has the hooks
+// that must see what the sweep changes.
 func (s *Session) StartSweep(ctx context.Context) {
+	if s.inHook {
+		s.log.DebugContext(ctx, "retention sweep left to the process that ran the hook", "component", "retention")
+		return
+	}
 	s.sweep = startSweep(ctx, s.Services.Sweeper)
 }
 
@@ -76,7 +84,7 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 	if err != nil {
 		return nil, err
 	}
-	session := &Session{store: st}
+	session := &Session{store: st, inHook: o.inHook(), log: log}
 	opts := []app.Option{app.WithAuthor(cfg.Author)}
 	if o.StateDir != "" {
 		opts = append(opts, app.WithSweepLog(newSweepLogFile(o.StateDir, newStoreIdentity(cfg.Backend, cfg.Store))))
@@ -140,15 +148,20 @@ func (s eventSinks) Publish(ctx context.Context, events ...domain.Event) {
 	}
 }
 
-func (o Opener) hookRunner(ctx context.Context, cfg config.Config, log *slog.Logger) *hooks.Runner {
-	if len(cfg.Hooks) == 0 {
-		return nil
-	}
+// inHook reports whether blanc runs inside a hook or plugin.
+func (o Opener) inHook() bool {
 	getenv := o.Getenv
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	if getenv(hooks.EnvInHook) != "" {
+	return getenv(hooks.EnvInHook) != ""
+}
+
+func (o Opener) hookRunner(ctx context.Context, cfg config.Config, log *slog.Logger) *hooks.Runner {
+	if len(cfg.Hooks) == 0 {
+		return nil
+	}
+	if o.inHook() {
 		log.InfoContext(ctx, "hooks disabled inside a running hook", "hooks", len(cfg.Hooks))
 		return nil
 	}

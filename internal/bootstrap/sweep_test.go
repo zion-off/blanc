@@ -13,6 +13,7 @@ import (
 	"github.com/zion-off/blanc/internal/bootstrap"
 	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/hooks"
 	"github.com/zion-off/blanc/internal/store"
 	"github.com/zion-off/blanc/internal/store/sqlite"
 	"github.com/zion-off/blanc/internal/xdg"
@@ -144,5 +145,23 @@ func TestSession_CloseGivesUpOnASlowSweepWithoutRecordingIt(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(filepath.Join(stateDir, "sweeps")); len(entries) != 0 {
 		t.Fatalf("a cancelled sweep was recorded: %v", entries)
+	}
+}
+
+func TestSession_InsideAHookLeavesTheSweepToTheProcessThatRanTheHook(t *testing.T) {
+	probe := newSweepProbe()
+	close(probe.release)
+	opener := probedOpener(probe, t.TempDir())
+	opener.Getenv = func(key string) string {
+		if key == hooks.EnvInHook {
+			return "1"
+		}
+		return ""
+	}
+	if err := openProbed(t, opener, filepath.Join(t.TempDir(), "blanc.db")).Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := probe.count(); got != 0 {
+		t.Fatalf("a session inside a hook swept %d times, want 0", got)
 	}
 }
