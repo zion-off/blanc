@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"github.com/zion-off/blanc/internal/app"
@@ -14,14 +15,37 @@ const (
 	itemHint   = "run 'blanc item ls LIST' to see items"
 )
 
+// writeHint is the hint for a not_found from an item write: the statuses
+// when the write gives a status that does not exist, the items otherwise.
+func writeHint(err error) string {
+	var unknown *app.UnknownStatusError
+	if errors.As(err, &unknown) {
+		return statusHint
+	}
+	return itemHint
+}
+
 func resolveList(ctx context.Context, svc *app.Services, ref string) (domain.List, error) {
 	list, err := svc.Lists.Find(ctx, ref)
 	return list, withHint(err, listHint)
 }
 
-func requireStatus(ctx context.Context, svc *app.Services, key string) error {
-	_, err := svc.Statuses.Get(ctx, key)
-	return withHint(err, statusHint)
+// requireUnseenStatuses fails if a status key matches no item and names no
+// status. A key some item has needs no lookup.
+func requireUnseenStatuses(ctx context.Context, svc *app.Services, keys []string, items []domain.Item) error {
+	seen := map[string]bool{}
+	for _, it := range items {
+		seen[it.Status] = true
+	}
+	for _, key := range keys {
+		if seen[key] {
+			continue
+		}
+		if _, err := svc.Statuses.Get(ctx, key); err != nil {
+			return withHint(err, statusHint)
+		}
+	}
+	return nil
 }
 
 func parseID(kind, arg string) (int64, error) {
@@ -71,22 +95,4 @@ func plural(n int, noun string) string {
 		return "1 " + noun
 	}
 	return strconv.Itoa(n) + " " + noun + "s"
-}
-
-// requireUnseenStatuses fails if a status key matches no item and names no
-// status. A key some item has needs no lookup.
-func requireUnseenStatuses(ctx context.Context, svc *app.Services, keys []string, items []domain.Item) error {
-	seen := map[string]bool{}
-	for _, it := range items {
-		seen[it.Status] = true
-	}
-	for _, key := range keys {
-		if seen[key] {
-			continue
-		}
-		if _, err := svc.Statuses.Get(ctx, key); err != nil {
-			return withHint(err, statusHint)
-		}
-	}
-	return nil
 }

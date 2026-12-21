@@ -73,53 +73,95 @@ func (c *itemEdit) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
-	if patch.Status != nil {
-		if err := requireStatus(ctx, svc, *patch.Status); err != nil {
-			return err
-		}
-	}
 	item, err := svc.Items.Get(ctx, id)
 	if err != nil {
 		return withHint(err, itemHint)
 	}
 	written, err := svc.Items.Update(ctx, []domain.Item{item}, patch)
 	if err != nil {
-		return err
+		return withHint(err, writeHint(err))
 	}
 	updated := written.Items[0]
 	return call.Result(c.JSON, newItemView(updated), nil, fmt.Sprintf("updated item %d", updated.ID))
 }
 
+// transition gives items one status. skip says why an item keeps the one
+// it has, or "" to change it.
 type transition struct {
-	decide func(ctx context.Context, svc *app.Services, item domain.Item) (target, skip string, err error)
+	target string
+	skip   func(ctx context.Context, svc *app.Services, item domain.Item) (string, error)
 	done   func(item domain.Item) string
 }
 
+// applyTransition reads the items with one request and changes those that
+// need it with another, all or nothing.
 func applyTransition(ctx context.Context, call *Call, ids []int64, t transition) error {
 	svc, err := call.Services(ctx)
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
-		item, err := svc.Items.Get(ctx, id)
+	items, err := svc.Items.GetMany(ctx, distinct(ids))
+	if err != nil {
+		return withHint(err, itemHint)
+	}
+	plan, err := t.plan(ctx, svc, items)
+	if err != nil {
+		return err
+	}
+	written, err := svc.Items.Update(ctx, plan.changing, domain.ItemPatch{Status: &t.target})
+	if err != nil {
+		plan.report(call, t.done, nil)
+		return plan.failure(err)
+	}
+	plan.report(call, t.done, written.Items)
+	return nil
+}
+
+// transitionPlan is what a transition does to the items a command names:
+// the items it changes, and why it skips each of the others.
+type transitionPlan struct {
+	items    []domain.Item
+	changing []domain.Item
+	skips    map[int64]string
+}
+
+func (t transition) plan(ctx context.Context, svc *app.Services, items []domain.Item) (transitionPlan, error) {
+	plan := transitionPlan{items: items, skips: map[int64]string{}}
+	for _, item := range items {
+		skip, err := t.skip(ctx, svc, item)
 		if err != nil {
-			return withHint(err, itemHint)
-		}
-		target, skip, err := t.decide(ctx, svc, item)
-		if err != nil {
-			return err
+			return transitionPlan{}, err
 		}
 		if skip != "" {
-			call.Confirm("%s", skip)
+			plan.skips[item.ID] = skip
 			continue
 		}
-		written, err := svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Status: &target})
-		if err != nil {
-			return err
-		}
-		call.Confirm("%s", t.done(written.Items[0]))
+		plan.changing = append(plan.changing, item)
 	}
-	return nil
+	return plan, nil
+}
+
+// report confirms, in the order the command names the items, why each
+// skipped item keeps its status and, with done, each written item.
+func (p transitionPlan) report(call *Call, done func(domain.Item) string, written []domain.Item) {
+	changed := map[int64]domain.Item{}
+	for _, it := range written {
+		changed[it.ID] = it
+	}
+	for _, item := range p.items {
+		if skip, ok := p.skips[item.ID]; ok {
+			call.Confirm("%s", skip)
+		} else if it, ok := changed[item.ID]; ok {
+			call.Confirm("%s", done(it))
+		}
+	}
+}
+
+// failure words a failed write of the plan's changes, which changed
+// nothing.
+func (p transitionPlan) failure(err error) error {
+	named := func(i int) string { return fmt.Sprintf("item %d", p.changing[i].ID) }
+	return failedEntry(withHint(err, writeHint(err)), len(p.items), named, "no items were changed")
 }
 
 type itemDone struct{}
@@ -136,11 +178,12 @@ func (c *itemDone) Run(ctx context.Context, call *Call) error {
 		return err
 	}
 	return applyTransition(ctx, call, ids, transition{
-		decide: func(_ context.Context, _ *app.Services, item domain.Item) (string, string, error) {
+		target: domain.StatusDone,
+		skip: func(_ context.Context, _ *app.Services, item domain.Item) (string, error) {
 			if item.Status == domain.StatusDone {
-				return "", fmt.Sprintf("item %d is already done", item.ID), nil
+				return fmt.Sprintf("item %d is already done", item.ID), nil
 			}
-			return domain.StatusDone, "", nil
+			return "", nil
 		},
 		done: func(item domain.Item) string { return fmt.Sprintf("item %d marked done", item.ID) },
 	})
@@ -160,15 +203,16 @@ func (c *itemReopen) Run(ctx context.Context, call *Call) error {
 		return err
 	}
 	return applyTransition(ctx, call, ids, transition{
-		decide: func(ctx context.Context, svc *app.Services, item domain.Item) (string, string, error) {
+		target: domain.StatusTodo,
+		skip: func(ctx context.Context, svc *app.Services, item domain.Item) (string, error) {
 			current, err := svc.Statuses.Get(ctx, item.Status)
 			if err != nil {
-				return "", "", err
+				return "", err
 			}
 			if !current.Closed() {
-				return "", fmt.Sprintf("item %d is already open", item.ID), nil
+				return fmt.Sprintf("item %d is already open", item.ID), nil
 			}
-			return domain.StatusTodo, "", nil
+			return "", nil
 		},
 		done: func(item domain.Item) string { return fmt.Sprintf("item %d reopened", item.ID) },
 	})
@@ -189,14 +233,12 @@ func (c *itemSetStatus) Run(ctx context.Context, call *Call) error {
 	}
 	status := call.Args[1]
 	return applyTransition(ctx, call, []int64{id}, transition{
-		decide: func(ctx context.Context, svc *app.Services, item domain.Item) (string, string, error) {
-			if err := requireStatus(ctx, svc, status); err != nil {
-				return "", "", err
-			}
+		target: status,
+		skip: func(_ context.Context, _ *app.Services, item domain.Item) (string, error) {
 			if item.Status == status {
-				return "", fmt.Sprintf("item %d already has status %s", item.ID, status), nil
+				return fmt.Sprintf("item %d already has status %s", item.ID, status), nil
 			}
-			return status, "", nil
+			return "", nil
 		},
 		done: func(item domain.Item) string { return fmt.Sprintf("item %d is now %s", item.ID, item.Status) },
 	})
