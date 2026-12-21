@@ -72,7 +72,7 @@ func (o *operations) run(w write, fn func(ctx context.Context) (outcome, error))
 			return opResultMsg{job: j, err: err}
 		}
 		o.log.Debug("operation done", "op", w.op, "took", time.Since(started), "unchecked", len(unchecked))
-		return opResultMsg{job: j, plan: w.plan, selectItem: out.selectItem, selectList: out.selectList, toast: out.toast, unchecked: unchecked}
+		return opResultMsg{job: j, plan: w.plan, out: out, unchecked: unchecked}
 	})
 	return tea.Batch(wait, j.owner.started(j))
 }

@@ -75,13 +75,11 @@ type bootMsg struct {
 }
 
 type opResultMsg struct {
-	job        *job
-	err        error
-	plan       reloadPlan
-	selectItem int64
-	selectList int64
-	toast      string
-	unchecked  []app.FailedCheck
+	job       *job
+	err       error
+	plan      reloadPlan
+	out       outcome
+	unchecked []app.FailedCheck
 }
 
 type changeMsg struct{ change domain.Change }

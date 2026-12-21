@@ -169,18 +169,18 @@ func (c *controller) applyResult(msg opResultMsg) tea.Cmd {
 		}
 		return c.notify(errorText(msg.err), true)
 	}
-	if msg.selectList != 0 {
-		c.pendingList = msg.selectList
+	if msg.out.selectList != 0 {
+		c.pendingList = msg.out.selectList
 	}
-	if msg.selectItem != 0 {
-		c.pendingItem = msg.selectItem
+	if msg.out.selectItem != 0 {
+		c.pendingItem = msg.out.selectItem
 	}
 	cmds := []tea.Cmd{c.reloadAfter(msg.plan, msg.job)}
 	switch {
 	case len(msg.unchecked) > 0:
 		cmds = append(cmds, c.notify(uncheckedNotice(msg.unchecked), false))
-	case msg.toast != "":
-		cmds = append(cmds, c.notify(msg.toast, false))
+	case msg.out.toast != "":
+		cmds = append(cmds, c.notify(msg.out.toast, false))
 	}
 	return tea.Batch(cmds...)
 }

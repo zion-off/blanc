@@ -481,7 +481,7 @@ func TestSaving_AChangeSavedAfterItsDialogClosedStillShows(t *testing.T) {
 	save.whenSaved(func() {})
 	j := abandonedSave(save)
 	be.items[0].Title = "w1 draft"
-	h.send(opResultMsg{job: j, plan: plan(true, be.lists[0].ID), selectItem: be.items[0].ID})
+	h.send(opResultMsg{job: j, plan: plan(true, be.lists[0].ID), out: outcome{selectItem: be.items[0].ID}})
 	h.requireText("w1 draft")
 }
 
