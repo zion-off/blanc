@@ -21,6 +21,7 @@ import (
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/rank"
 	"github.com/zion-off/blanc/internal/store/sqlite"
 	"github.com/zion-off/blanc/internal/testsupport"
 )
@@ -68,19 +69,40 @@ func (f *fakeBackend) seedList(name string, titles ...string) domain.List {
 	l := domain.List{ID: f.nextList, Name: name, CreatedAt: testTime, UpdatedAt: testTime}
 	f.lists = append(f.lists, l)
 	for _, title := range titles {
-		f.nextItem++
-		f.items = append(f.items, domain.Item{ID: f.nextItem, ListID: l.ID, Title: title, Status: domain.StatusTodo, CreatedAt: testTime, UpdatedAt: testTime, Rank: fmt.Sprintf("a%02d", f.nextItem)})
+		f.appendItem(l.ID, title)
 	}
 	return l
 }
 
+func (f *fakeBackend) appendItem(listID int64, title string) {
+	last := ""
+	if rows := f.sorted(listID); len(rows) > 0 {
+		last = rows[len(rows)-1].Rank
+	}
+	r, err := rank.Between(last, "")
+	if err != nil {
+		panic(err)
+	}
+	f.nextItem++
+	f.items = append(f.items, domain.Item{ID: f.nextItem, ListID: listID, Title: title, Status: domain.StatusTodo, CreatedAt: testTime, UpdatedAt: testTime, Rank: r})
+}
+
 func (f *fakeBackend) titles(listID int64) []string {
 	var out []string
+	for _, it := range f.sorted(listID) {
+		out = append(out, it.Title)
+	}
+	return out
+}
+
+func (f *fakeBackend) sorted(listID int64) []domain.Item {
+	var out []domain.Item
 	for _, it := range f.items {
 		if it.ListID == listID {
-			out = append(out, it.Title)
+			out = append(out, it)
 		}
 	}
+	slices.SortFunc(out, itemOrder)
 	return out
 }
 
@@ -212,16 +234,11 @@ func (a itemAdapter) ByList(_ context.Context, listID int64, filter domain.ItemF
 	if err := a.record(call); err != nil {
 		return nil, err
 	}
-	needle := strings.ToLower(filter.Text)
 	var out []domain.Item
-	for _, it := range a.items {
-		if it.ListID != listID {
-			continue
+	for _, it := range a.sorted(listID) {
+		if filter.Matches(it) {
+			out = append(out, it)
 		}
-		if needle != "" && !strings.Contains(strings.ToLower(it.Title+"\n"+it.Notes), needle) {
-			continue
-		}
-		out = append(out, it)
 	}
 	return out, nil
 }
@@ -236,48 +253,34 @@ func (a itemAdapter) MoveToList(_ context.Context, id, listID int64, at domain.P
 	if err != nil {
 		return domain.Item{}, err
 	}
-	item := a.items[i]
-	a.items = append(a.items[:i], a.items[i+1:]...)
-	item.ListID = listID
-	a.place(item, at)
-	return item, nil
+	a.items[i].ListID = listID
+	a.rank(i, at)
+	return a.items[i], nil
 }
 
-func (a itemAdapter) place(item domain.Item, at domain.Placement) {
-	idx := len(a.items)
-	last := -1
-	for i, it := range a.items {
-		if it.ListID == item.ListID {
-			last = i
+// rank gives an item the rank of its place in its list, as a store does:
+// with the shared placement algorithm, spreading a tie it lands in. It
+// returns the siblings it respaced.
+func (a itemAdapter) rank(i int, at domain.Placement) []domain.Item {
+	it := a.items[i]
+	var siblings []rank.Ranked
+	for _, s := range a.sorted(it.ListID) {
+		if s.ID != it.ID {
+			siblings = append(siblings, rank.Ranked{ID: s.ID, Rank: s.Rank})
 		}
 	}
-	switch at.Kind {
-	case domain.PlacedBottom:
-		idx = last + 1
-		if last < 0 {
-			idx = len(a.items)
-		}
-	case domain.PlacedTop:
-		idx = 0
-		for i, it := range a.items {
-			if it.ListID == item.ListID {
-				idx = i
-				break
-			}
-		}
-	case domain.PlacedBefore, domain.PlacedAfter:
-		for i, it := range a.items {
-			if it.ID == at.AnchorID {
-				idx = i
-				if at.Kind == domain.PlacedAfter {
-					idx = i + 1
-				}
-			}
-		}
+	plan, err := rank.Place(siblings, rankPlacement(at), 1)
+	if err != nil {
+		panic(err)
 	}
-	a.items = append(a.items, domain.Item{})
-	copy(a.items[idx+1:], a.items[idx:])
-	a.items[idx] = item
+	a.items[i].Rank = plan.Ranks[0]
+	var respaced []domain.Item
+	for _, rw := range plan.Rewrites {
+		j, _ := a.find(rw.ID)
+		a.items[j].Rank = rw.Rank
+		respaced = append(respaced, a.items[j])
+	}
+	return respaced
 }
 
 func (a itemAdapter) Add(_ context.Context, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {
@@ -291,9 +294,10 @@ func (a itemAdapter) Add(_ context.Context, listID int64, draft domain.ItemDraft
 	if err != nil {
 		return domain.Item{}, err
 	}
-	item.ID, item.Rank = a.nextItem, "a"
-	a.place(item, at)
-	return item, nil
+	item.ID = a.nextItem
+	a.items = append(a.items, item)
+	a.rank(len(a.items)-1, at)
+	return a.items[len(a.items)-1], nil
 }
 
 func (a itemAdapter) find(id int64) (int, error) {
@@ -349,10 +353,8 @@ func (a itemAdapter) Move(_ context.Context, id int64, at domain.Placement) (dom
 	if err != nil {
 		return domain.Item{}, err
 	}
-	item := a.items[i]
-	a.items = append(a.items[:i], a.items[i+1:]...)
-	a.place(item, at)
-	return item, nil
+	a.rank(i, at)
+	return a.items[i], nil
 }
 
 func (a itemAdapter) Delete(_ context.Context, id int64) error {
@@ -967,8 +969,7 @@ func containsText(m *model, text string) bool { return strings.Contains(ansi.Str
 func (f *fakeBackend) seedItem(listID int64, title string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.nextItem++
-	f.items = append(f.items, domain.Item{ID: f.nextItem, ListID: listID, Title: title, Status: domain.StatusTodo})
+	f.appendItem(listID, title)
 }
 
 func domainStatus(key, name, category string) domain.Status {
