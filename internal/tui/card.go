@@ -74,11 +74,11 @@ func (c *card) indexOf(id int64) int {
 // replayed on its answer.
 func (c *card) edit(e rowEdit) {
 	c.reads.note(e)
-	c.show(e(c.all))
+	c.setRows(e(c.all))
 }
 
-// show changes the rows without replaying the change on a read on its way.
-func (c *card) show(all []domain.Item) {
+// setRows changes the rows without replaying the change on a read on its way.
+func (c *card) setRows(all []domain.Item) {
 	c.all = all
 	c.refilter()
 }
@@ -90,7 +90,7 @@ func (c *card) show(all []domain.Item) {
 func (c *card) put(it domain.Item) {
 	kept := c.moves.keepPlace(it, c.all)
 	c.reads.note(func(rows []domain.Item) []domain.Item { return putRow(rows, it) })
-	c.show(putRow(c.all, kept))
+	c.setRows(putRow(c.all, kept))
 }
 
 // move puts an item where the placement says while its move is on its way.
@@ -101,7 +101,7 @@ func (c *card) put(it domain.Item) {
 func (c *card) move(id int64, at domain.Placement) {
 	placed, respaced := placeRow(c.all, id, at)
 	c.moves.hold(respaced...)
-	c.show(placed)
+	c.setRows(placed)
 }
 
 // restore puts items back at the ranks the store holds for them. It is not
@@ -114,7 +114,7 @@ func (c *card) restore(stored map[int64]string) {
 		}
 	}
 	slices.SortStableFunc(all, domain.CompareItems)
-	c.show(all)
+	c.setRows(all)
 }
 
 // receive takes the answer to read seq, unless a newer read was asked for.
