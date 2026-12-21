@@ -389,13 +389,3 @@ func (e *inlineEditor) menuLines(width, maxRows int) (lines []string, first, pic
 	lines = menu.lines(width, menu.pointed())
 	return lines, menu.vp.offset, menu.visibleMatches()
 }
-
-type workspaceItems struct{ ws *workspace }
-
-func (s workspaceItems) item(list, id int64) (domain.Item, bool) {
-	cd, ok := s.ws.cards[list]
-	if !ok {
-		return domain.Item{}, false
-	}
-	return cd.find(id)
-}
