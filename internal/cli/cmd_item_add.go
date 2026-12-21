@@ -9,7 +9,6 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -64,16 +63,16 @@ func (c *itemAdd) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
-	shared := domain.ItemDraft{Notes: c.notes, Status: c.status, Assignee: c.assignee, Meta: meta}
-	created, addErr := addAll(ctx, svc, list.ID, titles, shared, at)
-	if len(created) == 0 {
-		return addErr
+	drafts := make([]domain.ItemDraft, len(titles))
+	for i, title := range titles {
+		drafts[i] = domain.ItemDraft{Title: title, Notes: c.notes, Status: c.status, Assignee: c.assignee, Meta: meta}
 	}
-	reportErr := c.report(call, list, created, fromStdin)
-	if addErr != nil {
-		return addErr
+	written, err := svc.Items.Add(ctx, list.ID, at, drafts)
+	if err != nil {
+		named := func(i int) string { return fmt.Sprintf("title %d of %d", i+1, len(titles)) }
+		return failedEntry(withHint(err, statusHint), len(titles), named, "no items were added")
 	}
-	return reportErr
+	return c.report(call, list, written.Items, fromStdin)
 }
 
 func (c *itemAdd) titles(call *Call) ([]string, bool, error) {
@@ -91,32 +90,6 @@ func (c *itemAdd) titles(call *Call) ([]string, bool, error) {
 		return nil, false, usagef("item add: no titles on stdin")
 	}
 	return titles, true, nil
-}
-
-func addAll(ctx context.Context, svc *app.Services, listID int64, titles []string, shared domain.ItemDraft, at domain.Placement) ([]domain.Item, error) {
-	created := make([]domain.Item, 0, len(titles))
-	for i, title := range titles {
-		draft := shared
-		draft.Title = title
-		written, err := svc.Items.Add(ctx, listID, at, []domain.ItemDraft{draft})
-		if err != nil {
-			if len(titles) > 1 {
-				return created, fmt.Errorf("title %d of %d (%d added): %w", i+1, len(titles), len(created), err)
-			}
-			return created, err
-		}
-		item := written.Items[0]
-		created = append(created, item)
-		at = followingPlacement(at, item.ID)
-	}
-	return created, nil
-}
-
-func followingPlacement(at domain.Placement, previous int64) domain.Placement {
-	if at.Kind == domain.PlacedBottom {
-		return at
-	}
-	return domain.PlaceAfter(previous)
 }
 
 func (c *itemAdd) report(call *Call, list domain.List, created []domain.Item, fromStdin bool) error {

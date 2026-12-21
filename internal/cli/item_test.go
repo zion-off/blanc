@@ -361,17 +361,17 @@ func TestItemRmIgnoresRepeatedIDs(t *testing.T) {
 	}
 }
 
-func TestItemAddFromStdinPrintsCreatedIDsWhenALaterLineFails(t *testing.T) {
+func TestItemAddFromStdinAddsNothingWhenALineFails(t *testing.T) {
 	h := seeded(t).withStdin("ok1\n" + strings.Repeat("x", 100_000) + "\n")
 	h.expectExit(cli.ExitUsage, "item", "add", "Work", "-")
-	if h.Out.String() != "1\n" {
-		t.Errorf("stdout = %q, want the id of the item that was added", h.Out)
+	if h.Out.String() != "" {
+		t.Errorf("stdout = %q, want nothing", h.Out)
 	}
-	if !strings.Contains(h.Err.String(), "title 2 of 2 (1 added)") {
+	if !strings.Contains(h.Err.String(), "title 2 of 2: title must be at most 500 characters; no items were added") {
 		t.Errorf("stderr = %q", h.Err)
 	}
 	h.withStdin("")
-	if got := titles(t, h, "Work"); !sameOrder(got, "ok1") {
+	if got := titles(t, h, "Work"); len(got) != 0 {
 		t.Errorf("items = %v", got)
 	}
 }

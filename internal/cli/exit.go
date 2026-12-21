@@ -49,6 +49,42 @@ func withHint(err error, hint string) error {
 	return &hintedError{err: err, hint: hint}
 }
 
+// entryFailure is the failure of one entry of a command that writes several
+// records in one batch, which applied nothing.
+type entryFailure struct {
+	entry   string
+	err     error
+	outcome string
+}
+
+func (e *entryFailure) Error() string { return e.named(e.err.Error()) + "; " + e.outcome }
+
+func (e *entryFailure) Unwrap() error { return e.err }
+
+func (e *entryFailure) named(msg string) string {
+	if e.entry == "" {
+		return msg
+	}
+	return e.entry + ": " + msg
+}
+
+// failedEntry says which entry of a batch failed and what that means for
+// the command, as outcome. count is how many records the command names,
+// and name names the entry of the batch at an index. A not_found error
+// names its record already, and a command that names one record needs
+// neither.
+func failedEntry(err error, count int, name func(index int) string, outcome string) error {
+	var entry *domain.BatchError
+	if count < 2 || !errors.As(err, &entry) {
+		return err
+	}
+	failure := &entryFailure{err: err, outcome: outcome}
+	if !errors.Is(err, domain.ErrNotFound) {
+		failure.entry = name(entry.Index)
+	}
+	return failure
+}
+
 func exitCode(ctx context.Context, err error) int {
 	var usage *usageError
 	var refused *app.RefusedError
@@ -79,7 +115,15 @@ func messages(err error) []string {
 	if !errors.As(err, &refused) {
 		return []string{message(err)}
 	}
-	return refused.Lines()
+	lines := refused.Lines()
+	var failure *entryFailure
+	if !errors.As(err, &failure) {
+		return lines
+	}
+	for i, line := range lines {
+		lines[i] = failure.named(line)
+	}
+	return append(lines, failure.outcome)
 }
 
 func message(err error) string {
