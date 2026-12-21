@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -84,12 +85,6 @@ func (f *fakeRetentionStore) Sweep(_ context.Context, sweep domain.Sweep) (domai
 	return result, nil
 }
 
-func (f *fakeRetentionStore) All(context.Context) ([]domain.List, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return append([]domain.List(nil), f.lists...), nil
-}
-
 func (f *fakeRetentionStore) swept() []domain.Sweep {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -135,7 +130,7 @@ func newRetentionFixture() *retentionFixture {
 	}
 	log := slog.New(slog.NewTextHandler(f.logs, nil))
 	f.svc = app.NewRetention(f.store, app.NewRecorder(f.clock, domain.UserAuthor, f.sink), log)
-	f.sweep = app.NewSweeper(f.store, f.store, f.store, f.log, app.NewRecorder(f.clock, domain.RetentionAuthor, f.sink), log)
+	f.sweep = app.NewSweeper(f.store, f.store, f.log, app.NewRecorder(f.clock, domain.RetentionAuthor, f.sink), log)
 	return f
 }
 
@@ -222,7 +217,7 @@ func (h heldSweeps) Sweep(ctx context.Context, sweep domain.Sweep) (domain.Sweep
 func TestRetentionSweepRunsOnceWhenTwoStartTogether(t *testing.T) {
 	f := newRetentionFixture()
 	held := heldSweeps{fakeRetentionStore: f.store, started: make(chan struct{}, 2), release: make(chan struct{})}
-	sweeper := app.NewSweeper(held, held, held, f.log, app.NewRecorder(f.clock, domain.RetentionAuthor, f.sink), slog.New(slog.NewTextHandler(io.Discard, nil)))
+	sweeper := app.NewSweeper(held, held, f.log, app.NewRecorder(f.clock, domain.RetentionAuthor, f.sink), slog.New(slog.NewTextHandler(io.Discard, nil)))
 
 	var wg sync.WaitGroup
 	sweep := func() {
@@ -319,6 +314,55 @@ func TestRetentionSweepPublishesWhatItArchivedAndDeleted(t *testing.T) {
 	}
 	if archived.PreviousList == nil || archived.PreviousList.Archived {
 		t.Errorf("list.archived previous list = %+v, want the list before the sweep", archived.PreviousList)
+	}
+	if logs := f.logs.String(); !strings.Contains(logs, "archived=[1] deleted=[2]") {
+		t.Errorf("logs = %q, want the ids of the lists archived and deleted", logs)
+	}
+}
+
+// TestRetentionSweepCostsTheSettingsAndTheSweep checks that a sweep that
+// archives and deletes lists sends the store two requests, and publishes
+// its events from the sweep's own result: the deleted list as it was, the
+// archived one as it was and as stored.
+func TestRetentionSweepCostsTheSettingsAndTheSweep(t *testing.T) {
+	ctx := context.Background()
+	st := countRequests(openSQLite(t))
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	long := sweepNow.AddDate(0, -3, 0)
+	earlier := app.NewServices(st, &fixedClock{now: long}, log)
+	idle, err := earlier.Lists.Create(ctx, "Idle", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := earlier.Lists.Create(ctx, "Old", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old, err = earlier.Lists.SetArchived(ctx, old, true); err != nil {
+		t.Fatal(err)
+	}
+	sink := &captured{}
+	sweeper := app.NewServices(st, &fixedClock{now: sweepNow}, log, app.WithEventSink(sink)).Sweeper
+	st.take()
+
+	if err := sweeper.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	requests(t, st, map[string]int{"retention.get": 1, "lists.sweep": 1})
+	stored, err := st.Lists().Get(ctx, idle.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := sink.all()
+	if len(events) != 2 {
+		t.Fatalf("events = %+v, want list.deleted and list.archived", events)
+	}
+	if deleted := events[0]; deleted.Name != domain.EventListDeleted || !reflect.DeepEqual(*deleted.List, old) {
+		t.Errorf("first event = %s of %+v, want list.deleted of the list as it was: %+v", deleted.Name, deleted.List, old)
+	}
+	archived := events[1]
+	if archived.Name != domain.EventListArchived || !reflect.DeepEqual(*archived.List, stored) || !reflect.DeepEqual(*archived.PreviousList, idle) {
+		t.Errorf("second event = %s of %+v after %+v, want list.archived of %+v after %+v", archived.Name, archived.List, archived.PreviousList, stored, idle)
 	}
 }
 

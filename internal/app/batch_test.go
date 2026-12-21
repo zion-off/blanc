@@ -86,6 +86,74 @@ func (r countedStatuses) Get(ctx context.Context, key string) (domain.Status, er
 	return r.StatusRepository.Get(ctx, key)
 }
 
+func (s *countingStore) Lists() app.ListRepository { return countedLists{s.Store.Lists(), s} }
+
+func (s *countingStore) Retention() app.RetentionRepository {
+	return countedRetention{s.Store.Retention(), s}
+}
+
+// countedLists counts every list request.
+type countedLists struct {
+	repo app.ListRepository
+	s    *countingStore
+}
+
+func (r countedLists) Create(ctx context.Context, l *domain.List) error {
+	r.s.count("lists.create")
+	return r.repo.Create(ctx, l)
+}
+
+func (r countedLists) Get(ctx context.Context, id int64) (domain.List, error) {
+	r.s.count("lists.get")
+	return r.repo.Get(ctx, id)
+}
+
+func (r countedLists) FindByName(ctx context.Context, name string) (domain.List, error) {
+	r.s.count("lists.find_by_name")
+	return r.repo.FindByName(ctx, name)
+}
+
+func (r countedLists) All(ctx context.Context) ([]domain.List, error) {
+	r.s.count("lists.all")
+	return r.repo.All(ctx)
+}
+
+func (r countedLists) Summaries(ctx context.Context) ([]domain.ListSummary, error) {
+	r.s.count("lists.summaries")
+	return r.repo.Summaries(ctx)
+}
+
+func (r countedLists) Update(ctx context.Context, l domain.List, readAt time.Time) (domain.List, error) {
+	r.s.count("lists.update")
+	return r.repo.Update(ctx, l, readAt)
+}
+
+func (r countedLists) Delete(ctx context.Context, id int64) error {
+	r.s.count("lists.delete")
+	return r.repo.Delete(ctx, id)
+}
+
+// countedRetention counts every retention request.
+type countedRetention struct {
+	repo app.RetentionRepository
+	s    *countingStore
+}
+
+func (r countedRetention) Get(ctx context.Context) (domain.RetentionSettings, error) {
+	r.s.count("retention.get")
+	return r.repo.Get(ctx)
+}
+
+func (r countedRetention) Set(ctx context.Context, p domain.RetentionPatch) (domain.RetentionSettings, error) {
+	r.s.count("retention.set")
+	return r.repo.Set(ctx, p)
+}
+
+func (r countedRetention) Sweep(ctx context.Context, s domain.Sweep) (domain.SweepResult, error) {
+	r.s.count("lists.sweep")
+	return r.repo.Sweep(ctx, s)
+}
+
 func requests(t *testing.T, st *countingStore, want map[string]int) {
 	t.Helper()
 	if got := st.take(); !maps.Equal(got, want) {

@@ -9,11 +9,6 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-// ListCatalog reads every list, archived ones included.
-type ListCatalog interface {
-	All(ctx context.Context) ([]domain.List, error)
-}
-
 // Sweeper applies the retention policy to the store: it asks the store to
 // archive the lists idle for longer than the policy allows and to delete
 // the lists archived for longer, unless a process on this machine swept
@@ -22,7 +17,6 @@ type ListCatalog interface {
 type Sweeper struct {
 	settings RetentionSettingsRepository
 	store    ListSweeper
-	lists    ListCatalog
 	gate     sweepGate
 	rec      Recorder
 	log      *slog.Logger
@@ -32,9 +26,9 @@ type Sweeper struct {
 	sweeping sync.Mutex
 }
 
-func NewSweeper(settings RetentionSettingsRepository, store ListSweeper, lists ListCatalog, sweeps SweepLog, rec Recorder, log *slog.Logger) *Sweeper {
+func NewSweeper(settings RetentionSettingsRepository, store ListSweeper, sweeps SweepLog, rec Recorder, log *slog.Logger) *Sweeper {
 	return &Sweeper{
-		settings: settings, store: store, lists: lists, gate: sweepGate{log: sweeps, interval: SweepInterval}, rec: rec,
+		settings: settings, store: store, gate: sweepGate{log: sweeps, interval: SweepInterval}, rec: rec,
 		log: componentLogger(log, "retention", rec),
 	}
 }
@@ -71,56 +65,40 @@ func (s *Sweeper) sweep(ctx context.Context, now time.Time) error {
 	if policy.Off() {
 		return nil
 	}
-	before, err := s.lists.All(ctx)
-	if err != nil {
-		return err
-	}
 	result, err := s.store.Sweep(ctx, policy.Sweep(now, s.rec.Author()))
 	if err != nil {
 		return err
 	}
-	s.log.InfoContext(ctx, "retention sweep done", "archived", result.Archived, "deleted", result.Deleted)
-	s.publish(ctx, result, before)
+	archived, deleted := sweptListIDs(result)
+	s.log.InfoContext(ctx, "retention sweep done", "archived", archived, "deleted", deleted)
+	s.publish(ctx, result)
 	return nil
 }
 
 // publish publishes list.deleted for each list the sweep deleted, with the
-// list as it was before, and list.archived for each list it archived, with
-// the list as stored after it. The sweep has happened either way, so a
-// failed read loses the events, not the sweep.
-func (s *Sweeper) publish(ctx context.Context, result domain.SweepResult, before []domain.List) {
-	if len(result.Archived) == 0 && len(result.Deleted) == 0 {
-		return
-	}
-	after := before
-	if len(result.Archived) > 0 {
-		var err error
-		if after, err = s.lists.All(ctx); err != nil {
-			s.log.WarnContext(ctx, "events of the retention sweep not published: lists not read", "error", err)
-			return
-		}
-	}
-	was, is := listsByID(before), listsByID(after)
+// list as it was, and list.archived for each list it archived, with the
+// list as it was and as stored, all from the store's answer to the sweep.
+func (s *Sweeper) publish(ctx context.Context, result domain.SweepResult) {
 	var changes [][]domain.Event
-	for _, d := range result.Deleted {
-		if list, ok := was[d.ID]; ok {
-			changes = append(changes, []domain.Event{listEvent(domain.EventListDeleted, list)})
-		}
+	for _, list := range result.Deleted {
+		changes = append(changes, []domain.Event{listEvent(domain.EventListDeleted, list)})
 	}
 	for _, a := range result.Archived {
-		if list, ok := is[a.After.ID]; ok {
-			changes = append(changes, []domain.Event{listChange(domain.EventListArchived, was[a.After.ID], list)})
-		}
+		changes = append(changes, []domain.Event{listChange(domain.EventListArchived, a.Before, a.After)})
 	}
 	s.rec.begin().publishBatch(ctx, changes)
 }
 
-func listsByID(lists []domain.List) map[int64]domain.List {
-	byID := make(map[int64]domain.List, len(lists))
-	for _, l := range lists {
-		byID[l.ID] = l
+// sweptListIDs returns the ids of the lists a sweep archived and of the
+// lists it deleted.
+func sweptListIDs(result domain.SweepResult) (archived, deleted []int64) {
+	for _, a := range result.Archived {
+		archived = append(archived, a.After.ID)
 	}
-	return byID
+	for _, l := range result.Deleted {
+		deleted = append(deleted, l.ID)
+	}
+	return archived, deleted
 }
 
 // Keep sweeps now and then whenever the next sweep is due, until ctx ends,

@@ -31,7 +31,7 @@ func NewServices(st Store, clock Clock, log *slog.Logger, opts ...Option) *Servi
 		Statuses:   statuses,
 		Assignees:  NewAssignees(st.Lists(), st.Items(), o.suggestions, rec, log),
 		Retention:  NewRetention(st.Retention(), rec, log),
-		Sweeper:    NewSweeper(st.Retention(), st.Retention(), st.Lists(), o.sweeps, NewRecorder(clock, domain.RetentionAuthor, o.sink), log),
+		Sweeper:    NewSweeper(st.Retention(), st.Retention(), o.sweeps, NewRecorder(clock, domain.RetentionAuthor, o.sink), log),
 		Actions:    o.actions,
 		CheckLimit: o.limit,
 		Changes:    st.Changes(),

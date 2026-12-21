@@ -33,8 +33,6 @@ func (c *countingSweeps) Sweep(context.Context, domain.Sweep) (domain.SweepResul
 	return domain.SweepResult{}, nil
 }
 
-func (*countingSweeps) All(context.Context) ([]domain.List, error) { return nil, nil }
-
 func (c *countingSweeps) count() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -44,7 +42,7 @@ func (c *countingSweeps) count() int {
 func TestSweeperKeep_SweepsAgainEachIntervalUntilItsContextEnds(t *testing.T) {
 	store := &countingSweeps{}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	sweeper := NewSweeper(store, store, store, &memorySweepLog{}, NewRecorder(SystemClock{}, domain.RetentionAuthor, nil), log)
+	sweeper := NewSweeper(store, store, &memorySweepLog{}, NewRecorder(SystemClock{}, domain.RetentionAuthor, nil), log)
 	sweeper.gate.interval = 10 * time.Millisecond
 
 	ctx, cancel := context.WithCancel(context.Background())

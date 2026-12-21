@@ -60,7 +60,7 @@ func (o feedOpener) Open(context.Context, cli.OpenRequest) (cli.Runtime, io.Clos
 	if repo == nil {
 		repo = retentionOff{}
 	}
-	sweeper := app.NewSweeper(repo, repo, retentionOff{}, &unloggedSweeps{}, app.NewRecorder(app.SystemClock{}, domain.UserAuthor, nil), log)
+	sweeper := app.NewSweeper(repo, repo, &unloggedSweeps{}, app.NewRecorder(app.SystemClock{}, domain.UserAuthor, nil), log)
 	return cli.Runtime{Services: &app.Services{Changes: o.feed, Sweeper: sweeper}, Log: log}, io.NopCloser(nil), nil
 }
 
@@ -80,8 +80,6 @@ func (r retentionOff) Set(ctx context.Context, _ domain.RetentionPatch) (domain.
 func (retentionOff) Sweep(context.Context, domain.Sweep) (domain.SweepResult, error) {
 	return domain.SweepResult{}, nil
 }
-
-func (retentionOff) All(context.Context) ([]domain.List, error) { return nil, nil }
 
 type unloggedSweeps struct{}
 
