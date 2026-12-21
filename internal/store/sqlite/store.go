@@ -25,13 +25,14 @@ const (
 )
 
 type Store struct {
-	db       *sql.DB
-	path     string
-	lists    *listRepo
-	items    *itemRepo
-	statuses *statusRepo
-	feed     *feed
-	log      *slog.Logger
+	db        *sql.DB
+	path      string
+	lists     *listRepo
+	items     *itemRepo
+	statuses  *statusRepo
+	retention *retentionRepo
+	feed      *feed
+	log       *slog.Logger
 }
 
 func Factory(dirs xdg.Dirs) store.Factory {
@@ -81,13 +82,14 @@ func open(ctx context.Context, path string, builtins []domain.Status, changes re
 		return nil, err
 	}
 	return &Store{
-		db:       db,
-		path:     path,
-		lists:    &listRepo{db: db, w: w},
-		items:    &itemRepo{db: db, w: w},
-		statuses: &statusRepo{db: db, w: w},
-		feed:     &feed{db: db, path: path, log: log},
-		log:      log,
+		db:        db,
+		path:      path,
+		lists:     &listRepo{db: db, w: w},
+		items:     &itemRepo{db: db, w: w},
+		statuses:  &statusRepo{db: db, w: w},
+		retention: &retentionRepo{db: db, w: w},
+		feed:      &feed{db: db, path: path, log: log},
+		log:       log,
 	}, nil
 }
 
@@ -129,7 +131,7 @@ func (s *Store) Items() app.ItemRepository { return s.items }
 
 func (s *Store) Statuses() app.StatusRepository { return s.statuses }
 
-func (s *Store) Retention() app.RetentionRepository { return retentionRepo{} }
+func (s *Store) Retention() app.RetentionRepository { return s.retention }
 
 func (s *Store) Changes() app.ChangeFeed { return s.feed }
 

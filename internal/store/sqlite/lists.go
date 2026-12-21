@@ -16,7 +16,15 @@ type listRepo struct {
 	w  *writer
 }
 
-const listColumns = "id, name, assignee, archived, meta, created_by, updated_by, created_at, updated_at"
+const listColumns = "id, name, assignee, archived, auto_archive, auto_delete, meta, created_by, updated_by, created_at, updated_at, archived_at, activity_at"
+
+// stampList sets the columns every change to a list stamps, from the named
+// parameters archived, updated_by and updated_at. It keeps archived_at and
+// activity_at as the store protocol says: archived_at is the time the list
+// was archived, and activity_at never goes backwards.
+const stampList = `archived = :archived, updated_by = :updated_by, updated_at = :updated_at,
+	archived_at = CASE WHEN NOT :archived THEN NULL WHEN archived THEN archived_at ELSE :updated_at END,
+	activity_at = MAX(activity_at, :updated_at)`
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -38,18 +46,21 @@ func (l leading) Scan(dest ...any) error { return l.row.Scan(slices.Concat(l.fir
 
 func scanList(row scanner) (domain.List, error) {
 	var (
-		l                          domain.List
-		meta, createdBy, updatedBy string
-		createdMicro, updatedMicro int64
+		l                                         domain.List
+		meta, createdBy, updatedBy                string
+		createdMicro, updatedMicro, activityMicro int64
+		archivedMicro                             *int64
 	)
-	err := row.Scan(&l.ID, &l.Name, &l.Assignee, &l.Archived, &meta, &createdBy, &updatedBy, &createdMicro, &updatedMicro)
+	err := row.Scan(&l.ID, &l.Name, &l.Assignee, &l.Archived, &l.AutoArchive, &l.AutoDelete, &meta, &createdBy, &updatedBy,
+		&createdMicro, &updatedMicro, &archivedMicro, &activityMicro)
 	if err != nil {
 		return domain.List{}, err
 	}
 	if l.Authorship, err = decodeAuthorship(meta, createdBy, updatedBy); err != nil {
 		return domain.List{}, err
 	}
-	l.CreatedAt, l.UpdatedAt = fromMicro(createdMicro), fromMicro(updatedMicro)
+	l.CreatedAt, l.UpdatedAt, l.ActivityAt = fromMicro(createdMicro), fromMicro(updatedMicro), fromMicro(activityMicro)
+	l.ArchivedAt = fromOptionalMicro(archivedMicro)
 	return l, nil
 }
 
@@ -57,20 +68,42 @@ func toMicro(t time.Time) int64 { return t.UTC().UnixMicro() }
 
 func fromMicro(v int64) time.Time { return time.UnixMicro(v).UTC() }
 
+// fromOptionalMicro reads a time column that may be NULL, which is the
+// zero time.
+func fromOptionalMicro(v *int64) time.Time {
+	if v == nil {
+		return time.Time{}
+	}
+	return fromMicro(*v)
+}
+
 func (r *listRepo) Create(ctx context.Context, l *domain.List) error {
 	meta, err := encodeMeta(l.Meta)
 	if err != nil {
 		return err
 	}
-	return r.w.write(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx,
-			"INSERT INTO lists (name, name_fold, assignee, archived, meta, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-			l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, meta, l.CreatedBy.String(), l.UpdatedBy.String(), toMicro(l.CreatedAt), toMicro(l.UpdatedAt)).Scan(&l.ID)
+	var stored domain.List
+	err = r.w.write(ctx, func(tx *sql.Tx) error {
+		var err error
+		stored, err = scanList(tx.QueryRowContext(ctx, `INSERT INTO lists
+	(name, name_fold, assignee, archived, auto_archive, auto_delete, meta, created_by, updated_by, created_at, updated_at, archived_at, activity_at)
+VALUES (:name, :name_fold, :assignee, :archived, :auto_archive, :auto_delete, :meta, :created_by, :updated_by, :created_at, :updated_at,
+	CASE WHEN :archived THEN :updated_at END, :created_at)
+RETURNING `+listColumns,
+			sql.Named("name", l.Name), sql.Named("name_fold", domain.FoldCase(l.Name)), sql.Named("assignee", l.Assignee),
+			sql.Named("archived", l.Archived), sql.Named("auto_archive", l.AutoArchive), sql.Named("auto_delete", l.AutoDelete),
+			sql.Named("meta", meta), sql.Named("created_by", l.CreatedBy.String()), sql.Named("updated_by", l.UpdatedBy.String()),
+			sql.Named("created_at", toMicro(l.CreatedAt)), sql.Named("updated_at", toMicro(l.UpdatedAt))))
 		if isUniqueViolation(err) {
 			return domain.AlreadyExists("list", l.Name)
 		}
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	*l = stored
+	return nil
 }
 
 func (r *listRepo) Get(ctx context.Context, id int64) (domain.List, error) {
@@ -101,7 +134,8 @@ func (r *listRepo) All(ctx context.Context) ([]domain.List, error) {
 }
 
 const summariesQuery = `
-SELECT l.id, l.name, l.assignee, l.archived, l.meta, l.created_by, l.updated_by, l.created_at, l.updated_at,
+SELECT l.id, l.name, l.assignee, l.archived, l.auto_archive, l.auto_delete, l.meta, l.created_by, l.updated_by,
+       l.created_at, l.updated_at, l.archived_at, l.activity_at,
        COALESCE(SUM(s.category = 'open'), 0),
        COALESCE(SUM(s.category = 'active'), 0),
        COALESCE(SUM(s.category = 'closed'), 0)
@@ -140,9 +174,15 @@ func (r *listRepo) Update(ctx context.Context, l domain.List, readAt time.Time) 
 	}
 	var stored domain.List
 	err = r.w.write(ctx, func(tx *sql.Tx) error {
-		stored, err = scanList(tx.QueryRowContext(ctx,
-			"UPDATE lists SET name = ?, name_fold = ?, assignee = ?, archived = ?, meta = ?, updated_by = ?, updated_at = ? WHERE id = ? AND updated_at = ? RETURNING "+listColumns,
-			l.Name, domain.FoldCase(l.Name), l.Assignee, l.Archived, meta, l.UpdatedBy.String(), toMicro(l.UpdatedAt), l.ID, toMicro(readAt)))
+		stored, err = scanList(tx.QueryRowContext(ctx, `UPDATE lists
+SET name = :name, name_fold = :name_fold, assignee = :assignee, auto_archive = :auto_archive, auto_delete = :auto_delete,
+	meta = :meta, `+stampList+`
+WHERE id = :id AND updated_at = :read_at
+RETURNING `+listColumns,
+			sql.Named("name", l.Name), sql.Named("name_fold", domain.FoldCase(l.Name)), sql.Named("assignee", l.Assignee),
+			sql.Named("auto_archive", l.AutoArchive), sql.Named("auto_delete", l.AutoDelete), sql.Named("meta", meta),
+			sql.Named("archived", l.Archived), sql.Named("updated_by", l.UpdatedBy.String()), sql.Named("updated_at", toMicro(l.UpdatedAt)),
+			sql.Named("id", l.ID), sql.Named("read_at", toMicro(readAt))))
 		switch {
 		case isUniqueViolation(err):
 			return domain.AlreadyExists("list", l.Name)

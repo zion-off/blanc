@@ -12,15 +12,19 @@ import (
 // the column names as keys. These types decode it.
 
 type listRecord struct {
-	ID        int64           `json:"id"`
-	Name      string          `json:"name"`
-	Assignee  string          `json:"assignee"`
-	Archived  int             `json:"archived"`
-	Meta      json.RawMessage `json:"meta"`
-	CreatedBy string          `json:"created_by"`
-	UpdatedBy string          `json:"updated_by"`
-	CreatedAt int64           `json:"created_at"`
-	UpdatedAt int64           `json:"updated_at"`
+	ID          int64           `json:"id"`
+	Name        string          `json:"name"`
+	Assignee    string          `json:"assignee"`
+	Archived    int             `json:"archived"`
+	AutoArchive int             `json:"auto_archive"`
+	AutoDelete  int             `json:"auto_delete"`
+	Meta        json.RawMessage `json:"meta"`
+	CreatedBy   string          `json:"created_by"`
+	UpdatedBy   string          `json:"updated_by"`
+	CreatedAt   int64           `json:"created_at"`
+	UpdatedAt   int64           `json:"updated_at"`
+	ArchivedAt  *int64          `json:"archived_at"`
+	ActivityAt  int64           `json:"activity_at"`
 }
 
 type itemRecord struct {
@@ -79,8 +83,10 @@ func decodeRecord[R, T any](raw []byte, convert func(R) (T, error)) (*T, error) 
 func (r listRecord) list() (domain.List, error) {
 	a, err := decodeAuthorship(string(r.Meta), r.CreatedBy, r.UpdatedBy)
 	return domain.List{
-		ID: r.ID, Name: r.Name, Assignee: r.Assignee, Archived: r.Archived != 0, Authorship: a,
+		ID: r.ID, Name: r.Name, Assignee: r.Assignee, Archived: r.Archived != 0,
+		AutoArchive: r.AutoArchive != 0, AutoDelete: r.AutoDelete != 0, Authorship: a,
 		CreatedAt: fromMicro(r.CreatedAt), UpdatedAt: fromMicro(r.UpdatedAt),
+		ArchivedAt: fromOptionalMicro(r.ArchivedAt), ActivityAt: fromMicro(r.ActivityAt),
 	}, err
 }
 
