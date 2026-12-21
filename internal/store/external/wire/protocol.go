@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	ProtocolVersion = 1
+	ProtocolVersion = 2
 	JSONRPCVersion  = "2.0"
 )
 
@@ -24,9 +24,9 @@ const (
 	MethodListsUpdate     = "lists.update"
 	MethodListsDelete     = "lists.delete"
 
-	MethodItemsCreate  = "items.create"
 	MethodItemsGet     = "items.get"
 	MethodItemsByLists = "items.by_lists"
+	MethodItemsCreate  = "items.create"
 	MethodItemsUpdate  = "items.update"
 	MethodItemsDelete  = "items.delete"
 

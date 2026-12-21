@@ -235,7 +235,7 @@ func (s *session) initialize(ctx context.Context, msg wire.Message) {
 	}
 	if params.ProtocolVersion != wire.ProtocolVersion {
 		s.log.Warn("unsupported protocol version", "requested", params.ProtocolVersion, "supported", wire.ProtocolVersion)
-		s.replyError(msg.ID, wire.ErrorFor(domain.Invalid("protocol version %d is not supported; this server speaks version %d", params.ProtocolVersion, wire.ProtocolVersion)))
+		s.replyError(msg.ID, wire.ErrorFor(domain.Invalid("protocol version %d is not supported; this store speaks version %d", params.ProtocolVersion, wire.ProtocolVersion)))
 		return
 	}
 	st, err := s.open(ctx, store.Spec{Options: params.Options, Builtins: wire.StatusesToDomain(params.BuiltinStatuses)}, s.log)

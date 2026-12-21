@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"path/filepath"
@@ -449,6 +450,18 @@ func TestAMissingExpectedUpdatedAtIsLeftToTheStore(t *testing.T) {
 	h.call(wire.MethodItemsUpdate, wire.ItemsUpdateParams{Updates: []wire.ItemUpdate{{ID: 1, Title: "t", Status: "todo"}}})
 	if len(spy.lists) != 1 || !spy.lists[0].IsZero() || len(spy.items) != 1 || !spy.items[0].IsZero() {
 		t.Errorf("the store saw list read times %v and item read times %v, want one zero time each, for it to reject", spy.lists, spy.items)
+	}
+}
+
+func TestInitializeRejectsAnotherProtocolVersion(t *testing.T) {
+	for _, version := range []int{wire.ProtocolVersion - 1, wire.ProtocolVersion + 1} {
+		h := start(t)
+		res := h.call(wire.MethodInitialize, wire.InitializeParams{ProtocolVersion: version, Options: map[string]string{"path": filepath.Join(t.TempDir(), "blanc.db")}})
+		wantError(t, res, wire.CodeServer, wire.KindInvalid)
+		if want := fmt.Sprintf("protocol version %d is not supported; this store speaks version %d", version, wire.ProtocolVersion); res.Error.Message != want {
+			t.Errorf("message = %q, want %q", res.Error.Message, want)
+		}
+		wantError(t, h.call(wire.MethodListsAll, nil), wire.CodeNotInitialized, "")
 	}
 }
 

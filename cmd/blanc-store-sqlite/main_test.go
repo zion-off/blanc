@@ -41,7 +41,7 @@ func TestRunFlags(t *testing.T) {
 
 func TestRunServesUntilEOF(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	input := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":1,"options":{}}}` + "\n"
+	input := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol_version":2,"options":{},"builtin_statuses":[]}}` + "\n"
 	var out, errOut bytes.Buffer
 	if code := run(nil, strings.NewReader(input), &out, &errOut, func(string) string { return "" }); code != exitOK {
 		t.Fatalf("exit %d, stderr: %s", code, errOut.String())
