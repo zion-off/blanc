@@ -50,6 +50,12 @@ type AssigneeService interface {
 	Suggest(ctx context.Context, subject app.Subject, query string) <-chan app.SuggestionUpdate
 }
 
+// RetentionService applies the store's retention rules until the context
+// ends.
+type RetentionService interface {
+	Keep(ctx context.Context)
+}
+
 type Services struct {
 	Lists      ListService
 	Items      ItemService
@@ -58,8 +64,9 @@ type Services struct {
 	Actions    app.ActionProvider
 	CheckLimit func() time.Duration
 	Changes    app.ChangeFeed
+	Retention  RetentionService
 }
 
 func servicesFrom(svc *app.Services) Services {
-	return Services{Lists: svc.Lists, Items: svc.Items, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, CheckLimit: svc.CheckLimit, Changes: svc.Changes}
+	return Services{Lists: svc.Lists, Items: svc.Items, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, CheckLimit: svc.CheckLimit, Changes: svc.Changes, Retention: svc.Retention}
 }

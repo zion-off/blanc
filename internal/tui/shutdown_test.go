@@ -183,6 +183,36 @@ func TestRun_QuitWaitsForTheOperationInFlight(t *testing.T) {
 	}
 }
 
+type fakeRetention struct {
+	started chan struct{}
+	stopped chan struct{}
+}
+
+func (r *fakeRetention) Keep(ctx context.Context) {
+	close(r.started)
+	<-ctx.Done()
+	close(r.stopped)
+}
+
+func TestRun_KeepsTheRetentionRulesWhileOpenAndStopsThemBeforeReturning(t *testing.T) {
+	retention := &fakeRetention{started: make(chan struct{}), stopped: make(chan struct{})}
+	p := startProgramWith(t, 0, func(svc *Services) { svc.Retention = retention })
+	select {
+	case <-retention.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the view never started the retention rules")
+	}
+	p.press("q")
+	if err := p.wait(); err != nil {
+		t.Fatalf("run returned %v", err)
+	}
+	select {
+	case <-retention.stopped:
+	default:
+		t.Fatal("run returned while the retention rules were still running")
+	}
+}
+
 type heldActions struct {
 	app.ActionProvider
 	reached chan struct{}

@@ -178,6 +178,8 @@ The terminal title is set to `blanc — <view or lists>`, so windows and tmux pa
 
 The view follows changes from other processes without polling. A view that shows all lists listens to every list. A view with an explicit set of lists listens only to those lists and to any other list you show, so the chips of the other lists show no counts.
 
+While it is open, the view also applies the store's [retention](/concepts#retention) settings every hour: it archives the lists that have gone quiet and deletes the archived lists that have stayed in the archive long enough. Other terminals see these changes like any other.
+
 ## Appearance
 
 `theme` is `auto` (follows the terminal background), `light` or `dark`. `corners` is `rounded` or `square`. Both can be set in the config file or with `BLANC_THEME` and `BLANC_CORNERS`, and every color can be overridden. See [Configuration](/configuration#colors).
