@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/background"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -43,7 +44,8 @@ func (c *watch) Run(ctx context.Context, call *Call) error {
 	}
 	defer sub.Close()
 	sub.Watch(scope)
-	defer keepSweeping(ctx, rt.Services.Sweeper)()
+	sweeps := background.Start(ctx, rt.Services.Sweeper.Keep)
+	defer sweeps.Stop(0)
 	log := rt.Log.With("all_lists", scope.AllLists, "list_ids", scope.ListIDs)
 	return c.stream(ctx, call, sub, log)
 }
@@ -89,19 +91,4 @@ func (c *watch) print(call *Call, change domain.Change) error {
 	}
 	_, err := fmt.Fprintf(call.Env.Stdout, "%s\t%s\t%d\t%s\n", change.Entity, change.Op, change.ListID, change.Ref)
 	return err
-}
-
-// keepSweeping applies the retention settings once an hour while the
-// command runs. The returned function stops it and waits for it to end.
-func keepSweeping(ctx context.Context, sweeper *app.Sweeper) (stop func()) {
-	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		sweeper.Keep(ctx)
-	}()
-	return func() {
-		cancel()
-		<-done
-	}
 }

@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/background"
 )
 
 type ViewSpec struct {
@@ -69,8 +70,8 @@ func run(ctx context.Context, svc Services, log *slog.Logger, stderr io.Writer, 
 		opt(&cfg)
 	}
 	log = log.With("component", "tui")
-	stopRetention := keepRetention(ctx, svc.Retention)
-	defer stopRetention()
+	sweeps := background.Start(ctx, svc.Retention.Keep)
+	defer sweeps.Stop(0)
 
 	menus, closeMenus := context.WithCancel(ctx)
 	model := newModel(appDeps{
@@ -90,23 +91,4 @@ func run(ctx context.Context, svc Services, log *slog.Logger, stderr io.Writer, 
 		return ctx.Err()
 	}
 	return err
-}
-
-// keepRetention applies the store's retention rules while the view is open.
-// The function it returns stops them and waits, so the store is never closed
-// under a sweep.
-func keepRetention(ctx context.Context, retention RetentionService) (stop func()) {
-	if retention == nil {
-		return func() {}
-	}
-	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		retention.Keep(ctx)
-	}()
-	return func() {
-		cancel()
-		<-done
-	}
 }

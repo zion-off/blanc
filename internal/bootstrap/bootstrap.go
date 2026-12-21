@@ -10,8 +10,10 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/background"
 	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/hooks"
@@ -37,13 +39,17 @@ type Opener struct {
 	StateDir     string
 }
 
+// sweepWaitAtExit bounds how long a closing session waits for the
+// retention sweep it started, so a short command never lingers long.
+const sweepWaitAtExit = 2 * time.Second
+
 type Session struct {
 	Services *app.Services
 	store    app.Store
 	hooks    *hooks.Runner
 	router   *plugins.Router
 	plugins  *plugins.Set
-	sweep    *backgroundSweep
+	sweep    *background.Task
 	inHook   bool
 	log      *slog.Logger
 }
@@ -57,14 +63,17 @@ func (s *Session) StartSweep(ctx context.Context) {
 		s.log.DebugContext(ctx, "retention sweep left to the process that ran the hook", "component", "retention")
 		return
 	}
-	s.sweep = startSweep(ctx, s.Services.Sweeper)
+	sweeper := s.Services.Sweeper
+	s.sweep = background.Start(ctx, func(ctx context.Context) {
+		_ = sweeper.Sweep(ctx) // a failed sweep is logged, and the next process tries again
+	})
 }
 
 // Close waits a short while for the retention sweep the session started,
 // then closes the hooks, plugins and store.
 func (s *Session) Close() error {
 	if s.sweep != nil {
-		s.sweep.stop(sweepWaitAtExit)
+		s.sweep.Stop(sweepWaitAtExit)
 	}
 	var hookErr, pluginErr error
 	if s.hooks != nil {

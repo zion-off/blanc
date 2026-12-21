@@ -465,7 +465,7 @@ func (a statusAdapter) Add(_ context.Context, key, name string, category domain.
 }
 
 func (f *fakeBackend) services() Services {
-	return Services{Lists: listAdapter{f}, Items: itemAdapter{f}, Statuses: statusAdapter{f}, Assignees: &f.assignees, Actions: &f.actions, CheckLimit: checkLimit(f.checkLimit)}
+	return Services{Lists: listAdapter{f}, Items: itemAdapter{f}, Statuses: statusAdapter{f}, Assignees: &f.assignees, Actions: &f.actions, CheckLimit: checkLimit(f.checkLimit), Retention: noRetention{}}
 }
 
 type fakeFeed struct{ sub *fakeSub }

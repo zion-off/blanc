@@ -183,6 +183,11 @@ func TestRun_QuitWaitsForTheOperationInFlight(t *testing.T) {
 	}
 }
 
+// noRetention is a view's retention that has nothing to sweep.
+type noRetention struct{}
+
+func (noRetention) Keep(context.Context) {}
+
 type fakeRetention struct {
 	started chan struct{}
 	stopped chan struct{}
