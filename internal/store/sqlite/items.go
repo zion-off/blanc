@@ -42,24 +42,6 @@ func scanItem(row scanner) (domain.Item, error) {
 	return it, nil
 }
 
-func (r *itemRepo) Create(ctx context.Context, it *domain.Item) error {
-	meta, err := encodeMeta(it.Meta)
-	if err != nil {
-		return err
-	}
-	res, err := r.db.ExecContext(ctx,
-		"INSERT INTO items (list_id, title, notes, status, assignee, rank, meta, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		it.ListID, it.Title, it.Notes, it.Status, it.Assignee, it.Rank, meta, it.CreatedBy.String(), it.UpdatedBy.String(), toMicro(it.CreatedAt), toMicro(it.UpdatedAt))
-	if err != nil {
-		if isForeignKeyViolation(err) {
-			return domain.Invalid("list %d or status %q does not exist", it.ListID, it.Status)
-		}
-		return err
-	}
-	it.ID, err = res.LastInsertId()
-	return err
-}
-
 // query runs a read whose ids, and statuses, are bound as one JSON value
 // each. Those values have no size limit in the protocol, but SQLite has
 // one, which query reports as invalid.

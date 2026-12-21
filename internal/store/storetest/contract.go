@@ -204,8 +204,8 @@ func testItems(t *testing.T, connect Connect) {
 	if err := st.Items().Update(ctx, bad, itemReadAt(t, st, bad.ID)); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown status on update: got %v, want ErrInvalid", err)
 	}
-	orphan, _ := domain.NewItem(9999, domain.ItemDraft{Title: "x"}, "a0", domain.UserAuthor, epoch)
-	if err := st.Items().Create(ctx, &orphan); !errors.Is(err, domain.ErrInvalid) {
+	orphan, _ := domain.NewItem(unknownID, domain.ItemDraft{Title: "x", Status: domain.StatusTodo}, "", domain.UserAuthor, epoch)
+	if _, err := st.Items().Create(ctx, unknownID, domain.PlaceBottom(), []domain.Item{orphan}); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown list on create: got %v, want ErrInvalid", err)
 	}
 

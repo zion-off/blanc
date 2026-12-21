@@ -29,11 +29,8 @@ func testItemRules(t *testing.T, connect Connect) {
 	t.Cleanup(func() { st.Close() })
 	list := newList(t, st, "Work")
 
-	stray, err := domain.NewItem(list.ID, domain.ItemDraft{Title: "stray", Status: "no-such-status"}, "a0", domain.UserAuthor, epoch)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Items().Create(ctx, &stray); !errors.Is(err, domain.ErrInvalid) {
+	stray := draftItem(t, list.ID, domain.ItemDraft{Title: "stray", Status: "no-such-status"})
+	if _, err := st.Items().Create(ctx, list.ID, domain.PlaceBottom(), []domain.Item{stray}); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown status on create: got %v, want ErrInvalid", err)
 	}
 

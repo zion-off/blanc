@@ -11,6 +11,15 @@ import (
 // shape the request asks for before handing it on: callers index the
 // results by the entries they sent.
 
+// checkWritten reports a batch write whose reply does not hold one item
+// for each entry sent.
+func checkWritten(method string, res wire.ItemsWrittenResult, entries int) error {
+	if len(res.Items) != entries {
+		return protocolError("%s returned %d items for %d entries", method, len(res.Items), entries)
+	}
+	return nil
+}
+
 // checkListEntries reports an items.by_lists reply for explicit lists that
 // does not hold one entry per distinct id, in the order first asked for.
 func checkListEntries(scope domain.ListScope, lists []wire.ListItems) error {

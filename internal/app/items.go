@@ -62,10 +62,15 @@ func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, a
 			return err
 		}
 		defer unlock()
-		if item.Rank, _, err = s.ranks.allocate(ctx, listID, at, 0); err != nil {
+		if _, _, err = s.ranks.allocate(ctx, listID, at, 0); err != nil {
 			return err
 		}
-		return s.items.Create(ctx, &item)
+		written, err := s.items.Create(ctx, listID, at, []domain.Item{item})
+		if err != nil {
+			return err
+		}
+		item = written.Items[0]
+		return nil
 	}, "list_id", listID)
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)

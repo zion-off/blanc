@@ -10,6 +10,34 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
+func (r *itemRepo) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.Item) (domain.ItemsWritten, error) {
+	if len(items) == 0 {
+		return domain.ItemsWritten{}, domain.Invalid("items.create needs at least one item")
+	}
+	var out domain.ItemsWritten
+	err := r.w.write(ctx, func(tx *sql.Tx) error {
+		b := newItemBatch(tx)
+		if err := b.requireList(ctx, listID); err != nil {
+			return err
+		}
+		ranks, err := b.place(ctx, listID, at, 0, len(items), items[0].UpdatedAt)
+		if err != nil {
+			return err
+		}
+		ids := make([]int64, len(items))
+		for i, it := range items {
+			stored, err := b.insert(ctx, listID, ranks[i], it)
+			if err != nil {
+				return domain.InEntry(i, 0, err)
+			}
+			ids[i] = stored.ID
+		}
+		out = b.written(ids)
+		return nil
+	})
+	return out, err
+}
+
 // itemBatch is a batch write of items in progress inside its transaction.
 // It keeps the latest stored record of every item the batch wrote, so the
 // result reports each one as it is when the batch commits, and the

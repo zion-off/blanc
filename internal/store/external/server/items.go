@@ -10,13 +10,6 @@ import (
 
 func itemHandlers(repo app.ItemRepository) table {
 	return table{
-		wire.MethodItemsCreate: handle(func(ctx context.Context, p wire.ItemParams) (wire.ItemResult, error) {
-			item := p.Item.ToDomain()
-			if err := repo.Create(ctx, &item); err != nil {
-				return wire.ItemResult{}, err
-			}
-			return wire.ItemResult{Item: wire.ItemFromDomain(item)}, nil
-		}),
 		wire.MethodItemsGet: handle(func(ctx context.Context, p wire.IDsParams) (wire.ItemsResult, error) {
 			items, err := repo.Get(ctx, p.IDs)
 			return wire.ItemsResult{Items: wire.ItemsFromDomain(items)}, err
@@ -24,6 +17,14 @@ func itemHandlers(repo app.ItemRepository) table {
 		wire.MethodItemsByLists: handle(func(ctx context.Context, p wire.ByListsParams) (wire.ByListsResult, error) {
 			lists, err := repo.ByLists(ctx, p.Scope.ToDomain(), p.Filter.ToDomain())
 			return wire.ByListsResult{Lists: wire.ListItemsFromDomain(lists)}, err
+		}),
+		wire.MethodItemsCreate: handle(func(ctx context.Context, p wire.ItemsCreateParams) (wire.ItemsWrittenResult, error) {
+			at, err := placement(p.Placement)
+			if err != nil {
+				return wire.ItemsWrittenResult{}, err
+			}
+			written, err := repo.Create(ctx, p.ListID, at, wire.ItemInputsToDomain(p.ListID, p.Items))
+			return wire.ItemsWrittenFromDomain(written), err
 		}),
 		wire.MethodItemsUpdate: handleVoid(func(ctx context.Context, p wire.ItemUpdateParams) error {
 			if p.ExpectedUpdatedAt.IsZero() {
@@ -35,4 +36,13 @@ func itemHandlers(repo app.ItemRepository) table {
 			return repo.Delete(ctx, p.IDs)
 		}),
 	}
+}
+
+// placement converts the placement of items.create, bottom when it is
+// left out.
+func placement(p *wire.Placement) (domain.Placement, error) {
+	if p == nil {
+		return domain.PlaceBottom(), nil
+	}
+	return p.ToDomain()
 }

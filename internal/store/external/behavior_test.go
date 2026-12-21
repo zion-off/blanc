@@ -346,18 +346,20 @@ func TestConcurrentCalls(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for i := range perWorker {
-				item, err := domain.NewItem(list.ID, domain.ItemDraft{Title: fmt.Sprintf("w%d-%d", w, i)}, fmt.Sprintf("a%d%02d", w, i), domain.UserAuthor, time.Now())
+				item, err := domain.NewItem(list.ID, domain.ItemDraft{Title: fmt.Sprintf("w%d-%d", w, i)}, "", domain.UserAuthor, time.Now())
 				if err != nil {
 					errs <- err
 					continue
 				}
-				if err := st.Items().Create(ctx, &item); err != nil {
+				written, err := st.Items().Create(ctx, list.ID, domain.PlaceBottom(), []domain.Item{item})
+				if err != nil {
 					errs <- err
 					continue
 				}
-				got, err := st.Items().Get(ctx, []int64{item.ID})
+				id := written.Items[0].ID
+				got, err := st.Items().Get(ctx, []int64{id})
 				if err != nil || len(got) != 1 || got[0].Title != item.Title {
-					errs <- fmt.Errorf("get %d = %+v, %v", item.ID, got, err)
+					errs <- fmt.Errorf("get %d = %+v, %v", id, got, err)
 				}
 			}
 		}()
@@ -370,6 +372,13 @@ func TestConcurrentCalls(t *testing.T) {
 	lists, err := st.Items().ByLists(ctx, domain.ListsOf(list.ID), domain.ItemFilter{})
 	if err != nil || len(lists[0].Items) != workers*perWorker {
 		t.Errorf("stored %+v, %v; want %d items", lists, err, workers*perWorker)
+	}
+	ranks := map[string]bool{}
+	for _, it := range lists[0].Items {
+		if ranks[it.Rank] {
+			t.Errorf("concurrent creates gave two items rank %q", it.Rank)
+		}
+		ranks[it.Rank] = true
 	}
 }
 

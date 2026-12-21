@@ -185,9 +185,9 @@ func TestVoidMethodsReplyNull(t *testing.T) {
 	list, _ := domain.NewList("Work", "", domain.UserAuthor, time.Now())
 	var created wire.ListResult
 	call(wire.MethodListsCreate, wire.ListParams{List: wire.ListFromDomain(list)}, &created)
-	item, _ := domain.NewItem(created.List.ID, domain.ItemDraft{Title: "task", Status: domain.StatusTodo}, "a0", domain.UserAuthor, time.Now())
-	var made wire.ItemResult
-	call(wire.MethodItemsCreate, wire.ItemParams{Item: wire.ItemFromDomain(item)}, &made)
+	item, _ := domain.NewItem(created.List.ID, domain.ItemDraft{Title: "task", Status: domain.StatusTodo}, "", domain.UserAuthor, time.Now())
+	var made wire.ItemsWrittenResult
+	call(wire.MethodItemsCreate, wire.ItemsCreateParams{ListID: created.List.ID, Items: wire.ItemInputsFromDomain([]domain.Item{item})}, &made)
 	status, _ := domain.NewStatus("someday", "Someday", domain.CategoryOpen)
 	call(wire.MethodStatusesCreate, wire.StatusParams{Status: wire.StatusFromDomain(status)}, nil)
 	call(wire.MethodChangesSubscribe, wire.SubscribeParams{SubscriptionID: "s1"}, nil)
@@ -198,10 +198,12 @@ func TestVoidMethodsReplyNull(t *testing.T) {
 	if renamed.List.Name != "Renamed" || renamed.List.ID != created.List.ID {
 		t.Errorf("lists.update result = %+v, want the list as stored", renamed.List)
 	}
-	made.Item.Title = "renamed"
-	void(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: made.Item, ExpectedUpdatedAt: made.Item.UpdatedAt})
+	stored := made.Items[0]
+	retitled := stored
+	retitled.Title = "renamed"
+	void(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: retitled, ExpectedUpdatedAt: stored.UpdatedAt})
 	void(wire.MethodChangesWatch, wire.WatchParams{SubscriptionID: "s1", Scope: wire.Scope{AllLists: true}})
-	void(wire.MethodItemsDelete, wire.IDsParams{IDs: []int64{made.Item.ID}})
+	void(wire.MethodItemsDelete, wire.IDsParams{IDs: []int64{stored.ID}})
 	void(wire.MethodStatusesDelete, wire.KeyParams{Key: "someday"})
 	void(wire.MethodListsDelete, wire.IDParams{ID: created.List.ID})
 	void(wire.MethodChangesUnsubscribe, wire.UnsubscribeParams{SubscriptionID: "s1"})

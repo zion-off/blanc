@@ -12,15 +12,6 @@ type itemClient struct {
 	sup *supervisor
 }
 
-func (r *itemClient) Create(ctx context.Context, item *domain.Item) error {
-	res, err := write[wire.ItemResult](ctx, r.sup, wire.MethodItemsCreate, wire.ItemParams{Item: wire.ItemFromDomain(*item)})
-	if err != nil {
-		return err
-	}
-	*item = res.Item.ToDomain()
-	return nil
-}
-
 func (r *itemClient) Get(ctx context.Context, ids []int64) ([]domain.Item, error) {
 	res, err := read[wire.ItemsResult](ctx, r.sup, wire.MethodItemsGet, wire.IDsParams{IDs: ids})
 	if err != nil {
@@ -39,6 +30,19 @@ func (r *itemClient) ByLists(ctx context.Context, scope domain.ListScope, filter
 		return nil, err
 	}
 	return wire.ListItemsToDomain(res.Lists), nil
+}
+
+func (r *itemClient) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.Item) (domain.ItemsWritten, error) {
+	placement := wire.PlacementFromDomain(at)
+	params := wire.ItemsCreateParams{ListID: listID, Placement: &placement, Items: wire.ItemInputsFromDomain(items)}
+	res, err := write[wire.ItemsWrittenResult](ctx, r.sup, wire.MethodItemsCreate, params)
+	if err == nil {
+		err = checkWritten(wire.MethodItemsCreate, res, len(items))
+	}
+	if err != nil {
+		return domain.ItemsWritten{}, err
+	}
+	return res.ToDomain(), nil
 }
 
 func (r *itemClient) Update(ctx context.Context, item domain.Item, readAt time.Time) error {

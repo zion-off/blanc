@@ -31,7 +31,7 @@ func testConflicts(t *testing.T, connect Connect) {
 		t.Errorf("a rejected list update must change nothing: %+v, %v", got, err)
 	}
 	ghost := list
-	ghost.ID = 9999
+	ghost.ID = unknownID
 	if _, err := first.Lists().Update(ctx, ghost, stale); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("update of a missing list: got %v, want ErrNotFound", err)
 	}

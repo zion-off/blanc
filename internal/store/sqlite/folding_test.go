@@ -42,16 +42,17 @@ func createList(t *testing.T, st *sqlite.Store, name string) domain.List {
 	return l
 }
 
-func createItem(t *testing.T, st *sqlite.Store, listID int64, draft domain.ItemDraft, rank string) domain.Item {
+func createItem(t *testing.T, st *sqlite.Store, listID int64, draft domain.ItemDraft) domain.Item {
 	t.Helper()
-	it, err := domain.NewItem(listID, draft, rank, domain.UserAuthor, epoch)
+	it, err := domain.NewItem(listID, draft, "", domain.UserAuthor, epoch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.Items().Create(context.Background(), &it); err != nil {
+	written, err := st.Items().Create(context.Background(), listID, domain.PlaceBottom(), []domain.Item{it})
+	if err != nil {
 		t.Fatalf("create item %q: %v", draft.Title, err)
 	}
-	return it
+	return written.Items[0]
 }
 
 func itemsOf(t *testing.T, st *sqlite.Store, listID int64, filter domain.ItemFilter) []domain.Item {
@@ -121,8 +122,8 @@ func TestFindByNameFoldsUnicodeCase(t *testing.T) {
 func TestAssigneeFilterFoldsUnicodeCase(t *testing.T) {
 	st := openStore(t, filepath.Join(t.TempDir(), "blanc.db"))
 	list := createList(t, st, "Work")
-	zoe := createItem(t, st, list.ID, domain.ItemDraft{Title: "hers", Assignee: "ZOË"}, "a0")
-	createItem(t, st, list.ID, domain.ItemDraft{Title: "his", Assignee: "Zoe"}, "a1")
+	zoe := createItem(t, st, list.ID, domain.ItemDraft{Title: "hers", Assignee: "ZOË"})
+	createItem(t, st, list.ID, domain.ItemDraft{Title: "his", Assignee: "Zoe"})
 
 	if got := itemsOf(t, st, list.ID, domain.ItemFilter{Assignee: "zoë"}); len(got) != 1 || got[0].ID != zoe.ID {
 		t.Errorf("assignee zoë = %+v; want only the item assigned to ZOË", got)
@@ -132,9 +133,9 @@ func TestAssigneeFilterFoldsUnicodeCase(t *testing.T) {
 func TestTextSearchFoldsUnicodeCase(t *testing.T) {
 	st := openStore(t, filepath.Join(t.TempDir(), "blanc.db"))
 	list := createList(t, st, "Work")
-	latin := createItem(t, st, list.ID, domain.ItemDraft{Title: "Plan the ÉTÉ party"}, "a0")
-	greek := createItem(t, st, list.ID, domain.ItemDraft{Title: "Read", Notes: "chapter on ΟΔΥΣΣΕΥΣ"}, "a1")
-	createItem(t, st, list.ID, domain.ItemDraft{Title: "Unrelated"}, "a2")
+	latin := createItem(t, st, list.ID, domain.ItemDraft{Title: "Plan the ÉTÉ party"})
+	greek := createItem(t, st, list.ID, domain.ItemDraft{Title: "Read", Notes: "chapter on ΟΔΥΣΣΕΥΣ"})
+	createItem(t, st, list.ID, domain.ItemDraft{Title: "Unrelated"})
 
 	for text, want := range map[string]int64{"été": latin.ID, "Été Party": latin.ID, "οδυσσευς": greek.ID, "Οδυσσεύς": 0} {
 		got := itemsOf(t, st, list.ID, domain.ItemFilter{Text: text})

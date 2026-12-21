@@ -8,8 +8,10 @@ import (
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
-	"github.com/zion-off/blanc/internal/rank"
 )
+
+// unknownID names no list or item in any case: no case creates that many.
+const unknownID = 9999
 
 func newList(t *testing.T, st app.Store, name string) domain.List {
 	t.Helper()
@@ -32,28 +34,30 @@ func draftItem(t *testing.T, listID int64, draft domain.ItemDraft) domain.Item {
 	return it
 }
 
-// createItems creates items next to each other at a placement in a list
-// and returns them as stored.
+func draftItems(t *testing.T, listID int64, titles ...string) []domain.Item {
+	t.Helper()
+	items := make([]domain.Item, len(titles))
+	for i, title := range titles {
+		items[i] = draftItem(t, listID, domain.ItemDraft{Title: title})
+	}
+	return items
+}
+
+// createWritten creates items that must be created and returns the
+// outcome of the write.
+func createWritten(t *testing.T, st app.Store, listID int64, at domain.Placement, items ...domain.Item) domain.ItemsWritten {
+	t.Helper()
+	written, err := st.Items().Create(context.Background(), listID, at, items)
+	if err != nil {
+		t.Fatalf("create items in list %d: %v", listID, err)
+	}
+	checkWritten(t, "items.create", written, len(items))
+	return written
+}
+
 func createItems(t *testing.T, st app.Store, listID int64, at domain.Placement, items ...domain.Item) []domain.Item {
 	t.Helper()
-	present := listItems(t, st, listID, domain.ItemFilter{})
-	siblings := make([]rank.Ranked, len(present))
-	for i, it := range present {
-		siblings[i] = rank.Ranked{ID: it.ID, Rank: it.Rank}
-	}
-	plan, err := at.Plan(listID, siblings, len(items))
-	if err != nil || len(plan.Rewrites) > 0 {
-		t.Fatalf("place %d items in list %d: %+v, %v", len(items), listID, plan, err)
-	}
-	created := make([]domain.Item, len(items))
-	for i, it := range items {
-		it.ListID, it.Rank = listID, plan.Ranks[i]
-		if err := st.Items().Create(context.Background(), &it); err != nil {
-			t.Fatalf("create item %q: %v", it.Title, err)
-		}
-		created[i] = it
-	}
-	return created
+	return createWritten(t, st, listID, at, items...).Items
 }
 
 func placeItem(t *testing.T, st app.Store, listID int64, at domain.Placement, title, status string) domain.Item {
@@ -87,6 +91,16 @@ func getItem(t *testing.T, st app.Store, id int64) domain.Item {
 		t.Fatalf("get item %d = %+v, %v", id, items, err)
 	}
 	return items[0]
+}
+
+// checkWritten stops the case when a batch write returned another number
+// of items than it had entries, so later checks never index past them.
+func checkWritten(t *testing.T, method string, written domain.ItemsWritten, entries int) []domain.Item {
+	t.Helper()
+	if len(written.Items) != entries {
+		t.Fatalf("%s returned %d items for %d entries: %+v", method, len(written.Items), entries, written.Items)
+	}
+	return written.Items
 }
 
 func listItems(t *testing.T, st app.Store, listID int64, filter domain.ItemFilter) []domain.Item {
