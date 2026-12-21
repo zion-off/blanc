@@ -133,17 +133,22 @@ func (r *listRepo) All(ctx context.Context) ([]domain.List, error) {
 	return lists, rows.Err()
 }
 
+// summariesQuery reads each list with its item counts by status category.
+// The counts come from a subquery whose columns share no name with a
+// list's, so the list columns are listColumns unqualified.
 const summariesQuery = `
-SELECT l.id, l.name, l.assignee, l.archived, l.auto_archive, l.auto_delete, l.meta, l.created_by, l.updated_by,
-       l.created_at, l.updated_at, l.archived_at, l.activity_at,
-       COALESCE(SUM(s.category = 'open'), 0),
-       COALESCE(SUM(s.category = 'active'), 0),
-       COALESCE(SUM(s.category = 'closed'), 0)
-FROM lists l
-LEFT JOIN items i ON i.list_id = l.id
-LEFT JOIN statuses s ON s.key = i.status
-GROUP BY l.id
-ORDER BY l.id`
+SELECT ` + listColumns + `, COALESCE(c.n_open, 0), COALESCE(c.n_active, 0), COALESCE(c.n_closed, 0)
+FROM lists
+LEFT JOIN (
+	SELECT i.list_id,
+	       SUM(s.category = 'open') AS n_open,
+	       SUM(s.category = 'active') AS n_active,
+	       SUM(s.category = 'closed') AS n_closed
+	FROM items i
+	JOIN statuses s ON s.key = i.status
+	GROUP BY i.list_id
+) c ON c.list_id = lists.id
+ORDER BY lists.id`
 
 func (r *listRepo) Summaries(ctx context.Context) ([]domain.ListSummary, error) {
 	rows, err := r.db.QueryContext(ctx, summariesQuery)
