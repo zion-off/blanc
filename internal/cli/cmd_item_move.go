@@ -168,23 +168,19 @@ func (c *itemRm) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
-	ids = distinct(ids)
-	items := make([]domain.Item, 0, len(ids))
-	for _, id := range ids {
-		item, err := svc.Items.Get(ctx, id)
-		if err != nil {
-			return withHint(err, itemHint)
-		}
-		items = append(items, item)
+	items, err := svc.Items.GetMany(ctx, distinct(ids))
+	if err != nil {
+		return withHint(err, itemHint)
 	}
 	action := fmt.Sprintf("delete %s", plural(len(items), "item"))
 	if err := call.confirmDestructive(ctx, c.Yes, action, action+"?"); err != nil {
 		return err
 	}
+	if err := svc.Items.Delete(ctx, items); err != nil {
+		named := func(i int) string { return fmt.Sprintf("item %d", items[i].ID) }
+		return failedEntry(withHint(err, itemHint), len(items), named, "no items were deleted")
+	}
 	for _, item := range items {
-		if err := svc.Items.Delete(ctx, item.ID); err != nil {
-			return err
-		}
 		call.Confirm("deleted item %d %q", item.ID, item.Title)
 	}
 	return nil

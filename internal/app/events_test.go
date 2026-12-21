@@ -68,7 +68,7 @@ func TestEvents_EmittedForEveryMutation(t *testing.T) {
 	first(svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Assignee: &assignee}))
 	first(svc.Items.Toggle(ctx, item))
 	first(svc.Items.Move(ctx, second, domain.PlaceTop()))
-	svc.Items.Delete(ctx, second.ID)
+	svc.Items.Delete(ctx, []domain.Item{second})
 	svc.Statuses.Add(ctx, "later", "", domain.CategoryOpen)
 	svc.Statuses.Remove(ctx, "later")
 	name := "Renamed"
@@ -113,7 +113,7 @@ func TestEvents_CarryTheAffectedEntity(t *testing.T) {
 	}
 
 	sink.reset()
-	svc.Items.Delete(ctx, item.ID)
+	svc.Items.Delete(ctx, []domain.Item{item})
 	if len(sink.events) != 1 || sink.events[0].Item == nil || sink.events[0].Item.Title != "ship" {
 		t.Errorf("deleted event must carry the removed item: %+v", sink.events)
 	}
@@ -123,7 +123,7 @@ func TestEvents_NotEmittedOnFailure(t *testing.T) {
 	ctx := context.Background()
 	svc, sink := newObservedServices(t)
 	svc.Lists.Create(ctx, "", "")
-	svc.Items.Delete(ctx, 404)
+	svc.Items.Delete(ctx, []domain.Item{{ID: 404}})
 	svc.Lists.Delete(ctx, domain.List{ID: 404})
 	svc.Statuses.Remove(ctx, domain.StatusDone)
 	if names := sink.names(); len(names) != 0 {

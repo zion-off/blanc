@@ -66,6 +66,11 @@ func (r countedItems) Create(ctx context.Context, listID int64, at domain.Placem
 	return r.ItemRepository.Create(ctx, listID, at, items)
 }
 
+func (r countedItems) Delete(ctx context.Context, ids []int64) error {
+	r.s.count("items.delete")
+	return r.ItemRepository.Delete(ctx, ids)
+}
+
 type countedStatuses struct {
 	app.StatusRepository
 	s *countingStore
@@ -165,6 +170,24 @@ func TestItems_AStaleHeldItemIsReadAgainAndWrittenOnce(t *testing.T) {
 	requests(t, st, map[string]int{"items.update": 2, "items.get": 1})
 	if written.Items[1].Title != title || written.Items[1].Status != done {
 		t.Errorf("item 2 = %+v, want the concurrent title kept and the status set", written.Items[1])
+	}
+}
+
+func TestItems_ABatchThatFailsInOneEntryAppliesNothing(t *testing.T) {
+	ctx := context.Background()
+	svc, _, list, items := batchFixture(t)
+	if err := svc.Items.Delete(ctx, items[1:2]); err != nil {
+		t.Fatal(err)
+	}
+	done := domain.StatusDone
+	_, err := svc.Items.Update(ctx, items, domain.ItemPatch{Status: &done})
+	var entry *domain.BatchError
+	if !errors.Is(err, domain.ErrNotFound) || !errors.As(err, &entry) || entry.ID != items[1].ID {
+		t.Fatalf("error = %v, want not_found naming item %d", err, items[1].ID)
+	}
+	left, _ := svc.Items.ByList(ctx, list.ID, domain.ItemFilter{})
+	if got := statusesOfItems(left); !slices.Equal(got, []string{"todo", "todo"}) {
+		t.Errorf("statuses = %v, want nothing applied", got)
 	}
 }
 

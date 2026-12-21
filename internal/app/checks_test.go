@@ -342,7 +342,7 @@ func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) 
 		{
 			name: "delete",
 			change: func(ctx context.Context, svc *app.Services, f fixture) error {
-				return svc.Items.Delete(ctx, f.last.ID)
+				return svc.Items.Delete(ctx, []domain.Item{f.last})
 			},
 			events: []string{domain.EventItemDeleted},
 			inspect: func(t *testing.T, f fixture, e domain.Event) {

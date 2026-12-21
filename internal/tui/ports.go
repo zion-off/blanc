@@ -82,7 +82,11 @@ func (s itemsByID) MoveToList(ctx context.Context, id, listID int64, at domain.P
 }
 
 func (s itemsByID) Delete(ctx context.Context, id int64) error {
-	return s.items.Delete(ctx, id)
+	it, err := s.items.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.items.Delete(ctx, []domain.Item{it})
 }
 
 func (s itemsByID) with(ctx context.Context, id int64, write func(domain.Item) (domain.ItemsWritten, error)) (domain.Item, error) {

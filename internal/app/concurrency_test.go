@@ -455,7 +455,7 @@ func TestItems_MoveOfDeletedItemIsNotFound(t *testing.T) {
 	it := addItems(t, r.svc, list.ID, "one", "two")
 	r.hooks.set(func(h *hooks) {
 		h.itemWriting = once(func() {
-			if err := r.other.Items.Delete(ctx, it[1].ID); err != nil {
+			if err := r.other.Items.Delete(ctx, []domain.Item{it[1]}); err != nil {
 				t.Error(err)
 			}
 		})

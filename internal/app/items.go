@@ -333,20 +333,26 @@ func moveEvent(before, after domain.Item) domain.Event {
 	return e
 }
 
-func (s *Items) Delete(ctx context.Context, id int64) error {
-	item, err := s.readOne(ctx, id)
-	if err != nil {
-		return failed(ctx, s.log, "delete item", err, "item_id", id)
+// Delete deletes the items the caller holds, in one write.
+func (s *Items) Delete(ctx context.Context, held []domain.Item) error {
+	if len(held) == 0 {
+		return nil
+	}
+	ids := idsOf(held)
+	batch := make([]pendingChange, len(held))
+	for i, it := range held {
+		batch[i] = pendingChange{id: it.ID, events: []domain.Event{itemEvent(domain.EventItemDeleted, it)}}
 	}
 	rec := s.rec.begin()
-	deleted := itemEvent(domain.EventItemDeleted, item)
-	if err := rec.check(ctx, deleted); err != nil {
-		return failed(ctx, s.log, "delete item", err, "item_id", id)
+	if err := rec.checkBatch(ctx, batch); err != nil {
+		return failed(ctx, s.log, "delete items", err, "item_ids", ids)
 	}
-	if err := s.items.Delete(ctx, []int64{id}); err != nil {
-		return failed(ctx, s.log, "delete item", err, "item_id", id)
+	if err := s.items.Delete(ctx, ids); err != nil {
+		return failed(ctx, s.log, "delete items", err, "item_ids", ids)
 	}
-	s.log.InfoContext(ctx, "item deleted", "item_id", id, "list_id", item.ListID)
-	rec.publish(ctx, deleted)
+	for _, it := range held {
+		s.log.InfoContext(ctx, "item deleted", "item_id", it.ID, "list_id", it.ListID)
+		rec.publish(ctx, itemEvent(domain.EventItemDeleted, it))
+	}
 	return nil
 }
