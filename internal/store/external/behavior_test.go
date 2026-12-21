@@ -72,9 +72,15 @@ func TestAReplyShortOfTheRequestIsAProtocolError(t *testing.T) {
 	}
 	defer st.Close()
 	ctx := context.Background()
+	draft, _ := domain.NewItem(1, domain.ItemDraft{Title: "task"}, domain.UserAuthor, time.Now())
+	_, createErr := st.Items().Create(ctx, 1, domain.PlaceBottom(), []domain.Item{draft})
+	draft.ID = 5
+	_, updateErr := st.Items().Update(ctx, []domain.ItemUpdate{{Item: draft, ReadAt: draft.UpdatedAt}})
 	_, fewerErr := st.Items().ByLists(ctx, domain.ListsOf(1, 2, 1, 3), domain.ItemFilter{})
 	_, otherErr := st.Items().ByLists(ctx, domain.ListsOf(1), domain.ItemFilter{})
 	for name, err := range map[string]error{
+		"items.create with no items":       createErr,
+		"items.update with no items":       updateErr,
 		"items.by_lists with fewer lists":  fewerErr,
 		"items.by_lists with another list": otherErr,
 	} {
