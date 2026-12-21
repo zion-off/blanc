@@ -12,8 +12,8 @@ import (
 )
 
 func recordPath(got *store.Options) store.Factory {
-	return func(_ context.Context, opts store.Options, _ *slog.Logger) (app.Store, error) {
-		*got = opts
+	return func(_ context.Context, spec store.Spec, _ *slog.Logger) (app.Store, error) {
+		*got = spec.Options
 		return nil, nil
 	}
 }
@@ -31,7 +31,7 @@ func TestWithScratchDir(t *testing.T) {
 	}
 	for _, tc := range cases {
 		var got store.Options
-		if _, err := withScratchDir(recordPath(&got))(context.Background(), tc.opts, log); err != nil {
+		if _, err := withScratchDir(recordPath(&got))(context.Background(), store.Spec{Options: tc.opts}, log); err != nil {
 			t.Fatal(err)
 		}
 		if got["path"] != tc.wantPath {
@@ -43,7 +43,7 @@ func TestWithScratchDir(t *testing.T) {
 func TestWithScratchDirDoesNotMutateCallersOptions(t *testing.T) {
 	opts := store.Options{"scratch_dir": t.TempDir()}
 	var got store.Options
-	withScratchDir(recordPath(&got))(context.Background(), opts, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	withScratchDir(recordPath(&got))(context.Background(), store.Spec{Options: opts}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if _, set := opts["path"]; set {
 		t.Error("the caller's options were modified")
 	}

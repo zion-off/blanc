@@ -16,9 +16,9 @@ import (
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 func factoryReturning(st app.Store, err error, seen *store.Options) store.Factory {
-	return func(_ context.Context, opts store.Options, _ *slog.Logger) (app.Store, error) {
+	return func(_ context.Context, spec store.Spec, _ *slog.Logger) (app.Store, error) {
 		if seen != nil {
-			*seen = opts
+			*seen = spec.Options
 		}
 		return st, err
 	}
@@ -29,7 +29,7 @@ func TestRegistry_OpensRegisteredBackendWithOptions(t *testing.T) {
 	r := store.NewRegistry()
 	r.Register("mem", factoryReturning(nil, nil, &seen))
 
-	if _, err := r.Open(context.Background(), "mem", store.Options{"path": "/x"}, discard); err != nil {
+	if _, err := r.Open(context.Background(), "mem", store.Spec{Options: store.Options{"path": "/x"}}, discard); err != nil {
 		t.Fatal(err)
 	}
 	if seen["path"] != "/x" {
@@ -42,7 +42,7 @@ func TestRegistry_UnknownBackend(t *testing.T) {
 	r.Register("b", factoryReturning(nil, nil, nil))
 	r.Register("a", factoryReturning(nil, nil, nil))
 
-	_, err := r.Open(context.Background(), "nope", nil, discard)
+	_, err := r.Open(context.Background(), "nope", store.Spec{}, discard)
 	if !errors.Is(err, domain.ErrInvalid) || !strings.Contains(err.Error(), "[a b]") {
 		t.Errorf("got %v, want ErrInvalid listing the built-in backends sorted", err)
 	}
@@ -55,12 +55,12 @@ func TestRegistry_FallbackResolvesUnknownNames(t *testing.T) {
 		asked = backend
 		return factoryReturning(nil, nil, nil), nil
 	})
-	if _, err := r.Open(context.Background(), "remote", nil, discard); err != nil || asked != "remote" {
+	if _, err := r.Open(context.Background(), "remote", store.Spec{}, discard); err != nil || asked != "remote" {
 		t.Errorf("fallback not used: asked=%q err=%v", asked, err)
 	}
 
 	r.Fallback(func(string, store.Options) (store.Factory, error) { return nil, errors.New("not on PATH") })
-	if _, err := r.Open(context.Background(), "remote", nil, discard); err == nil || !strings.Contains(err.Error(), "not on PATH") {
+	if _, err := r.Open(context.Background(), "remote", store.Spec{}, discard); err == nil || !strings.Contains(err.Error(), "not on PATH") {
 		t.Errorf("resolver error swallowed: %v", err)
 	}
 }
@@ -69,7 +69,7 @@ func TestRegistry_RegisteredBackendWinsOverFallback(t *testing.T) {
 	r := store.NewRegistry()
 	r.Register("sqlite", factoryReturning(nil, nil, nil))
 	r.Fallback(func(string, store.Options) (store.Factory, error) { return nil, errors.New("must not be called") })
-	if _, err := r.Open(context.Background(), "sqlite", nil, discard); err != nil {
+	if _, err := r.Open(context.Background(), "sqlite", store.Spec{}, discard); err != nil {
 		t.Errorf("fallback shadowed a built-in backend: %v", err)
 	}
 }
@@ -78,7 +78,7 @@ func TestRegistry_FactoryErrorIsWrappedWithBackendName(t *testing.T) {
 	boom := errors.New("disk on fire")
 	r := store.NewRegistry()
 	r.Register("mem", factoryReturning(nil, boom, nil))
-	_, err := r.Open(context.Background(), "mem", nil, discard)
+	_, err := r.Open(context.Background(), "mem", store.Spec{}, discard)
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "open mem backend") {
 		t.Errorf("got %v", err)
 	}
@@ -97,7 +97,7 @@ func TestRegistry_UnresolvedBackendIsLogged(t *testing.T) {
 	r := store.NewRegistry()
 	r.Fallback(func(string, store.Options) (store.Factory, error) { return nil, domain.Invalid("not on PATH") })
 
-	if _, err := r.Open(context.Background(), "remote", nil, log); err == nil {
+	if _, err := r.Open(context.Background(), "remote", store.Spec{}, log); err == nil {
 		t.Fatal("open succeeded without a factory")
 	}
 	if out := logged.String(); !strings.Contains(out, "level=ERROR") || !strings.Contains(out, "backend=remote") || !strings.Contains(out, `error="not on PATH"`) {

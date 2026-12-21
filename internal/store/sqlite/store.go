@@ -35,8 +35,8 @@ type Store struct {
 }
 
 func Factory(dirs xdg.Dirs) store.Factory {
-	return func(ctx context.Context, opts store.Options, log *slog.Logger) (app.Store, error) {
-		path, err := dirs.ExpandHome(opts.Get(OptionPath, filepath.Join(dirs.DataHome(), "blanc", defaultFileName)))
+	return func(ctx context.Context, spec store.Spec, log *slog.Logger) (app.Store, error) {
+		path, err := dirs.ExpandHome(spec.Options.Get(OptionPath, filepath.Join(dirs.DataHome(), "blanc", defaultFileName)))
 		if err != nil {
 			log.Error("resolve database path failed", "component", "sqlite", "error", err)
 			return nil, fmt.Errorf("resolve database path: %w", err)

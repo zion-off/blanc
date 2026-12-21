@@ -279,7 +279,7 @@ func TestChangesUnsupportedIsReported(t *testing.T) {
 
 func TestFactoryForwardsOptionsExceptCommand(t *testing.T) {
 	t.Setenv(fakeModeEnv, "echo-options")
-	st, err := external.Factory(os.Args[0])(context.Background(), store.Options{"command": "ignored", "path": "/x", "host": "h"}, discard())
+	st, err := external.Factory(os.Args[0])(context.Background(), store.Spec{Options: store.Options{"command": "ignored", "path": "/x", "host": "h"}}, discard())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +404,7 @@ func TestRegistryDiscoversBackendOnPath(t *testing.T) {
 	registry.Fallback(external.Resolver(exec.LookPath))
 	opts := store.Options{"path": filepath.Join(t.TempDir(), "blanc.db")}
 
-	st, err := registry.Open(context.Background(), "discovered", opts, discard())
+	st, err := registry.Open(context.Background(), "discovered", store.Spec{Options: opts}, discard())
 	if err != nil {
 		t.Fatalf("open discovered backend: %v", err)
 	}
@@ -415,7 +415,7 @@ func TestRegistryDiscoversBackendOnPath(t *testing.T) {
 	st.Close()
 
 	withCommand := store.Options{"path": opts["path"], "command": backendBinary}
-	st, err = registry.Open(context.Background(), "whatever", withCommand, discard())
+	st, err = registry.Open(context.Background(), "whatever", store.Spec{Options: withCommand}, discard())
 	if err != nil {
 		t.Fatalf("open with explicit command: %v", err)
 	}
@@ -424,7 +424,7 @@ func TestRegistryDiscoversBackendOnPath(t *testing.T) {
 	}
 	st.Close()
 
-	if _, err := registry.Open(context.Background(), "missing", opts, discard()); err == nil || !strings.Contains(err.Error(), "blanc-store-missing") {
+	if _, err := registry.Open(context.Background(), "missing", store.Spec{Options: opts}, discard()); err == nil || !strings.Contains(err.Error(), "blanc-store-missing") {
 		t.Errorf("missing backend: got %v", err)
 	}
 }

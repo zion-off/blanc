@@ -33,8 +33,8 @@ func Resolver(lookPath func(string) (string, error)) store.Resolver {
 }
 
 func Factory(command string) store.Factory {
-	return func(ctx context.Context, opts store.Options, log *slog.Logger) (app.Store, error) {
-		cfg, err := ConfigFromOptions(opts)
+	return func(ctx context.Context, spec store.Spec, log *slog.Logger) (app.Store, error) {
+		cfg, err := ConfigFromOptions(spec.Options)
 		if err != nil {
 			return nil, err
 		}

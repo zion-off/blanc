@@ -52,8 +52,8 @@ func startWrapped(t *testing.T, wrap func(app.Store) app.Store) *harness {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := &harness{t: t, done: make(chan error, 1)}
-	open := func(ctx context.Context, opts store.Options, l *slog.Logger) (app.Store, error) {
-		st, err := sqlite.Factory(xdg.System())(ctx, opts, l)
+	open := func(ctx context.Context, spec store.Spec, l *slog.Logger) (app.Store, error) {
+		st, err := sqlite.Factory(xdg.System())(ctx, spec, l)
 		if err != nil {
 			return nil, err
 		}
@@ -199,7 +199,7 @@ func TestOpenFailureIsReported(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
-	go server.Serve(context.Background(), inR, outW, func(context.Context, store.Options, *slog.Logger) (app.Store, error) {
+	go server.Serve(context.Background(), inR, outW, func(context.Context, store.Spec, *slog.Logger) (app.Store, error) {
 		return nil, io.ErrUnexpectedEOF
 	}, log)
 	h := &harness{t: t, in: inW, out: bufio.NewReader(outR)}

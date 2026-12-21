@@ -39,12 +39,12 @@ type brokenStore struct{ app.Store }
 func (s brokenStore) Items() app.ItemRepository { return idOrderedItems{s.Store.Items()} }
 
 func runBrokenBackend() {
-	open := func(ctx context.Context, opts store.Options, log *slog.Logger) (app.Store, error) {
-		path := opts["scratch_dir"]
+	open := func(ctx context.Context, spec store.Spec, log *slog.Logger) (app.Store, error) {
+		path := spec.Options["scratch_dir"]
 		if path != "" {
-			opts["path"] = filepath.Join(path, "broken.db")
+			spec.Options["path"] = filepath.Join(path, "broken.db")
 		}
-		st, err := sqlite.Factory(xdg.System())(ctx, opts, log)
+		st, err := sqlite.Factory(xdg.System())(ctx, spec, log)
 		if err != nil {
 			return nil, err
 		}

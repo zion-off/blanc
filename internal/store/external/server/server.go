@@ -238,7 +238,7 @@ func (s *session) initialize(ctx context.Context, msg wire.Message) {
 		s.replyError(msg.ID, wire.ErrorFor(domain.Invalid("protocol version %d is not supported; this server speaks version %d", params.ProtocolVersion, wire.ProtocolVersion)))
 		return
 	}
-	st, err := s.open(ctx, store.Options(params.Options), s.log)
+	st, err := s.open(ctx, store.Spec{Options: params.Options}, s.log)
 	if err != nil {
 		s.log.Error("opening the store failed", "error", err)
 		s.replyError(msg.ID, wire.ErrorFor(err))

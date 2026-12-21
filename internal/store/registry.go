@@ -19,7 +19,12 @@ func (o Options) Get(key, fallback string) string {
 	return fallback
 }
 
-type Factory func(ctx context.Context, opts Options, log *slog.Logger) (app.Store, error)
+// Spec is what a store is opened with.
+type Spec struct {
+	Options Options
+}
+
+type Factory func(ctx context.Context, spec Spec, log *slog.Logger) (app.Store, error)
 
 type Resolver func(backend string, opts Options) (Factory, error)
 
@@ -49,13 +54,13 @@ func (r *Registry) Names() []string {
 	return names
 }
 
-func (r *Registry) Open(ctx context.Context, backend string, opts Options, log *slog.Logger) (app.Store, error) {
-	factory, err := r.factoryFor(backend, opts)
+func (r *Registry) Open(ctx context.Context, backend string, spec Spec, log *slog.Logger) (app.Store, error) {
+	factory, err := r.factoryFor(backend, spec.Options)
 	if err != nil {
 		log.ErrorContext(ctx, "store backend not resolved", "backend", backend, "error", err)
 		return nil, err
 	}
-	st, err := factory(ctx, opts, log.With("backend", backend))
+	st, err := factory(ctx, spec, log.With("backend", backend))
 	if err != nil {
 		return nil, fmt.Errorf("open %s backend: %w", backend, err)
 	}

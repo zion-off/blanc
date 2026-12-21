@@ -41,8 +41,8 @@ func connectBlocking(t *testing.T, cfg external.Config) (*external.Store, *block
 	t.Helper()
 	lists := &blockingLists{started: make(chan struct{}, 4), stopped: make(chan error, 4)}
 	sqliteFactory := sqlite.Factory(xdg.System())
-	open := func(ctx context.Context, opts store.Options, log *slog.Logger) (app.Store, error) {
-		st, err := sqliteFactory(ctx, opts, log)
+	open := func(ctx context.Context, spec store.Spec, log *slog.Logger) (app.Store, error) {
+		st, err := sqliteFactory(ctx, spec, log)
 		if err != nil {
 			return nil, err
 		}
