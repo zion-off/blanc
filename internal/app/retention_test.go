@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -182,6 +183,43 @@ func TestRetentionSweepRunsAtMostOnceAnHour(t *testing.T) {
 		if got := len(f.store.swept()); got != step.want {
 			t.Fatalf("at %v: %d sweeps, want %d", f.clock.now, got, step.want)
 		}
+	}
+}
+
+// heldSweeps holds each store sweep until the test lets go.
+type heldSweeps struct {
+	*fakeRetentionStore
+	started chan struct{}
+	release chan struct{}
+}
+
+func (h heldSweeps) Sweep(ctx context.Context, sweep domain.Sweep) (domain.SweepResult, error) {
+	h.started <- struct{}{}
+	<-h.release
+	return h.fakeRetentionStore.Sweep(ctx, sweep)
+}
+
+func TestRetentionSweepRunsOnceWhenTwoStartTogether(t *testing.T) {
+	f := newRetentionFixture()
+	held := heldSweeps{fakeRetentionStore: f.store, started: make(chan struct{}, 2), release: make(chan struct{})}
+	sweeper := app.NewSweeper(held, held, held, f.log, app.NewRecorder(f.clock, domain.RetentionAuthor, f.sink), slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	var wg sync.WaitGroup
+	sweep := func() {
+		defer wg.Done()
+		if err := sweeper.Sweep(context.Background()); err != nil {
+			t.Error(err)
+		}
+	}
+	wg.Add(2)
+	go sweep()
+	<-held.started
+	go sweep()
+	time.Sleep(20 * time.Millisecond) // time for the second sweep to get past the gate if nothing holds it
+	close(held.release)
+	wg.Wait()
+	if got := len(f.store.swept()); got != 1 {
+		t.Fatalf("two sweeps started together sent %d store sweeps, want 1", got)
 	}
 }
 
