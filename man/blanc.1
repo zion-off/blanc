@@ -93,6 +93,14 @@ with a column that says whether each list is archived.
 .TP
 .B \-\-json
 Print JSON.
+Each list also has its retention switches
+.B auto_archive
+and
+.BR auto_delete ,
+.B archived_at
+(when it was archived, or null) and
+.B activity_at
+(its last activity).
 .RE
 .TP
 .BI "list add " NAME
@@ -107,7 +115,7 @@ Print the created list as JSON.
 .RE
 .TP
 .BI "list edit " LIST
-Rename a list or change its assignee or metadata.
+Rename a list or change its assignee, retention switches or metadata.
 Only the options that are given change anything.
 .RS
 .TP
@@ -116,6 +124,14 @@ New name.
 .TP
 .BR \-a ", " \-\-assignee " \fIUSER\fR"
 New assignee; an empty value clears it.
+.TP
+.BR \-\-auto\-archive " on|off"
+Whether retention may archive the list when it has been idle too long.
+New lists have it on.
+.TP
+.BR \-\-auto\-delete " on|off"
+Whether retention may delete the list once it has been archived too long.
+New lists have it on.
 .TP
 .BI \-\-meta " KEY=VALUE"
 Set one metadata key.
@@ -409,6 +425,47 @@ Print the created status as JSON.
 .BI "status rm " KEY
 Remove a custom status that no item uses.
 Built\-in statuses cannot be removed.
+.SS Retention
+blanc archives a list that has had no activity for a number of days, 7 by default, and deletes an archived list once it has stayed archived for a number of days more, 30 by default.
+Activity is any change to the list or to its items, including deleting an item.
+The clock in the archive starts when the list is archived, by hand or by blanc, and unarchiving a list stops it.
+The settings are kept in the store, so every machine and agent using it follows the same ones.
+Any blanc process that opens the store applies them at most once an hour per machine, beside its own work;
+.B watch
+and the interactive view also apply them every hour while they stay open.
+.TP
+.B retention
+Show how many days a list may be idle before it is archived and how many days it stays archived before it is deleted.
+A period that was never set shows the default; off means the rule is turned off.
+.RS
+.TP
+.B \-\-json
+Print JSON:
+.B archive_after
+and
+.BR delete_after ,
+each with
+.B days
+(0 when off) and
+.BR default .
+.RE
+.TP
+.B retention set
+Change the retention settings for everyone using the store.
+Only the options that are given change anything.
+.RS
+.TP
+.BI \-\-archive\-after " DAYS"
+Archive a list after DAYS without activity; 0 turns archiving off.
+.TP
+.BI \-\-delete\-after " DAYS"
+Delete an archived list after DAYS in the archive; 0 turns deleting off.
+.TP
+.B \-\-json
+Print the settings as JSON, as
+.B retention
+does.
+.RE
 .SS Watching
 .TP
 .B watch
@@ -419,6 +476,7 @@ Without LIST every list is watched.
 Changes made by other processes, including the interactive view, are included.
 An item moved to another list is one change, listed under its new list.
 If the store stops sending changes, it says so on standard error and exits with status 1.
+While it runs it also applies the retention settings once an hour.
 .RS
 .TP
 .B \-\-json
@@ -971,6 +1029,10 @@ blanc writes the file, and it is safe to delete.
 The default is
 .IR ~/.local/state/blanc/tui.json .
 .TP
+.I $XDG_STATE_HOME/blanc/sweeps/
+When this machine last applied the retention settings to each store, one small file per store.
+blanc writes the files, and they are safe to delete.
+.TP
 .I ~/.local/bin/blanc\-plugin\-name
 A plugin program installed by
 .BR "blanc plugins install" .
@@ -1226,6 +1288,15 @@ blanc item mv 12 \-\-top
 blanc item mv 12 \-\-list Home
 blanc item done 12
 blanc watch Work
+.RE
+.fi
+.PP
+Archive idle lists after two weeks, never delete them, and keep one list out of the archive:
+.PP
+.nf
+.RS
+blanc retention set \-\-archive\-after 14 \-\-delete\-after 0
+blanc list edit Work \-\-auto\-archive off
 .RE
 .fi
 .PP

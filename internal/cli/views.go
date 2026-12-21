@@ -8,13 +8,17 @@ import (
 )
 
 type listView struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Assignee string `json:"assignee"`
-	Archived bool   `json:"archived"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Assignee    string `json:"assignee"`
+	Archived    bool   `json:"archived"`
+	AutoArchive bool   `json:"auto_archive"`
+	AutoDelete  bool   `json:"auto_delete"`
 	domain.Authorship
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	ArchivedAt *time.Time `json:"archived_at"`
+	ActivityAt time.Time  `json:"activity_at"`
 }
 
 type listSummaryView struct {
@@ -71,8 +75,34 @@ type changeView struct {
 
 func newListView(l domain.List) listView {
 	return listView{
-		ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived, Authorship: l.Authorship,
-		CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt,
+		ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived,
+		AutoArchive: l.AutoArchive, AutoDelete: l.AutoDelete, Authorship: l.Authorship,
+		CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt, ArchivedAt: optionalTime(l.ArchivedAt), ActivityAt: l.ActivityAt,
+	}
+}
+
+// optionalTime is nil for the zero time, so JSON shows null.
+func optionalTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
+}
+
+type retentionPeriodView struct {
+	Days    int  `json:"days"`
+	Default bool `json:"default"`
+}
+
+type retentionView struct {
+	ArchiveAfter retentionPeriodView `json:"archive_after"`
+	DeleteAfter  retentionPeriodView `json:"delete_after"`
+}
+
+func newRetentionView(p app.RetentionPolicy) retentionView {
+	return retentionView{
+		ArchiveAfter: retentionPeriodView(p.ArchiveAfter),
+		DeleteAfter:  retentionPeriodView(p.DeleteAfter),
 	}
 }
 

@@ -21,7 +21,7 @@ func (c *watch) Spec() Spec {
 		Name:    "watch",
 		Args:    "[LIST]",
 		Summary: "print changes as they happen, one per line",
-		Notes:   "Runs until interrupted, or until the store can no longer report changes. Columns: entity, operation, list id, reference. Without LIST every list is watched.",
+		Notes:   "Runs until interrupted, or until the store can no longer report changes. Columns: entity, operation, list id, reference. Without LIST every list is watched. While it runs it also applies the retention settings once an hour.",
 		MaxArgs: 1,
 	}
 }
@@ -43,6 +43,7 @@ func (c *watch) Run(ctx context.Context, call *Call) error {
 	}
 	defer sub.Close()
 	sub.Watch(scope)
+	defer keepSweeping(ctx, rt.Services.Retention)()
 	log := rt.Log.With("all_lists", scope.AllLists, "list_ids", scope.ListIDs)
 	return c.stream(ctx, call, sub, log)
 }
@@ -88,4 +89,19 @@ func (c *watch) print(call *Call, change domain.Change) error {
 	}
 	_, err := fmt.Fprintf(call.Env.Stdout, "%s\t%s\t%d\t%s\n", change.Entity, change.Op, change.ListID, change.Ref)
 	return err
+}
+
+// keepSweeping applies the retention settings once an hour while the
+// command runs. The returned function stops it and waits for it to end.
+func keepSweeping(ctx context.Context, retention *app.Retention) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		retention.Keep(ctx)
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
 }

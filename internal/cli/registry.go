@@ -86,6 +86,8 @@ func DefaultRegistry() *Registry {
 		func() Command { return &statusLs{} },
 		func() Command { return &statusAdd{} },
 		func() Command { return &statusRm{} },
+		func() Command { return &retentionShow{} },
+		func() Command { return &retentionSet{} },
 		func() Command { return &watch{} },
 		func() Command { return &configShow{} },
 		func() Command { return &keys{} },

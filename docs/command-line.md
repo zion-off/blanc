@@ -15,7 +15,7 @@ Options may be given before or after the operands. Use `--` to end option parsin
 
 - On a terminal, tables are aligned in columns with upper-case headers.
 - When standard output is not a terminal, tables are tab-separated, have no header and keep a stable column order.
-- When piped, `item show` and `config show` print one `name<TAB>value` line per field. A backslash, tab, carriage return or newline in a value is written as `\\`, `\t`, `\r` or `\n`.
+- When piped, `item show`, `config show` and `retention` print one `name<TAB>value` line per field. A backslash, tab, carriage return or newline in a value is written as `\\`, `\t`, `\r` or `\n`.
 - Commands that print data accept `--json`, with snake_case keys and RFC 3339 timestamps.
 - Commands that change data print a one-line confirmation on a terminal and nothing when piped. `add` commands are the exception: when piped they print the new id (or key) on its own line.
 
@@ -33,9 +33,9 @@ Options may be given before or after the operands. Use `--` to end option parsin
 
 | Command | Description |
 | --- | --- |
-| `list ls` | Show the lists with the number of open, active and closed items. Archived lists are left out; `--archived` shows only them, and `--all` shows both, with a column that says whether each list is archived. |
+| `list ls` | Show the lists with the number of open, active and closed items. Archived lists are left out; `--archived` shows only them, and `--all` shows both, with a column that says whether each list is archived. With `--json`, each list also has `auto_archive`, `auto_delete`, `archived_at` (when it was archived, or `null`) and `activity_at` (its last activity). |
 | `list add NAME` | Create a list. `-a, --assignee USER` assigns it. |
-| `list edit LIST` | Rename (`--name`), reassign (`-a`) or change the metadata (`--meta KEY=VALUE`, `--unset-meta KEY`) of a list. An empty assignee clears it. |
+| `list edit LIST` | Rename (`--name`), reassign (`-a`), switch retention (`--auto-archive on\|off`, `--auto-delete on\|off`) or change the metadata (`--meta KEY=VALUE`, `--unset-meta KEY`) of a list. An empty assignee clears it. See [Retention](#retention). |
 | `list archive LIST` | Hide a list from `list ls` and from the interactive view without deleting it. Its items stay and it can still be addressed by name or id. |
 | `list unarchive LIST` | Bring an archived list back. |
 | `list rm LIST` | Delete a list and all its items. `-y, --yes` skips the confirmation, which is required when standard input is not a terminal. |
@@ -133,9 +133,18 @@ If a check fails or times out, the command saves the change, prints its usual ou
 | `status add KEY` | Add a custom status. `--name NAME` sets the display name, `-c, --category open\|active\|closed` its category (default `open`). |
 | `status rm KEY` | Remove a custom status that no item uses. |
 
+## Retention
+
+blanc archives a list after a number of days without activity and deletes it after a number of days more in the archive. See [Retention](/concepts#retention) for how it works.
+
+| Command | Description |
+| --- | --- |
+| `retention` | Show the settings. A setting that was never changed shows its default, 7 and 30 days, marked `(default)`; `off` means the rule is turned off. With `--json`: `archive_after` and `delete_after`, each with `days` (`0` when off) and `default`. |
+| `retention set` | Change the settings for everyone using the store. `--archive-after DAYS` archives a list after DAYS without activity, and `--delete-after DAYS` deletes an archived list after DAYS in the archive. `0` turns a rule off. Only the options you give change anything. |
+
 ## Watching
 
-`blanc watch [LIST]` prints changes as they happen, one per line, until interrupted. The columns are entity, operation, list id and reference. Without LIST, every list is watched. Changes made by other processes, including the interactive view, are included. With `--json` it prints one JSON object per line. An item moved to another list is one change, listed under its new list; with `--json` it also has `previous_list_id`, the list it left. If the store stops sending changes, it says so on standard error and exits with status 1.
+`blanc watch [LIST]` prints changes as they happen, one per line, until interrupted. The columns are entity, operation, list id and reference. Without LIST, every list is watched. Changes made by other processes, including the interactive view, are included. With `--json` it prints one JSON object per line. An item moved to another list is one change, listed under its new list; with `--json` it also has `previous_list_id`, the list it left. If the store stops sending changes, it says so on standard error and exits with status 1. While it runs, it also applies the [retention](#retention) settings every hour.
 
 ## Plugins
 
@@ -223,6 +232,9 @@ blanc item done 12
 blanc item actions 12
 blanc item run 12 send --input "Please review"
 blanc watch Work
+
+blanc retention set --archive-after 14 --delete-after 0
+blanc list edit Work --auto-archive off
 
 blanc plugins
 blanc plugins install claude

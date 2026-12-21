@@ -33,6 +33,7 @@ const rootExamples = `  blanc list add Work
   blanc item mv 12 --list Home
   blanc item ls Work --search report
   blanc watch Work
+  blanc retention set --archive-after 14
   blanc plugins
   blanc plugins install claude
   blanc plugins install claude@v0.1.0

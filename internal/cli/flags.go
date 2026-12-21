@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -90,4 +91,44 @@ func (m *metaEditFlags) patch() (domain.MetaPatch, error) {
 		return domain.MetaPatch{}, err
 	}
 	return domain.MetaPatch{Set: set, Unset: m.unset}, nil
+}
+
+// switchFlag is a flag that takes on or off.
+type switchFlag struct {
+	on  bool
+	set bool
+}
+
+func (s *switchFlag) String() string {
+	if !s.set {
+		return ""
+	}
+	if s.on {
+		return "on"
+	}
+	return "off"
+}
+
+func (s *switchFlag) Set(value string) error {
+	switch value {
+	case "on":
+		s.on = true
+	case "off":
+		s.on = false
+	default:
+		return fmt.Errorf("%q is neither on nor off", value)
+	}
+	s.set = true
+	return nil
+}
+
+func (s *switchFlag) Type() string { return "on|off" }
+
+// value returns the switch's state, or nil when the flag was not given.
+func (s *switchFlag) value() *bool {
+	if !s.set {
+		return nil
+	}
+	on := s.on
+	return &on
 }
