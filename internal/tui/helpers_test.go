@@ -367,46 +367,38 @@ func (a itemAdapter) Toggle(_ context.Context, held domain.Item) (domain.ItemsWr
 	})
 }
 
-func (a itemAdapter) Move(_ context.Context, id int64, at domain.Placement) (domain.Item, error) {
+func (a itemAdapter) Move(_ context.Context, held domain.Item, at domain.Placement) (domain.ItemsWritten, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.record(fmt.Sprintf("move %d kind=%d anchor=%d", id, at.Kind, at.AnchorID)); err != nil {
-		return domain.Item{}, err
+	if err := a.record(fmt.Sprintf("move %d kind=%d anchor=%d", held.ID, at.Kind, at.AnchorID)); err != nil {
+		return domain.ItemsWritten{}, err
 	}
-	i, err := a.find(id)
-	if err != nil {
-		return domain.Item{}, err
-	}
-	a.rank(i, at)
-	return a.items[i], nil
+	return a.write(held, func(i int) ([]domain.Item, error) { return a.rank(i, at), nil })
 }
 
-func (a itemAdapter) MoveToList(_ context.Context, id, listID int64, at domain.Placement) (domain.Item, error) {
+func (a itemAdapter) MoveToList(_ context.Context, held domain.Item, listID int64, at domain.Placement) (domain.ItemsWritten, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.record(fmt.Sprintf("move-to-list %d -> %d", id, listID)); err != nil {
-		return domain.Item{}, err
+	if err := a.record(fmt.Sprintf("move-to-list %d -> %d", held.ID, listID)); err != nil {
+		return domain.ItemsWritten{}, err
 	}
-	i, err := a.find(id)
-	if err != nil {
-		return domain.Item{}, err
-	}
-	a.items[i].ListID = listID
-	a.rank(i, at)
-	return a.items[i], nil
+	return a.write(held, func(i int) ([]domain.Item, error) {
+		a.items[i].ListID = listID
+		return a.rank(i, at), nil
+	})
 }
 
-func (a itemAdapter) Delete(_ context.Context, id int64) error {
+func (a itemAdapter) Delete(_ context.Context, held []domain.Item) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if err := a.record(fmt.Sprintf("delete-item %d", id)); err != nil {
+	if err := a.record(fmt.Sprintf("delete-item %d", held[0].ID)); err != nil {
 		return err
 	}
-	i, err := a.find(id)
+	i, err := a.find(held[0].ID)
 	if err != nil {
 		return err
 	}
-	a.items = append(a.items[:i], a.items[i+1:]...)
+	a.items = slices.Delete(a.items, i, i+1)
 	return nil
 }
 
@@ -1182,4 +1174,16 @@ func heldWorkspace(be *fakeBackend) *workspace {
 		cd.receive(cd.reads.ask(), be.sorted(id))
 	}
 	return ws
+}
+
+// heldItem returns the record the view holds for an item.
+func (h *harness) heldItem(id int64) domain.Item {
+	h.t.Helper()
+	for _, cd := range h.m.ws.cards {
+		if it, ok := cd.holds(id); ok {
+			return it
+		}
+	}
+	h.t.Fatalf("the view holds no item %d", id)
+	return domain.Item{}
 }

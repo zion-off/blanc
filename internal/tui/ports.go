@@ -17,14 +17,16 @@ type ListService interface {
 	Delete(ctx context.Context, held domain.List) error
 }
 
+// ItemService reads the items of many lists at once and writes the items
+// the view holds, returning every record the write changed.
 type ItemService interface {
 	ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error)
 	Add(ctx context.Context, listID int64, at domain.Placement, drafts []domain.ItemDraft) (domain.ItemsWritten, error)
 	Update(ctx context.Context, held []domain.Item, patch domain.ItemPatch) (domain.ItemsWritten, error)
 	Toggle(ctx context.Context, held domain.Item) (domain.ItemsWritten, error)
-	Move(ctx context.Context, id int64, at domain.Placement) (domain.Item, error)
-	MoveToList(ctx context.Context, id, listID int64, at domain.Placement) (domain.Item, error)
-	Delete(ctx context.Context, id int64) error
+	Move(ctx context.Context, held domain.Item, at domain.Placement) (domain.ItemsWritten, error)
+	MoveToList(ctx context.Context, held domain.Item, listID int64, at domain.Placement) (domain.ItemsWritten, error)
+	Delete(ctx context.Context, held []domain.Item) error
 }
 
 type StatusService interface {
@@ -47,57 +49,5 @@ type Services struct {
 }
 
 func servicesFrom(svc *app.Services) Services {
-	return Services{Lists: svc.Lists, Items: itemsByID{svc.Items}, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, CheckLimit: svc.CheckLimit, Changes: svc.Changes}
-}
-
-// itemsByID serves the id-based ItemService with the app's item service,
-// which takes the records the caller holds, by reading each record before
-// it writes it.
-type itemsByID struct{ items *app.Items }
-
-func (s itemsByID) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
-	return s.items.ByLists(ctx, scope, filter)
-}
-
-func (s itemsByID) Add(ctx context.Context, listID int64, at domain.Placement, drafts []domain.ItemDraft) (domain.ItemsWritten, error) {
-	return s.items.Add(ctx, listID, at, drafts)
-}
-
-func (s itemsByID) Update(ctx context.Context, held []domain.Item, patch domain.ItemPatch) (domain.ItemsWritten, error) {
-	return s.items.Update(ctx, held, patch)
-}
-
-func (s itemsByID) Toggle(ctx context.Context, held domain.Item) (domain.ItemsWritten, error) {
-	return s.items.Toggle(ctx, held)
-}
-
-func (s itemsByID) Move(ctx context.Context, id int64, at domain.Placement) (domain.Item, error) {
-	return s.with(ctx, id, func(it domain.Item) (domain.ItemsWritten, error) { return s.items.Move(ctx, it, at) })
-}
-
-func (s itemsByID) MoveToList(ctx context.Context, id, listID int64, at domain.Placement) (domain.Item, error) {
-	return s.with(ctx, id, func(it domain.Item) (domain.ItemsWritten, error) { return s.items.MoveToList(ctx, it, listID, at) })
-}
-
-func (s itemsByID) Delete(ctx context.Context, id int64) error {
-	it, err := s.items.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	return s.items.Delete(ctx, []domain.Item{it})
-}
-
-func (s itemsByID) with(ctx context.Context, id int64, write func(domain.Item) (domain.ItemsWritten, error)) (domain.Item, error) {
-	it, err := s.items.Get(ctx, id)
-	if err != nil {
-		return domain.Item{}, err
-	}
-	return first(write(it))
-}
-
-func first(written domain.ItemsWritten, err error) (domain.Item, error) {
-	if err != nil {
-		return domain.Item{}, err
-	}
-	return written.Items[0], nil
+	return Services{Lists: svc.Lists, Items: svc.Items, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, CheckLimit: svc.CheckLimit, Changes: svc.Changes}
 }

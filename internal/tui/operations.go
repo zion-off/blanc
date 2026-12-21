@@ -182,21 +182,21 @@ func (o *operations) toggle(listID, id int64) tea.Cmd {
 }
 
 func (o *operations) move(listID, id int64, at domain.Placement) tea.Cmd {
-	return o.run(saveOf("move item", plan(true, listID)), func(ctx context.Context) (outcome, error) {
-		_, err := o.items.Move(ctx, id, at)
+	return o.withItem(saveOf("move item", plan(true, listID)), listID, id, func(ctx context.Context, held domain.Item) (outcome, error) {
+		_, err := o.items.Move(ctx, held, at)
 		return outcome{selectItem: id}, err
 	})
 }
 
 func (o *operations) deleteItem(listID, id int64) tea.Cmd {
-	return o.run(saveOf("delete item", plan(true, listID)), func(ctx context.Context) (outcome, error) {
-		return outcome{toast: "Item deleted"}, o.items.Delete(ctx, id)
+	return o.withItem(saveOf("delete item", plan(true, listID)), listID, id, func(ctx context.Context, held domain.Item) (outcome, error) {
+		return outcome{toast: "Item deleted"}, o.items.Delete(ctx, []domain.Item{held})
 	})
 }
 
 func (o *operations) moveToList(from, to, itemID int64, at domain.Placement, listName string, selectNext int64) tea.Cmd {
-	return o.run(saveOf("move item to list", plan(true, from, to)), func(ctx context.Context) (outcome, error) {
-		_, err := o.items.MoveToList(ctx, itemID, to, at)
+	return o.withItem(saveOf("move item to list", plan(true, from, to)), from, itemID, func(ctx context.Context, held domain.Item) (outcome, error) {
+		_, err := o.items.MoveToList(ctx, held, to, at)
 		return outcome{selectItem: selectNext, toast: "Moved to " + listName}, err
 	})
 }
