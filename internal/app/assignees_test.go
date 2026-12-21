@@ -156,9 +156,9 @@ func TestAssignees_MergesTheSourceWithTheAssigneesInTheStore(t *testing.T) {
 	svc, _ := newObservedServices(t, app.WithSuggestionSource(source))
 	work, _ := svc.Lists.Create(ctx, "Work", "zoe")
 	home, _ := svc.Lists.Create(ctx, "Home", "")
-	item, _ := svc.Items.Add(ctx, work.ID, domain.ItemDraft{Title: "a", Assignee: "sam"}, domain.PlaceBottom())
-	svc.Items.Add(ctx, home.ID, domain.ItemDraft{Title: "b", Assignee: "alex"}, domain.PlaceBottom())
-	svc.Items.Add(ctx, home.ID, domain.ItemDraft{Title: "c", Assignee: "zoe"}, domain.PlaceBottom())
+	item, _ := addOne(ctx, svc, work.ID, domain.ItemDraft{Title: "a", Assignee: "sam"}, domain.PlaceBottom())
+	addOne(ctx, svc, home.ID, domain.ItemDraft{Title: "b", Assignee: "alex"}, domain.PlaceBottom())
+	addOne(ctx, svc, home.ID, domain.ItemDraft{Title: "c", Assignee: "zoe"}, domain.PlaceBottom())
 
 	final := finalUpdate(t, svc.Assignees.Suggest(ctx, app.ItemSubject(item), "s"))
 	got := final.All
@@ -180,7 +180,7 @@ func TestAssignees_WithoutASourceSuggestsTheStoresAssignees(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := newObservedServices(t)
 	list, _ := svc.Lists.Create(ctx, "Work", "")
-	svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a", Assignee: "sam"}, domain.PlaceBottom())
+	addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a", Assignee: "sam"}, domain.PlaceBottom())
 
 	final := finalUpdate(t, svc.Assignees.Suggest(ctx, app.ListSubject(list), ""))
 	if final.Err != nil || !slices.Equal(assigneesOf(final.All), []string{"sam"}) {

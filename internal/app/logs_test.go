@@ -28,7 +28,7 @@ func TestLogs_NameTheAuthorOfEveryChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	item, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestLogs_NameTheMetadataKeysOfAnUpdateButNeverTheValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	draft := domain.ItemDraft{Title: "a", Meta: domain.Meta{"link": "https://example.test/?token=s3cret"}}
-	item, err := svc.Items.Add(ctx, list.ID, draft, domain.PlaceBottom())
+	item, err := addOne(ctx, svc, list.ID, draft, domain.PlaceBottom())
 	if err != nil {
 		t.Fatal(err)
 	}

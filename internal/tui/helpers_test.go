@@ -538,7 +538,7 @@ func newCheckedHarness(t *testing.T, o harnessOpts) checkedHarness {
 			t.Fatal(err)
 		}
 		for _, title := range seed.titles {
-			if _, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: title}, domain.PlaceBottom()); err != nil {
+			if _, err := svc.Items.Add(ctx, list.ID, domain.PlaceBottom(), []domain.ItemDraft{{Title: title}}); err != nil {
 				t.Fatal(err)
 			}
 		}

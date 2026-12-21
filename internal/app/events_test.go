@@ -62,8 +62,8 @@ func TestEvents_EmittedForEveryMutation(t *testing.T) {
 	svc, sink := newObservedServices(t)
 
 	list, _ := svc.Lists.Create(ctx, "Work", "")
-	item, _ := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
-	second, _ := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "b"}, domain.PlaceBottom())
+	item, _ := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	second, _ := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "b"}, domain.PlaceBottom())
 	assignee := "sam"
 	svc.Items.Update(ctx, item.ID, domain.ItemPatch{Assignee: &assignee})
 	svc.Items.Toggle(ctx, item.ID)
@@ -98,7 +98,7 @@ func TestEvents_CarryTheAffectedEntity(t *testing.T) {
 	ctx := context.Background()
 	svc, sink := newObservedServices(t)
 	list, _ := svc.Lists.Create(ctx, "Work", "")
-	item, _ := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "ship"}, domain.PlaceBottom())
+	item, _ := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "ship"}, domain.PlaceBottom())
 	sink.reset()
 
 	svc.Items.Toggle(ctx, item.ID)
@@ -136,7 +136,7 @@ func TestEvents_MoveToListCarriesPreviousList(t *testing.T) {
 	svc, sink := newObservedServices(t)
 	from, _ := svc.Lists.Create(ctx, "From", "")
 	to, _ := svc.Lists.Create(ctx, "To", "")
-	item, _ := svc.Items.Add(ctx, from.ID, domain.ItemDraft{Title: "t"}, domain.PlaceBottom())
+	item, _ := addOne(ctx, svc, from.ID, domain.ItemDraft{Title: "t"}, domain.PlaceBottom())
 	sink.reset()
 
 	svc.Items.MoveToList(ctx, item.ID, to.ID, domain.PlaceBottom())
@@ -150,8 +150,8 @@ func TestEvents_ChangesCarryTheRecordAsItWas(t *testing.T) {
 	svc, sink := newObservedServices(t)
 	list, _ := svc.Lists.Create(ctx, "Work", "")
 	other, _ := svc.Lists.Create(ctx, "Other", "")
-	item, _ := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
-	svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "b"}, domain.PlaceBottom())
+	item, _ := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "b"}, domain.PlaceBottom())
 	for _, e := range sink.events {
 		if e.PreviousItem != nil || e.PreviousList != nil {
 			t.Errorf("%s carries a previous record: %+v", e.Name, e)
@@ -264,7 +264,7 @@ func changeEverything(t *testing.T, svc *app.Services) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	item, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
 	if err != nil {
 		t.Fatal(err)
 	}

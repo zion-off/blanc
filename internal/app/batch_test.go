@@ -53,6 +53,11 @@ func (r countedItems) Get(ctx context.Context, ids []int64) ([]domain.Item, erro
 	return r.ItemRepository.Get(ctx, ids)
 }
 
+func (r countedItems) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.Item) (domain.ItemsWritten, error) {
+	r.s.count("items.create")
+	return r.ItemRepository.Create(ctx, listID, at, items)
+}
+
 type countedStatuses struct {
 	app.StatusRepository
 	s *countingStore
@@ -101,6 +106,23 @@ func TestItems_GetManyKeepsTheOrderAndNamesAMissingID(t *testing.T) {
 	var entry *domain.BatchError
 	if !errors.Is(err, domain.ErrNotFound) || !errors.As(err, &entry) || entry.Index != 1 || entry.ID != 99 {
 		t.Errorf("error = %v, want not_found naming id 99 at index 1", err)
+	}
+}
+
+func TestItems_AddWritesEveryDraftInOneRequestNextToEachOther(t *testing.T) {
+	ctx := context.Background()
+	svc, st, list, items := batchFixture(t)
+	drafts := []domain.ItemDraft{{Title: "a"}, {Title: "b"}, {Title: "c"}}
+	written, err := svc.Items.Add(ctx, list.ID, domain.PlaceAfter(items[0].ID), drafts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests(t, st, map[string]int{"items.create": 1})
+	if len(written.Items) != 3 || written.Items[0].Title != "a" || written.Items[2].Title != "c" {
+		t.Errorf("written = %+v, want a, b and c in order", written.Items)
+	}
+	if got, want := titles(t, svc, list.ID), []string{"one", "a", "b", "c", "two", "three"}; !equal(got, want) {
+		t.Errorf("order = %v, want %v", got, want)
 	}
 }
 

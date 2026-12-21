@@ -98,13 +98,14 @@ func addAll(ctx context.Context, svc *app.Services, listID int64, titles []strin
 	for i, title := range titles {
 		draft := shared
 		draft.Title = title
-		item, err := svc.Items.Add(ctx, listID, draft, at)
+		written, err := svc.Items.Add(ctx, listID, at, []domain.ItemDraft{draft})
 		if err != nil {
 			if len(titles) > 1 {
 				return created, fmt.Errorf("title %d of %d (%d added): %w", i+1, len(titles), len(created), err)
 			}
 			return created, err
 		}
+		item := written.Items[0]
 		created = append(created, item)
 		at = followingPlacement(at, item.ID)
 	}

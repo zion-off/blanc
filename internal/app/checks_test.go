@@ -263,7 +263,7 @@ func newFixture(t *testing.T, svc *app.Services) fixture {
 }
 
 func addNew(ctx context.Context, svc *app.Services, f fixture) error {
-	_, err := svc.Items.Add(ctx, f.work.ID, domain.ItemDraft{Title: "new"}, domain.PlaceTop())
+	_, err := addOne(ctx, svc, f.work.ID, domain.ItemDraft{Title: "new"}, domain.PlaceTop())
 	return err
 }
 
@@ -651,7 +651,7 @@ func TestChecks_ASaveDuringTheCheckOfAnAddOrMoveIsNotHeldUp(t *testing.T) {
 				}
 				ctx, cancel := context.WithTimeout(ctx, time.Second)
 				defer cancel()
-				_, nested = c.svc.Items.Add(ctx, f.work.ID, domain.ItemDraft{Title: "while checking"}, domain.PlaceBottom())
+				_, nested = addOne(ctx, c.svc, f.work.ID, domain.ItemDraft{Title: "while checking"}, domain.PlaceBottom())
 			})
 			if err := tc.change(context.Background(), c.svc, f); err != nil {
 				t.Fatal(err)

@@ -54,11 +54,24 @@ func equal(a, b []string) bool {
 	return true
 }
 
+// addOne adds one item and returns it as stored.
+func addOne(ctx context.Context, svc *app.Services, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {
+	return first(svc.Items.Add(ctx, listID, at, []domain.ItemDraft{draft}))
+}
+
+// first returns the first item a write stored.
+func first(written domain.ItemsWritten, err error) (domain.Item, error) {
+	if err != nil {
+		return domain.Item{}, err
+	}
+	return written.Items[0], nil
+}
+
 func addItems(t *testing.T, svc *app.Services, listID int64, names ...string) []domain.Item {
 	t.Helper()
 	items := make([]domain.Item, len(names))
 	for i, name := range names {
-		it, err := svc.Items.Add(context.Background(), listID, domain.ItemDraft{Title: name}, domain.PlaceBottom())
+		it, err := addOne(context.Background(), svc, listID, domain.ItemDraft{Title: name}, domain.PlaceBottom())
 		if err != nil {
 			t.Fatalf("add %q: %v", name, err)
 		}
@@ -158,13 +171,13 @@ func TestItems_AddPlacements(t *testing.T) {
 	list, _ := svc.Lists.Create(ctx, "Work", "")
 	items := addItems(t, svc, list.ID, "b", "c")
 
-	if _, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceTop()); err != nil {
+	if _, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceTop()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "b2"}, domain.PlaceAfter(items[0].ID)); err != nil {
+	if _, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "b2"}, domain.PlaceAfter(items[0].ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "c0"}, domain.PlaceBefore(items[1].ID)); err != nil {
+	if _, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "c0"}, domain.PlaceBefore(items[1].ID)); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := titles(t, svc, list.ID), []string{"a", "b", "b2", "c0", "c"}; !equal(got, want) {
@@ -231,13 +244,13 @@ func TestItems_StatusRules(t *testing.T) {
 	svc := newServices(t)
 	list, _ := svc.Lists.Create(ctx, "Work", "")
 
-	if _, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "x", Status: "nope"}, domain.PlaceBottom()); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "x", Status: "nope"}, domain.PlaceBottom()); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("unknown status on add: got %v, want ErrNotFound", err)
 	}
-	if _, err := svc.Items.Add(ctx, 999, domain.ItemDraft{Title: "x"}, domain.PlaceBottom()); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("unknown list on add: got %v, want ErrNotFound", err)
+	if _, err := addOne(ctx, svc, 999, domain.ItemDraft{Title: "x"}, domain.PlaceBottom()); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("unknown list on add: got %v, want ErrInvalid", err)
 	}
-	if _, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "  "}, domain.PlaceBottom()); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "  "}, domain.PlaceBottom()); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("blank title: got %v, want ErrInvalid", err)
 	}
 

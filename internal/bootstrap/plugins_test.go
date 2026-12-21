@@ -103,10 +103,11 @@ func TestSession_PluginsReceiveEventsSuggestAndOfferActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := s.Services.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "Write", Assignee: "ci:build"}, domain.PlaceBottom())
+	written, err := s.Services.Items.Add(ctx, list.ID, domain.PlaceBottom(), []domain.ItemDraft{{Title: "Write", Assignee: "ci:build"}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	item := written.Items[0]
 
 	final := lastUpdate(t, s.Services.Assignees.Suggest(ctx, app.ItemSubject(item), ""))
 	if final.Err != nil || final.Loading || len(final.All) == 0 || final.All[0] != (app.Suggestion{Assignee: "ci:build", Label: "Build bot"}) {

@@ -49,8 +49,8 @@ func TestSession_HooksRunAndCloseWaitsForThem(t *testing.T) {
 
 	ctx := context.Background()
 	list, _ := session.Services.Lists.Create(ctx, "Work", "")
-	item, _ := session.Services.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "ship it"}, domain.PlaceBottom())
-	if _, err := session.Services.Items.Toggle(ctx, item.ID); err != nil {
+	written, _ := session.Services.Items.Add(ctx, list.ID, domain.PlaceBottom(), []domain.ItemDraft{{Title: "finish it"}})
+	if _, err := session.Services.Items.Toggle(ctx, written.Items[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := session.Close(); err != nil {
@@ -58,7 +58,7 @@ func TestSession_HooksRunAndCloseWaitsForThem(t *testing.T) {
 	}
 
 	data, err := os.ReadFile(probe)
-	if err != nil || strings.TrimSpace(string(data)) != "ship it" {
+	if err != nil || strings.TrimSpace(string(data)) != "finish it" {
 		t.Errorf("hook output = %q, %v; Close must wait for running hooks", data, err)
 	}
 }

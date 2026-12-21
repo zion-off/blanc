@@ -37,7 +37,7 @@ func TestAuthor_DefaultsToTheUserOnRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	item, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestAuthor_IsRecordedOnEveryKindOfChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	item, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func TestAuthor_ChangesTheLastAuthorButNotTheCreator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := creator.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	item, err := addOne(ctx, creator, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestAuthor_CreatorCanBeReplacedAndTheChangeIsRecordedUnderTheCaller(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := creator.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	item, err := addOne(ctx, creator, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestAuthor_CreatorChangeFailsWhenTheStoreDoesNotSaveIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
+	item, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a"}, domain.PlaceBottom())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestMetadata_PatchesChangeOnlyTheNamedKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	item, err := svc.Items.Add(ctx, list.ID, domain.ItemDraft{Title: "a", Meta: domain.Meta{"a": "1", "b": "2"}}, domain.PlaceBottom())
+	item, err := addOne(ctx, svc, list.ID, domain.ItemDraft{Title: "a", Meta: domain.Meta{"a": "1", "b": "2"}}, domain.PlaceBottom())
 	if err != nil {
 		t.Fatal(err)
 	}

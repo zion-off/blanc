@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strconv"
@@ -108,44 +109,62 @@ func (s *Items) ByList(ctx context.Context, listID int64, filter domain.ItemFilt
 	return lists[0].Items, nil
 }
 
-func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {
-	if _, err := s.lists.Get(ctx, listID); err != nil {
-		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
+// Add creates an item for every draft in the list listID, in order and
+// next to each other, at a placement. A draft without a status gets todo.
+func (s *Items) Add(ctx context.Context, listID int64, at domain.Placement, drafts []domain.ItemDraft) (domain.ItemsWritten, error) {
+	if len(drafts) == 0 {
+		return domain.ItemsWritten{}, nil
 	}
-	draft, err := s.withKnownStatus(ctx, draft)
-	if err != nil {
-		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
-	}
-	item, err := domain.NewItem(listID, draft, s.rec.Author(), s.rec.Now())
-	if err != nil {
-		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
+	items := make([]domain.Item, len(drafts))
+	batch := make([]pendingChange, len(drafts))
+	for i, draft := range drafts {
+		item, err := domain.NewItem(listID, draft, s.rec.Author(), s.rec.Now())
+		if err != nil {
+			return domain.ItemsWritten{}, failed(ctx, s.log, "add items", domain.InEntry(i, 0, err), "list_id", listID)
+		}
+		items[i] = item
+		batch[i] = pendingChange{events: []domain.Event{itemEvent(domain.EventItemCreated, item)}, status: item.Status}
 	}
 	rec := s.rec.begin()
-	if err := rec.check(ctx, itemEvent(domain.EventItemCreated, item)); err != nil {
-		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
+	if err := rec.checkBatch(ctx, batch); err != nil {
+		return domain.ItemsWritten{}, failed(ctx, s.log, "add items", err, "list_id", listID)
 	}
-	written, err := s.items.Create(ctx, listID, at, []domain.Item{item})
+	written, err := s.items.Create(ctx, listID, at, items)
 	if err != nil {
-		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
+		return domain.ItemsWritten{}, failed(ctx, s.log, "add items", s.explain(ctx, err, batch), "list_id", listID)
 	}
-	item = written.Items[0]
-	s.log.With(metaAttrs(domain.MetaPatch{Set: draft.Meta})...).InfoContext(ctx, "item added", "item_id", item.ID, "list_id", listID, "status", item.Status, "rank", item.Rank)
-	rec.publish(ctx, itemEvent(domain.EventItemCreated, item))
-	return item, nil
+	for i, item := range written.Items {
+		s.log.With(metaAttrs(domain.MetaPatch{Set: drafts[i].Meta})...).InfoContext(ctx, "item added", "item_id", item.ID, "list_id", listID, "status", item.Status, "rank", item.Rank)
+		rec.publish(ctx, itemEvent(domain.EventItemCreated, item))
+	}
+	return written, nil
 }
 
 func itemEvent(name string, item domain.Item) domain.Event {
 	return domain.Event{Name: name, Item: &item}
 }
 
-func (s *Items) withKnownStatus(ctx context.Context, draft domain.ItemDraft) (domain.ItemDraft, error) {
-	if draft.Status == "" {
-		draft.Status = domain.StatusTodo
+// explain words a write of batch that the store refused as invalid because
+// an entry gives a status that does not exist as that status not being
+// found. It looks statuses up in the catalog, which costs at most one read.
+func (s *Items) explain(ctx context.Context, err error, batch []pendingChange) error {
+	if !errors.Is(err, domain.ErrInvalid) {
+		return err
 	}
-	if _, err := s.statuses.Get(ctx, draft.Status); err != nil {
-		return draft, err
+	first, last := 0, len(batch)
+	var entry *domain.BatchError
+	if errors.As(err, &entry) && entry.Index < len(batch) {
+		first, last = entry.Index, entry.Index+1
 	}
-	return draft, nil
+	for i, change := range batch[first:last] {
+		if change.status == "" {
+			continue
+		}
+		if _, lookup := s.statuses.Get(ctx, change.status); errors.Is(lookup, domain.ErrNotFound) {
+			return domain.InEntry(first+i, change.id, lookup)
+		}
+	}
+	return err
 }
 
 // write stores one update and returns the item as stored.

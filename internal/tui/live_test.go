@@ -113,7 +113,7 @@ func TestLive_TwoTerminalsOnDifferentViewsStayInSyncWithARealStore(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cli.Services.Items.Add(ctx, work.ID, domain.ItemDraft{Title: "first"}, domain.PlaceBottom()); err != nil {
+	if _, err := cli.Services.Items.Add(ctx, work.ID, domain.PlaceBottom(), []domain.ItemDraft{{Title: "first"}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -122,10 +122,11 @@ func TestLive_TwoTerminalsOnDifferentViewsStayInSyncWithARealStore(t *testing.T)
 	all.pumpUntil(func() bool { return containsText(all.m, "first") })
 	only.pumpUntil(func() bool { return containsText(only.m, "first") })
 
-	added, err := cli.Services.Items.Add(ctx, work.ID, domain.ItemDraft{Title: "added by the CLI"}, domain.PlaceBottom())
+	written, err := cli.Services.Items.Add(ctx, work.ID, domain.PlaceBottom(), []domain.ItemDraft{{Title: "added by the CLI"}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	added := written.Items[0]
 	all.pumpUntil(func() bool { return containsText(all.m, "added by the CLI") })
 	only.pumpUntil(func() bool { return containsText(only.m, "added by the CLI") })
 
@@ -135,7 +136,7 @@ func TestLive_TwoTerminalsOnDifferentViewsStayInSyncWithARealStore(t *testing.T)
 	all.pumpUntil(func() bool { return containsText(all.m, "Work 1/2") })
 	only.pumpUntil(func() bool { return containsText(only.m, "Work 1/2") })
 
-	if _, err := cli.Services.Items.Add(ctx, home.ID, domain.ItemDraft{Title: "buy milk"}, domain.PlaceBottom()); err != nil {
+	if _, err := cli.Services.Items.Add(ctx, home.ID, domain.PlaceBottom(), []domain.ItemDraft{{Title: "buy milk"}}); err != nil {
 		t.Fatal(err)
 	}
 	all.pumpUntil(func() bool { return containsText(all.m, "buy milk") })
