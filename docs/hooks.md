@@ -72,6 +72,6 @@ The JSON on standard input has the keys `event`, `time`, `author`, and one of `l
 - Hooks are delivered at most once and in no guaranteed order.
 - At most eight hooks run at the same time; the rest wait for a free slot and still run, and a hook's timeout starts when it starts running, not while it waits. When blanc is interrupted, for example with Ctrl-C, the hooks that are still waiting are skipped and logged, and the running ones finish or time out as usual.
 - A hook that fails or times out is logged, and nothing else happens. It never blocks or fails the command that caused it. A timed-out hook is killed with its whole process group, or its whole process tree on Windows.
-- Hooks do not run inside other hooks. `BLANC_IN_HOOK` is set, and a blanc command started by a hook does not trigger hooks again. Nor does it apply the [retention](/concepts#retention) settings, so every list retention archives or deletes reaches your hooks.
+- Hooks do not run inside other hooks. `BLANC_IN_HOOK` is set, and a blanc command started by a hook does not trigger hooks again. Nor does it apply the [retention](/concepts#retention) settings, which other blanc commands do. The lists that retention archives or deletes reach your hooks as `list.archived` and `list.deleted` events, unless the store finishes the sweep after the command stops waiting for it (see [Retention](/concepts#retention)).
 
 Use `blanc config show` to see how many hooks are loaded and which events they listen to. Hook commands are not printed.
