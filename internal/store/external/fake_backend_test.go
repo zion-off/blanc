@@ -167,6 +167,13 @@ func (f *fakeBackend) initialize(msg wire.Message) wire.InitializeResult {
 	if f.mode == "echo-options" {
 		res.Name = describeOptions(params.Options)
 	}
+	if f.mode == "echo-builtins" {
+		keys := make([]string, len(params.BuiltinStatuses))
+		for i, s := range params.BuiltinStatuses {
+			keys[i] = s.Key
+		}
+		res.Name = strings.Join(keys, ",")
+	}
 	return res
 }
 

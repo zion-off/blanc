@@ -47,7 +47,7 @@ func (c *captured) reset() {
 func newObservedServices(t *testing.T, opts ...app.Option) (*app.Services, *captured) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	st, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "blanc.db"), log)
+	st, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "blanc.db"), domain.BuiltinStatuses(), log)
 	if err != nil {
 		t.Fatal(err)
 	}

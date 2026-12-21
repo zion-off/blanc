@@ -72,7 +72,7 @@ func (s *supervisor) handshake(ctx context.Context, c *conn) (wire.InitializeRes
 		ProtocolVersion: wire.ProtocolVersion,
 		Client:          wire.ClientInfo{Name: clientName, Version: ClientVersion},
 		Options:         options,
-		BuiltinStatuses: builtinStatuses(),
+		BuiltinStatuses: wire.StatusesFromDomain(s.cfg.Builtins),
 	}
 	var res wire.InitializeResult
 	if err := c.call(ctx, wire.MethodInitialize, params, &res); err != nil {

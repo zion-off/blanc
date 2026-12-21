@@ -17,7 +17,7 @@ import (
 func openScratch(t *testing.T, dir string) {
 	t.Helper()
 	open := withScratchDir(sqlite.Factory(xdg.System()))
-	st, err := open(context.Background(), store.Spec{Options: store.Options{optionScratchDir: dir}}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	st, err := open(context.Background(), store.Spec{Options: store.Options{optionScratchDir: dir}, Builtins: domain.BuiltinStatuses()}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("open scratch dir %s: %v", dir, err)
 	}

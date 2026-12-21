@@ -28,7 +28,9 @@ const (
 )
 
 type Config struct {
-	Options          store.Options
+	Options store.Options
+	// Builtins are the built-in statuses sent in initialize.
+	Builtins         []domain.Status
 	Args             []string
 	HandshakeTimeout time.Duration
 	ShutdownGrace    time.Duration

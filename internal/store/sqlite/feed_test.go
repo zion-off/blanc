@@ -40,7 +40,7 @@ func TestFeedClosesWhenTheDatabaseDisappears(t *testing.T) {
 		}},
 		{"file replaced by rename", func(t *testing.T, path string) {
 			replacement := filepath.Join(filepath.Dir(path), "replacement.db")
-			other, err := sqlite.Open(context.Background(), replacement, discard())
+			other, err := sqlite.Open(context.Background(), replacement, domain.BuiltinStatuses(), discard())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -57,7 +57,7 @@ func TestFeedClosesWhenTheDatabaseDisappears(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "data", "s.db")
 			log, logs := capturingLogger()
-			st, err := sqlite.Open(context.Background(), path, log)
+			st, err := sqlite.Open(context.Background(), path, domain.BuiltinStatuses(), log)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -83,7 +83,7 @@ func TestFeedIgnoresOtherFilesButClosesWhenTheDatabaseIsRenamedAway(t *testing.T
 	dir := filepath.Join(t.TempDir(), "data")
 	path := filepath.Join(dir, "s.db")
 	log, logs := capturingLogger()
-	st, err := sqlite.Open(context.Background(), path, log)
+	st, err := sqlite.Open(context.Background(), path, domain.BuiltinStatuses(), log)
 	if err != nil {
 		t.Fatal(err)
 	}

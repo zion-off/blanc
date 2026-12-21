@@ -21,7 +21,7 @@ func (c *fixedClock) Now() time.Time { return c.now }
 func newServices(t *testing.T) *app.Services {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	st, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "blanc.db"), log)
+	st, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "blanc.db"), domain.BuiltinStatuses(), log)
 	if err != nil {
 		t.Fatal(err)
 	}

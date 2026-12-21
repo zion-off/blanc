@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/zion-off/blanc/internal/testsupport"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -20,6 +19,7 @@ import (
 	"github.com/zion-off/blanc/internal/store"
 	"github.com/zion-off/blanc/internal/store/external"
 	"github.com/zion-off/blanc/internal/store/sqlite"
+	"github.com/zion-off/blanc/internal/testsupport"
 	"github.com/zion-off/blanc/internal/xdg"
 )
 
@@ -50,6 +50,18 @@ func TestHandshake_VersionMismatch(t *testing.T) {
 	_, err := spawnFake(t, "bad-version", external.Config{}, discard())
 	if err == nil || !strings.Contains(err.Error(), "protocol version 99") {
 		t.Fatalf("got %v, want a protocol version mismatch error", err)
+	}
+}
+
+func TestHandshake_SendsTheConfiguredBuiltinStatuses(t *testing.T) {
+	builtins := []domain.Status{{Key: "triage", Name: "Triage", Category: domain.CategoryOpen, Builtin: true}, {Key: "finished", Name: "Finished", Category: domain.CategoryClosed, Builtin: true, Position: 1}}
+	st, err := spawnFake(t, "echo-builtins", external.Config{Builtins: builtins}, discard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if name := st.Name(); name != "triage,finished" {
+		t.Errorf("backend received built-in statuses %q, want triage,finished", name)
 	}
 }
 
@@ -292,7 +304,7 @@ func TestFactoryForwardsOptionsExceptCommand(t *testing.T) {
 func TestConcurrentCalls(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "blanc.db")
 	tr := newPipeTransport(sqlite.Factory(xdg.System()))
-	st, err := external.Connect(context.Background(), tr, external.Config{Options: store.Options{"path": path}}, discard())
+	st, err := external.Connect(context.Background(), tr, external.Config{Options: store.Options{"path": path}, Builtins: domain.BuiltinStatuses()}, discard())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +416,7 @@ func TestRegistryDiscoversBackendOnPath(t *testing.T) {
 	registry.Fallback(external.Resolver(exec.LookPath))
 	opts := store.Options{"path": filepath.Join(t.TempDir(), "blanc.db")}
 
-	st, err := registry.Open(context.Background(), "discovered", store.Spec{Options: opts}, discard())
+	st, err := registry.Open(context.Background(), "discovered", store.Spec{Options: opts, Builtins: domain.BuiltinStatuses()}, discard())
 	if err != nil {
 		t.Fatalf("open discovered backend: %v", err)
 	}
@@ -415,7 +427,7 @@ func TestRegistryDiscoversBackendOnPath(t *testing.T) {
 	st.Close()
 
 	withCommand := store.Options{"path": opts["path"], "command": backendBinary}
-	st, err = registry.Open(context.Background(), "whatever", store.Spec{Options: withCommand}, discard())
+	st, err = registry.Open(context.Background(), "whatever", store.Spec{Options: withCommand, Builtins: domain.BuiltinStatuses()}, discard())
 	if err != nil {
 		t.Fatalf("open with explicit command: %v", err)
 	}

@@ -37,6 +37,22 @@ func TestRegistry_OpensRegisteredBackendWithOptions(t *testing.T) {
 	}
 }
 
+func TestRegistry_PassesTheBuiltinStatusesToTheFactory(t *testing.T) {
+	var seen store.Spec
+	r := store.NewRegistry()
+	r.Register("mem", func(_ context.Context, spec store.Spec, _ *slog.Logger) (app.Store, error) {
+		seen = spec
+		return nil, nil
+	})
+	builtins := []domain.Status{{Key: "triage", Name: "Triage", Category: domain.CategoryOpen, Builtin: true}}
+	if _, err := r.Open(context.Background(), "mem", store.Spec{Builtins: builtins}, discard); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen.Builtins) != 1 || seen.Builtins[0] != builtins[0] {
+		t.Errorf("builtins not passed through: %+v", seen.Builtins)
+	}
+}
+
 func TestRegistry_UnknownBackend(t *testing.T) {
 	r := store.NewRegistry()
 	r.Register("b", factoryReturning(nil, nil, nil))

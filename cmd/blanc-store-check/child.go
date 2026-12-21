@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/store"
 	"github.com/zion-off/blanc/internal/store/external"
 	"github.com/zion-off/blanc/internal/store/storetest"
@@ -57,7 +58,7 @@ func (c childConfig) suite() func(*testing.T) {
 
 func (c childConfig) backend() storetest.Backend {
 	log := c.logger()
-	return func(t *testing.T) storetest.Connect {
+	return func(t *testing.T, builtins []domain.Status) storetest.Harness {
 		scratch, err := os.MkdirTemp("", scratchBase)
 		if err != nil {
 			t.Fatalf("create scratch directory: %v", err)
@@ -67,17 +68,18 @@ func (c childConfig) backend() storetest.Backend {
 		for k, v := range c.Options {
 			opts[k] = v
 		}
-		return func(t *testing.T) app.Store {
-			cfg, err := external.ConfigFromOptions(opts)
-			if err != nil {
-				t.Fatalf("store options: %v", err)
-			}
-			cfg.Args = c.Args
+		cfg, err := external.ConfigFromOptions(opts)
+		if err != nil {
+			t.Fatalf("store options: %v", err)
+		}
+		cfg.Args, cfg.Builtins = c.Args, builtins
+		connect := func(t *testing.T) app.Store {
 			st, err := external.Spawn(context.Background(), c.Command, cfg, log)
 			if err != nil {
 				t.Fatalf("start backend: %v", err)
 			}
 			return st
 		}
+		return storetest.Harness{Connect: connect}
 	}
 }

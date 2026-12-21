@@ -513,7 +513,7 @@ func newCheckedHarness(t *testing.T, o harnessOpts) checkedHarness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := sqlite.Open(context.Background(), filepath.Join(dir, "blanc.db"), log)
+	st, err := sqlite.Open(context.Background(), filepath.Join(dir, "blanc.db"), domain.BuiltinStatuses(), log)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/store"
 	"github.com/zion-off/blanc/internal/store/sqlite"
 	"github.com/zion-off/blanc/internal/xdg"
@@ -45,7 +46,7 @@ func TestOpenRelativePathCreatesTheDatabaseInTheWorkingDirectory(t *testing.T) {
 		t.Run(rel, func(t *testing.T) {
 			cwd := t.TempDir()
 			t.Chdir(cwd)
-			st, err := sqlite.Open(context.Background(), rel, discard())
+			st, err := sqlite.Open(context.Background(), rel, domain.BuiltinStatuses(), discard())
 			if err != nil {
 				t.Fatalf("open %s: %v", rel, err)
 			}
@@ -61,7 +62,7 @@ func TestFactoryExpandsHomeInThePathOption(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Chdir(cwd)
 
-	st, err := sqlite.Factory(xdg.System())(context.Background(), store.Spec{Options: store.Options{sqlite.OptionPath: "~/notes/blanc.db"}}, discard())
+	st, err := sqlite.Factory(xdg.System())(context.Background(), store.Spec{Options: store.Options{sqlite.OptionPath: "~/notes/blanc.db"}, Builtins: domain.BuiltinStatuses()}, discard())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,14 +78,14 @@ func TestFailedOpenLeavesNoDirectoriesBehind(t *testing.T) {
 	t.Run("relative path", func(t *testing.T) {
 		cwd := t.TempDir()
 		t.Chdir(cwd)
-		if _, err := sqlite.Open(cancelled, filepath.Join("sub", "deeper", "blanc.db"), discard()); err == nil {
+		if _, err := sqlite.Open(cancelled, filepath.Join("sub", "deeper", "blanc.db"), domain.BuiltinStatuses(), discard()); err == nil {
 			t.Fatal("expected an error from a cancelled context")
 		}
 		requireEmptyDir(t, cwd)
 	})
 	t.Run("absolute path", func(t *testing.T) {
 		root := t.TempDir()
-		if _, err := sqlite.Open(cancelled, filepath.Join(root, "sub", "deeper", "blanc.db"), discard()); err == nil {
+		if _, err := sqlite.Open(cancelled, filepath.Join(root, "sub", "deeper", "blanc.db"), domain.BuiltinStatuses(), discard()); err == nil {
 			t.Fatal("expected an error from a cancelled context")
 		}
 		requireEmptyDir(t, root)
@@ -96,7 +97,7 @@ func TestFailedOpenLeavesNoDirectoriesBehind(t *testing.T) {
 			Getenv: func(string) string { return "" },
 			Home:   func() (string, error) { return "", errors.New("$HOME is not defined") },
 		}
-		if _, err := sqlite.Factory(dirs)(context.Background(), store.Spec{Options: store.Options{sqlite.OptionPath: "~/notes/blanc.db"}}, discard()); err == nil {
+		if _, err := sqlite.Factory(dirs)(context.Background(), store.Spec{Options: store.Options{sqlite.OptionPath: "~/notes/blanc.db"}, Builtins: domain.BuiltinStatuses()}, discard()); err == nil {
 			t.Fatal("expected an error without a home directory")
 		}
 		requireEmptyDir(t, cwd)
@@ -110,7 +111,7 @@ func TestFailedOpenKeepsDirectoriesThatAlreadyExisted(t *testing.T) {
 	if err := os.Mkdir(existing, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sqlite.Open(cancelled, filepath.Join(existing, "blanc.db"), discard()); err == nil {
+	if _, err := sqlite.Open(cancelled, filepath.Join(existing, "blanc.db"), domain.BuiltinStatuses(), discard()); err == nil {
 		t.Fatal("expected an error from a cancelled context")
 	}
 	if _, err := os.Stat(existing); err != nil {
@@ -120,7 +121,7 @@ func TestFailedOpenKeepsDirectoriesThatAlreadyExisted(t *testing.T) {
 
 func TestOpenAbsolutePathWithURISpecialCharacters(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a b#c?d%e&f=g", "blanc.db")
-	st, err := sqlite.Open(context.Background(), path, discard())
+	st, err := sqlite.Open(context.Background(), path, domain.BuiltinStatuses(), discard())
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}
@@ -144,7 +145,7 @@ func TestFailedOpenKeepsADanglingSymlinkDataDirectory(t *testing.T) {
 				t.Fatal(err)
 			}
 			db := filepath.Join(root, tc.db)
-			if _, err := sqlite.Open(context.Background(), db, discard()); err == nil {
+			if _, err := sqlite.Open(context.Background(), db, domain.BuiltinStatuses(), discard()); err == nil {
 				t.Fatalf("open %s: want a failure", db)
 			}
 			info, err := os.Lstat(link)

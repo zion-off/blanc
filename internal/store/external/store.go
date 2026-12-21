@@ -6,8 +6,6 @@ import (
 	"log/slog"
 
 	"github.com/zion-off/blanc/internal/app"
-	"github.com/zion-off/blanc/internal/domain"
-	"github.com/zion-off/blanc/internal/store/external/wire"
 )
 
 const clientName = "blanc"
@@ -25,10 +23,6 @@ type Store struct {
 }
 
 var _ app.Store = (*Store)(nil)
-
-func builtinStatuses() []wire.Status {
-	return wire.StatusesFromDomain(domain.BuiltinStatuses())
-}
 
 func Spawn(ctx context.Context, command string, cfg Config, log *slog.Logger) (*Store, error) {
 	log = log.With("component", "external-store", "command", command)

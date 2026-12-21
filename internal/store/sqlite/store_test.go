@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/zion-off/blanc/internal/app"
+	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/store/sqlite"
 	"github.com/zion-off/blanc/internal/store/storetest"
 )
@@ -39,22 +40,23 @@ func capturingLogger() (*slog.Logger, *syncBuffer) {
 }
 
 func TestContract(t *testing.T) {
-	storetest.Run(t, func(t *testing.T) storetest.Connect {
+	storetest.Run(t, func(t *testing.T, builtins []domain.Status) storetest.Harness {
 		path := filepath.Join(t.TempDir(), "nested", "blanc.db")
-		return func(t *testing.T) app.Store {
-			st, err := sqlite.Open(context.Background(), path, discard())
+		connect := func(t *testing.T) app.Store {
+			st, err := sqlite.Open(context.Background(), path, builtins, discard())
 			if err != nil {
 				t.Fatalf("open %s: %v", path, err)
 			}
 			return st
 		}
+		return storetest.Harness{Connect: connect}
 	})
 }
 
 func TestOpenIsIdempotent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "blanc.db")
 	for range 3 {
-		st, err := sqlite.Open(context.Background(), path, discard())
+		st, err := sqlite.Open(context.Background(), path, domain.BuiltinStatuses(), discard())
 		if err != nil {
 			t.Fatal(err)
 		}

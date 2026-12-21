@@ -37,6 +37,7 @@ type harness struct {
 	out    *bufio.Reader
 	done   chan error
 	spy    *closeSpy
+	spec   store.Spec
 	nextID int
 	// held keeps the messages that arrived while call waited for its
 	// reply, for read to return first.
@@ -53,6 +54,7 @@ func startWrapped(t *testing.T, wrap func(app.Store) app.Store) *harness {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	h := &harness{t: t, done: make(chan error, 1)}
 	open := func(ctx context.Context, spec store.Spec, l *slog.Logger) (app.Store, error) {
+		h.spec = spec
 		st, err := sqlite.Factory(xdg.System())(ctx, spec, l)
 		if err != nil {
 			return nil, err
@@ -142,6 +144,7 @@ func (h *harness) initialize() {
 		ProtocolVersion: wire.ProtocolVersion,
 		Client:          wire.ClientInfo{Name: "test"},
 		Options:         map[string]string{"path": path},
+		BuiltinStatuses: wire.StatusesFromDomain(domain.BuiltinStatuses()),
 	})
 	if res.Error != nil {
 		h.t.Fatalf("initialize: %v", res.Error)
@@ -280,6 +283,23 @@ func TestContextCancelStopsServer(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("Serve ignored context cancellation")
+	}
+}
+
+func TestInitializeOpensTheStoreWithTheHostsBuiltinStatuses(t *testing.T) {
+	h := start(t)
+	builtins := []domain.Status{{Key: "triage", Name: "Triage", Category: domain.CategoryOpen, Builtin: true, Position: 0}}
+	path := filepath.Join(t.TempDir(), "blanc.db")
+	res := h.call(wire.MethodInitialize, wire.InitializeParams{ProtocolVersion: wire.ProtocolVersion, Options: map[string]string{"path": path}, BuiltinStatuses: wire.StatusesFromDomain(builtins)})
+	if res.Error != nil {
+		t.Fatal(res.Error)
+	}
+	if len(h.spec.Builtins) != 1 || h.spec.Builtins[0] != builtins[0] || h.spec.Options["path"] != path {
+		t.Errorf("store opened with %+v, want the options and built-in statuses of initialize", h.spec)
+	}
+	var all wire.StatusesResult
+	if err := json.Unmarshal(h.call(wire.MethodStatusesAll, nil).Result, &all); err != nil || len(all.Statuses) != 1 || all.Statuses[0].Key != "triage" {
+		t.Errorf("statuses.all = %+v, %v; want only the host's built-in status", all, err)
 	}
 }
 

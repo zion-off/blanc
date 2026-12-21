@@ -77,16 +77,15 @@ func (r *statusRepo) inUse(ctx context.Context, key string) error {
 	return domain.InUse("status", key, fmt.Sprintf("%d items use it; move them to another status first", count))
 }
 
-func seedBuiltins(ctx context.Context, db *sql.DB) error {
-	builtins := domain.BuiltinStatuses()
-	var present int
-	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM statuses WHERE builtin = 1").Scan(&present); err != nil {
+// seedBuiltins adds the built-in statuses the store does not have yet and
+// leaves existing ones alone. It writes only when one is missing, and the
+// insert ignores a status another process added in the meantime.
+func seedBuiltins(ctx context.Context, db *sql.DB, builtins []domain.Status) error {
+	missing, err := missingStatuses(ctx, db, builtins)
+	if err != nil || len(missing) == 0 {
 		return err
 	}
-	if present == len(builtins) {
-		return nil
-	}
-	for _, s := range builtins {
+	for _, s := range missing {
 		_, err := db.ExecContext(ctx,
 			"INSERT INTO statuses (key, name, category, builtin, position) VALUES (?, ?, ?, 1, ?) ON CONFLICT (key) DO NOTHING",
 			s.Key, s.Name, string(s.Category), s.Position)
@@ -95,4 +94,30 @@ func seedBuiltins(ctx context.Context, db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+func missingStatuses(ctx context.Context, db *sql.DB, builtins []domain.Status) ([]domain.Status, error) {
+	present := map[string]bool{}
+	rows, err := db.QueryContext(ctx, "SELECT key FROM statuses")
+	if err != nil {
+		return nil, fmt.Errorf("read statuses: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		present[key] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var missing []domain.Status
+	for _, s := range builtins {
+		if !present[s.Key] {
+			missing = append(missing, s)
+		}
+	}
+	return missing, nil
 }

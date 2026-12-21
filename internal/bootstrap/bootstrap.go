@@ -61,7 +61,7 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 	for _, warning := range cfg.Warnings {
 		log.WarnContext(ctx, "config warning", "warning", warning)
 	}
-	st, err := o.Registry.Open(ctx, cfg.Backend, store.Spec{Options: cfg.Store}, log)
+	st, err := o.Registry.Open(ctx, cfg.Backend, store.Spec{Options: cfg.Store, Builtins: domain.BuiltinStatuses()}, log)
 	if err != nil {
 		return nil, err
 	}

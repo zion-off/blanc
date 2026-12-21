@@ -38,6 +38,7 @@ func Factory(command string) store.Factory {
 		if err != nil {
 			return nil, err
 		}
+		cfg.Builtins = spec.Builtins
 		st, err := Spawn(ctx, command, cfg, log)
 		if err != nil {
 			return nil, err

@@ -133,7 +133,7 @@ func newRacer(t *testing.T, opts ...app.Option) *racer {
 	log := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	clock := &fixedClock{now: time.Date(2026, 5, 6, 7, 8, 9, 0, time.UTC)}
 	open := func() app.Store {
-		st, err := sqlite.Open(context.Background(), path, quiet)
+		st, err := sqlite.Open(context.Background(), path, domain.BuiltinStatuses(), quiet)
 		if err != nil {
 			t.Fatal(err)
 		}

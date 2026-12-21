@@ -10,37 +10,55 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
+// Connect opens a connection to the store a case runs against.
 type Connect func(t *testing.T) app.Store
 
-type Backend func(t *testing.T) Connect
+// Harness is one empty store for one case.
+type Harness struct {
+	// Connect opens a connection to the store. A case may call it more
+	// than once to check that connections see each other's writes.
+	Connect Connect
+}
+
+// Backend creates an empty store whose built-in statuses are builtins.
+type Backend func(t *testing.T, builtins []domain.Status) Harness
 
 var epoch = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
+type contractCase struct {
+	name string
+	run  func(*testing.T, Harness)
+}
+
+func cases() []contractCase {
+	return []contractCase{
+		{name: "lists", run: connected(testLists)},
+		{name: "items", run: connected(testItems)},
+		{name: "statuses", run: connected(testStatuses)},
+		{name: "feed", run: connected(testFeed)},
+		{name: "moves", run: connected(testListMoves)},
+		{name: "search", run: connected(testTextSearch)},
+		{name: "folding", run: connected(testFolding)},
+		{name: "conflicts", run: connected(testConflicts)},
+		{name: "item-rules", run: connected(testItemRules)},
+		{name: "list-order", run: connected(testListOrder)},
+		{name: "missing-status", run: connected(testMissingStatus)},
+		{name: "move-target", run: connected(testMoveTarget)},
+		{name: "duplicate-subscription", run: connected(testDuplicateSubscription)},
+		{name: "builtin-reseed", run: connected(testBuiltinReseed)},
+		{name: "authorship", run: connected(testAuthorship)},
+	}
+}
+
 func Run(t *testing.T, newBackend Backend) {
 	t.Helper()
-	cases := []struct {
-		name string
-		run  func(*testing.T, Connect)
-	}{
-		{"lists", testLists},
-		{"items", testItems},
-		{"statuses", testStatuses},
-		{"feed", testFeed},
-		{"moves", testListMoves},
-		{"search", testTextSearch},
-		{"folding", testFolding},
-		{"conflicts", testConflicts},
-		{"item-rules", testItemRules},
-		{"list-order", testListOrder},
-		{"missing-status", testMissingStatus},
-		{"move-target", testMoveTarget},
-		{"duplicate-subscription", testDuplicateSubscription},
-		{"builtin-reseed", testBuiltinReseed},
-		{"authorship", testAuthorship},
+	for _, c := range cases() {
+		t.Run(c.name, func(t *testing.T) { c.run(t, newBackend(t, domain.BuiltinStatuses())) })
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) { c.run(t, newBackend(t)) })
-	}
+}
+
+func connected(run func(*testing.T, Connect)) func(*testing.T, Harness) {
+	return func(t *testing.T, h Harness) { run(t, h.Connect) }
 }
 
 func testLists(t *testing.T, connect Connect) {

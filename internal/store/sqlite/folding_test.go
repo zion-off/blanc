@@ -22,7 +22,7 @@ var epoch = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 func openStore(t *testing.T, path string) *sqlite.Store {
 	t.Helper()
-	st, err := sqlite.Open(context.Background(), path, discard())
+	st, err := sqlite.Open(context.Background(), path, domain.BuiltinStatuses(), discard())
 	if err != nil {
 		t.Fatalf("open %s: %v", path, err)
 	}
@@ -196,7 +196,7 @@ func TestMigrationFoldsExistingListNames(t *testing.T) {
 	db.Close()
 
 	log, logs := capturingLogger()
-	st, err := sqlite.Open(ctx, path, log)
+	st, err := sqlite.Open(ctx, path, domain.BuiltinStatuses(), log)
 	if err != nil {
 		t.Fatalf("open base database: %v\n%s", err, logs)
 	}
@@ -234,7 +234,7 @@ func TestMigrationFoldsExistingListNames(t *testing.T) {
 	st.Close()
 
 	log, logs = capturingLogger()
-	reopened, err := sqlite.Open(ctx, path, log)
+	reopened, err := sqlite.Open(ctx, path, domain.BuiltinStatuses(), log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestMigrationFailureRollsBackAndLogs(t *testing.T) {
 	db.Close()
 
 	log, logs := capturingLogger()
-	if st, err := sqlite.Open(ctx, path, log); err == nil {
+	if st, err := sqlite.Open(ctx, path, domain.BuiltinStatuses(), log); err == nil {
 		st.Close()
 		t.Fatal("open succeeded although the name backfill cannot write")
 	}

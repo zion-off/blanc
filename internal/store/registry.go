@@ -19,9 +19,12 @@ func (o Options) Get(key, fallback string) string {
 	return fallback
 }
 
-// Spec is what a store is opened with.
+// Spec is what a store is opened with: its options, and the built-in
+// statuses it must have. The host owns the list of built-in statuses; a
+// store has none of its own.
 type Spec struct {
-	Options Options
+	Options  Options
+	Builtins []domain.Status
 }
 
 type Factory func(ctx context.Context, spec Spec, log *slog.Logger) (app.Store, error)
