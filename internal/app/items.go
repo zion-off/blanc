@@ -98,10 +98,11 @@ func (s *Items) Get(ctx context.Context, id int64) (domain.Item, error) {
 }
 
 func (s *Items) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
-	items, err := s.items.ByList(ctx, listID, filter)
+	lists, err := s.items.ByLists(ctx, domain.ListsOf(listID), filter)
 	if err != nil {
 		return nil, failed(ctx, s.log, "list items", err, "list_id", listID)
 	}
+	items := lists[0].Items
 	s.log.DebugContext(ctx, "items loaded", "list_id", listID, "count", len(items))
 	return items, nil
 }

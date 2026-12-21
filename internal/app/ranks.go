@@ -13,7 +13,7 @@ import (
 )
 
 type rankedItems interface {
-	ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error)
+	ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error)
 	Update(ctx context.Context, item domain.Item, readAt time.Time) error
 }
 
@@ -28,7 +28,7 @@ type rankAllocator struct {
 // neighbour there is no room beside it, so the tied items get distinct
 // ranks first; reranked then reports that stored items were rewritten.
 func (a rankAllocator) allocate(ctx context.Context, listID int64, at domain.Placement, moving int64) (key string, reranked bool, err error) {
-	all, err := a.items.ByList(ctx, listID, domain.ItemFilter{})
+	all, err := a.itemsOf(ctx, listID)
 	if err != nil {
 		return "", false, err
 	}
@@ -42,7 +42,7 @@ func (a rankAllocator) allocate(ctx context.Context, listID int64, at domain.Pla
 	if err := a.spreadTie(ctx, listID, all, plan.Rewrites, moving, at.AnchorID); err != nil {
 		return "", false, err
 	}
-	if all, err = a.items.ByList(ctx, listID, domain.ItemFilter{}); err != nil {
+	if all, err = a.itemsOf(ctx, listID); err != nil {
 		return "", false, err
 	}
 	if plan, err = placeIn(all, at, moving); err != nil {
@@ -52,6 +52,14 @@ func (a rankAllocator) allocate(ctx context.Context, listID int64, at domain.Pla
 		return "", false, domain.Conflict("list", strconv.FormatInt(listID, 10))
 	}
 	return plan.Ranks[0], true, nil
+}
+
+func (a rankAllocator) itemsOf(ctx context.Context, listID int64) ([]domain.Item, error) {
+	lists, err := a.items.ByLists(ctx, domain.ListsOf(listID), domain.ItemFilter{})
+	if err != nil {
+		return nil, err
+	}
+	return lists[0].Items, nil
 }
 
 func placeIn(all []domain.Item, at domain.Placement, moving int64) (rank.Plan, error) {

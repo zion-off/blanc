@@ -70,10 +70,12 @@ func (r hookedItems) Get(ctx context.Context, id int64) (domain.Item, error) {
 	return it, err
 }
 
-func (r hookedItems) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
-	items, err := r.ItemRepository.ByList(ctx, listID, filter)
-	r.h.fire(func(h *hooks) func(int64) { return h.byList }, listID)
-	return items, err
+func (r hookedItems) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
+	lists, err := r.ItemRepository.ByLists(ctx, scope, filter)
+	for _, id := range scope.ListIDs {
+		r.h.fire(func(h *hooks) func(int64) { return h.byList }, id)
+	}
+	return lists, err
 }
 
 func (r hookedItems) Update(ctx context.Context, item domain.Item, readAt time.Time) error {

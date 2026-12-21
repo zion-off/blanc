@@ -76,11 +76,6 @@ type ItemResult struct {
 	Item Item `json:"item"`
 }
 
-type ByListParams struct {
-	ListID int64  `json:"list_id"`
-	Filter Filter `json:"filter"`
-}
-
 type IDsParams struct {
 	IDs []int64 `json:"ids"`
 }

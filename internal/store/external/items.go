@@ -26,17 +26,16 @@ func (r *itemClient) Get(ctx context.Context, id int64) (domain.Item, error) {
 	return res.Item.ToDomain(), err
 }
 
-func (r *itemClient) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
-	params := wire.ByListParams{ListID: listID, Filter: wire.FilterFromDomain(filter)}
-	res, err := read[wire.ItemsResult](ctx, r.sup, wire.MethodItemsByList, params)
+func (r *itemClient) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
+	params := wire.ByListsParams{Scope: wire.ListScopeFromDomain(scope), Filter: wire.FilterFromDomain(filter)}
+	res, err := read[wire.ByListsResult](ctx, r.sup, wire.MethodItemsByLists, params)
+	if err == nil {
+		err = checkListEntries(scope, res.Lists)
+	}
 	if err != nil {
 		return nil, err
 	}
-	items := make([]domain.Item, len(res.Items))
-	for i, it := range res.Items {
-		items[i] = it.ToDomain()
-	}
-	return items, nil
+	return wire.ListItemsToDomain(res.Lists), nil
 }
 
 func (r *itemClient) Update(ctx context.Context, item domain.Item, readAt time.Time) error {

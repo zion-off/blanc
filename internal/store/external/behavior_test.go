@@ -65,6 +65,28 @@ func TestHandshake_SendsTheConfiguredBuiltinStatuses(t *testing.T) {
 	}
 }
 
+func TestAReplyShortOfTheRequestIsAProtocolError(t *testing.T) {
+	st, err := spawnFake(t, "short-replies", external.Config{}, discard())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	_, fewerErr := st.Items().ByLists(ctx, domain.ListsOf(1, 2, 1, 3), domain.ItemFilter{})
+	_, otherErr := st.Items().ByLists(ctx, domain.ListsOf(1), domain.ItemFilter{})
+	for name, err := range map[string]error{
+		"items.by_lists with fewer lists":  fewerErr,
+		"items.by_lists with another list": otherErr,
+	} {
+		if err == nil || !strings.Contains(err.Error(), "protocol") || errors.Is(err, domain.ErrInvalid) || errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("%s: got %v, want an internal protocol error", name, err)
+		}
+	}
+	if lists, err := st.Items().ByLists(ctx, domain.ListsOf(2, 2), domain.ItemFilter{}); err != nil || len(lists) != 1 {
+		t.Errorf("items.by_lists with one entry per distinct id = %+v, %v; want it accepted", lists, err)
+	}
+}
+
 func TestHandshake_Timeout(t *testing.T) {
 	start := time.Now()
 	_, err := spawnFake(t, "silent", external.Config{HandshakeTimeout: 200 * time.Millisecond}, discard())
@@ -345,9 +367,9 @@ func TestConcurrentCalls(t *testing.T) {
 	for err := range errs {
 		t.Error(err)
 	}
-	items, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{})
-	if err != nil || len(items) != workers*perWorker {
-		t.Errorf("stored %d items, %v; want %d", len(items), err, workers*perWorker)
+	lists, err := st.Items().ByLists(ctx, domain.ListsOf(list.ID), domain.ItemFilter{})
+	if err != nil || len(lists[0].Items) != workers*perWorker {
+		t.Errorf("stored %+v, %v; want %d items", lists, err, workers*perWorker)
 	}
 }
 

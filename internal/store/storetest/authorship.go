@@ -78,9 +78,9 @@ func testAuthorship(t *testing.T, connect Connect) {
 	if s := summaries[0]; len(s.Meta) != 0 || s.UpdatedBy != mark || s.CreatedBy != domain.UserAuthor {
 		t.Errorf("summaries must carry the authorship and metadata of the list: %+v", s)
 	}
-	items, err := first.Items().ByList(ctx, list.ID, domain.ItemFilter{})
-	if err != nil || len(items) != 2 || items[0].CreatedBy != reassigned || items[0].Meta["claude.session"] != "def" {
-		t.Errorf("ByList must carry authorship and metadata: %+v, %v", items, err)
+	items := listItems(t, first, list.ID, domain.ItemFilter{})
+	if len(items) != 2 || items[0].CreatedBy != reassigned || items[0].Meta["claude.session"] != "def" {
+		t.Errorf("ByLists must carry authorship and metadata: %+v", items)
 	}
 }
 

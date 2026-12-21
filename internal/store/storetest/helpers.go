@@ -51,6 +51,15 @@ func listReadAt(t *testing.T, st app.Store, id int64) time.Time {
 	return l.UpdatedAt
 }
 
+func listItems(t *testing.T, st app.Store, listID int64, filter domain.ItemFilter) []domain.Item {
+	t.Helper()
+	lists, err := st.Items().ByLists(context.Background(), domain.ListsOf(listID), filter)
+	if err != nil || len(lists) != 1 || lists[0].ListID != listID {
+		t.Fatalf("items of list %d = %+v, %v", listID, lists, err)
+	}
+	return lists[0].Items
+}
+
 func next(t *testing.T, sub app.Subscription) domain.Change {
 	t.Helper()
 	select {

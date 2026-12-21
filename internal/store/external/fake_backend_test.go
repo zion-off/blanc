@@ -144,6 +144,8 @@ func (f *fakeBackend) respond(msg wire.Message) {
 		replyFake(msg, nil)
 	case f.mode == "errors" && msg.Method == wire.MethodListsGet:
 		writeFake(wire.NewErrorResponse(msg.ID, fakeError(msg)))
+	case f.mode == "short-replies" && msg.Method == wire.MethodItemsByLists:
+		replyFake(msg, wire.ByListsResult{Lists: []wire.ListItems{{ListID: 2, Items: []wire.Item{}}}})
 	case msg.Method == wire.MethodListsAll:
 		replyFake(msg, wire.ListsResult{Lists: []wire.List{}})
 	case msg.Method == wire.MethodListsCreate:

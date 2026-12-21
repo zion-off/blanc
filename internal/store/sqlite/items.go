@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/zion-off/blanc/internal/domain"
@@ -104,35 +103,6 @@ func (r *itemRepo) query(ctx context.Context, query string, args ...any) (*sql.R
 func jsonIDs(ids []int64) string {
 	raw, _ := json.Marshal(ids)
 	return string(raw)
-}
-
-func (r *itemRepo) ByList(ctx context.Context, listID int64, f domain.ItemFilter) ([]domain.Item, error) {
-	query := "SELECT " + itemColumns + " FROM items WHERE list_id = ?"
-	args := []any{listID}
-	if len(f.Statuses) > 0 {
-		query += " AND status IN (?" + strings.Repeat(", ?", len(f.Statuses)-1) + ")"
-		for _, s := range f.Statuses {
-			args = append(args, s)
-		}
-	}
-	query += " ORDER BY rank, id"
-
-	rows, err := r.db.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []domain.Item
-	for rows.Next() {
-		it, err := scanItem(rows)
-		if err != nil {
-			return nil, err
-		}
-		if f.Matches(it) {
-			items = append(items, it)
-		}
-	}
-	return items, rows.Err()
 }
 
 // itemsOfListsQuery reads the items of the lists named in a JSON array in

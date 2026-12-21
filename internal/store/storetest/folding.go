@@ -31,11 +31,11 @@ func testFolding(t *testing.T, connect Connect) {
 	}
 	newItem(t, st, uber.ID, "Unrelated", domain.StatusTodo, "a1")
 
-	if got, err := st.Items().ByList(ctx, uber.ID, domain.ItemFilter{Assignee: "zoë"}); err != nil || len(got) != 1 || got[0].ID != zoe.ID {
-		t.Errorf("assignee filter zoë = %+v, %v; want the item assigned to ZOË", got, err)
+	if got := listItems(t, st, uber.ID, domain.ItemFilter{Assignee: "zoë"}); len(got) != 1 || got[0].ID != zoe.ID {
+		t.Errorf("assignee filter zoë = %+v; want the item assigned to ZOË", got)
 	}
-	if got, err := st.Items().ByList(ctx, uber.ID, domain.ItemFilter{Text: "οδυσσευς"}); err != nil || len(got) != 1 || got[0].ID != zoe.ID {
-		t.Errorf("text search οδυσσευς = %+v, %v; want the item titled with ΟΔΥΣΣΕΥΣ", got, err)
+	if got := listItems(t, st, uber.ID, domain.ItemFilter{Text: "οδυσσευς"}); len(got) != 1 || got[0].ID != zoe.ID {
+		t.Errorf("text search οδυσσευς = %+v; want the item titled with ΟΔΥΣΣΕΥΣ", got)
 	}
 
 	newList(t, st, "Ärger")

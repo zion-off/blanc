@@ -161,9 +161,8 @@ func testLists(t *testing.T, connect Connect) {
 	if err := st.Lists().Delete(ctx, work.ID); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("second Delete: got %v, want ErrNotFound", err)
 	}
-	items, err := st.Items().ByList(ctx, work.ID, domain.ItemFilter{})
-	if err != nil || len(items) != 0 {
-		t.Errorf("items survive list deletion: %+v, %v", items, err)
+	if items := listItems(t, st, work.ID, domain.ItemFilter{}); len(items) != 0 {
+		t.Errorf("items survive list deletion: %+v", items)
 	}
 }
 
@@ -178,10 +177,7 @@ func testItems(t *testing.T, connect Connect) {
 	second := newItem(t, st, list.ID, "second", domain.StatusInProgress, "a1")
 	upper := newItem(t, st, list.ID, "upper-case rank sorts before lower-case", domain.StatusTodo, "a1V")
 
-	items, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	items := listItems(t, st, list.ID, domain.ItemFilter{})
 	want := []int64{first.ID, second.ID, upper.ID, third.ID}
 	if len(items) != len(want) {
 		t.Fatalf("got %d items, want %d", len(items), len(want))
@@ -192,9 +188,9 @@ func testItems(t *testing.T, connect Connect) {
 		}
 	}
 
-	filtered, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Statuses: []string{domain.StatusTodo, domain.StatusDone}})
-	if err != nil || len(filtered) != 3 {
-		t.Errorf("status filter = %d items, %v; want 3", len(filtered), err)
+	filtered := listItems(t, st, list.ID, domain.ItemFilter{Statuses: []string{domain.StatusTodo, domain.StatusDone}})
+	if len(filtered) != 3 {
+		t.Errorf("status filter = %d items, want 3", len(filtered))
 	}
 
 	who := "Sam"
@@ -202,9 +198,9 @@ func testItems(t *testing.T, connect Connect) {
 	if err := st.Items().Update(ctx, second, itemReadAt(t, st, second.ID)); err != nil {
 		t.Fatal(err)
 	}
-	assigned, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Assignee: "sam"})
-	if err != nil || len(assigned) != 1 || assigned[0].ID != second.ID {
-		t.Errorf("assignee filter = %+v, %v", assigned, err)
+	assigned := listItems(t, st, list.ID, domain.ItemFilter{Assignee: "sam"})
+	if len(assigned) != 1 || assigned[0].ID != second.ID {
+		t.Errorf("assignee filter = %+v", assigned)
 	}
 
 	got, err := st.Items().Get(ctx, second.ID)
@@ -357,18 +353,16 @@ func testTextSearch(t *testing.T, connect Connect) {
 	newItem(t, st, list.ID, "100% done_ish", domain.StatusTodo, "a3")
 	newItem(t, st, other.ID, "report in another list", domain.StatusTodo, "a0")
 
-	got, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Text: "report"})
-	if err != nil || len(got) != 2 || got[0].ID != report.ID || got[1].ID != notes.ID {
-		t.Errorf("text search = %+v, %v; want the title match then the notes match, in rank order, from this list only", got, err)
+	got := listItems(t, st, list.ID, domain.ItemFilter{Text: "report"})
+	if len(got) != 2 || got[0].ID != report.ID || got[1].ID != notes.ID {
+		t.Errorf("text search = %+v; want the title match then the notes match, in rank order, from this list only", got)
 	}
 	for text, want := range map[string]int{"100%": 1, "done_": 1, "%": 1, "_": 1, "nothing-matches": 0, "": 4} {
-		items, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Text: text})
-		if err != nil || len(items) != want {
-			t.Errorf("search %q = %d items, %v; want %d (wildcards must be literal)", text, len(items), err, want)
+		if items := listItems(t, st, list.ID, domain.ItemFilter{Text: text}); len(items) != want {
+			t.Errorf("search %q = %d items; want %d (wildcards must be literal)", text, len(items), want)
 		}
 	}
-	combined, _ := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Text: "report", Statuses: []string{domain.StatusDone}})
-	if len(combined) != 0 {
+	if combined := listItems(t, st, list.ID, domain.ItemFilter{Text: "report", Statuses: []string{domain.StatusDone}}); len(combined) != 0 {
 		t.Errorf("text and status filters must both apply: %+v", combined)
 	}
 }
@@ -398,10 +392,10 @@ func testListMoves(t *testing.T, connect Connect) {
 	if err != nil || got.ListID != to.ID || got.Rank != "b0" {
 		t.Fatalf("after move = %+v, %v", got, err)
 	}
-	if left, _ := writer.Items().ByList(ctx, from.ID, domain.ItemFilter{}); len(left) != 0 {
+	if left := listItems(t, writer, from.ID, domain.ItemFilter{}); len(left) != 0 {
 		t.Errorf("item still listed in the old list: %+v", left)
 	}
-	if arrived, _ := writer.Items().ByList(ctx, to.ID, domain.ItemFilter{}); len(arrived) != 1 {
+	if arrived := listItems(t, writer, to.ID, domain.ItemFilter{}); len(arrived) != 1 {
 		t.Errorf("item missing from the new list: %+v", arrived)
 	}
 	if c := next(t, sub); c.Entity != domain.EntityItem || c.ListID != from.ID {

@@ -24,11 +24,11 @@ const (
 	MethodListsUpdate     = "lists.update"
 	MethodListsDelete     = "lists.delete"
 
-	MethodItemsCreate = "items.create"
-	MethodItemsGet    = "items.get"
-	MethodItemsByList = "items.by_list"
-	MethodItemsUpdate = "items.update"
-	MethodItemsDelete = "items.delete"
+	MethodItemsCreate  = "items.create"
+	MethodItemsGet     = "items.get"
+	MethodItemsByLists = "items.by_lists"
+	MethodItemsUpdate  = "items.update"
+	MethodItemsDelete  = "items.delete"
 
 	MethodStatusesCreate = "statuses.create"
 	MethodStatusesGet    = "statuses.get"

@@ -54,6 +54,15 @@ func createItem(t *testing.T, st *sqlite.Store, listID int64, draft domain.ItemD
 	return it
 }
 
+func itemsOf(t *testing.T, st *sqlite.Store, listID int64, filter domain.ItemFilter) []domain.Item {
+	t.Helper()
+	lists, err := st.Items().ByLists(context.Background(), domain.ListsOf(listID), filter)
+	if err != nil {
+		t.Fatalf("items of list %d: %v", listID, err)
+	}
+	return lists[0].Items
+}
+
 func TestListNamesConflictAcrossUnicodeCase(t *testing.T) {
 	ctx := context.Background()
 	st := openStore(t, filepath.Join(t.TempDir(), "blanc.db"))
@@ -110,20 +119,17 @@ func TestFindByNameFoldsUnicodeCase(t *testing.T) {
 }
 
 func TestAssigneeFilterFoldsUnicodeCase(t *testing.T) {
-	ctx := context.Background()
 	st := openStore(t, filepath.Join(t.TempDir(), "blanc.db"))
 	list := createList(t, st, "Work")
 	zoe := createItem(t, st, list.ID, domain.ItemDraft{Title: "hers", Assignee: "ZOË"}, "a0")
 	createItem(t, st, list.ID, domain.ItemDraft{Title: "his", Assignee: "Zoe"}, "a1")
 
-	got, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Assignee: "zoë"})
-	if err != nil || len(got) != 1 || got[0].ID != zoe.ID {
-		t.Errorf("assignee zoë = %+v, %v; want only the item assigned to ZOË", got, err)
+	if got := itemsOf(t, st, list.ID, domain.ItemFilter{Assignee: "zoë"}); len(got) != 1 || got[0].ID != zoe.ID {
+		t.Errorf("assignee zoë = %+v; want only the item assigned to ZOË", got)
 	}
 }
 
 func TestTextSearchFoldsUnicodeCase(t *testing.T) {
-	ctx := context.Background()
 	st := openStore(t, filepath.Join(t.TempDir(), "blanc.db"))
 	list := createList(t, st, "Work")
 	latin := createItem(t, st, list.ID, domain.ItemDraft{Title: "Plan the ÉTÉ party"}, "a0")
@@ -131,10 +137,7 @@ func TestTextSearchFoldsUnicodeCase(t *testing.T) {
 	createItem(t, st, list.ID, domain.ItemDraft{Title: "Unrelated"}, "a2")
 
 	for text, want := range map[string]int64{"été": latin.ID, "Été Party": latin.ID, "οδυσσευς": greek.ID, "Οδυσσεύς": 0} {
-		got, err := st.Items().ByList(ctx, list.ID, domain.ItemFilter{Text: text})
-		if err != nil {
-			t.Fatalf("search %q: %v", text, err)
-		}
+		got := itemsOf(t, st, list.ID, domain.ItemFilter{Text: text})
 		switch {
 		case want == 0 && len(got) != 0:
 			t.Errorf("search %q = %+v; want nothing (accents are not case)", text, got)

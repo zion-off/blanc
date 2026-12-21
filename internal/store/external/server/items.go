@@ -21,16 +21,9 @@ func itemHandlers(repo app.ItemRepository) table {
 			item, err := repo.Get(ctx, p.ID)
 			return wire.ItemResult{Item: wire.ItemFromDomain(item)}, err
 		}),
-		wire.MethodItemsByList: handle(func(ctx context.Context, p wire.ByListParams) (wire.ItemsResult, error) {
-			items, err := repo.ByList(ctx, p.ListID, p.Filter.ToDomain())
-			if err != nil {
-				return wire.ItemsResult{}, err
-			}
-			out := wire.ItemsResult{Items: make([]wire.Item, len(items))}
-			for i, it := range items {
-				out.Items[i] = wire.ItemFromDomain(it)
-			}
-			return out, nil
+		wire.MethodItemsByLists: handle(func(ctx context.Context, p wire.ByListsParams) (wire.ByListsResult, error) {
+			lists, err := repo.ByLists(ctx, p.Scope.ToDomain(), p.Filter.ToDomain())
+			return wire.ByListsResult{Lists: wire.ListItemsFromDomain(lists)}, err
 		}),
 		wire.MethodItemsUpdate: handleVoid(func(ctx context.Context, p wire.ItemUpdateParams) error {
 			if p.ExpectedUpdatedAt.IsZero() {

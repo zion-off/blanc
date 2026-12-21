@@ -28,10 +28,14 @@ var goodBackend string
 
 type idOrderedItems struct{ app.ItemRepository }
 
-func (r idOrderedItems) ByList(ctx context.Context, listID int64, f domain.ItemFilter) ([]domain.Item, error) {
-	items, err := r.ItemRepository.ByList(ctx, listID, f)
-	sort.SliceStable(items, func(i, j int) bool { return items[i].ID < items[j].ID })
-	return items, err
+// ByLists orders each list by id instead of (rank, id), as a store that
+// ignores ranks would.
+func (r idOrderedItems) ByLists(ctx context.Context, scope domain.ListScope, f domain.ItemFilter) ([]domain.ListItems, error) {
+	lists, err := r.ItemRepository.ByLists(ctx, scope, f)
+	for _, l := range lists {
+		sort.SliceStable(l.Items, func(i, j int) bool { return l.Items[i].ID < l.Items[j].ID })
+	}
+	return lists, err
 }
 
 type brokenStore struct{ app.Store }

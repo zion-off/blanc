@@ -23,7 +23,9 @@ type ListRepository interface {
 type ItemRepository interface {
 	Create(ctx context.Context, item *domain.Item) error
 	Get(ctx context.Context, id int64) (domain.Item, error)
-	ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error)
+	// ByLists returns one entry per list of the scope, with the list's
+	// items that match filter in (rank, id) order.
+	ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error)
 	Update(ctx context.Context, item domain.Item, readAt time.Time) error
 	Delete(ctx context.Context, id int64) error
 }
