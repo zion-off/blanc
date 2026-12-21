@@ -62,6 +62,7 @@ ListItems   {list_id, items: [Item]}
 Change      {entity, op, list_id, ref, previous_list_id?, list?, item?, status?}
 Scope       {all_lists: bool, list_ids: [int]}            // the scope of changes.watch
 Sweep       {now, by, archive_idle_before?, delete_archived_before?}
+ArchivedList {before: List, after: List}                  // a list a sweep archived
 Retention   {archive_after_days: int | null, delete_after_days: int | null}
 ```
 
@@ -82,7 +83,7 @@ A field marked `?` may be left out. `rank` is read-only: the backend picks it (s
 | `lists.summaries` | none | `{lists: [ListSummary]}` |
 | `lists.update` | `{list, expected_updated_at}` | `{list}` as stored |
 | `lists.delete` | `{id}` | `null` |
-| `lists.sweep` | `Sweep` | `{archived: [int], deleted: [int]}` |
+| `lists.sweep` | `Sweep` | `{archived: [ArchivedList], deleted: [List]}` |
 | `items.get` | `{ids: [int]}` | `{items: [Item]}` |
 | `items.by_lists` | `{scope: ListScope, filter?: Filter}` | `{lists: [ListItems]}` |
 | `items.create` | `{list_id, placement?: Placement, items: [ItemInput]}` | `{items: [Item], respaced: [Item]}` |
@@ -163,7 +164,16 @@ blanc archives lists that have been idle for a while and deletes lists that have
 1. With `delete_archived_before`, it deletes every list with `archived: true`, `auto_delete: true` and an `archived_at` earlier than `delete_archived_before`, with its items, as `lists.delete` does.
 2. Then, with `archive_idle_before`, it archives every list with `archived: false`, `auto_archive: true` and an `activity_at` earlier than `archive_idle_before`. Each one gets `archived: true`, `archived_at` and `updated_at` set to `now`, and `updated_by` set to `by`; its `activity_at` is raised to `now`.
 
-A cut-off that is left out turns its rule off, so a sweep with neither changes nothing. `now` and `by` are required (`invalid` without them). The result lists the ids of the lists archived and deleted, each in id order, `[]` when there are none. Each list a sweep archives is an ordinary `list` `updated` change, and each list it deletes an ordinary `list` `deleted` change, with its items as `lists.delete` reports them, so every client sees what the sweep did.
+A cut-off that is left out turns its rule off, so a sweep with neither changes nothing. `now` and `by` are required (`invalid` without them).
+
+The result holds the records of the lists the sweep changed, read in the sweep's own transaction, each array in id order and `[]` when there are none:
+
+- `archived`: for each list archived, `before`, the list as it was, and `after`, the list as stored, the same record a read that follows returns;
+- `deleted`: each list deleted, as it was just before.
+
+blanc builds the events it gives hooks and plugins from this result, so the records must be the ones the sweep's transaction read and wrote.
+
+Each list a sweep archives is an ordinary `list` `updated` change, and each list it deletes an ordinary `list` `deleted` change, with its items as `lists.delete` reports them, so every client sees what the sweep did.
 
 ### Retention settings
 
@@ -340,12 +350,13 @@ Item 1 is still `todo` after request 7, because the batch failed as a whole. Mea
 
 ## Minimal Python 3 backend (sketch)
 
-A backend without a change feed reports `"changes": false`; blanc then runs without live updates. This sketch keeps everything in memory and implements only a few `lists.*` methods, `items.by_lists` and the retention methods to show the shape. It has no items, so its summaries count zero and every list it returns from `items.by_lists` is empty, and its sweep archives and deletes nothing. It is not complete and is not tested by this repository.
+A backend without a change feed reports `"changes": false`; blanc then runs without live updates. This sketch keeps everything in memory and implements only a few `lists.*` methods, `items.by_lists` and the retention methods to show the shape. It has no items, so its summaries count zero and every list it returns from `items.by_lists` is empty. It is not complete and is not tested by this repository.
 
 ```python
 #!/usr/bin/env python3
 import json
 import sys
+from datetime import datetime
 
 PROTOCOL_VERSION = 2
 lists = {}
@@ -400,11 +411,27 @@ def items_by_lists(p):
     return {"lists": [{"list_id": i, "items": []} for i in ids]}
 
 
+def instant(ts):
+    # Times compare as instants. Python keeps microseconds, which a backend must.
+    whole, _, fraction = ts.rstrip("Z").partition(".")
+    return datetime.fromisoformat(whole + "." + (fraction + "000000")[:6])
+
+
 def lists_sweep(p):
-    if not p.get("now") or not p.get("by"):
+    now, by = p.get("now"), p.get("by")
+    if not now or not by:
         raise RpcError("invalid", "a sweep needs now and by")
-    # A real backend archives and deletes the lists past the cut-offs here.
-    return {"archived": [], "deleted": []}
+    archived, deleted = [], []
+    delete_before, idle_before = p.get("delete_archived_before"), p.get("archive_idle_before")
+    for i in sorted(lists):
+        l = lists[i]
+        if delete_before and l["archived"] and l["auto_delete"] and instant(l["archived_at"]) < instant(delete_before):
+            deleted.append(lists.pop(i))
+        elif idle_before and not l["archived"] and l["auto_archive"] and instant(l["activity_at"]) < instant(idle_before):
+            activity = max(l["activity_at"], now, key=instant)
+            lists[i] = dict(l, archived=True, archived_at=now, updated_at=now, updated_by=by, activity_at=activity)
+            archived.append({"before": l, "after": lists[i]})
+    return {"archived": archived, "deleted": deleted}
 
 
 def retention_get(_):

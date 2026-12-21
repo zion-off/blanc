@@ -43,7 +43,7 @@ An adapter implements `app.Store`:
 
 - `ListRepository`, `StatusRepository`: CRUD, plus `FindByName` and `Summaries`. `Update` on a list and `Create` on a status return the record as stored.
 - `ItemRepository`: the item methods of the protocol. Items are read by id and by lists with a `domain.ItemFilter`, and written in batches that apply all or nothing. A failed entry is a `*domain.BatchError` naming its index and id. Writes that place items work out the ranks with `domain.Placement.Plan` in the same transaction.
-- `RetentionRepository`: `Get` and `Set` keep the retention settings, and `Sweep` runs a `domain.Sweep` in one transaction, as `lists.sweep` does. A list's `ArchivedAt` and `ActivityAt` are the store's to keep, in every write that touches the list or its items (see [Retention](/store-protocol#retention)).
+- `RetentionRepository`: `Get` and `Set` keep the retention settings, and `Sweep` runs a `domain.Sweep` in one transaction and returns the lists it archived and deleted as that transaction read and wrote them, as `lists.sweep` does. A list's `ArchivedAt` and `ActivityAt` are the store's to keep, in every write that touches the list or its items (see [Retention](/store-protocol#retention)).
 - `ChangeFeed`: `Subscribe` returns a `Subscription` with a `Changes()` channel, `Watch(scope)` and `Close()`. Each `domain.Change` carries the stored record.
 
 Before it applies a request, a store runs the check for it from `internal/domain`: `ValidateItemsGet`, `ValidateItemsCreate`, `ValidateItemsUpdate`, `ValidateItemsDelete`, `ValidateListUpdate`, `ValidateSweep` or `ValidateRetentionPatch`, and `ListScope.Validate` for `ByLists`. Then every store rejects the same requests and names the same entry.
@@ -117,10 +117,10 @@ The outer function creates an empty store for one case, with the built-in status
 | `activity` | `activity_at` set to `created_at`, raised by list updates and by creating, updating, moving (both lists) and deleting items, never lowered, and no change for a raise alone; times compare as instants, even within one second |
 | `archived-at` | `archived_at` set by archiving, kept while the list stays archived, cleared by unarchiving, and ignored when a write sends it |
 | `retention-switches` | `auto_archive` and `auto_delete` on when left out and stored as sent, in every read, summaries and change events included |
-| `sweep-archive` | A sweep archives only idle lists that are not archived and have `auto_archive`, stamps them with `now` and `by`, and returns their ids in order; a cut-off later in the same second counts |
-| `sweep-delete` | A sweep deletes only archived lists with `auto_delete` archived before the cut-off, with their items, and returns their ids in order |
+| `sweep-archive` | A sweep archives only idle lists that are not archived and have `auto_archive`, stamps them with `now` and `by`, and returns each in id order as it was and as a following read returns it; a cut-off later in the same second counts |
+| `sweep-delete` | A sweep deletes only archived lists with `auto_delete` archived before the cut-off, with their items, and returns each in id order as it was just before |
 | `sweep-cutoffs` | A cut-off left out turns its rule off, and a sweep without `now` or `by` is `invalid` |
 | `sweep-feed` | Each list a sweep archives or deletes reaches subscribers as a change |
-| `sweep-concurrent` | Sweeps from two connections at once archive each idle list exactly once |
+| `sweep-concurrent` | Sweeps from two connections at once archive or delete each list exactly once, and each list is in the result of the sweep that changed it |
 | `retention-settings` | `retention.get` is `null` until set, `retention.set` replaces only the values sent and stores `0`, and a negative value is `invalid` and stores nothing |
 | `corrupt-ranks` | A placement beside a rank that is not a valid key fails with `internal`, the item can still be moved away, a tie of such ranks gets fresh ones, and an empty rank counts as an open end (needs `WriteRanks`) |

@@ -19,7 +19,7 @@ The `internal/domain` package does no I/O and depends on nothing but the `rank` 
 | `Status` | `Key`, `Name`, `Category`, `Builtin`, `Position` |
 | `Authorship` | `Meta`, `CreatedBy`, `UpdatedBy` (embedded in `List`, `Item` and `ItemInput`) |
 
-A new list has `AutoArchive` and `AutoDelete` on. `ArchivedAt` and `ActivityAt` are kept by the store, which ignores the values a write sends. `Sweep` holds the cut-offs of one retention sweep and `SweepResult` the lists it archived and deleted; `RetentionSettings` are the retention periods a store keeps, and `RetentionPatch` a change to them. The retention rules themselves belong to the app layer, which turns the periods into the cut-offs of a sweep.
+A new list has `AutoArchive` and `AutoDelete` on. `ArchivedAt` and `ActivityAt` are kept by the store, which ignores the values a write sends. `Sweep` holds the cut-offs of one retention sweep and `SweepResult` the lists it archived, as they were and as stored after, and the lists it deleted, as they were; `RetentionSettings` are the retention periods a store keeps, and `RetentionPatch` a change to them. The retention rules themselves belong to the app layer, which turns the periods into the cut-offs of a sweep.
 
 Constructors such as `NewList`, `NewItem` and `NewStatus` validate their input and return a value or an error. Text must be valid UTF-8. A repository only ever stores values that passed validation.
 
