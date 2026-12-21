@@ -33,7 +33,7 @@ type Sweeper struct {
 
 func NewSweeper(settings RetentionSettingsRepository, store ListSweeper, lists ListCatalog, sweeps SweepLog, rec Recorder, log *slog.Logger) *Sweeper {
 	return &Sweeper{
-		settings: settings, store: store, lists: lists, gate: sweepGate{log: sweeps}, rec: rec,
+		settings: settings, store: store, lists: lists, gate: sweepGate{log: sweeps, interval: SweepInterval}, rec: rec,
 		log: componentLogger(log, "retention", rec),
 	}
 }
@@ -46,7 +46,7 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 	defer s.sweeping.Unlock()
 	now := s.rec.Now()
 	if !s.gate.due(now) {
-		s.log.DebugContext(ctx, "retention sweep skipped: swept within the interval", "interval", SweepInterval)
+		s.log.DebugContext(ctx, "retention sweep skipped: swept within the interval", "interval", s.gate.interval)
 		return nil
 	}
 	if err := s.sweep(ctx, now); err != nil {
@@ -122,18 +122,20 @@ func listsByID(lists []domain.List) map[int64]domain.List {
 	return byID
 }
 
-// Keep sweeps now and then once per SweepInterval until ctx ends, for a
-// process that stays open. Each sweep goes through the same gate as Sweep,
-// and a failed sweep is logged and tried again at the next interval.
+// Keep sweeps now and then whenever the next sweep is due, until ctx ends,
+// for a process that stays open. It schedules each sweep from the last one
+// recorded, by this process or another, and each goes through the same
+// gate as Sweep. A failed sweep is logged and tried again an interval
+// later.
 func (s *Sweeper) Keep(ctx context.Context) {
-	ticker := time.NewTicker(SweepInterval)
-	defer ticker.Stop()
 	for {
 		_ = s.Sweep(ctx)
+		timer := time.NewTimer(s.gate.wait(s.rec.Now()))
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return
-		case <-ticker.C:
+		case <-timer.C:
 		}
 	}
 }

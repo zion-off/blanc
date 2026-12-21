@@ -18,9 +18,10 @@ type SweepLog interface {
 	RecordSweep(at time.Time) error
 }
 
-// sweepGate lets a sweep through at most once per SweepInterval.
+// sweepGate lets a sweep through at most once per interval.
 type sweepGate struct {
-	log SweepLog
+	log      SweepLog
+	interval time.Duration
 }
 
 // due reports whether a sweep may run at now. A log that cannot be read,
@@ -31,7 +32,22 @@ func (g sweepGate) due(now time.Time) bool {
 	if err != nil || last.After(now) {
 		return true
 	}
-	return now.Sub(last) >= SweepInterval
+	return now.Sub(last) >= g.interval
+}
+
+// wait returns how long after now the next sweep is due: an interval after
+// the last recorded one, whichever process recorded it. When that time has
+// passed, because the last sweep failed or none is recorded, it is a whole
+// interval, so a failing sweep is tried once per interval.
+func (g sweepGate) wait(now time.Time) time.Duration {
+	last, err := g.log.LastSweep()
+	if err != nil || last.After(now) {
+		return g.interval
+	}
+	if left := last.Add(g.interval).Sub(now); left > 0 {
+		return left
+	}
+	return g.interval
 }
 
 func (g sweepGate) record(at time.Time) error {
