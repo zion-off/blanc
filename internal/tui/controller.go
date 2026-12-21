@@ -45,8 +45,6 @@ type controller struct {
 
 	catalog statusCatalog
 	booted  bool
-
-	viewLists []int64
 }
 
 type jumpMemory struct {
@@ -399,7 +397,7 @@ func (c *controller) titleSubject() string {
 		return "all lists"
 	}
 	var names []string
-	for _, id := range c.viewLists {
+	for _, id := range c.ws.viewLists {
 		if l, ok := c.ws.list(id); ok {
 			names = append(names, l.Name)
 		}

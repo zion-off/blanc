@@ -128,7 +128,7 @@ func (c *controller) revealChanged(change domain.Change) reloadPlan {
 	c.ws.hear(lists, c.now())
 	var shown []int64
 	for _, id := range lists {
-		if c.watches(id) && c.ws.show(id) {
+		if c.ws.inView(id) && c.ws.show(id) {
 			c.log.Info("hidden card shown after a change", "list_id", id)
 			shown = append(shown, id)
 		}

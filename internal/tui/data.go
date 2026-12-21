@@ -64,13 +64,7 @@ func (c *controller) scope() domain.ChangeScope {
 	if c.ws.follow || !c.booted {
 		return domain.ChangeScope{AllLists: true}
 	}
-	return domain.ChangeScope{ListIDs: slices.Concat(c.ws.shown, c.viewLists)}
-}
-
-// watches reports whether a list belongs to the view: a change to it shows
-// it again when it is hidden.
-func (c *controller) watches(id int64) bool {
-	return c.ws.follow || slices.Contains(c.viewLists, id)
+	return domain.ChangeScope{ListIDs: slices.Concat(c.ws.shown, c.ws.viewLists)}
 }
 
 func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
@@ -81,7 +75,6 @@ func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
 	view := resolveView(c.view, msg.summaries, c.log)
 	c.showStatuses(msg.statuses)
 	c.ws.init(msg.summaries, view.ids, view.maxID, view.follow)
-	c.viewLists = view.ids
 	for _, list := range msg.items {
 		if cd, ok := c.ws.cards[list.ListID]; ok {
 			cd.set(list.Items)

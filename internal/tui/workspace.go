@@ -21,12 +21,14 @@ type workspace struct {
 	maxed    int64
 	split    inspectorSplit
 	follow   bool
-	seen     map[int64]bool
-	undo     []hideRecord
-	scrollY  int
-	grid     gridSpec
-	area     rect
-	chipOff  int
+	// viewLists are the lists a view with an explicit set of lists names.
+	viewLists []int64
+	seen      map[int64]bool
+	undo      []hideRecord
+	scrollY   int
+	grid      gridSpec
+	area      rect
+	chipOff   int
 	replica
 	marks       *markBoard
 	revealFocus bool
@@ -40,7 +42,7 @@ func newWorkspace(th *theme) *workspace {
 func (w *workspace) init(summaries []domain.ListSummary, ids []int64, maxID int64, follow bool) {
 	lists, archived := domain.PartitionArchived(summaries)
 	w.lists, w.archived = lists, archived
-	w.follow = follow
+	w.follow, w.viewLists = follow, ids
 	w.seen = make(map[int64]bool, len(lists))
 	for _, l := range lists {
 		w.seen[l.ID] = true
@@ -64,6 +66,12 @@ func (w *workspace) init(summaries []domain.ListSummary, ids []int64, maxID int6
 	if w.maxed != 0 {
 		w.focus = w.maxed
 	}
+}
+
+// inView reports whether a list belongs to the view: a change to it shows
+// it again when it is hidden.
+func (w *workspace) inView(id int64) bool {
+	return w.follow || slices.Contains(w.viewLists, id)
 }
 
 func (w *workspace) list(id int64) (domain.ListSummary, bool) {
