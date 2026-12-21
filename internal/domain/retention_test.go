@@ -37,21 +37,6 @@ func TestListApplySetsRetentionSwitches(t *testing.T) {
 	}
 }
 
-func TestRetentionSettingsWith(t *testing.T) {
-	stored := domain.RetentionSettings{ArchiveAfterDays: days(7)}
-	got := stored.With(domain.RetentionPatch{DeleteAfterDays: days(0)})
-	if *got.ArchiveAfterDays != 7 || got.DeleteAfterDays == nil || *got.DeleteAfterDays != 0 {
-		t.Fatalf("With(delete 0) = %+v", got)
-	}
-	got = got.With(domain.RetentionPatch{ArchiveAfterDays: days(3)})
-	if *got.ArchiveAfterDays != 3 || *got.DeleteAfterDays != 0 {
-		t.Fatalf("With(archive 3) = %+v", got)
-	}
-	if got := stored.With(domain.RetentionPatch{}); got != stored {
-		t.Errorf("an empty patch changed the settings: %+v", got)
-	}
-}
-
 func TestValidateRetentionPatch(t *testing.T) {
 	valid := []domain.RetentionPatch{{}, {ArchiveAfterDays: days(0)}, {ArchiveAfterDays: days(7), DeleteAfterDays: days(30)}}
 	for _, p := range valid {

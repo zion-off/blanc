@@ -19,17 +19,6 @@ type RetentionPatch struct {
 	DeleteAfterDays  *int
 }
 
-// With returns the settings with p applied.
-func (s RetentionSettings) With(p RetentionPatch) RetentionSettings {
-	if p.ArchiveAfterDays != nil {
-		s.ArchiveAfterDays = p.ArchiveAfterDays
-	}
-	if p.DeleteAfterDays != nil {
-		s.DeleteAfterDays = p.DeleteAfterDays
-	}
-	return s
-}
-
 // Sweep is one retention sweep, which a store runs as one atomic step. It
 // deletes every archived list with AutoDelete that was archived before
 // DeleteArchivedBefore, and then archives every list that is not archived,

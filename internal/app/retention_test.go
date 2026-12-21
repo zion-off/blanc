@@ -37,8 +37,19 @@ func (f *fakeRetentionStore) Get(context.Context) (domain.RetentionSettings, err
 func (f *fakeRetentionStore) Set(_ context.Context, patch domain.RetentionPatch) (domain.RetentionSettings, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.settings = f.settings.With(patch)
+	f.settings = patched(f.settings, patch)
 	return f.settings, nil
+}
+
+// patched returns the settings with the patch applied, as a store does.
+func patched(s domain.RetentionSettings, p domain.RetentionPatch) domain.RetentionSettings {
+	if p.ArchiveAfterDays != nil {
+		s.ArchiveAfterDays = p.ArchiveAfterDays
+	}
+	if p.DeleteAfterDays != nil {
+		s.DeleteAfterDays = p.DeleteAfterDays
+	}
+	return s
 }
 
 // Sweep records the sweep and archives or deletes the lists named by the
