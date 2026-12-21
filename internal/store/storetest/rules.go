@@ -216,3 +216,34 @@ func checkStatuses(t *testing.T, st app.Store, custom string) {
 		t.Errorf("status %d = %+v, want the custom status %q", len(builtins), last, custom)
 	}
 }
+
+// customBuiltins stand in for a host whose built-in statuses differ from
+// blanc's, to check that a store seeds the ones it is given and none of
+// its own.
+var customBuiltins = []domain.Status{
+	{Key: "triage", Name: "Triage", Category: domain.CategoryOpen, Builtin: true, Position: 0},
+	{Key: "doing", Name: "Doing", Category: domain.CategoryActive, Builtin: true, Position: 1},
+	{Key: "finished", Name: "Finished", Category: domain.CategoryClosed, Builtin: true, Position: 2},
+}
+
+func testBuiltinStatuses(t *testing.T, connect Connect) {
+	ctx := context.Background()
+	first := connect(t)
+	t.Cleanup(func() { first.Close() })
+	all, err := first.Statuses().All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(all, customBuiltins) {
+		t.Fatalf("a new store has statuses %+v, want exactly the built-in statuses of initialize %+v", all, customBuiltins)
+	}
+	list := newList(t, first, "Work")
+	if _, err := first.Items().Create(ctx, list.ID, domain.PlaceBottom(), draftItems(t, list.ID, "uses todo")); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("create with status todo, which these built-ins lack: got %v, want ErrInvalid", err)
+	}
+	second := connect(t)
+	t.Cleanup(func() { second.Close() })
+	if again, err := second.Statuses().All(ctx); err != nil || !reflect.DeepEqual(again, customBuiltins) {
+		t.Errorf("statuses after a second start = %+v, %v; want them unchanged", again, err)
+	}
+}

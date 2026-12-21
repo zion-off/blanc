@@ -30,8 +30,9 @@ type Backend func(t *testing.T, builtins []domain.Status) Harness
 var epoch = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 
 type contractCase struct {
-	name string
-	run  func(*testing.T, Harness)
+	name     string
+	run      func(*testing.T, Harness)
+	builtins []domain.Status
 }
 
 func cases() []contractCase {
@@ -50,6 +51,7 @@ func cases() []contractCase {
 		{name: "move-target", run: connected(testMoveTarget)},
 		{name: "duplicate-subscription", run: connected(testDuplicateSubscription)},
 		{name: "builtin-reseed", run: connected(testBuiltinReseed)},
+		{name: "builtin-statuses", run: connected(testBuiltinStatuses), builtins: customBuiltins},
 		{name: "authorship", run: connected(testAuthorship)},
 		{name: "by-lists", run: connected(testByLists)},
 		{name: "items-get", run: connected(testItemsGet)},
@@ -65,7 +67,11 @@ func cases() []contractCase {
 func Run(t *testing.T, newBackend Backend) {
 	t.Helper()
 	for _, c := range cases() {
-		t.Run(c.name, func(t *testing.T) { c.run(t, newBackend(t, domain.BuiltinStatuses())) })
+		builtins := c.builtins
+		if builtins == nil {
+			builtins = domain.BuiltinStatuses()
+		}
+		t.Run(c.name, func(t *testing.T) { c.run(t, newBackend(t, builtins)) })
 	}
 }
 
