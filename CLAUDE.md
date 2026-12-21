@@ -6,6 +6,7 @@ The control plane for long-horizon agentic workflows, written in Go. It has a co
 
 Conventions for working on the code live in `guidelines/`. Read the one that matches the work before changing it, and add to it when a decision should apply to later work.
 
-| File                   | Read it when                                                    |
-| ---------------------- | --------------------------------------------------------------- |
-| `guidelines/tui-ui.md` | Changing the look or layout of the interactive view or a dialog |
+| File                     | Read it when                                                    |
+| ------------------------ | --------------------------------------------------------------- |
+| `guidelines/tui-ui.md`   | Changing the look or layout of the interactive view or a dialog |
+| `guidelines/demo-gif.md` | Recording or updating the demo GIF in the README                |

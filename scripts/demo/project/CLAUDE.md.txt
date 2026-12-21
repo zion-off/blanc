@@ -1,0 +1,2 @@
+Keep the final reply to two short sentences. Do not commit. When a task is finished, move its blanc item to in-review.
+Run tests with python3 -m unittest.
