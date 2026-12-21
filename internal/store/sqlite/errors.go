@@ -73,3 +73,23 @@ func requireAffected(res sql.Result, entity, ref string) error {
 	}
 	return nil
 }
+
+// explainTooBig turns SQLite's refusal of a value longer than its length
+// limit into invalid, naming the limit. Any other error is returned as it
+// is.
+func explainTooBig(ctx context.Context, db *sql.DB, err error) error {
+	var se *sqlite.Error
+	if !errors.As(err, &se) || se.Code() != sqlite3.SQLITE_TOOBIG {
+		return err
+	}
+	conn, connErr := db.Conn(ctx)
+	if connErr != nil {
+		return err
+	}
+	defer conn.Close()
+	limit, limitErr := sqlite.Limit(conn, sqlite3.SQLITE_LIMIT_LENGTH, -1)
+	if limitErr != nil {
+		return err
+	}
+	return domain.Invalid("the request exceeds SQLite's limit of %d bytes for one value; split it into smaller requests", limit)
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
@@ -27,6 +28,13 @@ type trailing struct {
 }
 
 func (t trailing) Scan(dest ...any) error { return t.row.Scan(append(dest, t.extra...)...) }
+
+type leading struct {
+	row   scanner
+	first []any
+}
+
+func (l leading) Scan(dest ...any) error { return l.row.Scan(slices.Concat(l.first, dest)...) }
 
 func scanList(row scanner) (domain.List, error) {
 	var (
