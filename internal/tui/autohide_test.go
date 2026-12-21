@@ -268,6 +268,46 @@ func TestAutoHide_AtZeroDaysHidesNothingAndTheSwitchSaysSo(t *testing.T) {
 	}
 }
 
+func TestAutoHide_TheMaximizedCardAndItsEditorStayUntilTheCardIsRestored(t *testing.T) {
+	h := autoHideHarness(t, threeLists(), harnessOpts{})
+	h.keys("z", "e")
+	h.typeText(" typed")
+	h.tickActivityAt(2 * day)
+	if h.m.ws.maxed != 1 || !slices.Equal(idsOf(h), []int64{1}) {
+		t.Fatalf("maximized = %d, shown = %v; want Work kept maximized and the other cards hidden", h.m.ws.maxed, idsOf(h))
+	}
+	if !h.m.ov.editor.active() || h.m.ov.editor.s.widget.value() != "w1 typed" {
+		t.Fatal("the edit in progress on the maximized card was thrown away")
+	}
+	h.keys("esc", "z")
+	h.tickActivityAt(2*day + time.Minute)
+	if len(idsOf(h)) != 0 {
+		t.Fatalf("shown = %v, want Work hidden once it is no longer maximized", idsOf(h))
+	}
+}
+
+func TestAutoHide_AQuietListANamedViewMaximizesStartsMaximized(t *testing.T) {
+	view := ViewSpec{Lists: []string{"Work", "Home"}, Maximized: "Home"}
+	h := autoHideHarness(t, aged(threeLists(), 2, 2*day), harnessOpts{view: view})
+	if h.m.ws.maxed != 2 || !h.m.ws.isShown(2) {
+		t.Fatalf("maximized = %d, shown = %v; want Home shown maximized", h.m.ws.maxed, idsOf(h))
+	}
+}
+
+func TestAutoHide_HidingWaitsWhileADialogIsOpen(t *testing.T) {
+	h := autoHideHarness(t, threeLists(), harnessOpts{})
+	h.keys("2", "r")
+	h.tickActivityAt(2 * day)
+	if !h.m.ov.modals.open() || len(idsOf(h)) != 3 {
+		t.Fatalf("dialog open = %v, shown = %v; want every card kept while the dialog is open", h.m.ov.modals.open(), idsOf(h))
+	}
+	h.keys("esc")
+	h.tickActivityAt(2*day + time.Minute)
+	if len(idsOf(h)) != 0 {
+		t.Fatalf("shown = %v, want every card hidden once the dialog closed", idsOf(h))
+	}
+}
+
 func TestAutoHide_InANamedViewOnlyItsOwnListsComeBack(t *testing.T) {
 	be := threeLists()
 	h := autoHideHarness(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work", "Home"}}})
