@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -83,18 +82,4 @@ func record(c domain.Change) any {
 		return *c.Status
 	}
 	return nil
-}
-
-func nextChange(t *testing.T, sub app.Subscription) domain.Change {
-	t.Helper()
-	select {
-	case c, ok := <-sub.Changes():
-		if !ok {
-			t.Fatal("feed closed")
-		}
-		return c
-	case <-time.After(10 * time.Second):
-		t.Fatal("no change delivered")
-	}
-	return domain.Change{}
 }
