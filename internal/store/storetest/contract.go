@@ -91,6 +91,15 @@ func cases() []contractCase {
 		{name: "batch-checks", run: connected(testBatchChecks)},
 		{name: "respaced-in-batch", run: testRespacedInBatch},
 		{name: "corrupt-ranks", run: testCorruptRanks},
+		{name: "activity", run: connected(testActivity)},
+		{name: "archived-at", run: connected(testArchivedAt)},
+		{name: "retention-switches", run: connected(testRetentionSwitches)},
+		{name: "sweep-archive", run: connected(testSweepArchive)},
+		{name: "sweep-delete", run: connected(testSweepDelete)},
+		{name: "sweep-cutoffs", run: connected(testSweepCutoffs)},
+		{name: "sweep-feed", run: connected(testSweepFeed)},
+		{name: "sweep-concurrent", run: connected(testSweepConcurrent)},
+		{name: "retention-settings", run: connected(testRetentionSettings)},
 	}
 }
 
