@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -72,9 +71,6 @@ func (s *Statuses) Add(ctx context.Context, key, name string, category domain.Ca
 	if err != nil {
 		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", key)
 	}
-	if err := s.keyFree(ctx, status.Key); err != nil {
-		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", status.Key)
-	}
 	rec := s.rec.begin()
 	if err := rec.check(ctx, statusEvent(domain.EventStatusCreated, status)); err != nil {
 		return domain.Status{}, failed(ctx, s.log, "add status", err, "key", status.Key)
@@ -86,17 +82,6 @@ func (s *Statuses) Add(ctx context.Context, key, name string, category domain.Ca
 	s.log.InfoContext(ctx, "status added", "key", stored.Key, "name", stored.Name, "category", stored.Category)
 	rec.publish(ctx, statusEvent(domain.EventStatusCreated, stored))
 	return stored, nil
-}
-
-func (s *Statuses) keyFree(ctx context.Context, key string) error {
-	_, err := s.catalog.get(ctx, key)
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		return nil
-	case err != nil:
-		return err
-	}
-	return domain.AlreadyExists("status", key)
 }
 
 func (s *Statuses) Remove(ctx context.Context, key string) error {

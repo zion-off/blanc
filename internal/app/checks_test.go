@@ -583,19 +583,6 @@ func TestChecks_AChangeThatPublishesNoEventIsNotChecked(t *testing.T) {
 			_, err := svc.Lists.SetArchived(ctx, f.archived, true)
 			return err
 		}, nil},
-		{"add a status that exists", func(ctx context.Context, svc *app.Services, f fixture) error {
-			_, err := svc.Statuses.Add(ctx, f.status.Key, "", domain.CategoryOpen)
-			return err
-		}, domain.ErrAlreadyExists},
-		{"create a list with a name in use", func(ctx context.Context, svc *app.Services, f fixture) error {
-			_, err := svc.Lists.Create(ctx, "work", "")
-			return err
-		}, domain.ErrAlreadyExists},
-		{"rename a list to a name in use", func(ctx context.Context, svc *app.Services, f fixture) error {
-			name := "Later"
-			_, err := svc.Lists.Update(ctx, f.work, domain.ListPatch{Name: &name})
-			return err
-		}, domain.ErrAlreadyExists},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -612,6 +599,45 @@ func TestChecks_AChangeThatPublishesNoEventIsNotChecked(t *testing.T) {
 		})
 	}
 }
+
+func TestChecks_AChangeTheStoreRejectsIsCheckedBeforeItIsSent(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(ctx context.Context, svc *app.Services, f fixture) error
+	}{
+		{"add a status that exists", func(ctx context.Context, svc *app.Services, f fixture) error {
+			_, err := svc.Statuses.Add(ctx, f.status.Key, "", domain.CategoryOpen)
+			return err
+		}},
+		{"create a list with a name in use", func(ctx context.Context, svc *app.Services, f fixture) error {
+			_, err := svc.Lists.Create(ctx, "work", "")
+			return err
+		}},
+		{"rename a list to a name in use", func(ctx context.Context, svc *app.Services, f fixture) error {
+			name := "Later"
+			_, err := svc.Lists.Update(ctx, f.work, domain.ListPatch{Name: &name})
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newChecked(t)
+			f := newFixture(t, c.svc)
+			before := len(c.checker.Asked())
+			c.sink.reset()
+			if err := tc.change(context.Background(), c.svc, f); !errors.Is(err, domain.ErrAlreadyExists) {
+				t.Fatalf("error = %v, want the store's already exists", err)
+			}
+			if asked := c.checker.Asked()[before:]; len(asked) != 1 {
+				t.Errorf("asked %d times, want once, before the store rejects the change", len(asked))
+			}
+			if names := c.sink.names(); len(names) != 0 {
+				t.Errorf("published %v for a change the store rejected", names)
+			}
+		})
+	}
+}
+
 func TestChecks_ASaveThatRacesAnotherIsCheckedAgainstTheRecordItReads(t *testing.T) {
 	ctx := context.Background()
 	r := newCheckedRace(t)

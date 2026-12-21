@@ -10,26 +10,24 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-type listLookup interface {
-	Get(ctx context.Context, id int64) (domain.List, error)
-}
-
 type statusLookup interface {
 	Get(ctx context.Context, key string) (domain.Status, error)
 }
 
+// Items reads and writes items. Every write takes the records the caller
+// holds, sends one batch to the store, all or nothing, and returns the
+// records as stored. It reads the records again only when the store reports
+// that one changed since the caller read it, and then writes once more.
 type Items struct {
 	items    ItemRepository
-	lists    listLookup
 	statuses statusLookup
 	rec      Recorder
 	log      *slog.Logger
 }
 
-func NewItems(items ItemRepository, lists listLookup, statuses statusLookup, rec Recorder, log *slog.Logger) *Items {
+func NewItems(items ItemRepository, statuses statusLookup, rec Recorder, log *slog.Logger) *Items {
 	return &Items{
 		items:    items,
-		lists:    lists,
 		statuses: statuses,
 		rec:      rec,
 		log:      componentLogger(log, "items", rec),
@@ -285,9 +283,6 @@ func (s *Items) Move(ctx context.Context, held domain.Item, at domain.Placement)
 // MoveToList moves the item the caller holds to the list listID, at a
 // placement in that list.
 func (s *Items) MoveToList(ctx context.Context, held domain.Item, listID int64, at domain.Placement) (domain.ItemsWritten, error) {
-	if _, err := s.lists.Get(ctx, listID); err != nil {
-		return domain.ItemsWritten{}, failed(ctx, s.log, "move item to list", err, "item_id", held.ID, "list_id", listID)
-	}
 	return s.relocate(ctx, "move item to list", held, listID, at)
 }
 

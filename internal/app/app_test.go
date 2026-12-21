@@ -343,8 +343,8 @@ func TestItems_MoveToList(t *testing.T) {
 		t.Errorf("source order = %v, want %v", got, want)
 	}
 
-	if _, err := first(svc.Items.MoveToList(ctx, src[1], 999, domain.PlaceBottom())); !errors.Is(err, domain.ErrNotFound) {
-		t.Errorf("missing target list: got %v, want ErrNotFound", err)
+	if _, err := first(svc.Items.MoveToList(ctx, src[1], 999, domain.PlaceBottom())); !errors.Is(err, domain.ErrInvalid) {
+		t.Errorf("missing target list: got %v, want ErrInvalid", err)
 	}
 	if _, err := first(svc.Items.MoveToList(ctx, src[1], to.ID, domain.PlaceBefore(src[1].ID))); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("anchor outside the target list: got %v, want ErrInvalid", err)

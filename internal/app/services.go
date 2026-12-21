@@ -20,7 +20,7 @@ func NewServices(st Store, clock Clock, log *slog.Logger, opts ...Option) *Servi
 	rec := NewRecorder(clock, o.author, o.sink).checkedBy(o.checker)
 	statuses := NewStatuses(st.Statuses(), rec, log)
 	lists := NewLists(st.Lists(), rec, log)
-	items := NewItems(st.Items(), st.Lists(), statuses, rec, log)
+	items := NewItems(st.Items(), statuses, rec, log)
 	return &Services{
 		Lists:      lists,
 		Items:      items,

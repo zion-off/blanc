@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"strconv"
 
@@ -23,9 +22,6 @@ func (s *Lists) Create(ctx context.Context, name, assignee string) (domain.List,
 	list, err := domain.NewList(name, assignee, s.rec.Author(), s.rec.Now())
 	if err != nil {
 		return domain.List{}, failed(ctx, s.log, "create list", err, "name", name)
-	}
-	if err := s.nameFree(ctx, list.Name, 0); err != nil {
-		return domain.List{}, failed(ctx, s.log, "create list", err, "name", list.Name)
 	}
 	rec := s.rec.begin()
 	if err := rec.check(ctx, listEvent(domain.EventListCreated, list)); err != nil {
@@ -122,11 +118,6 @@ func (s *Lists) modify(ctx context.Context, edit listEdit, held domain.List, cha
 		if event, changed, err = change(&next); err != nil || !changed {
 			return err
 		}
-		if next.Name != current.Name {
-			if err := s.nameFree(ctx, next.Name, current.ID); err != nil {
-				return err
-			}
-		}
 		if err := rec.check(ctx, listChange(event, current, next)); err != nil {
 			return err
 		}
@@ -153,19 +144,6 @@ func listChange(name string, before, after domain.List) domain.Event {
 }
 
 // Delete deletes the list the caller holds, with its items.
-func (s *Lists) nameFree(ctx context.Context, name string, except int64) error {
-	other, err := s.repo.FindByName(ctx, name)
-	switch {
-	case errors.Is(err, domain.ErrNotFound):
-		return nil
-	case err != nil:
-		return err
-	case other.ID != except:
-		return domain.AlreadyExists("list", name)
-	}
-	return nil
-}
-
 func (s *Lists) Delete(ctx context.Context, held domain.List) error {
 	rec := s.rec.begin()
 	deleted := listEvent(domain.EventListDeleted, held)
