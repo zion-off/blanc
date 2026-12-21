@@ -12,8 +12,8 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-// heldStatuses is a status store whose reads, after the first, wait until
-// the test lets them answer.
+// heldStatuses is a status store whose second read waits until the test
+// lets it answer.
 type heldStatuses struct {
 	app.StatusRepository
 	statuses []domain.Status
@@ -29,7 +29,7 @@ func newHeldStatuses() *heldStatuses {
 func (h *heldStatuses) All(context.Context) ([]domain.Status, error) {
 	h.reads++
 	statuses := slices.Clone(h.statuses)
-	if h.reads > 1 {
+	if h.reads == 2 {
 		h.reading <- struct{}{}
 		<-h.release
 	}
@@ -80,15 +80,32 @@ func TestStatuses_CachedDoesNotWaitForARefresh(t *testing.T) {
 	}
 }
 
-func TestStatuses_AChangeWhileARefreshReadsIsKept(t *testing.T) {
+func hasStatus(statuses []domain.Status, key string) bool {
+	return slices.ContainsFunc(statuses, func(st domain.Status) bool { return st.Key == key })
+}
+
+func TestStatuses_AChangeWhileARefreshReadsIsNotOverwritten(t *testing.T) {
+	removed := domain.Status{Key: "blocked", Name: "Blocked", Category: domain.CategoryActive, Position: 98}
+	added := domain.Status{Key: "review", Name: "Review", Category: domain.CategoryActive, Position: 99}
 	repo := newHeldStatuses()
+	repo.statuses = append(repo.statuses, removed)
 	s := newCatalogStatuses(t, repo)
 	done := refreshing(t, s, repo)
-	added := domain.Status{Key: "review", Name: "Review", Category: domain.CategoryActive, Position: 99}
+	// While the refresh waits with the statuses as they were, one status
+	// is added and another removed, in the store and in the catalog.
+	repo.statuses = append(slices.DeleteFunc(slices.Clone(repo.statuses), func(st domain.Status) bool { return st.Key == removed.Key }), added)
 	s.Apply(domain.Change{Entity: domain.EntityStatus, Op: domain.OpCreated, Ref: added.Key, Status: &added})
+	s.Apply(domain.Change{Entity: domain.EntityStatus, Op: domain.OpDeleted, Ref: removed.Key})
 	close(repo.release)
 	<-done
-	if cached, ok := s.Cached(); ok && !slices.ContainsFunc(cached, func(st domain.Status) bool { return st.Key == added.Key }) {
-		t.Fatalf("the refresh replaced a status the catalog learned while it read: %v", cached)
+	if cached, ok := s.Cached(); ok && (!hasStatus(cached, added.Key) || hasStatus(cached, removed.Key)) {
+		t.Fatalf("the refresh overwrote the changes the catalog learned while it read: %v", cached)
+	}
+	statuses, err := s.All(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasStatus(statuses, added.Key) || hasStatus(statuses, removed.Key) {
+		t.Fatalf("after the refresh, All = %v, want %s present and %s gone", statuses, added.Key, removed.Key)
 	}
 }
