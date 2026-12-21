@@ -167,7 +167,7 @@ func TestActivity_ShortensItsLabelWhenTheFooterIsNarrow(t *testing.T) {
 }
 
 func TestActivity_TheClockOnlyRunsWhenTheActivityIsShown(t *testing.T) {
-	if newActivityClock(ActivitySettings{}).start() != nil {
+	if newActivityClock(ActivitySettings{AutoHideAfterDays: 1}).start() != nil {
 		t.Error("a hidden activity started a clock")
 	}
 	if newActivityClock(liveActivity).start() == nil {

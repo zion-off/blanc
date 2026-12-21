@@ -87,7 +87,7 @@ func newModel(d appDeps) *model {
 }
 
 func (m *model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.loads.boot(), m.ctl.activity.start()}
+	cmds := []tea.Cmd{m.loads.boot(), m.ctl.activity.start(), m.ctl.autoHide.schedule()}
 	if m.th.mode == themeAuto {
 		cmds = append(cmds, tea.RequestBackgroundColor)
 	}
@@ -155,6 +155,8 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		return m.ctl.reload(m.ctl.sched.take())
 	case activityTickMsg:
 		return m.ctl.onActivityTick()
+	case autoHideTickMsg:
+		return m.ctl.onAutoHideTick()
 	case dragScrollMsg:
 		return m.ptr.onDragScroll()
 	case toastExpiredMsg:

@@ -10,7 +10,13 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-const day = 24 * time.Hour
+const (
+	day = 24 * time.Hour
+	// autoHideCheckEvery is how often the view looks for quiet lists.
+	autoHideCheckEvery = time.Minute
+)
+
+type autoHideTickMsg struct{}
 
 // listActivity is when a list last changed, as far as the view knows.
 type listActivity struct {
@@ -56,6 +62,14 @@ func newAutoHider(days int, prefs autoHideSwitches, log *slog.Logger) *autoHider
 }
 
 func (a *autoHider) enabled() bool { return a.days > 0 }
+
+// schedule asks for the next check for quiet lists, unless hiding is off.
+func (a *autoHider) schedule() tea.Cmd {
+	if !a.enabled() {
+		return nil
+	}
+	return tea.Tick(autoHideCheckEvery, func(time.Time) tea.Msg { return autoHideTickMsg{} })
+}
 
 func (a *autoHider) isOn(id int64) bool { return a.enabled() && !a.off[id] }
 
@@ -119,6 +133,11 @@ func (c *controller) hideIdle() {
 			c.log.Info("card hidden after inactivity", "list_id", id)
 		}
 	}
+}
+
+func (c *controller) onAutoHideTick() tea.Cmd {
+	c.hideIdle()
+	return c.autoHide.schedule()
 }
 
 // reveal shows the view's lists among lists that were hidden. It returns

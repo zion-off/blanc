@@ -38,18 +38,12 @@ func newActivityClock(settings ActivitySettings) *activityClock {
 
 func (a *activityClock) enabled() bool { return a != nil && a.settings.Show }
 
-// needed reports whether anything waits for the clock: the activity shown
-// on the cards, or the auto-hide.
-func (a *activityClock) needed() bool {
-	return a.enabled() || a.settings.AutoHideAfterDays > 0
-}
-
 func (a *activityClock) isLive(last, now time.Time) bool {
 	return a.enabled() && a.settings.LiveWithin > 0 && !last.IsZero() && now.Sub(last) <= a.settings.LiveWithin
 }
 
 func (a *activityClock) start() tea.Cmd {
-	if !a.needed() {
+	if !a.enabled() {
 		return nil
 	}
 	return a.schedule(activityRestEvery)
@@ -84,7 +78,6 @@ func (c *card) lastActivity() time.Time {
 }
 
 func (c *controller) onActivityTick() tea.Cmd {
-	c.hideIdle()
 	live := false
 	now := c.now()
 	for _, id := range c.ws.shown {

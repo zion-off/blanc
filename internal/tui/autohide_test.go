@@ -118,6 +118,14 @@ func aged(be *fakeBackend, listID int64, d time.Duration) *fakeBackend {
 	return be
 }
 
+// tickAutoHideAt runs the check for quiet lists as if it came after the
+// test time.
+func (h *harness) tickAutoHideAt(after time.Duration) {
+	h.t.Helper()
+	h.clock = testTime.Add(after)
+	h.send(autoHideTickMsg{})
+}
+
 func autoHideHarness(t *testing.T, be *fakeBackend, o harnessOpts) *harness {
 	t.Helper()
 	if o.activity == (ActivitySettings{}) {
@@ -148,11 +156,11 @@ func TestAutoHide_AListIdleForLongerThanTheDaysStartsHiddenWithItsChipDimmed(t *
 
 func TestAutoHide_HidesAListOnTheTickOnceItHasBeenIdleLongEnough(t *testing.T) {
 	h := autoHideHarness(t, threeLists(), harnessOpts{})
-	h.tickActivityAt(23 * time.Hour)
+	h.tickAutoHideAt(23 * time.Hour)
 	if len(idsOf(h)) != 3 {
 		t.Fatalf("shown = %v before a day passed", idsOf(h))
 	}
-	h.tickActivityAt(day)
+	h.tickAutoHideAt(day)
 	if len(idsOf(h)) != 0 {
 		t.Fatalf("shown = %v a day later, want every card hidden", idsOf(h))
 	}
@@ -164,7 +172,7 @@ func TestAutoHide_AnyChangeShowsAHiddenListAgainWithItsItems(t *testing.T) {
 		hide   func(h *harness)
 		change func(be *fakeBackend) error
 	}{
-		{"auto-hidden, item added", func(h *harness) { h.tickActivityAt(2 * day) }, func(be *fakeBackend) error {
+		{"auto-hidden, item added", func(h *harness) { h.tickAutoHideAt(2 * day) }, func(be *fakeBackend) error {
 			_, err := (itemAdapter{be}).Add(context.Background(), 2, domain.PlaceBottom(), []domain.ItemDraft{{Title: "h2"}})
 			return err
 		}},
@@ -201,16 +209,16 @@ func TestAutoHide_AnyChangeShowsAHiddenListAgainWithItsItems(t *testing.T) {
 func TestAutoHide_AChangeKeepsTheListShownForAnotherDay(t *testing.T) {
 	be := threeLists()
 	h := autoHideHarness(t, be, harnessOpts{})
-	h.tickActivityAt(2 * day)
+	h.tickAutoHideAt(2 * day)
 	if err := (itemAdapter{be}).Delete(context.Background(), []domain.Item{be.items[2]}); err != nil {
 		t.Fatal(err)
 	}
 	h.deliver()
-	h.tickActivityAt(2*day + 23*time.Hour)
+	h.tickAutoHideAt(2*day + 23*time.Hour)
 	if !h.m.ws.isShown(2) {
 		t.Fatal("Home was hidden again less than a day after an item of it was deleted")
 	}
-	h.tickActivityAt(3 * day)
+	h.tickAutoHideAt(3 * day)
 	if h.m.ws.isShown(2) {
 		t.Fatal("Home stayed shown a day after its last change")
 	}
@@ -219,7 +227,7 @@ func TestAutoHide_AChangeKeepsTheListShownForAnotherDay(t *testing.T) {
 func TestAutoHide_ACardShownAgainByHandStaysUntilItsListGoesQuietAgain(t *testing.T) {
 	h := autoHideHarness(t, aged(threeLists(), 2, 2*day), harnessOpts{})
 	h.clickRegion(hitChip, forList(2))
-	h.tickActivityAt(time.Hour)
+	h.tickAutoHideAt(time.Hour)
 	if !h.m.ws.isShown(2) {
 		t.Fatal("Home was hidden again right after it was shown by hand")
 	}
@@ -230,7 +238,7 @@ func TestAutoHide_TheSwitchKeepsAQuietListShownAndIsRememberedAcrossRuns(t *test
 	h := autoHideHarness(t, threeLists(), harnessOpts{prefs: prefs})
 	h.keys("2", "C")
 	h.requireText("“Home” stays shown when it is quiet.")
-	h.tickActivityAt(2 * day)
+	h.tickAutoHideAt(2 * day)
 	if !slices.Equal(idsOf(h), []int64{2}) {
 		t.Fatalf("shown = %v, want only Home, whose auto-hide is off", idsOf(h))
 	}
@@ -247,7 +255,7 @@ func TestAutoHide_SwitchingItBackOnLeavesTheCardUntilItsListGoesQuietAgain(t *te
 	h := autoHideHarness(t, aged(threeLists(), 2, 2*day), harnessOpts{prefs: &fakePrefs{off: []int64{2}}})
 	h.keys("2", "C")
 	h.requireText("“Home” hides after a day without changes.")
-	h.tickActivityAt(time.Minute)
+	h.tickAutoHideAt(time.Minute)
 	if !h.m.ws.isShown(2) {
 		t.Fatal("Home vanished as soon as its auto-hide was switched on")
 	}
@@ -272,7 +280,7 @@ func TestAutoHide_TheMaximizedCardAndItsEditorStayUntilTheCardIsRestored(t *test
 	h := autoHideHarness(t, threeLists(), harnessOpts{})
 	h.keys("z", "e")
 	h.typeText(" typed")
-	h.tickActivityAt(2 * day)
+	h.tickAutoHideAt(2 * day)
 	if h.m.ws.maxed != 1 || !slices.Equal(idsOf(h), []int64{1}) {
 		t.Fatalf("maximized = %d, shown = %v; want Work kept maximized and the other cards hidden", h.m.ws.maxed, idsOf(h))
 	}
@@ -280,7 +288,7 @@ func TestAutoHide_TheMaximizedCardAndItsEditorStayUntilTheCardIsRestored(t *test
 		t.Fatal("the edit in progress on the maximized card was thrown away")
 	}
 	h.keys("esc", "z")
-	h.tickActivityAt(2*day + time.Minute)
+	h.tickAutoHideAt(2*day + time.Minute)
 	if len(idsOf(h)) != 0 {
 		t.Fatalf("shown = %v, want Work hidden once it is no longer maximized", idsOf(h))
 	}
@@ -297,12 +305,12 @@ func TestAutoHide_AQuietListANamedViewMaximizesStartsMaximized(t *testing.T) {
 func TestAutoHide_HidingWaitsWhileADialogIsOpen(t *testing.T) {
 	h := autoHideHarness(t, threeLists(), harnessOpts{})
 	h.keys("2", "r")
-	h.tickActivityAt(2 * day)
+	h.tickAutoHideAt(2 * day)
 	if !h.m.ov.modals.open() || len(idsOf(h)) != 3 {
 		t.Fatalf("dialog open = %v, shown = %v; want every card kept while the dialog is open", h.m.ov.modals.open(), idsOf(h))
 	}
 	h.keys("esc")
-	h.tickActivityAt(2*day + time.Minute)
+	h.tickAutoHideAt(2*day + time.Minute)
 	if len(idsOf(h)) != 0 {
 		t.Fatalf("shown = %v, want every card hidden once the dialog closed", idsOf(h))
 	}
@@ -311,7 +319,7 @@ func TestAutoHide_HidingWaitsWhileADialogIsOpen(t *testing.T) {
 func TestAutoHide_InANamedViewOnlyItsOwnListsComeBack(t *testing.T) {
 	be := threeLists()
 	h := autoHideHarness(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work", "Home"}}})
-	h.tickActivityAt(2 * day)
+	h.tickAutoHideAt(2 * day)
 	if _, err := (listAdapter{be}).Update(context.Background(), be.lists[1], domain.ListPatch{Name: new("House")}); err != nil {
 		t.Fatal(err)
 	}
@@ -327,9 +335,11 @@ func TestAutoHide_InANamedViewOnlyItsOwnListsComeBack(t *testing.T) {
 	}
 }
 
-func TestAutoHide_RunsTheClockWhenTheActivityIsNotShown(t *testing.T) {
-	if newActivityClock(ActivitySettings{AutoHideAfterDays: 1}).start() == nil {
-		t.Fatal("auto-hide without the activity shown started no clock")
+func TestAutoHide_HidesQuietListsWhenTheActivityIsNotShown(t *testing.T) {
+	h := autoHideHarness(t, threeLists(), harnessOpts{activity: ActivitySettings{AutoHideAfterDays: 1}})
+	h.tickAutoHideAt(2 * day)
+	if len(idsOf(h)) != 0 {
+		t.Fatalf("shown = %v, want every card hidden with the activity not shown", idsOf(h))
 	}
 }
 
