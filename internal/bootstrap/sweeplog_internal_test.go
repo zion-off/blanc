@@ -92,3 +92,27 @@ func TestSweepLogFileReportsACorruptFile(t *testing.T) {
 		t.Fatalf("after a sweep LastSweep = %v, %v; want %v", last, err, at)
 	}
 }
+
+func TestSweepLogFileRemovesTheLogsOfStoresNotSweptForAMonth(t *testing.T) {
+	dir := t.TempDir()
+	at := time.Now().UTC()
+	stale := newSweepLogFile(dir, newStoreIdentity("sqlite", map[string]string{"path": "/tmp/gone.db"}))
+	recent := newSweepLogFile(dir, newStoreIdentity("sqlite", map[string]string{"path": "/tmp/kept.db"}))
+	for log, sweptAt := range map[sweepLogFile]time.Time{stale: at.Add(-staleSweepLog - time.Hour), recent: at.Add(-staleSweepLog + time.Hour)} {
+		if err := log.RecordSweep(sweptAt); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(log.path, sweptAt, sweptAt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := newSweepLogFile(dir, newStoreIdentity("sqlite", nil))
+	if err := current.RecordSweep(at); err != nil {
+		t.Fatal(err)
+	}
+	for log, want := range map[sweepLogFile]bool{stale: false, recent: true, current: true} {
+		if _, err := os.Stat(log.path); (err == nil) != want {
+			t.Errorf("%s exists = %v, want %v", log.path, err == nil, want)
+		}
+	}
+}

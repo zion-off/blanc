@@ -46,7 +46,7 @@ To write your own, read [Writing a store](/writing-a-store) and the [Store proto
 
 ## Retention
 
-The [retention](/concepts#retention) settings are kept in the store, so every machine and agent that uses it shares them. The rule itself lives in blanc: blanc works out which lists are due and asks the store to archive and delete them in one step, so a store program needs no timer of its own. Each machine remembers when it last did this for each store in `~/.local/state/blanc/sweeps/`, one small file per store. Deleting the files is safe.
+The [retention](/concepts#retention) settings are kept in the store, so every machine and agent that uses it shares them. The rule itself lives in blanc: blanc works out which lists are due and asks the store to archive and delete them in one step, so a store program needs no timer of its own. Each machine remembers when it last did this for each store in `~/.local/state/blanc/sweeps/`, one small file per store. blanc removes the file of a store it hasn't done this for in 30 days, and deleting the files yourself is safe.
 
 ## When a store program crashes
 

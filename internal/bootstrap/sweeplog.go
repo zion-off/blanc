@@ -17,6 +17,11 @@ import (
 
 const sweepLogDir = "sweeps"
 
+// staleSweepLog is how long the sweep log of a store that is no longer
+// opened is kept. Removing it costs at most one extra sweep if the store
+// is opened again.
+const staleSweepLog = 30 * 24 * time.Hour
+
 // storeIdentity names one store: its backend and the options that are not
 // secret, with a relative path made absolute, so the same store has the
 // same identity from any directory and no secret is part of it.
@@ -77,5 +82,28 @@ func (f sweepLogFile) RecordSweep(at time.Time) error {
 	if err != nil {
 		return err
 	}
-	return atomicfile.Write(f.path, append(data, '\n'), atomicfile.Private)
+	if err := atomicfile.Write(f.path, append(data, '\n'), atomicfile.Private); err != nil {
+		return err
+	}
+	f.pruneStale(at)
+	return nil
+}
+
+// pruneStale removes the sweep logs of the stores no sweep has been
+// recorded for within staleSweepLog before at, such as scratch databases
+// that no longer exist. It does its best and reports nothing.
+func (f sweepLogFile) pruneStale(at time.Time) {
+	dir := filepath.Dir(f.path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if filepath.Ext(entry.Name()) != ".json" {
+			continue
+		}
+		if info, err := entry.Info(); err == nil && at.Sub(info.ModTime()) > staleSweepLog {
+			_ = os.Remove(filepath.Join(dir, entry.Name()))
+		}
+	}
 }
