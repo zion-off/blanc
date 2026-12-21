@@ -13,13 +13,20 @@ import (
 // built-in statuses without asking the store, reads every status the first
 // time it needs another one, and then answers from memory until a change
 // tells it otherwise. Status writes go through it, so it learns of its own.
+// It reads the store outside mu, so answers from memory never wait for a
+// read.
 type statusCatalog struct {
 	repo    StatusRepository
 	builtin map[string]domain.Status
 
+	// reading lets one store read run at a time.
+	reading sync.Mutex
+
 	mu       sync.Mutex
 	loaded   bool
 	statuses []domain.Status
+	// learned counts the changes the catalog took in other than by reading.
+	learned int
 }
 
 func newStatusCatalog(repo StatusRepository) *statusCatalog {
@@ -33,12 +40,12 @@ func newStatusCatalog(repo StatusRepository) *statusCatalog {
 // all returns every status in (position, key) order, reading the store if
 // the catalog holds none.
 func (c *statusCatalog) all(ctx context.Context) ([]domain.Status, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := c.load(ctx); err != nil {
-		return nil, err
+	c.reading.Lock()
+	defer c.reading.Unlock()
+	if statuses, ok := c.cached(); ok {
+		return statuses, nil
 	}
-	return slices.Clone(c.statuses), nil
+	return c.read(ctx)
 }
 
 // cached returns every status in (position, key) order without reading
@@ -54,48 +61,54 @@ func (c *statusCatalog) cached() ([]domain.Status, bool) {
 
 // refresh reads every status from the store again.
 func (c *statusCatalog) refresh(ctx context.Context) ([]domain.Status, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.loaded = false
-	if err := c.load(ctx); err != nil {
-		return nil, err
-	}
-	return slices.Clone(c.statuses), nil
+	c.reading.Lock()
+	defer c.reading.Unlock()
+	return c.read(ctx)
 }
 
 // get returns the status with the key, or an *UnknownStatusError. A
 // built-in status needs no read.
 func (c *statusCatalog) get(ctx context.Context, key string) (domain.Status, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if !c.loaded {
+	statuses, ok := c.cached()
+	if !ok {
 		if s, ok := c.builtin[key]; ok {
 			return s, nil
 		}
-		if err := c.load(ctx); err != nil {
+		var err error
+		if statuses, err = c.all(ctx); err != nil {
 			return domain.Status{}, err
 		}
 	}
-	if i := c.index(key); i >= 0 {
-		return c.statuses[i], nil
+	if i := statusIndex(statuses, key); i >= 0 {
+		return statuses[i], nil
 	}
 	return domain.Status{}, &UnknownStatusError{Key: key}
 }
 
-func (c *statusCatalog) load(ctx context.Context) error {
-	if c.loaded {
-		return nil
-	}
+// read reads every status from the store and keeps them. A change taken in
+// while the read was on its way may be missing from its answer, so then
+// the catalog forgets its statuses instead and the next use reads them
+// again. The caller holds reading.
+func (c *statusCatalog) read(ctx context.Context) ([]domain.Status, error) {
+	c.mu.Lock()
+	learned := c.learned
+	c.mu.Unlock()
 	statuses, err := c.repo.All(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	c.statuses, c.loaded = statuses, true
-	return nil
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.learned == learned {
+		c.statuses, c.loaded = statuses, true
+	} else {
+		c.statuses, c.loaded = nil, false
+	}
+	return slices.Clone(statuses), nil
 }
 
-func (c *statusCatalog) index(key string) int {
-	return slices.IndexFunc(c.statuses, func(s domain.Status) bool { return s.Key == key })
+func statusIndex(statuses []domain.Status, key string) int {
+	return slices.IndexFunc(statuses, func(s domain.Status) bool { return s.Key == key })
 }
 
 // create adds a status to the store and records it as stored.
@@ -121,10 +134,11 @@ func (c *statusCatalog) delete(ctx context.Context, key string) error {
 func (c *statusCatalog) put(status domain.Status) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.learned++
 	if !c.loaded {
 		return
 	}
-	if i := c.index(status.Key); i >= 0 {
+	if i := statusIndex(c.statuses, status.Key); i >= 0 {
 		c.statuses[i] = status
 		return
 	}
@@ -138,7 +152,8 @@ func (c *statusCatalog) put(status domain.Status) {
 func (c *statusCatalog) remove(key string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if i := c.index(key); i >= 0 {
+	c.learned++
+	if i := statusIndex(c.statuses, key); i >= 0 {
 		c.statuses = slices.Delete(c.statuses, i, i+1)
 	}
 }
@@ -147,6 +162,7 @@ func (c *statusCatalog) remove(key string) {
 func (c *statusCatalog) forget() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.learned++
 	c.loaded, c.statuses = false, nil
 }
 
