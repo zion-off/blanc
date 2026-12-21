@@ -53,6 +53,14 @@ func TestRetentionSetChangesOnlyWhatItIsGiven(t *testing.T) {
 	}
 }
 
+func TestRetentionSaysOneDayInTheSingular(t *testing.T) {
+	h := newHarness(t)
+	h.must("retention", "set", "--archive-after", "1")
+	if out := h.must("retention"); !strings.Contains(out, "archive_idle_lists_after\t1 day\n") {
+		t.Errorf("retention = %q, want 1 day", out)
+	}
+}
+
 func TestRetentionSetOnATerminalConfirms(t *testing.T) {
 	h := newHarness(t).terminal()
 	out := h.must("retention", "set", "--archive-after", "0")

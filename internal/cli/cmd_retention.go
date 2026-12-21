@@ -101,7 +101,7 @@ func retentionFields(policy app.RetentionPolicy) []render.Field {
 func describePeriod(p app.RetentionPeriod) string {
 	text := "off"
 	if !p.Off() {
-		text = fmt.Sprintf("%d days", p.Days)
+		text = plural(p.Days, "day")
 	}
 	if p.Default {
 		text += " (default)"
