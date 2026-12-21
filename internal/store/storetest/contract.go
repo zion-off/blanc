@@ -49,6 +49,9 @@ func cases() []contractCase {
 		{name: "authorship", run: connected(testAuthorship)},
 		{name: "by-lists", run: connected(testByLists)},
 		{name: "items-get", run: connected(testItemsGet)},
+		{name: "create-batch", run: connected(testCreateBatch)},
+		{name: "update-batch", run: connected(testUpdateBatch)},
+		{name: "delete-batch", run: connected(testDeleteBatch)},
 	}
 }
 
