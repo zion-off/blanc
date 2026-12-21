@@ -207,10 +207,12 @@ func (c *card) navigate(a action) {
 	c.vp.reveal(next, c.bodyRows, len(c.rows))
 }
 
-func (c *card) scroll(delta int) { c.vp.scroll(delta, c.bodyRows, len(c.rows)) }
+func (c *card) scroll(delta, count int) { c.vp.scroll(delta, c.bodyRows, count) }
 
-func (c *card) hiddenBelow() int {
-	return max(0, len(c.rows)-(c.vp.offset+c.bodyRows))
+func (c *card) clampView(count int) { c.vp.clamp(c.bodyRows, count) }
+
+func (c *card) hiddenBelow(count int) int {
+	return max(0, count-(c.vp.offset+c.bodyRows))
 }
 
 func (c *card) neighbourAfterRemoval(id int64) int64 {

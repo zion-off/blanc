@@ -201,7 +201,7 @@ func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 	if onRow(t.kind) || onHeader(t.kind) || t.kind == hitCardBody || t.kind == hitCardTop || t.kind == hitAdd {
 		if cd, ok := p.ws.cards[t.list]; ok {
 			before := cd.vp.offset
-			cd.scroll(dir * wheelStep)
+			cd.scroll(dir*wheelStep, p.lift().shownCount(cd))
 			if cd.vp.offset != before {
 				return nil
 			}
@@ -227,9 +227,12 @@ func (p *pointer) dragMove(x, y int) tea.Cmd {
 	return nil
 }
 
+func (p *pointer) lift() lift { return p.ws.liftOf(*p.drag) }
+
 func (p *pointer) dragItemTo(t hitTarget, x, y int) {
 	d := p.drag
-	prevList, prevIdx := d.overList, d.overIndex
+	from := p.lift().from
+	wasLifted := d.active
 	d.gridEdge = 0
 	switch a := p.ws.area; {
 	case y <= a.y:
@@ -243,28 +246,26 @@ func (p *pointer) dragItemTo(t hitTarget, x, y int) {
 		d.overList, d.overIndex = t.list, t.index
 	case onHeader(t.kind), onLight(t.kind), t.kind == hitCardTop:
 		d.overList, d.overIndex = t.list, 0
-	case t.kind == hitCardBody, t.kind == hitAdd, t.kind == hitFilterClear:
-		if cd, ok := p.ws.cards[t.list]; ok {
-			d.overList, d.overIndex = t.list, len(cd.rows)
-		}
-	case t.kind == hitChip, t.kind == hitTab:
-		d.overList, d.overIndex = t.list, 1<<30
+	case t.kind == hitCardBody, t.kind == hitAdd, t.kind == hitFilterClear, t.kind == hitChip, t.kind == hitTab:
+		d.overList, d.overIndex = t.list, endOfCard
 	default:
-		d.overList, d.overIndex = 0, 0
+		d.overList, d.overIndex = d.list, from
+		d.active = true
+	}
+	if cd, ok := p.ws.cards[d.overList]; ok {
+		d.overIndex = min(d.overIndex, len(p.lift().others(cd)))
+	}
+	if d.overList != d.list || d.overIndex != from {
+		d.active = true
+	}
+	if d.active && !wasLifted {
+		p.c.log.Debug("item lifted", "list_id", d.list, "item_id", d.item)
 	}
 	if d.overList == d.list {
 		d.edge = p.rowEdge(t)
 	}
-	if d.overList != prevList || d.overIndex != prevIdx || d.overList != d.list || d.overIndex != p.indexOfDragged() {
-		d.active = true
-	}
-}
-
-func (p *pointer) indexOfDragged() int {
-	if cd, ok := p.ws.cards[p.drag.list]; ok {
-		return cd.indexOf(p.drag.item)
-	}
-	return -1
+	l := p.lift()
+	p.fitViews(l, l.shownCount)
 }
 
 func (p *pointer) rowEdge(t hitTarget) int {
@@ -318,11 +319,23 @@ func (p *pointer) release(x, y int) tea.Cmd {
 			return p.c.notify("Moved “"+p.listName(d.list)+"”", false)
 		}
 	case dragItem:
-		return p.dropItem(d)
+		l := p.ws.liftOf(d)
+		cmd := p.dropItem(l)
+		p.fitViews(l, func(cd *card) int { return len(cd.rows) })
+		p.c.log.Debug("item drag released", "list_id", d.list, "item_id", d.item, "over_list_id", d.overList, "slot", d.overIndex, "moved", cmd != nil)
+		return cmd
 	case dragInspector:
 		p.endInspectorResize(d)
 	}
 	return nil
+}
+
+func (p *pointer) fitViews(l lift, count func(*card) int) {
+	for _, id := range []int64{l.drag.list, l.drag.overList} {
+		if cd, ok := p.ws.cards[id]; ok {
+			cd.clampView(count(cd))
+		}
+	}
 }
 
 func (p *pointer) listName(id int64) string {
@@ -330,28 +343,37 @@ func (p *pointer) listName(id int64) string {
 	return l.Name
 }
 
-func (p *pointer) dropItem(d dragState) tea.Cmd {
-	src, ok := p.ws.cards[d.list]
-	if !ok || d.overList == 0 {
+func (p *pointer) dropItem(l lift) tea.Cmd {
+	d := l.drag
+	if l.from < 0 {
+		p.c.log.Debug("item drop skipped, the item is gone", "list_id", d.list, "item_id", d.item)
 		return nil
 	}
+	var rest []domain.Item
+	if dest, ok := p.ws.cards[d.overList]; ok {
+		rest = l.others(dest)
+	}
 	if d.overList == d.list {
-		from := src.indexOf(d.item)
-		to := min(d.overIndex, len(src.rows)-1)
-		if from < 0 || to == from || to < 0 {
+		if d.overIndex == l.from {
 			return nil
 		}
-		at := domain.PlaceBefore(src.rows[to].ID)
-		if to > from {
-			at = domain.PlaceAfter(src.rows[to].ID)
-		}
-		return p.c.perform(action{Kind: actMoveTo, ListID: d.list, TargetID: d.item, Placement: at})
+		return p.c.perform(action{Kind: actMoveTo, ListID: d.list, TargetID: d.item, Placement: placeAmong(rest, d.overIndex)})
 	}
 	at := domain.PlaceBottom()
-	if dest, has := p.ws.cards[d.overList]; has && d.overIndex < len(dest.rows) {
-		at = domain.PlaceBefore(dest.rows[d.overIndex].ID)
+	if d.overIndex < len(rest) {
+		at = domain.PlaceBefore(rest[d.overIndex].ID)
 	}
 	return p.c.perform(action{Kind: actMoveToList, ListID: d.list, TargetID: d.item, DestID: d.overList, Placement: at})
+}
+
+func placeAmong(rest []domain.Item, index int) domain.Placement {
+	switch {
+	case index < len(rest):
+		return domain.PlaceBefore(rest[index].ID)
+	case len(rest) > 0:
+		return domain.PlaceAfter(rest[len(rest)-1].ID)
+	}
+	return domain.PlaceBottom()
 }
 
 func (p *pointer) startDragScroll() tea.Cmd {
@@ -369,7 +391,7 @@ func (p *pointer) canScroll() bool {
 		return false
 	}
 	if cd, ok := p.ws.cards[d.list]; ok && d.edge != 0 {
-		if d.edge < 0 && cd.vp.offset > 0 || d.edge > 0 && cd.hiddenBelow() > 0 {
+		if d.edge < 0 && cd.vp.offset > 0 || d.edge > 0 && cd.hiddenBelow(p.lift().shownCount(cd)) > 0 {
 			return true
 		}
 	}
@@ -384,9 +406,10 @@ func (p *pointer) onDragScroll() tea.Cmd {
 		return nil
 	}
 	if cd, ok := p.ws.cards[d.list]; ok && d.edge != 0 {
-		cd.scroll(d.edge)
+		l := p.lift()
+		cd.scroll(d.edge, l.shownCount(cd))
 		if d.overList == d.list {
-			d.overIndex = clamp(d.overIndex+d.edge, 0, max(0, len(cd.rows)-1))
+			d.overIndex = clamp(d.overIndex+d.edge, 0, len(l.others(cd)))
 		}
 	} else if d.gridEdge != 0 {
 		p.ws.scrollY = clampScroll(p.ws.scrollY+d.gridEdge, p.ws.grid.contentH, p.ws.area.h)

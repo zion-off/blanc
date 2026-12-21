@@ -96,8 +96,8 @@ When you quit, blanc closes the screen and then waits for the changes that are s
 | Click a value in the inspector | Edit it in place |
 | Hover | Highlight |
 | Wheel | Scroll |
-| Drag a row | Reorder it; the card scrolls at its edge |
-| Drag a row onto another card | Move the item to that list |
+| Drag a row | Lift it out of its place while the other rows make room for it, and save its new place when you let go; the card scrolls at its edge |
+| Drag a row onto another card | Move the item to that list when you let go |
 | Drop a row above the first row of a card | Put the item at the top of that list |
 | Drag a card header | Reorder the cards |
 

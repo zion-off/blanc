@@ -31,3 +31,9 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 
 - Take every color from the theme the dialog was given (`th.dialog()`), never a fixed value.
 - The line under the fields shows the key hints. While a save runs, and after a refusal, the same line shows `Saving…` or the reason, and the dialog keeps what was typed.
+
+## Dragging rows
+
+- A dragged row is lifted out of its place. Every card shows its rows without the lifted one, and the card the pointer is over shows the lifted row in the slot it would drop into (`lift.arrange`). The rows around the slot make room, so no marker is drawn beside a row.
+- Nothing is saved until the pointer is released. Moving the pointer off every card puts the lifted row back where it came from, and releasing there saves nothing. The lifted row is read from its card on every frame, so a change made elsewhere shows at once, and an item that is deleted mid-drag ends the lift.
+- Hit regions of a card are the rows it shows. The lifted row has a hit region of its own, so the pointer over it leaves the slot where it is.
