@@ -66,7 +66,7 @@ func (a *activityClock) schedule(every time.Duration) tea.Cmd {
 
 func (c *card) lastActivity() time.Time {
 	last := c.list.UpdatedAt
-	for _, it := range c.rows {
+	for _, it := range c.all {
 		if it.UpdatedAt.After(last) {
 			last = it.UpdatedAt
 		}

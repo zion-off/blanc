@@ -94,7 +94,7 @@ func (c *controller) applyLoaded(msg loadedMsg) tea.Cmd {
 		if !ok || cd.query != res.text {
 			continue
 		}
-		cd.setItems(res.items)
+		cd.set(res.items)
 		if c.pendingItem != 0 && cd.selectID(c.pendingItem) {
 			c.pendingItem = 0
 		}

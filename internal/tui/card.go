@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -9,10 +10,21 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
+// rowsState is the data of a card: every item of its list in (rank, id)
+// order, whether it has been read, the guard on reads of it, and the moves
+// that wait to save.
+type rowsState struct {
+	all    []domain.Item
+	loaded bool
+	reads  loadGuard[[]domain.Item]
+	moves  moveQueue
+}
+
 type card struct {
-	list      domain.ListSummary
+	list domain.ListSummary
+	rowsState
+	// rows holds the items on screen, narrowed by the search.
 	rows      []domain.Item
-	loaded    bool
 	cursorID  int64
 	vp        viewport
 	bodyRows  int
@@ -59,19 +71,102 @@ func (c *card) indexOf(id int64) int {
 	return -1
 }
 
-func (c *card) setItems(items []domain.Item) {
+// edit changes the rows. While a read of them is on its way, the edit is
+// replayed on its answer.
+func (c *card) edit(e rowEdit) {
+	c.all = e(c.all)
+	c.reads.note(e)
+	c.refilter()
+}
+
+// put stores the record of an item, unless the card holds the same or a
+// newer one. An item whose move waits to save keeps the place the view
+// gave it.
+func (c *card) put(it domain.Item) {
+	c.edit(func(rows []domain.Item) []domain.Item { return putRow(rows, c.moves.keepPlace(it, rows)) })
+}
+
+// move puts an item where the placement says while its move is on its way.
+// Replayed on a read once the move has saved or failed, it changes nothing:
+// the read or the move's result has the item's place by then.
+func (c *card) move(id int64, at domain.Placement) {
+	c.edit(func(rows []domain.Item) []domain.Item {
+		if c.moves.moving[id] == nil {
+			return rows
+		}
+		return placeRow(rows, id, at)
+	})
+}
+
+// restore puts items back at the ranks the store holds for them. It is not
+// replayed on a read on its way: that read has the store's ranks.
+func (c *card) restore(stored map[int64]string) {
+	all := slices.Clone(c.all)
+	for i, it := range all {
+		if rank, ok := stored[it.ID]; ok {
+			all[i].Rank = rank
+		}
+	}
+	slices.SortStableFunc(all, itemOrder)
+	c.all = all
+	c.refilter()
+}
+
+// receive takes the answer to read seq, unless a newer read was asked for.
+// An answer that arrives while the card's moves save waits for them.
+func (c *card) receive(seq int, items []domain.Item) bool {
+	if c.moves.saving() {
+		c.moves.park(seq, items)
+		return false
+	}
+	items, ok := c.reads.receive(seq, items)
+	if !ok {
+		return false
+	}
+	c.all, c.loaded = items, true
+	c.refilter()
+	return true
+}
+
+// set takes rows no read was asked for: those of the first load, or none
+// for a list just created.
+func (c *card) set(items []domain.Item) {
+	c.all, c.loaded = items, true
+	c.refilter()
+}
+
+func (c *card) holds(id int64) (domain.Item, bool) {
+	if i := rowIndex(c.all, id); i >= 0 {
+		return c.all[i], true
+	}
+	return domain.Item{}, false
+}
+
+// refilter narrows the rows to the search, keeping the cursor on its item,
+// or near where it was if the item left.
+func (c *card) refilter() {
 	previous := c.index()
-	c.rows, c.loaded = items, true
-	if len(items) == 0 {
+	filter := domain.ItemFilter{Text: c.query}
+	if c.query == "" {
+		c.rows = c.all
+	} else {
+		c.rows = make([]domain.Item, 0, len(c.all))
+		for _, it := range c.all {
+			if filter.Matches(it) {
+				c.rows = append(c.rows, it)
+			}
+		}
+	}
+	if len(c.rows) == 0 {
 		c.cursorID = 0
 		c.vp.offset = 0
 		return
 	}
 	if c.indexOf(c.cursorID) < 0 {
-		c.cursorID = items[clamp(previous, 0, len(items)-1)].ID
+		c.cursorID = c.rows[clamp(previous, 0, len(c.rows)-1)].ID
 	}
-	c.vp.clamp(c.bodyRows, len(items))
-	c.vp.reveal(c.index(), c.bodyRows, len(items))
+	c.vp.clamp(c.bodyRows, len(c.rows))
+	c.vp.reveal(c.index(), c.bodyRows, len(c.rows))
 }
 
 func (c *card) selected() (domain.Item, bool) {
