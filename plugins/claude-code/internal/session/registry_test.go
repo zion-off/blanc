@@ -96,7 +96,7 @@ func TestFind_DistinguishesTheReasonASessionCannotBeReached(t *testing.T) {
 	}
 }
 
-func TestRegistryDir_PrefersTheSettingThenTheEnvironmentThenHome(t *testing.T) {
+func TestConfigDir_PrefersTheSettingThenTheEnvironmentThenHome(t *testing.T) {
 	home := func() (string, error) { return "/h", nil }
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	tests := []struct {
@@ -104,17 +104,34 @@ func TestRegistryDir_PrefersTheSettingThenTheEnvironmentThenHome(t *testing.T) {
 		env              map[string]string
 		want             string
 	}{
-		{"setting", "/c", map[string]string{"CLAUDE_CONFIG_DIR": "/e"}, "/c/sessions"},
-		{"environment", "", map[string]string{"CLAUDE_CONFIG_DIR": "/e"}, "/e/sessions"},
-		{"home", "", nil, "/h/.claude/sessions"},
+		{"setting", "/c", map[string]string{"CLAUDE_CONFIG_DIR": "/e"}, "/c"},
+		{"environment", "", map[string]string{"CLAUDE_CONFIG_DIR": "/e"}, "/e"},
+		{"home", "", nil, "/h/.claude"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := session.RegistryDir(tt.configured, env(tt.env), home)
+			got, err := session.ConfigDir(tt.configured, env(tt.env), home)
 			if err != nil || got != tt.want {
-				t.Errorf("RegistryDir() = %q, %v", got, err)
+				t.Errorf("ConfigDir() = %q, %v", got, err)
 			}
 		})
+	}
+}
+
+func TestConfigDir_ReportsAHomeDirectoryItCannotFind(t *testing.T) {
+	failure := errors.New("no home")
+	_, err := session.ConfigDir("", func(string) string { return "" }, func() (string, error) { return "", failure })
+	if !errors.Is(err, failure) {
+		t.Errorf("error = %v", err)
+	}
+}
+
+func TestRegistryAndTranscriptDirs_LiveInTheConfigDirectory(t *testing.T) {
+	if got := session.RegistryDir("/c"); got != "/c/sessions" {
+		t.Errorf("RegistryDir() = %q", got)
+	}
+	if got := session.TranscriptsDir("/c"); got != "/c/projects" {
+		t.Errorf("TranscriptsDir() = %q", got)
 	}
 }
 

@@ -21,16 +21,22 @@ import (
 
 const defaultBlancBin = "blanc"
 
+func isDirectory(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
 func newRouter(log *slog.Logger, env config.Environment) (verb.Router, error) {
 	cfg, err := config.Load(env)
 	if err != nil {
 		return verb.Router{}, err
 	}
-	registryDir, err := session.RegistryDir(cfg.Session.ConfigDir, env.Getenv, env.Home)
+	configDir, err := session.ConfigDir(cfg.Session.ConfigDir, env.Getenv, env.Home)
 	if err != nil {
 		return verb.Router{}, err
 	}
-	registry := session.NewRegistry(registryDir, session.OSProber{}, log)
+	registry := session.NewRegistry(session.RegistryDir(configDir), session.OSProber{}, log)
+	transcripts := session.NewTranscripts(session.TranscriptsDir(configDir), log)
 	home, err := env.Home()
 	if err != nil {
 		return verb.Router{}, fmt.Errorf("locate the home directory: %w", err)
@@ -61,13 +67,14 @@ func newRouter(log *slog.Logger, env config.Environment) (verb.Router, error) {
 	courier := dispatch.NewCourier(registry, inbox.SocketSender{}, uuid.New, cfg.Message.FromName, log)
 	deliverer := dispatch.NewDeliverer(courier, renderer, recorder, log)
 	cwd := dispatch.NewWorkingDirectory(blancClient, cfg.Session.DefaultCwd, expand)
+	resumeDir := dispatch.NewResumeDirectory(transcripts, cwd, isDirectory, log)
 	planner := dispatch.NewPlanner(cwd, renderer, uuid.New)
 	spawner := dispatch.NewSpawner(planner, dispatch.NewLauncher(chosen, courier), blancClient, recorder, log)
 	dispatcher := dispatch.NewRouter(deliverer, spawner, log)
 
 	actions := []verb.Action{
 		action.NewSendMessage(courier),
-		action.NewOpenSession(registry, chosen, chosen, cwd, log),
+		action.NewOpenSession(registry, chosen, chosen, resumeDir, log),
 	}
 
 	router := verb.NewRouter(log, map[string]verb.Verb{

@@ -60,7 +60,7 @@ Press `p` on an item or `P` on a list that is assigned to a session to open the 
 
 `claude: Send message` asks for text and writes it to the session.
 
-`claude: Open session` switches to the tmux pane of the session. If the session has exited, the action resumes it in a new window, in the directory where it ran or else the directory configured for the record.
+`claude: Open session` switches to the tmux pane of the session. If the session has exited, the action resumes it in a new window, in the directory where it ran. The plugin takes that directory from the session registry or, if the registry no longer lists the session, from the transcript of the session in `projects` of the Claude Code configuration directory. If there is no transcript, or its directory no longer exists, the plugin uses the directory configured for the record.
 
 ## Delivery status
 
