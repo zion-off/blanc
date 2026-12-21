@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/zion-off/blanc/internal/cli"
+	"github.com/zion-off/blanc/internal/config"
 	"github.com/zion-off/blanc/internal/tui"
 )
 
@@ -20,9 +21,13 @@ func (l tuiLauncher) Launch(ctx context.Context, rt cli.Runtime, view cli.ViewSp
 		tui.WithCorners(rt.Config.Corners),
 		tui.WithColors(rt.Config.Colors),
 		tui.WithPreferences(l.prefs),
-		tui.WithActivity(tui.ActivitySettings{Show: rt.Config.Activity.Show, LiveWithin: rt.Config.Activity.LiveWithin, Fade: rt.Config.Activity.Fade}),
+		tui.WithActivity(activitySettings(rt.Config.Activity)),
 		tui.WithView(tui.ViewSpec{Name: view.Name, All: view.All, Lists: view.Lists, Maximized: view.Maximized}),
 	)
+}
+
+func activitySettings(a config.Activity) tui.ActivitySettings {
+	return tui.ActivitySettings{Show: a.Show, LiveWithin: a.LiveWithin, Fade: a.Fade, AutoHideAfterDays: a.AutoHideAfterDays}
 }
 
 type tuiKeys struct{}
