@@ -631,7 +631,7 @@ func TestChecks_ASaveThatRacesAnotherIsCheckedAgainstTheRecordItReads(t *testing
 	}
 }
 
-func TestChecks_AddingAndMovingAreCheckedBeforeTheListIsLocked(t *testing.T) {
+func TestChecks_ASaveDuringTheCheckOfAnAddOrMoveIsNotHeldUp(t *testing.T) {
 	cases := []struct {
 		name   string
 		change func(ctx context.Context, svc *app.Services, f fixture) error
@@ -657,7 +657,7 @@ func TestChecks_AddingAndMovingAreCheckedBeforeTheListIsLocked(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !nesting.Load() || nested != nil {
-				t.Errorf("nested save ran %v, failed with %v; a save to the same list during the check must not wait for the list's lock", nesting.Load(), nested)
+				t.Errorf("nested save ran %v, failed with %v; a save to the same list during the check must not wait for the checked one", nesting.Load(), nested)
 			}
 		})
 	}
