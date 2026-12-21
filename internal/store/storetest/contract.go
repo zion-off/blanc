@@ -47,6 +47,8 @@ func cases() []contractCase {
 		{name: "duplicate-subscription", run: connected(testDuplicateSubscription)},
 		{name: "builtin-reseed", run: connected(testBuiltinReseed)},
 		{name: "authorship", run: connected(testAuthorship)},
+		{name: "by-lists", run: connected(testByLists)},
+		{name: "items-get", run: connected(testItemsGet)},
 	}
 }
 
