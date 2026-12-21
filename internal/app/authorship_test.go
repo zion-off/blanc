@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -145,6 +146,7 @@ func (s creatorDroppingStore) Items() app.ItemRepository {
 type creatorDroppingItems struct{ app.ItemRepository }
 
 func (r creatorDroppingItems) Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error) {
+	updates = slices.Clone(updates)
 	for i, u := range updates {
 		stored, err := r.Get(ctx, []int64{u.Item.ID})
 		if err != nil {

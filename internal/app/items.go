@@ -36,22 +36,21 @@ func NewItems(items ItemRepository, statuses statusLookup, rec Recorder, log *sl
 
 // Get returns the item with the id, or not_found.
 func (s *Items) Get(ctx context.Context, id int64) (domain.Item, error) {
-	item, err := s.readOne(ctx, id)
+	items, err := s.read(ctx, []int64{id})
 	if err != nil {
-		return domain.Item{}, failed(ctx, s.log, "get item", err, "item_id", id)
-	}
-	return item, nil
-}
-
-func (s *Items) readOne(ctx context.Context, id int64) (domain.Item, error) {
-	items, err := s.items.Get(ctx, []int64{id})
-	if err != nil {
-		return domain.Item{}, err
-	}
-	if len(items) == 0 {
-		return domain.Item{}, notFound(id)
+		return domain.Item{}, failed(ctx, s.log, "get item", entryCause(err), "item_id", id)
 	}
 	return items[0], nil
+}
+
+// entryCause is why the entry a *domain.BatchError names failed, or err
+// itself when it names no entry.
+func entryCause(err error) error {
+	var entry *domain.BatchError
+	if errors.As(err, &entry) {
+		return entry.Err
+	}
+	return err
 }
 
 func notFound(id int64) error { return domain.NotFound("item", strconv.FormatInt(id, 10)) }
@@ -170,27 +169,96 @@ func (s *Items) explain(ctx context.Context, err error, batch []pendingChange) e
 // Update applies a patch to every item the caller holds, in one write.
 // Holding no items writes nothing.
 func (s *Items) Update(ctx context.Context, held []domain.Item, patch domain.ItemPatch) (domain.ItemsWritten, error) {
-	return s.modify(ctx, "update items", held, func(it *domain.Item) error {
-		return it.Apply(patch, s.rec.Author(), s.rec.Now())
-	}, metaAttrs(patch.Meta)...)
+	return s.modify(ctx, held, itemWrite{
+		op: "update items",
+		change: func(it *domain.Item) error {
+			return it.Apply(patch, s.rec.Author(), s.rec.Now())
+		},
+		events: updateEvents,
+		logged: s.loggedUpdate(metaAttrs(patch.Meta)...),
+	})
 }
 
 // Toggle marks the item done, or todo if its status is closed.
 func (s *Items) Toggle(ctx context.Context, held domain.Item) (domain.ItemsWritten, error) {
-	return s.modify(ctx, "toggle item", []domain.Item{held}, func(it *domain.Item) error {
-		current, err := s.statuses.Get(ctx, it.Status)
-		if err != nil {
-			return err
-		}
-		next := domain.StatusDone
-		if current.Closed() {
-			next = domain.StatusTodo
-		}
-		return it.Apply(domain.ItemPatch{Status: &next}, s.rec.Author(), s.rec.Now())
+	return s.modify(ctx, []domain.Item{held}, itemWrite{
+		op: "toggle item",
+		change: func(it *domain.Item) error {
+			current, err := s.statuses.Get(ctx, it.Status)
+			if err != nil {
+				return err
+			}
+			next := domain.StatusDone
+			if current.Closed() {
+				next = domain.StatusTodo
+			}
+			return it.Apply(domain.ItemPatch{Status: &next}, s.rec.Author(), s.rec.Now())
+		},
+		events: updateEvents,
+		logged: s.loggedUpdate(),
 	})
 }
 
-func (s *Items) modify(ctx context.Context, op string, held []domain.Item, change func(*domain.Item) error, attrs ...any) (domain.ItemsWritten, error) {
+// Move moves the item the caller holds within its list. Placing an item
+// next to itself changes nothing and writes nothing.
+func (s *Items) Move(ctx context.Context, held domain.Item, at domain.Placement) (domain.ItemsWritten, error) {
+	return s.relocate(ctx, "move item", held, held.ListID, at)
+}
+
+// MoveToList moves the item the caller holds to the list listID, at a
+// placement in that list.
+func (s *Items) MoveToList(ctx context.Context, held domain.Item, listID int64, at domain.Placement) (domain.ItemsWritten, error) {
+	return s.relocate(ctx, "move item to list", held, listID, at)
+}
+
+func (s *Items) relocate(ctx context.Context, op string, held domain.Item, listID int64, at domain.Placement) (domain.ItemsWritten, error) {
+	if listID == held.ListID && at.AnchorID == held.ID && (at.Kind == domain.PlacedBefore || at.Kind == domain.PlacedAfter) {
+		return domain.ItemsWritten{Items: []domain.Item{held}}, nil
+	}
+	return s.modify(ctx, []domain.Item{held}, itemWrite{
+		op: op,
+		change: func(it *domain.Item) error {
+			it.Place(listID, s.rec.Author(), s.rec.Now())
+			return nil
+		},
+		placement: &at,
+		events: func(before, after domain.Item) []domain.Event {
+			return []domain.Event{moveEvent(before, after)}
+		},
+		logged: s.loggedMove(at),
+	})
+}
+
+// itemWrite is one kind of change to the items a caller holds: what it does
+// to each item, where it places them, and the events and the log line of
+// each change once it is written.
+type itemWrite struct {
+	op        string
+	change    func(*domain.Item) error
+	placement *domain.Placement
+	events    func(before, after domain.Item) []domain.Event
+	logged    func(ctx context.Context, before, after domain.Item)
+}
+
+// plan applies the change to every item as currently read, and returns the
+// updates to send and the changes to check.
+func (w itemWrite) plan(current []domain.Item) ([]domain.ItemUpdate, []pendingChange, error) {
+	updates := make([]domain.ItemUpdate, len(current))
+	batch := make([]pendingChange, len(current))
+	for i, it := range current {
+		next := it
+		if err := w.change(&next); err != nil {
+			return nil, nil, domain.InEntry(i, it.ID, err)
+		}
+		updates[i] = domain.ItemUpdate{Item: next, ReadAt: it.UpdatedAt, Placement: w.placement}
+		batch[i] = pendingChange{id: it.ID, events: w.events(it, next), status: givenStatus(it, next)}
+	}
+	return updates, batch, nil
+}
+
+// modify writes the change w to every item the caller holds, in one batch,
+// after the checks accept it. Holding no items writes nothing.
+func (s *Items) modify(ctx context.Context, held []domain.Item, w itemWrite) (domain.ItemsWritten, error) {
 	if len(held) == 0 {
 		return domain.ItemsWritten{}, nil
 	}
@@ -199,17 +267,10 @@ func (s *Items) modify(ctx context.Context, op string, held []domain.Item, chang
 	var before []domain.Item
 	var written domain.ItemsWritten
 	reread := func() ([]domain.Item, error) { return s.read(ctx, ids) }
-	err := retryOnConflict(ctx, s.log, op, held, reread, func(current []domain.Item) error {
-		next := make([]domain.Item, len(current))
-		updates := make([]domain.ItemUpdate, len(current))
-		batch := make([]pendingChange, len(current))
-		for i, it := range current {
-			next[i] = it
-			if err := change(&next[i]); err != nil {
-				return domain.InEntry(i, it.ID, err)
-			}
-			updates[i] = domain.ItemUpdate{Item: next[i], ReadAt: it.UpdatedAt}
-			batch[i] = pendingChange{id: it.ID, events: updateEvents(it, next[i]), status: givenStatus(it, next[i])}
+	err := retryOnConflict(ctx, s.log, w.op, held, reread, func(current []domain.Item) error {
+		updates, batch, err := w.plan(current)
+		if err != nil {
+			return err
 		}
 		if err := rec.checkBatch(ctx, batch); err != nil {
 			return err
@@ -219,20 +280,20 @@ func (s *Items) modify(ctx context.Context, op string, held []domain.Item, chang
 			return s.explain(ctx, err, batch)
 		}
 		for i := range stored.Items {
-			if err := s.confirmCreator(ctx, stored.Items[i], next[i]); err != nil {
-				return domain.InEntry(i, next[i].ID, err)
+			if err := s.confirmCreator(ctx, stored.Items[i], updates[i].Item); err != nil {
+				return domain.InEntry(i, updates[i].Item.ID, err)
 			}
 		}
 		before, written = current, stored
 		return nil
 	}, "item_ids", ids)
 	if err != nil {
-		return domain.ItemsWritten{}, failed(ctx, s.log, op, err, "item_ids", ids)
+		return domain.ItemsWritten{}, failed(ctx, s.log, w.op, err, "item_ids", ids)
 	}
 	changes := make([][]domain.Event, len(written.Items))
 	for i, after := range written.Items {
-		s.log.With(attrs...).With(creatorAttrs(before[i], after)...).InfoContext(ctx, "item updated", "item_id", after.ID, "list_id", after.ListID, "status_from", before[i].Status, "status_to", after.Status)
-		changes[i] = updateEvents(before[i], after)
+		w.logged(ctx, before[i], after)
+		changes[i] = w.events(before[i], after)
 	}
 	rec.publishBatch(ctx, changes)
 	return written, nil
@@ -263,6 +324,22 @@ func (s *Items) confirmCreator(ctx context.Context, stored, want domain.Item) er
 	return nil
 }
 
+func (s *Items) loggedUpdate(attrs ...any) func(context.Context, domain.Item, domain.Item) {
+	return func(ctx context.Context, before, after domain.Item) {
+		s.log.With(attrs...).With(creatorAttrs(before, after)...).InfoContext(ctx, "item updated", "item_id", after.ID, "list_id", after.ListID, "status_from", before.Status, "status_to", after.Status)
+	}
+}
+
+func (s *Items) loggedMove(at domain.Placement) func(context.Context, domain.Item, domain.Item) {
+	return func(ctx context.Context, before, after domain.Item) {
+		if after.ListID != before.ListID {
+			s.log.InfoContext(ctx, "item moved to another list", "item_id", after.ID, "list_from", before.ListID, "list_to", after.ListID, "rank", after.Rank)
+			return
+		}
+		s.log.InfoContext(ctx, "item moved", "item_id", after.ID, "list_id", after.ListID, "rank_from", before.Rank, "rank_to", after.Rank, "placement", at.Kind, "anchor_id", at.AnchorID)
+	}
+}
+
 func creatorAttrs(before, after domain.Item) []any {
 	if before.CreatedBy == after.CreatedBy {
 		return nil
@@ -276,52 +353,6 @@ func updateEvents(before, after domain.Item) []domain.Event {
 		events = append(events, domain.Event{Name: domain.EventItemStatusChanged, Item: &after, PreviousItem: &before, PreviousStatus: before.Status})
 	}
 	return events
-}
-
-// Move moves the item the caller holds within its list. Placing an item
-// next to itself changes nothing and writes nothing.
-func (s *Items) Move(ctx context.Context, held domain.Item, at domain.Placement) (domain.ItemsWritten, error) {
-	return s.relocate(ctx, "move item", held, held.ListID, at)
-}
-
-// MoveToList moves the item the caller holds to the list listID, at a
-// placement in that list.
-func (s *Items) MoveToList(ctx context.Context, held domain.Item, listID int64, at domain.Placement) (domain.ItemsWritten, error) {
-	return s.relocate(ctx, "move item to list", held, listID, at)
-}
-
-func (s *Items) relocate(ctx context.Context, op string, held domain.Item, listID int64, at domain.Placement) (domain.ItemsWritten, error) {
-	if listID == held.ListID && at.AnchorID == held.ID && (at.Kind == domain.PlacedBefore || at.Kind == domain.PlacedAfter) {
-		return domain.ItemsWritten{Items: []domain.Item{held}}, nil
-	}
-	rec := s.rec.begin()
-	var before domain.Item
-	var written domain.ItemsWritten
-	reread := func() (domain.Item, error) { return s.readOne(ctx, held.ID) }
-	err := retryOnConflict(ctx, s.log, op, held, reread, func(current domain.Item) error {
-		next := current
-		next.Place(listID, s.rec.Author(), s.rec.Now())
-		if err := rec.check(ctx, moveEvent(current, next)); err != nil {
-			return err
-		}
-		stored, err := s.items.Update(ctx, []domain.ItemUpdate{{Item: next, ReadAt: current.UpdatedAt, Placement: &at}})
-		if err != nil {
-			return err
-		}
-		before, written = current, stored
-		return nil
-	}, "item_id", held.ID, "list_id", listID)
-	if err != nil {
-		return domain.ItemsWritten{}, failed(ctx, s.log, op, err, "item_id", held.ID, "list_id", listID)
-	}
-	after := written.Items[0]
-	if after.ListID != before.ListID {
-		s.log.InfoContext(ctx, "item moved to another list", "item_id", after.ID, "list_from", before.ListID, "list_to", after.ListID, "rank", after.Rank)
-	} else {
-		s.log.InfoContext(ctx, "item moved", "item_id", after.ID, "list_id", after.ListID, "rank_from", before.Rank, "rank_to", after.Rank, "placement", at.Kind, "anchor_id", at.AnchorID)
-	}
-	rec.publish(ctx, moveEvent(before, after))
-	return written, nil
 }
 
 func moveEvent(before, after domain.Item) domain.Event {
