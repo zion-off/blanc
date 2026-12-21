@@ -72,3 +72,21 @@ func plural(n int, noun string) string {
 	}
 	return strconv.Itoa(n) + " " + noun + "s"
 }
+
+// requireUnseenStatuses fails if a status key matches no item and names no
+// status. A key some item has needs no lookup.
+func requireUnseenStatuses(ctx context.Context, svc *app.Services, keys []string, items []domain.Item) error {
+	seen := map[string]bool{}
+	for _, it := range items {
+		seen[it.Status] = true
+	}
+	for _, key := range keys {
+		if seen[key] {
+			continue
+		}
+		if _, err := svc.Statuses.Get(ctx, key); err != nil {
+			return withHint(err, statusHint)
+		}
+	}
+	return nil
+}

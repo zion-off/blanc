@@ -37,13 +37,11 @@ func (c *itemLs) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
-	for _, key := range c.statuses {
-		if err := requireStatus(ctx, svc, key); err != nil {
-			return err
-		}
-	}
 	items, err := svc.Items.ByList(ctx, list.ID, domain.ItemFilter{Statuses: c.statuses, Assignee: c.assignee, Text: c.search})
 	if err != nil {
+		return err
+	}
+	if err := requireUnseenStatuses(ctx, svc, c.statuses, items); err != nil {
 		return err
 	}
 	if c.JSON {
