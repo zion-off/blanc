@@ -109,8 +109,10 @@ func (it *Item) Rerank(rank string, now time.Time) {
 	it.UpdatedAt = revised(it.UpdatedAt, now)
 }
 
-func (it *Item) Place(listID int64, rank string, by Author, now time.Time) {
-	it.ListID, it.Rank = listID, rank
+// Place records a move of the item to the list listID, which may be the
+// list it is in. Its rank is unknown until the store picks one.
+func (it *Item) Place(listID int64, by Author, now time.Time) {
+	it.ListID, it.Rank = listID, ""
 	it.touch(by)
 	it.UpdatedAt = revised(it.UpdatedAt, now)
 }

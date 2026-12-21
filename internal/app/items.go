@@ -228,7 +228,7 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 			return nil
 		}
 		next := current
-		next.Place(target, "", s.rec.Author(), s.rec.Now())
+		next.Place(target, s.rec.Author(), s.rec.Now())
 		if err := rec.check(ctx, moveEvent(current, next)); err != nil {
 			return err
 		}

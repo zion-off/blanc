@@ -232,8 +232,8 @@ func TestItemPlace_RecordsTheAuthorButRerankKeepsTheLastOne(t *testing.T) {
 	if it.Rank != "a1" || it.UpdatedBy != mark || !it.UpdatedAt.After(at.Add(time.Minute)) {
 		t.Errorf("Rerank = %+v", it)
 	}
-	it.Place(2, "b0", claude, at.Add(time.Hour))
-	if it.ListID != 2 || it.Rank != "b0" || it.UpdatedBy != claude || it.CreatedBy != domain.UserAuthor {
+	it.Place(2, claude, at.Add(time.Hour))
+	if it.ListID != 2 || it.Rank != "" || it.UpdatedBy != claude || it.CreatedBy != domain.UserAuthor {
 		t.Errorf("Place = %+v", it)
 	}
 }

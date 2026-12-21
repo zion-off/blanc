@@ -376,7 +376,7 @@ func testListMoves(t *testing.T, connect Connect) {
 	sub.Watch(domain.ChangeScope{ListIDs: []int64{from.ID}})
 
 	readAt := item.UpdatedAt
-	item.Place(to.ID, "", domain.UserAuthor, epoch.Add(time.Minute))
+	item.Place(to.ID, domain.UserAuthor, epoch.Add(time.Minute))
 	moved, err := updateItem(t, writer, item, readAt)
 	if err != nil {
 		t.Fatalf("move to another list: %v", err)
@@ -393,7 +393,7 @@ func testListMoves(t *testing.T, connect Connect) {
 	}
 
 	readAt = moved.UpdatedAt
-	moved.Place(unknownID, "", domain.UserAuthor, epoch.Add(2*time.Minute))
+	moved.Place(unknownID, domain.UserAuthor, epoch.Add(2*time.Minute))
 	if _, err := updateItem(t, writer, moved, readAt); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("move to a missing list: got %v, want ErrInvalid", err)
 	}
