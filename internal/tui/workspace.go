@@ -12,29 +12,29 @@ type hideRecord struct {
 }
 
 type workspace struct {
-	th          *theme
-	lists       []domain.ListSummary
-	archived    []domain.ListSummary
-	cards       map[int64]*card
-	shown       []int64
-	focus       int64
-	maxed       int64
-	split       inspectorSplit
-	follow      bool
-	seen        map[int64]bool
-	undo        []hideRecord
-	scrollY     int
-	grid        gridSpec
-	area        rect
-	chipOff     int
-	statuses    *statusBook
+	th       *theme
+	lists    []domain.ListSummary
+	archived []domain.ListSummary
+	cards    map[int64]*card
+	shown    []int64
+	focus    int64
+	maxed    int64
+	split    inspectorSplit
+	follow   bool
+	seen     map[int64]bool
+	undo     []hideRecord
+	scrollY  int
+	grid     gridSpec
+	area     rect
+	chipOff  int
+	replica
 	marks       *markBoard
 	revealFocus bool
 	chipReveal  bool
 }
 
 func newWorkspace(th *theme) *workspace {
-	return &workspace{th: th, cards: map[int64]*card{}, seen: map[int64]bool{}, statuses: newStatusBook(nil), marks: newMarkBoard()}
+	return &workspace{th: th, cards: map[int64]*card{}, seen: map[int64]bool{}, replica: newReplica(), marks: newMarkBoard()}
 }
 
 func (w *workspace) init(summaries []domain.ListSummary, ids []int64, maxID int64, follow bool) {
