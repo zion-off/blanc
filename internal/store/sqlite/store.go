@@ -129,6 +129,8 @@ func (s *Store) Items() app.ItemRepository { return s.items }
 
 func (s *Store) Statuses() app.StatusRepository { return s.statuses }
 
+func (s *Store) Retention() app.RetentionRepository { return retentionRepo{} }
+
 func (s *Store) Changes() app.ChangeFeed { return s.feed }
 
 func (s *Store) Close() error {

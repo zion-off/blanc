@@ -65,6 +65,8 @@ func (s *Store) Items() app.ItemRepository { return s.items }
 
 func (s *Store) Statuses() app.StatusRepository { return s.statuses }
 
+func (s *Store) Retention() app.RetentionRepository { return retentionClient{} }
+
 func (s *Store) Changes() app.ChangeFeed { return s.feed }
 
 func (s *Store) Call(ctx context.Context, method string, params, result any) error {

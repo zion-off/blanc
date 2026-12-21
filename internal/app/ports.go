@@ -45,6 +45,28 @@ type StatusRepository interface {
 	Delete(ctx context.Context, key string) error
 }
 
+// RetentionSettingsRepository keeps the retention periods shared by every
+// client of the store. The store keeps the numbers and nothing else.
+type RetentionSettingsRepository interface {
+	// Get returns the stored settings; a period never set is nil.
+	Get(ctx context.Context) (domain.RetentionSettings, error)
+	// Set applies patch and returns the settings as stored.
+	Set(ctx context.Context, patch domain.RetentionPatch) (domain.RetentionSettings, error)
+}
+
+// ListSweeper runs retention sweeps. The caller works out the cut-offs;
+// the store applies them in one atomic step and reports each list it
+// archives or deletes as a change.
+type ListSweeper interface {
+	Sweep(ctx context.Context, sweep domain.Sweep) (domain.SweepResult, error)
+}
+
+// RetentionRepository is a store's retention settings and sweeps.
+type RetentionRepository interface {
+	RetentionSettingsRepository
+	ListSweeper
+}
+
 type Subscription interface {
 	Changes() <-chan domain.Change
 	Watch(scope domain.ChangeScope)
@@ -59,6 +81,7 @@ type Store interface {
 	Lists() ListRepository
 	Items() ItemRepository
 	Statuses() StatusRepository
+	Retention() RetentionRepository
 	Changes() ChangeFeed
 	io.Closer
 }

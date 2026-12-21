@@ -13,11 +13,13 @@ The `internal/domain` package does no I/O and depends on nothing but the `rank` 
 
 | Type | Fields |
 | --- | --- |
-| `List` | `ID`, `Name`, `Assignee`, `Archived`, `Authorship`, `CreatedAt`, `UpdatedAt` |
+| `List` | `ID`, `Name`, `Assignee`, `Archived`, `AutoArchive`, `AutoDelete`, `Authorship`, `CreatedAt`, `UpdatedAt`, `ArchivedAt`, `ActivityAt` |
 | `Item` | `ID`, `ListID`, `Title`, `Notes`, `Status`, `Assignee`, `Rank`, `Authorship`, `CreatedAt`, `UpdatedAt` |
 | `ItemInput` | `Title`, `Notes`, `Status`, `Assignee`, `Authorship`, `CreatedAt`, `UpdatedAt` (an item to create; `Item.Input` gives it) |
 | `Status` | `Key`, `Name`, `Category`, `Builtin`, `Position` |
 | `Authorship` | `Meta`, `CreatedBy`, `UpdatedBy` (embedded in `List`, `Item` and `ItemInput`) |
+
+A new list has `AutoArchive` and `AutoDelete` on. `ArchivedAt` and `ActivityAt` are kept by the store, which ignores the values a write sends. `Sweep` holds the cut-offs of one retention sweep and `SweepResult` the lists it archived and deleted; `RetentionSettings` are the retention periods a store keeps, and `RetentionPatch` a change to them. The retention rules themselves belong to the app layer, which turns the periods into the cut-offs of a sweep.
 
 Constructors such as `NewList`, `NewItem` and `NewStatus` validate their input and return a value or an error. Text must be valid UTF-8. A repository only ever stores values that passed validation.
 
@@ -47,7 +49,7 @@ Code that needs to know whether work is finished asks for the category of the st
 
 Failures are typed so that front ends and adapters can react to them. `domain.Invalid(...)` builds an error for input that is understood but not acceptable. `domain.Conflict(...)` reports a write that lost a race: the record changed after the service read it. The same kinds (`not_found`, `already_exists`, `invalid`, `in_use`, `conflict`) travel over the [store protocol](/store-protocol#errors), so an external store can raise them and the CLI can map them to exit codes.
 
-A store checks a whole request before it applies any of it, with `ValidateItemsGet`, `ValidateItemsCreate`, `ValidateItemsUpdate`, `ValidateItemsDelete` and `ValidateListUpdate`. They reject an empty batch, a repeated id, an update without the `UpdatedAt` it was read at, and a placement that fits no list, with `invalid`. A failure names the first entry that fails, as a `*BatchError` with its index and id, so every store names the same entry for the same request.
+A store checks a whole request before it applies any of it, with `ValidateItemsGet`, `ValidateItemsCreate`, `ValidateItemsUpdate`, `ValidateItemsDelete`, `ValidateListUpdate`, `ValidateSweep` and `ValidateRetentionPatch`. They reject an empty batch, a repeated id, an update without the `UpdatedAt` it was read at, a placement that fits no list, a sweep without its time or author, and a negative retention period, with `invalid`. A failure names the first entry that fails, as a `*BatchError` with its index and id, so every store names the same entry for the same request.
 
 ## Events
 

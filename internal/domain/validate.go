@@ -88,3 +88,31 @@ func ValidateListUpdate(readAt time.Time) error {
 	}
 	return nil
 }
+
+// ValidateSweep checks a retention sweep: it needs the time and the author
+// it stamps archived lists with.
+func ValidateSweep(s Sweep) error {
+	switch {
+	case s.Now.IsZero():
+		return Invalid("a sweep needs now")
+	case s.By.IsZero():
+		return Invalid("a sweep needs by")
+	}
+	return nil
+}
+
+// ValidateRetentionPatch checks a change to the retention settings: a
+// period is a number of days, never negative.
+func ValidateRetentionPatch(p RetentionPatch) error {
+	if err := validDays("archive_after_days", p.ArchiveAfterDays); err != nil {
+		return err
+	}
+	return validDays("delete_after_days", p.DeleteAfterDays)
+}
+
+func validDays(name string, days *int) error {
+	if days != nil && *days < 0 {
+		return Invalid("%s must not be negative, got %d", name, *days)
+	}
+	return nil
+}
