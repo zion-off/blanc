@@ -3,10 +3,13 @@ package app_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
@@ -53,6 +56,11 @@ func (r countedItems) Get(ctx context.Context, ids []int64) ([]domain.Item, erro
 	return r.ItemRepository.Get(ctx, ids)
 }
 
+func (r countedItems) Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error) {
+	r.s.count("items.update")
+	return r.ItemRepository.Update(ctx, updates)
+}
+
 func (r countedItems) Create(ctx context.Context, listID int64, at domain.Placement, items []domain.Item) (domain.ItemsWritten, error) {
 	r.s.count("items.create")
 	return r.ItemRepository.Create(ctx, listID, at, items)
@@ -80,6 +88,16 @@ func requests(t *testing.T, st *countingStore, want map[string]int) {
 	}
 }
 
+// refusing refuses every change to the item with the id.
+type refusing struct{ id int64 }
+
+func (r refusing) Check(_ context.Context, events []domain.Event) app.Verdict {
+	if events[0].Item != nil && events[0].Item.ID == r.id {
+		return app.Verdict{Refusals: []app.Refusal{{Source: "ci", Reason: "not this one"}}}
+	}
+	return app.Verdict{}
+}
+
 func batchFixture(t *testing.T, opts ...app.Option) (*app.Services, *countingStore, domain.List, []domain.Item) {
 	t.Helper()
 	st := countRequests(openSQLite(t))
@@ -91,6 +109,14 @@ func batchFixture(t *testing.T, opts ...app.Option) (*app.Services, *countingSto
 	items := addItems(t, svc, list.ID, "one", "two", "three")
 	st.take()
 	return svc, st, list, items
+}
+
+func statusesOfItems(items []domain.Item) []string {
+	out := make([]string, len(items))
+	for i, it := range items {
+		out[i] = it.Status
+	}
+	return out
 }
 
 func TestItems_GetManyKeepsTheOrderAndNamesAMissingID(t *testing.T) {
@@ -109,6 +135,64 @@ func TestItems_GetManyKeepsTheOrderAndNamesAMissingID(t *testing.T) {
 	}
 }
 
+func TestItems_AnUpdateOfHeldItemsIsOneWriteWithoutARead(t *testing.T) {
+	ctx := context.Background()
+	svc, st, _, items := batchFixture(t)
+	done := domain.StatusDone
+	written, err := svc.Items.Update(ctx, items, domain.ItemPatch{Status: &done})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests(t, st, map[string]int{"items.update": 1})
+	if got := statusesOfItems(written.Items); !slices.Equal(got, []string{"done", "done", "done"}) {
+		t.Errorf("statuses = %v, want every item done", got)
+	}
+}
+
+func TestItems_AStaleHeldItemIsReadAgainAndWrittenOnce(t *testing.T) {
+	ctx := context.Background()
+	svc, st, _, items := batchFixture(t)
+	title := "renamed"
+	if _, err := svc.Items.Update(ctx, items[1:2], domain.ItemPatch{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	st.take()
+	done := domain.StatusDone
+	written, err := svc.Items.Update(ctx, items, domain.ItemPatch{Status: &done})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests(t, st, map[string]int{"items.update": 2, "items.get": 1})
+	if written.Items[1].Title != title || written.Items[1].Status != done {
+		t.Errorf("item 2 = %+v, want the concurrent title kept and the status set", written.Items[1])
+	}
+}
+
+func TestItems_ARefusalOfOneChangeInABatchNamesItAndWritesNothing(t *testing.T) {
+	ctx := context.Background()
+	st := openSQLite(t)
+	seed := servicesFor(st)
+	list, _ := seed.Lists.Create(ctx, "Work", "")
+	items := addItems(t, seed, list.ID, "one", "two", "three")
+	sink := &captured{}
+	svc := servicesFor(st, app.WithChangeChecker(refusing{id: items[2].ID}), app.WithEventSink(sink))
+
+	done := domain.StatusDone
+	_, err := svc.Items.Update(ctx, items, domain.ItemPatch{Status: &done})
+	var entry *domain.BatchError
+	var refused *app.RefusedError
+	if !errors.As(err, &refused) || !errors.As(err, &entry) || entry.Index != 2 || entry.ID != items[2].ID {
+		t.Fatalf("error = %v, want the refusal of entry 2, item %d", err, items[2].ID)
+	}
+	left, _ := svc.Items.ByList(ctx, list.ID, domain.ItemFilter{})
+	if got := statusesOfItems(left); !slices.Equal(got, []string{"todo", "todo", "todo"}) {
+		t.Errorf("statuses = %v, want nothing written", got)
+	}
+	if names := sink.names(); len(names) != 0 {
+		t.Errorf("published %v for a refused batch", names)
+	}
+}
+
 func TestItems_AddWritesEveryDraftInOneRequestNextToEachOther(t *testing.T) {
 	ctx := context.Background()
 	svc, st, list, items := batchFixture(t)
@@ -124,6 +208,33 @@ func TestItems_AddWritesEveryDraftInOneRequestNextToEachOther(t *testing.T) {
 	if got, want := titles(t, svc, list.ID), []string{"one", "a", "b", "c", "two", "three"}; !equal(got, want) {
 		t.Errorf("order = %v, want %v", got, want)
 	}
+}
+
+func TestItems_AnUnknownStatusIsNotFoundAfterOneStatusRead(t *testing.T) {
+	ctx := context.Background()
+	svc, st, list, items := batchFixture(t)
+	nope := "nope"
+	_, err := svc.Items.Update(ctx, items[:1], domain.ItemPatch{Status: &nope})
+	if !errors.Is(err, domain.ErrNotFound) || err.Error() != `status "nope" not found` {
+		t.Errorf("error = %v, want status \"nope\" not found", err)
+	}
+	requests(t, st, map[string]int{"items.update": 1, "statuses.all": 1})
+
+	_, err = svc.Items.Add(ctx, list.ID, domain.PlaceBottom(), []domain.ItemDraft{{Title: "x", Status: nope}})
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Errorf("error = %v, want not_found", err)
+	}
+	requests(t, st, map[string]int{"items.create": 1})
+}
+
+func TestItems_ToggleOfABuiltinStatusReadsNoStatus(t *testing.T) {
+	ctx := context.Background()
+	svc, st, _, items := batchFixture(t)
+	written, err := svc.Items.Toggle(ctx, items[0])
+	if err != nil || written.Items[0].Status != domain.StatusDone {
+		t.Fatalf("toggle = %+v, %v", written, err)
+	}
+	requests(t, st, map[string]int{"items.update": 1})
 }
 
 func TestStatuses_TheCatalogReadsOnceAndFollowsChanges(t *testing.T) {
@@ -173,4 +284,53 @@ func TestStatuses_TheCatalogReadsOnceAndFollowsChanges(t *testing.T) {
 		t.Errorf("after a resync: %v, want the status read again", err)
 	}
 	requests(t, st, map[string]int{"statuses.all": 1})
+}
+
+// slowRefusing refuses the change to the item with the id at once and
+// answers every other change only when its check is stopped or after a
+// while, counting the changes it was asked about.
+type slowRefusing struct {
+	id    int64
+	asked atomic.Int32
+}
+
+func (r *slowRefusing) Check(ctx context.Context, events []domain.Event) app.Verdict {
+	r.asked.Add(1)
+	if events[0].Item.ID == r.id {
+		return app.Verdict{Refusals: []app.Refusal{{Source: "ci", Reason: "not this one"}}}
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(2 * time.Second):
+	}
+	return app.Verdict{}
+}
+
+func TestItems_TheFirstRefusalStopsTheOtherChecksOfABatch(t *testing.T) {
+	ctx := context.Background()
+	st := openSQLite(t)
+	seed := servicesFor(st)
+	list, _ := seed.Lists.Create(ctx, "Work", "")
+	names := make([]string, 20)
+	for i := range names {
+		names[i] = fmt.Sprintf("item %d", i)
+	}
+	items := addItems(t, seed, list.ID, names...)
+	checker := &slowRefusing{id: items[0].ID}
+	svc := servicesFor(st, app.WithChangeChecker(checker))
+
+	started := time.Now()
+	done := domain.StatusDone
+	_, err := svc.Items.Update(ctx, items, domain.ItemPatch{Status: &done})
+	var entry *domain.BatchError
+	var refused *app.RefusedError
+	if !errors.As(err, &refused) || !errors.As(err, &entry) || entry.Index != 0 {
+		t.Fatalf("error = %v, want the refusal of entry 0", err)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Errorf("the refused batch took %v, want an answer without waiting for the other checks", elapsed)
+	}
+	if asked := int(checker.asked.Load()); asked >= len(items) {
+		t.Errorf("the checker was asked about %d changes, want fewer than the %d of the batch", asked, len(items))
+	}
 }
