@@ -40,12 +40,3 @@ func failureLevel(err error) slog.Level {
 	}
 	return slog.LevelError
 }
-
-func retryOnConflict(ctx context.Context, log *slog.Logger, op string, attempt func() error, attrs ...any) error {
-	err := attempt()
-	if !errors.Is(err, domain.ErrConflict) {
-		return err
-	}
-	log.DebugContext(ctx, op+" raced a concurrent change; retrying", append(attrs[:len(attrs):len(attrs)], "error", err)...)
-	return attempt()
-}

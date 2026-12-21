@@ -142,7 +142,7 @@ func TestLists_UpdateOnlyChangesGivenFields(t *testing.T) {
 	svc := newServices(t)
 	l, _ := svc.Lists.Create(ctx, "Work", "sam")
 	assignee := "alex"
-	got, err := svc.Lists.Update(ctx, l.ID, domain.ListPatch{Assignee: &assignee})
+	got, err := svc.Lists.Update(ctx, l, domain.ListPatch{Assignee: &assignee})
 	if err != nil || got.Name != "Work" || got.Assignee != "alex" {
 		t.Errorf("Update = %+v, %v", got, err)
 	}

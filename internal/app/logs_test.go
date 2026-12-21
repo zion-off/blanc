@@ -36,10 +36,10 @@ func TestLogs_NameTheAuthorOfEveryChange(t *testing.T) {
 	steps := []func() error{
 		func() error { _, err := svc.Items.Update(ctx, item.ID, domain.ItemPatch{Title: &title}); return err },
 		func() error { _, err := svc.Items.Move(ctx, item.ID, domain.PlaceTop()); return err },
-		func() error { _, err := svc.Lists.Update(ctx, list.ID, domain.ListPatch{Name: &title}); return err },
-		func() error { _, err := svc.Lists.SetArchived(ctx, list.ID, true); return err },
+		func() error { _, err := svc.Lists.Update(ctx, list, domain.ListPatch{Name: &title}); return err },
+		func() error { _, err := svc.Lists.SetArchived(ctx, list, true); return err },
 		func() error { return svc.Items.Delete(ctx, item.ID) },
-		func() error { return svc.Lists.Delete(ctx, list.ID) },
+		func() error { return svc.Lists.Delete(ctx, list) },
 	}
 	for _, step := range steps {
 		if err := step(); err != nil {
@@ -78,7 +78,7 @@ func TestLogs_NameTheMetadataKeysOfAnUpdateButNeverTheValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	listPatch := domain.ListPatch{Meta: domain.MetaPatch{Set: domain.Meta{"mark.run": "tok-9"}}}
-	if _, err := svc.Lists.Update(ctx, list.ID, listPatch); err != nil {
+	if _, err := svc.Lists.Update(ctx, list, listPatch); err != nil {
 		t.Fatal(err)
 	}
 
@@ -126,7 +126,7 @@ func TestLogs_ArchivingAnArchivedListLogsNoChange(t *testing.T) {
 	svc, logs := loggedServices(t)
 	list, _ := svc.Lists.Create(ctx, "Work", "")
 	for range 2 {
-		if _, err := svc.Lists.SetArchived(ctx, list.ID, true); err != nil {
+		if _, err := svc.Lists.SetArchived(ctx, list, true); err != nil {
 			t.Fatal(err)
 		}
 	}

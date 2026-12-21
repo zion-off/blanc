@@ -72,8 +72,8 @@ func TestEvents_EmittedForEveryMutation(t *testing.T) {
 	svc.Statuses.Add(ctx, "later", "", domain.CategoryOpen)
 	svc.Statuses.Remove(ctx, "later")
 	name := "Renamed"
-	svc.Lists.Update(ctx, list.ID, domain.ListPatch{Name: &name})
-	svc.Lists.Delete(ctx, list.ID)
+	svc.Lists.Update(ctx, list, domain.ListPatch{Name: &name})
+	svc.Lists.Delete(ctx, list)
 
 	want := []string{
 		"list.created", "item.created", "item.created",
@@ -124,7 +124,7 @@ func TestEvents_NotEmittedOnFailure(t *testing.T) {
 	svc, sink := newObservedServices(t)
 	svc.Lists.Create(ctx, "", "")
 	svc.Items.Delete(ctx, 404)
-	svc.Lists.Delete(ctx, 404)
+	svc.Lists.Delete(ctx, domain.List{ID: 404})
 	svc.Statuses.Remove(ctx, domain.StatusDone)
 	if names := sink.names(); len(names) != 0 {
 		t.Errorf("failed operations published %v", names)
@@ -165,8 +165,8 @@ func TestEvents_ChangesCarryTheRecordAsItWas(t *testing.T) {
 	svc.Items.Move(ctx, item.ID, domain.PlaceBottom())
 	svc.Items.MoveToList(ctx, item.ID, other.ID, domain.PlaceBottom())
 	name := "Renamed"
-	svc.Lists.Update(ctx, list.ID, domain.ListPatch{Name: &name})
-	svc.Lists.SetArchived(ctx, list.ID, true)
+	svc.Lists.Update(ctx, list, domain.ListPatch{Name: &name})
+	svc.Lists.SetArchived(ctx, list, true)
 
 	type previous struct {
 		event, assignee, status string
@@ -205,10 +205,13 @@ func TestEvents_ArchivingPublishesOnlyOnChange(t *testing.T) {
 	list, _ := svc.Lists.Create(ctx, "Work", "")
 	sink.reset()
 
-	svc.Lists.SetArchived(ctx, list.ID, true)
-	svc.Lists.SetArchived(ctx, list.ID, true)
-	svc.Lists.SetArchived(ctx, list.ID, false)
-	svc.Lists.SetArchived(ctx, list.ID, false)
+	for _, archived := range []bool{true, true, false, false} {
+		next, err := svc.Lists.SetArchived(ctx, list, archived)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list = next
+	}
 
 	want := []string{domain.EventListArchived, domain.EventListUnarchived}
 	got := sink.names()
@@ -237,7 +240,7 @@ func TestEvents_AMoveToThePlaceAnItemHasPublishesNothing(t *testing.T) {
 
 func TestLists_SetArchivedFailsForMissingList(t *testing.T) {
 	svc, sink := newObservedServices(t)
-	if _, err := svc.Lists.SetArchived(context.Background(), 404, true); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := svc.Lists.SetArchived(context.Background(), domain.List{ID: 404, UpdatedAt: time.Now()}, true); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("got %v, want ErrNotFound", err)
 	}
 	if names := sink.names(); len(names) != 0 {
@@ -268,7 +271,7 @@ func changeEverything(t *testing.T, svc *app.Services) {
 	if _, err := svc.Items.Toggle(ctx, item.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Lists.SetArchived(ctx, list.ID, true); err != nil {
+	if _, err := svc.Lists.SetArchived(ctx, list, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Statuses.Add(ctx, "later", "", domain.CategoryOpen); err != nil {

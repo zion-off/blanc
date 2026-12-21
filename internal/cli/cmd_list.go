@@ -139,7 +139,7 @@ func (c *listEdit) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return err
 	}
-	updated, err := svc.Lists.Update(ctx, list.ID, patch)
+	updated, err := svc.Lists.Update(ctx, list, patch)
 	if err != nil {
 		return err
 	}
@@ -167,7 +167,7 @@ func (c *listRm) Run(ctx context.Context, call *Call) error {
 	if err := call.confirmDestructive(ctx, c.Yes, action, action+" and all its items?"); err != nil {
 		return err
 	}
-	if err := svc.Lists.Delete(ctx, list.ID); err != nil {
+	if err := svc.Lists.Delete(ctx, list); err != nil {
 		return err
 	}
 	call.Confirm("deleted list %d %q", list.ID, list.Name)
@@ -207,7 +207,7 @@ func setArchived(ctx context.Context, call *Call, asJSON, archived bool) error {
 	if err != nil {
 		return err
 	}
-	updated, err := svc.Lists.SetArchived(ctx, list.ID, archived)
+	updated, err := svc.Lists.SetArchived(ctx, list, archived)
 	if err != nil {
 		return err
 	}

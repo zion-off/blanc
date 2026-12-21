@@ -78,14 +78,20 @@ func (s *Lists) Summaries(ctx context.Context) ([]domain.ListSummary, error) {
 	return summaries, nil
 }
 
-func (s *Lists) Update(ctx context.Context, id int64, patch domain.ListPatch) (domain.List, error) {
-	return s.modify(ctx, listEdit{op: "update list", done: "list updated", attrs: metaAttrs(patch.Meta)}, id, func(l *domain.List) (string, bool, error) {
+// Update applies a patch to the list the caller holds and returns the list
+// as stored. It reads the list again only if it changed since the caller
+// read it.
+func (s *Lists) Update(ctx context.Context, held domain.List, patch domain.ListPatch) (domain.List, error) {
+	return s.modify(ctx, listEdit{op: "update list", done: "list updated", attrs: metaAttrs(patch.Meta)}, held, func(l *domain.List) (string, bool, error) {
 		return domain.EventListUpdated, true, l.Apply(patch, s.rec.Author(), s.rec.Now())
 	})
 }
 
-func (s *Lists) SetArchived(ctx context.Context, id int64, archived bool) (domain.List, error) {
-	return s.modify(ctx, listEdit{op: "archive list", done: "list archive state changed", attrs: []any{"archived", archived}}, id, func(l *domain.List) (string, bool, error) {
+// SetArchived archives or unarchives the list the caller holds and returns
+// the list as stored. A list already in that state is returned unchanged,
+// without a write.
+func (s *Lists) SetArchived(ctx context.Context, held domain.List, archived bool) (domain.List, error) {
+	return s.modify(ctx, listEdit{op: "archive list", done: "list archive state changed", attrs: []any{"archived", archived}}, held, func(l *domain.List) (string, bool, error) {
 		if l.Archived == archived {
 			return "", false, nil
 		}
@@ -103,23 +109,21 @@ type listEdit struct {
 	attrs []any
 }
 
-func (s *Lists) modify(ctx context.Context, edit listEdit, id int64, change func(*domain.List) (event string, changed bool, err error)) (domain.List, error) {
+func (s *Lists) modify(ctx context.Context, edit listEdit, held domain.List, change func(*domain.List) (event string, changed bool, err error)) (domain.List, error) {
 	rec := s.rec.begin()
 	var event string
 	var changed bool
 	var before, after domain.List
-	err := retryOnConflict(ctx, s.log, edit.op, func() error {
-		current, err := s.repo.Get(ctx, id)
-		if err != nil {
-			return err
-		}
+	reread := func() (domain.List, error) { return s.repo.Get(ctx, held.ID) }
+	err := retryOnConflict(ctx, s.log, edit.op, held, reread, func(current domain.List) error {
 		next := current
 		before, after = current, current
+		var err error
 		if event, changed, err = change(&next); err != nil || !changed {
 			return err
 		}
 		if next.Name != current.Name {
-			if err := s.nameFree(ctx, next.Name, id); err != nil {
+			if err := s.nameFree(ctx, next.Name, current.ID); err != nil {
 				return err
 			}
 		}
@@ -128,9 +132,9 @@ func (s *Lists) modify(ctx context.Context, edit listEdit, id int64, change func
 		}
 		after, err = s.repo.Update(ctx, next, current.UpdatedAt)
 		return err
-	}, "list_id", id)
+	}, "list_id", held.ID)
 	if err != nil {
-		return domain.List{}, failed(ctx, s.log, edit.op, err, append([]any{"list_id", id}, edit.attrs...)...)
+		return domain.List{}, failed(ctx, s.log, edit.op, err, append([]any{"list_id", held.ID}, edit.attrs...)...)
 	}
 	if !changed {
 		return after, nil
@@ -140,6 +144,15 @@ func (s *Lists) modify(ctx context.Context, edit listEdit, id int64, change func
 	return after, nil
 }
 
+func listEvent(name string, list domain.List) domain.Event {
+	return domain.Event{Name: name, List: &list}
+}
+
+func listChange(name string, before, after domain.List) domain.Event {
+	return domain.Event{Name: name, List: &after, PreviousList: &before}
+}
+
+// Delete deletes the list the caller holds, with its items.
 func (s *Lists) nameFree(ctx context.Context, name string, except int64) error {
 	other, err := s.repo.FindByName(ctx, name)
 	switch {
@@ -153,28 +166,16 @@ func (s *Lists) nameFree(ctx context.Context, name string, except int64) error {
 	return nil
 }
 
-func listEvent(name string, list domain.List) domain.Event {
-	return domain.Event{Name: name, List: &list}
-}
-
-func listChange(name string, before, after domain.List) domain.Event {
-	return domain.Event{Name: name, List: &after, PreviousList: &before}
-}
-
-func (s *Lists) Delete(ctx context.Context, id int64) error {
-	list, err := s.repo.Get(ctx, id)
-	if err != nil {
-		return failed(ctx, s.log, "delete list", err, "list_id", id)
-	}
+func (s *Lists) Delete(ctx context.Context, held domain.List) error {
 	rec := s.rec.begin()
-	deleted := listEvent(domain.EventListDeleted, list)
+	deleted := listEvent(domain.EventListDeleted, held)
 	if err := rec.check(ctx, deleted); err != nil {
-		return failed(ctx, s.log, "delete list", err, "list_id", id)
+		return failed(ctx, s.log, "delete list", err, "list_id", held.ID)
 	}
-	if err := s.repo.Delete(ctx, id); err != nil {
-		return failed(ctx, s.log, "delete list", err, "list_id", id)
+	if err := s.repo.Delete(ctx, held.ID); err != nil {
+		return failed(ctx, s.log, "delete list", err, "list_id", held.ID)
 	}
-	s.log.InfoContext(ctx, "list deleted", "list_id", id, "name", list.Name)
+	s.log.InfoContext(ctx, "list deleted", "list_id", held.ID, "name", held.Name)
 	rec.publish(ctx, deleted)
 	return nil
 }

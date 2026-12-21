@@ -47,5 +47,33 @@ type Services struct {
 }
 
 func servicesFrom(svc *app.Services) Services {
-	return Services{Lists: svc.Lists, Items: svc.Items, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, CheckLimit: svc.CheckLimit, Changes: svc.Changes}
+	return Services{Lists: listsByID{svc.Lists}, Items: svc.Items, Statuses: svc.Statuses, Assignees: svc.Assignees, Actions: svc.Actions, CheckLimit: svc.CheckLimit, Changes: svc.Changes}
+}
+
+// listsByID serves the id-based ListService with the app's list service,
+// which takes the list the caller holds, by reading the list first.
+type listsByID struct{ *app.Lists }
+
+func (s listsByID) Update(ctx context.Context, id int64, patch domain.ListPatch) (domain.List, error) {
+	l, err := s.Get(ctx, id)
+	if err != nil {
+		return domain.List{}, err
+	}
+	return s.Lists.Update(ctx, l, patch)
+}
+
+func (s listsByID) SetArchived(ctx context.Context, id int64, archived bool) (domain.List, error) {
+	l, err := s.Get(ctx, id)
+	if err != nil {
+		return domain.List{}, err
+	}
+	return s.Lists.SetArchived(ctx, l, archived)
+}
+
+func (s listsByID) Delete(ctx context.Context, id int64) error {
+	l, err := s.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	return s.Lists.Delete(ctx, l)
 }

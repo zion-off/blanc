@@ -38,7 +38,7 @@ func (b *lockedBuffer) String() string {
 type hooks struct {
 	mu          sync.Mutex
 	itemRead    func(id int64)
-	listRead    func(id int64)
+	listWriting func(id int64)
 	itemWrite   func(item domain.Item) error
 	itemWritten func(item domain.Item)
 }
@@ -99,10 +99,9 @@ type hookedLists struct {
 	h *hooks
 }
 
-func (r hookedLists) Get(ctx context.Context, id int64) (domain.List, error) {
-	l, err := r.ListRepository.Get(ctx, id)
-	r.h.fire(func(h *hooks) func(int64) { return h.listRead }, id)
-	return l, err
+func (r hookedLists) Update(ctx context.Context, list domain.List, readAt time.Time) (domain.List, error) {
+	r.h.fire(func(h *hooks) func(int64) { return h.listWriting }, list.ID)
+	return r.ListRepository.Update(ctx, list, readAt)
 }
 
 type hookedStore struct {
@@ -277,13 +276,13 @@ func TestLists_UpdateKeepsConcurrentChange(t *testing.T) {
 	}
 	name, assignee := "Office", "sam"
 	r.hooks.set(func(h *hooks) {
-		h.listRead = once(func() {
-			if _, err := r.other.Lists.Update(ctx, list.ID, domain.ListPatch{Name: &name}); err != nil {
+		h.listWriting = once(func() {
+			if _, err := r.other.Lists.Update(ctx, list, domain.ListPatch{Name: &name}); err != nil {
 				t.Error(err)
 			}
 		})
 	})
-	if _, err := r.svc.Lists.Update(ctx, list.ID, domain.ListPatch{Assignee: &assignee}); err != nil {
+	if _, err := r.svc.Lists.Update(ctx, list, domain.ListPatch{Assignee: &assignee}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := r.other.Lists.Get(ctx, list.ID)
@@ -332,15 +331,15 @@ func TestLists_UpdateKeepsMetadataKeysSetByAConcurrentWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.hooks.set(func(h *hooks) {
-		h.listRead = once(func() {
+		h.listWriting = once(func() {
 			patch := domain.ListPatch{Meta: domain.MetaPatch{Set: domain.Meta{"mark.run": "7"}}}
-			if _, err := r.other.Lists.Update(ctx, list.ID, patch); err != nil {
+			if _, err := r.other.Lists.Update(ctx, list, patch); err != nil {
 				t.Error(err)
 			}
 		})
 	})
 	patch := domain.ListPatch{Meta: domain.MetaPatch{Set: domain.Meta{"claude.session": "abc"}}}
-	if _, err := r.svc.Lists.Update(ctx, list.ID, patch); err != nil {
+	if _, err := r.svc.Lists.Update(ctx, list, patch); err != nil {
 		t.Fatal(err)
 	}
 	got, err := r.other.Lists.Get(ctx, list.ID)
@@ -361,13 +360,13 @@ func TestLists_SetArchivedKeepsConcurrentRename(t *testing.T) {
 	}
 	name := "Office"
 	r.hooks.set(func(h *hooks) {
-		h.listRead = once(func() {
-			if _, err := r.other.Lists.Update(ctx, list.ID, domain.ListPatch{Name: &name}); err != nil {
+		h.listWriting = once(func() {
+			if _, err := r.other.Lists.Update(ctx, list, domain.ListPatch{Name: &name}); err != nil {
 				t.Error(err)
 			}
 		})
 	})
-	if _, err := r.svc.Lists.SetArchived(ctx, list.ID, true); err != nil {
+	if _, err := r.svc.Lists.SetArchived(ctx, list, true); err != nil {
 		t.Fatal(err)
 	}
 	got, err := r.other.Lists.Get(ctx, list.ID)
@@ -420,22 +419,22 @@ func TestLists_ConflictSurfacesAfterOneRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reads := 0
+	writes := 0
 	r.hooks.set(func(h *hooks) {
-		h.listRead = func(int64) {
-			reads++
-			assignee := strings.Repeat("x", reads)
-			if _, err := r.other.Lists.Update(ctx, list.ID, domain.ListPatch{Assignee: &assignee}); err != nil {
+		h.listWriting = func(int64) {
+			writes++
+			assignee := strings.Repeat("x", writes)
+			if _, err := r.other.Lists.Update(ctx, list, domain.ListPatch{Assignee: &assignee}); err != nil {
 				t.Fatal(err)
 			}
 		}
 	})
 	name := "Office"
-	if _, err := r.svc.Lists.Update(ctx, list.ID, domain.ListPatch{Name: &name}); !errors.Is(err, domain.ErrConflict) {
+	if _, err := r.svc.Lists.Update(ctx, list, domain.ListPatch{Name: &name}); !errors.Is(err, domain.ErrConflict) {
 		t.Fatalf("got %v, want ErrConflict", err)
 	}
-	if reads != 2 {
-		t.Errorf("list read %d times, want 2 (one retry)", reads)
+	if writes != 2 {
+		t.Errorf("list written %d times, want 2 (one retry)", writes)
 	}
 	if !strings.Contains(r.logs.String(), `level=WARN msg="update list failed"`) {
 		t.Errorf("want a warning for the surfaced conflict, got:\n%s", r.logs)

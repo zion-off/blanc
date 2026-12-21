@@ -142,7 +142,7 @@ func (s *Items) Toggle(ctx context.Context, id int64) (domain.Item, error) {
 func (s *Items) modify(ctx context.Context, op string, id int64, change func(*domain.Item) error, attrs ...any) (domain.Item, error) {
 	rec := s.rec.begin()
 	var before, after domain.Item
-	err := retryOnConflict(ctx, s.log, op, func() error {
+	err := retryOnConflict(ctx, s.log, op, struct{}{}, noReread, func(struct{}) error {
 		current, err := s.read(ctx, id)
 		if err != nil {
 			return err
@@ -209,7 +209,7 @@ func (s *Items) MoveToList(ctx context.Context, id, listID int64, at domain.Plac
 func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at domain.Placement) (domain.Item, error) {
 	rec := s.rec.begin()
 	var before, after domain.Item
-	err := retryOnConflict(ctx, s.log, op, func() error {
+	err := retryOnConflict(ctx, s.log, op, struct{}{}, noReread, func(struct{}) error {
 		current, err := s.read(ctx, id)
 		if err != nil {
 			return err
@@ -270,3 +270,7 @@ func (s *Items) Delete(ctx context.Context, id int64) error {
 	rec.publish(ctx, deleted)
 	return nil
 }
+
+// noReread lets a write that reads its record itself be retried on
+// conflict.
+func noReread() (struct{}, error) { return struct{}{}, nil }

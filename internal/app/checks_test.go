@@ -250,7 +250,7 @@ func newFixture(t *testing.T, svc *app.Services) fixture {
 	work, _ := svc.Lists.Create(ctx, "Work", "")
 	later, _ := svc.Lists.Create(ctx, "Later", "")
 	old, _ := svc.Lists.Create(ctx, "Old", "")
-	archived, err := svc.Lists.SetArchived(ctx, old.ID, true)
+	archived, err := svc.Lists.SetArchived(ctx, old, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) 
 			name: "update a list",
 			change: func(ctx context.Context, svc *app.Services, f fixture) error {
 				name := "Renamed"
-				_, err := svc.Lists.Update(ctx, f.work.ID, domain.ListPatch{Name: &name})
+				_, err := svc.Lists.Update(ctx, f.work, domain.ListPatch{Name: &name})
 				return err
 			},
 			events: []string{domain.EventListUpdated},
@@ -382,7 +382,7 @@ func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) 
 			name: "rename a list to its own name in other capitals",
 			change: func(ctx context.Context, svc *app.Services, f fixture) error {
 				name := "WORK"
-				_, err := svc.Lists.Update(ctx, f.work.ID, domain.ListPatch{Name: &name})
+				_, err := svc.Lists.Update(ctx, f.work, domain.ListPatch{Name: &name})
 				return err
 			},
 			events: []string{domain.EventListUpdated},
@@ -395,7 +395,7 @@ func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) 
 		{
 			name: "archive a list",
 			change: func(ctx context.Context, svc *app.Services, f fixture) error {
-				_, err := svc.Lists.SetArchived(ctx, f.work.ID, true)
+				_, err := svc.Lists.SetArchived(ctx, f.work, true)
 				return err
 			},
 			events: []string{domain.EventListArchived},
@@ -408,7 +408,7 @@ func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) 
 		{
 			name: "restore a list",
 			change: func(ctx context.Context, svc *app.Services, f fixture) error {
-				_, err := svc.Lists.SetArchived(ctx, f.archived.ID, false)
+				_, err := svc.Lists.SetArchived(ctx, f.archived, false)
 				return err
 			},
 			events: []string{domain.EventListUnarchived},
@@ -421,7 +421,7 @@ func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) 
 		{
 			name: "delete a list",
 			change: func(ctx context.Context, svc *app.Services, f fixture) error {
-				return svc.Lists.Delete(ctx, f.later.ID)
+				return svc.Lists.Delete(ctx, f.later)
 			},
 			events: []string{domain.EventListDeleted},
 			inspect: func(t *testing.T, f fixture, e domain.Event) {
@@ -573,7 +573,7 @@ func TestChecks_AChangeThatPublishesNoEventIsNotChecked(t *testing.T) {
 			return err
 		}, nil},
 		{"archive an archived list", func(ctx context.Context, svc *app.Services, f fixture) error {
-			_, err := svc.Lists.SetArchived(ctx, f.archived.ID, true)
+			_, err := svc.Lists.SetArchived(ctx, f.archived, true)
 			return err
 		}, nil},
 		{"add a status that exists", func(ctx context.Context, svc *app.Services, f fixture) error {
@@ -586,7 +586,7 @@ func TestChecks_AChangeThatPublishesNoEventIsNotChecked(t *testing.T) {
 		}, domain.ErrAlreadyExists},
 		{"rename a list to a name in use", func(ctx context.Context, svc *app.Services, f fixture) error {
 			name := "Later"
-			_, err := svc.Lists.Update(ctx, f.work.ID, domain.ListPatch{Name: &name})
+			_, err := svc.Lists.Update(ctx, f.work, domain.ListPatch{Name: &name})
 			return err
 		}, domain.ErrAlreadyExists},
 	}

@@ -153,7 +153,7 @@ func TestLive_TwoTerminalsOnDifferentViewsStayInSyncWithARealStore(t *testing.T)
 		t.Fatal("an explicit view must keep new lists hidden")
 	}
 
-	if err := cli.Services.Lists.Delete(ctx, work.ID); err != nil {
+	if err := cli.Services.Lists.Delete(ctx, work); err != nil {
 		t.Fatal(err)
 	}
 	all.pumpUntil(func() bool { return !containsText(all.m, "1 Work") })

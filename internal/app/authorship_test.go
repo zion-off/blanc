@@ -67,7 +67,7 @@ func TestAuthor_IsRecordedOnEveryKindOfChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archived, err := svc.Lists.SetArchived(ctx, list.ID, true)
+	archived, err := svc.Lists.SetArchived(ctx, list, true)
 	if err != nil {
 		t.Fatal(err)
 	}
