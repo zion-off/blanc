@@ -50,7 +50,10 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 		return nil
 	}
 	if err := s.sweep(ctx, now); err != nil {
-		return failed(ctx, s.log, "retention sweep", err)
+		// A failed sweep fails no command and the next process tries
+		// again, so it is a warning at most.
+		s.log.Log(ctx, min(failureLevel(err), slog.LevelWarn), "retention sweep failed", "error", err)
+		return err
 	}
 	if err := s.gate.record(now); err != nil {
 		s.log.WarnContext(ctx, "retention sweep not recorded; the next process sweeps again", "error", err)

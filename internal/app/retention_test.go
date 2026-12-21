@@ -1,11 +1,12 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -22,13 +23,14 @@ type fakeRetentionStore struct {
 	lists    []domain.List
 	sweeps   []domain.Sweep
 	result   domain.SweepResult
+	getErr   error
 	sweepErr error
 }
 
 func (f *fakeRetentionStore) Get(context.Context) (domain.RetentionSettings, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.settings, nil
+	return f.settings, f.getErr
 }
 
 func (f *fakeRetentionStore) Set(_ context.Context, patch domain.RetentionPatch) (domain.RetentionSettings, error) {
@@ -97,6 +99,7 @@ type retentionFixture struct {
 	log   *fakeSweepLog
 	clock *fixedClock
 	sink  *captured
+	logs  *bytes.Buffer
 	svc   *app.Retention
 	sweep *app.Sweeper
 }
@@ -107,8 +110,9 @@ func newRetentionFixture() *retentionFixture {
 		log:   &fakeSweepLog{},
 		clock: &fixedClock{now: sweepNow},
 		sink:  &captured{},
+		logs:  &bytes.Buffer{},
 	}
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	log := slog.New(slog.NewTextHandler(f.logs, nil))
 	f.svc = app.NewRetention(f.store, app.NewRecorder(f.clock, domain.UserAuthor, f.sink), log)
 	f.sweep = app.NewSweeper(f.store, f.store, f.store, f.log, app.NewRecorder(f.clock, domain.RetentionAuthor, f.sink), log)
 	return f
@@ -198,6 +202,18 @@ func TestRetentionSweepIsRecordedOnlyWhenItSucceeds(t *testing.T) {
 	}
 	if got := len(f.store.swept()); got != 2 {
 		t.Fatalf("%d sweeps, want 2: a failed sweep does not hold the next one back", got)
+	}
+}
+
+func TestRetentionSweepLogsAStoreWithoutRetentionOnceAsAWarning(t *testing.T) {
+	f := newRetentionFixture()
+	f.store.getErr = errors.New("the backend does not implement a method blanc needs (retention.get)")
+	if err := f.sweep.Sweep(context.Background()); err == nil {
+		t.Fatal("a sweep that could not read the settings reported success")
+	}
+	lines := strings.Split(strings.TrimSpace(f.logs.String()), "\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], "level=WARN") || !strings.Contains(lines[0], "retention.get") {
+		t.Fatalf("logs = %q, want the failure once, as a warning", lines)
 	}
 }
 
