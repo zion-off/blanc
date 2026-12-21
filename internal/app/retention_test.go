@@ -98,6 +98,7 @@ type retentionFixture struct {
 	clock *fixedClock
 	sink  *captured
 	svc   *app.Retention
+	sweep *app.Sweeper
 }
 
 func newRetentionFixture() *retentionFixture {
@@ -108,13 +109,15 @@ func newRetentionFixture() *retentionFixture {
 		sink:  &captured{},
 	}
 	rec := app.NewRecorder(f.clock, domain.UserAuthor, f.sink)
-	f.svc = app.NewRetention(f.store, f.store, f.log, rec, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	f.svc = app.NewRetention(f.store, rec, log)
+	f.sweep = app.NewSweeper(f.store, f.store, f.store, f.log, rec, log)
 	return f
 }
 
 func TestRetentionSweepSendsTheDefaultCutoffs(t *testing.T) {
 	f := newRetentionFixture()
-	if err := f.svc.Sweep(context.Background()); err != nil {
+	if err := f.sweep.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	sweeps := f.store.swept()
@@ -139,7 +142,7 @@ func TestRetentionSweepSendsTheDefaultCutoffs(t *testing.T) {
 func TestRetentionSweepUsesTheStoredPeriods(t *testing.T) {
 	f := newRetentionFixture()
 	f.store.settings = domain.RetentionSettings{ArchiveAfterDays: days(2), DeleteAfterDays: days(0)}
-	if err := f.svc.Sweep(context.Background()); err != nil {
+	if err := f.sweep.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	got := f.store.swept()[0]
@@ -154,7 +157,7 @@ func TestRetentionSweepUsesTheStoredPeriods(t *testing.T) {
 func TestRetentionSweepWithBothRulesOffSendsNothing(t *testing.T) {
 	f := newRetentionFixture()
 	f.store.settings = domain.RetentionSettings{ArchiveAfterDays: days(0), DeleteAfterDays: days(0)}
-	if err := f.svc.Sweep(context.Background()); err != nil {
+	if err := f.sweep.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if sweeps := f.store.swept(); len(sweeps) != 0 {
@@ -170,7 +173,7 @@ func TestRetentionSweepRunsAtMostOnceAnHour(t *testing.T) {
 		want  int
 	}{{0, 1}, {59 * time.Minute, 1}, {time.Minute, 2}, {30 * time.Minute, 2}} {
 		f.clock.now = f.clock.now.Add(step.after)
-		if err := f.svc.Sweep(ctx); err != nil {
+		if err := f.sweep.Sweep(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if got := len(f.store.swept()); got != step.want {
@@ -183,7 +186,7 @@ func TestRetentionSweepIsRecordedOnlyWhenItSucceeds(t *testing.T) {
 	ctx := context.Background()
 	f := newRetentionFixture()
 	f.store.sweepErr = errors.New("store unreachable")
-	if err := f.svc.Sweep(ctx); err == nil {
+	if err := f.sweep.Sweep(ctx); err == nil {
 		t.Fatal("a failed sweep reported success")
 	}
 	if !f.log.last.IsZero() {
@@ -191,7 +194,7 @@ func TestRetentionSweepIsRecordedOnlyWhenItSucceeds(t *testing.T) {
 	}
 	f.store.sweepErr = nil
 	f.clock.now = f.clock.now.Add(time.Minute)
-	if err := f.svc.Sweep(ctx); err != nil {
+	if err := f.sweep.Sweep(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(f.store.swept()); got != 2 {
@@ -206,7 +209,7 @@ func TestRetentionSweepIsNotHeldBackByAnUnreadableOrFutureLog(t *testing.T) {
 	} {
 		f := newRetentionFixture()
 		*f.log = log
-		if err := f.svc.Sweep(context.Background()); err != nil {
+		if err := f.sweep.Sweep(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 		if got := len(f.store.swept()); got != 1 {
@@ -227,7 +230,7 @@ func TestRetentionSweepPublishesWhatItArchivedAndDeleted(t *testing.T) {
 		{ID: 3, Name: "Busy", ActivityAt: sweepNow, UpdatedAt: sweepNow},
 	}
 	f.store.result = domain.SweepResult{Archived: []int64{1}, Deleted: []int64{2}}
-	if err := f.svc.Sweep(context.Background()); err != nil {
+	if err := f.sweep.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	events := f.sink.all()
@@ -252,7 +255,7 @@ func TestRetentionKeepSweepsAtOnceAndStopsWithItsContext(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		f.svc.Keep(ctx)
+		f.sweep.Keep(ctx)
 	}()
 	deadline := time.Now().Add(5 * time.Second)
 	for len(f.store.swept()) == 0 && time.Now().Before(deadline) {

@@ -49,7 +49,7 @@ type Session struct {
 // StartSweep starts a retention sweep beside the session's own requests.
 // Close waits a short while for it.
 func (s *Session) StartSweep(ctx context.Context) {
-	s.sweep = startSweep(ctx, s.Services.Retention)
+	s.sweep = startSweep(ctx, s.Services.Sweeper)
 }
 
 // Close waits a short while for the retention sweep the session started,

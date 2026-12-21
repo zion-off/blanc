@@ -60,8 +60,8 @@ func (o feedOpener) Open(context.Context, cli.OpenRequest) (cli.Runtime, io.Clos
 	if repo == nil {
 		repo = retentionOff{}
 	}
-	retention := app.NewRetention(repo, retentionOff{}, &unloggedSweeps{}, app.NewRecorder(app.SystemClock{}, domain.UserAuthor, nil), log)
-	return cli.Runtime{Services: &app.Services{Changes: o.feed, Retention: retention}, Log: log}, io.NopCloser(nil), nil
+	sweeper := app.NewSweeper(repo, repo, retentionOff{}, &unloggedSweeps{}, app.NewRecorder(app.SystemClock{}, domain.UserAuthor, nil), log)
+	return cli.Runtime{Services: &app.Services{Changes: o.feed, Sweeper: sweeper}, Log: log}, io.NopCloser(nil), nil
 }
 
 // retentionOff is a store with both retention rules turned off, so a

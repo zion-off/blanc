@@ -43,7 +43,7 @@ func (c *watch) Run(ctx context.Context, call *Call) error {
 	}
 	defer sub.Close()
 	sub.Watch(scope)
-	defer keepSweeping(ctx, rt.Services.Retention)()
+	defer keepSweeping(ctx, rt.Services.Sweeper)()
 	log := rt.Log.With("all_lists", scope.AllLists, "list_ids", scope.ListIDs)
 	return c.stream(ctx, call, sub, log)
 }
@@ -93,12 +93,12 @@ func (c *watch) print(call *Call, change domain.Change) error {
 
 // keepSweeping applies the retention settings once an hour while the
 // command runs. The returned function stops it and waits for it to end.
-func keepSweeping(ctx context.Context, retention *app.Retention) (stop func()) {
+func keepSweeping(ctx context.Context, sweeper *app.Sweeper) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		retention.Keep(ctx)
+		sweeper.Keep(ctx)
 	}()
 	return func() {
 		cancel()

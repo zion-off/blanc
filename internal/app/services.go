@@ -11,6 +11,7 @@ type Services struct {
 	Statuses   *Statuses
 	Assignees  *Assignees
 	Retention  *Retention
+	Sweeper    *Sweeper
 	Actions    ActionProvider
 	CheckLimit func() time.Duration
 	Changes    ChangeFeed
@@ -27,7 +28,8 @@ func NewServices(st Store, clock Clock, log *slog.Logger, opts ...Option) *Servi
 		Items:      items,
 		Statuses:   statuses,
 		Assignees:  NewAssignees(st.Lists(), st.Items(), o.suggestions, rec, log),
-		Retention:  NewRetention(st.Retention(), st.Lists(), o.sweeps, rec, log),
+		Retention:  NewRetention(st.Retention(), rec, log),
+		Sweeper:    NewSweeper(st.Retention(), st.Retention(), st.Lists(), o.sweeps, rec, log),
 		Actions:    o.actions,
 		CheckLimit: o.limit,
 		Changes:    st.Changes(),
