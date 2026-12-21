@@ -268,7 +268,7 @@ func addNew(ctx context.Context, svc *app.Services, f fixture) error {
 }
 
 func moveLastToTop(ctx context.Context, svc *app.Services, f fixture) error {
-	_, err := svc.Items.Move(ctx, f.last.ID, domain.PlaceTop())
+	_, err := first(svc.Items.Move(ctx, f.last, domain.PlaceTop()))
 	return err
 }
 
@@ -329,7 +329,7 @@ func TestChecks_EachChangeIsCheckedOnceWithTheEventsItWillPublish(t *testing.T) 
 		{
 			name: "move to another list",
 			change: func(ctx context.Context, svc *app.Services, f fixture) error {
-				_, err := svc.Items.MoveToList(ctx, f.first.ID, f.later.ID, domain.PlaceBottom())
+				_, err := first(svc.Items.MoveToList(ctx, f.first, f.later.ID, domain.PlaceBottom()))
 				return err
 			},
 			events: []string{domain.EventItemMoved},
@@ -576,7 +576,7 @@ func TestChecks_AChangeThatPublishesNoEventIsNotChecked(t *testing.T) {
 		want   error
 	}{
 		{"move to the place it has", func(ctx context.Context, svc *app.Services, f fixture) error {
-			_, err := svc.Items.Move(ctx, f.first.ID, domain.PlaceAfter(f.first.ID))
+			_, err := first(svc.Items.Move(ctx, f.first, domain.PlaceAfter(f.first.ID)))
 			return err
 		}, nil},
 		{"archive an archived list", func(ctx context.Context, svc *app.Services, f fixture) error {

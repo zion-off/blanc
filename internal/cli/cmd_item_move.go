@@ -58,9 +58,9 @@ func (c *itemMv) Run(ctx context.Context, call *Call) error {
 		return nil
 	}
 	if c.toList {
-		_, err = svc.Items.MoveToList(ctx, id, target.ID, at)
+		_, err = svc.Items.MoveToList(ctx, item, target.ID, at)
 	} else {
-		_, err = svc.Items.Move(ctx, id, at)
+		_, err = svc.Items.Move(ctx, item, at)
 	}
 	if err != nil {
 		return withHint(err, itemHint)

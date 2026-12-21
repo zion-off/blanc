@@ -215,7 +215,7 @@ func TestItems_Move(t *testing.T) {
 		{"between neighbours", it[0].ID, domain.PlaceAfter(it[2].ID), []string{"two", "three", "one", "four"}},
 	}
 	for _, s := range steps {
-		if _, err := svc.Items.Move(ctx, s.id, s.at); err != nil {
+		if _, err := svc.Items.Move(ctx, current(t, svc, s.id), s.at); err != nil {
 			t.Fatalf("%s: %v", s.name, err)
 		}
 		if got := titles(t, svc, list.ID); !equal(got, s.want) {
@@ -225,7 +225,7 @@ func TestItems_Move(t *testing.T) {
 
 	other, _ := svc.Lists.Create(ctx, "Home", "")
 	foreign := addItems(t, svc, other.ID, "elsewhere")[0]
-	if _, err := svc.Items.Move(ctx, it[0].ID, domain.PlaceAfter(foreign.ID)); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := first(svc.Items.Move(ctx, it[0], domain.PlaceAfter(foreign.ID))); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("anchor in another list: got %v, want ErrInvalid", err)
 	}
 }
@@ -236,10 +236,10 @@ func TestItems_ManyMovesKeepRanksShort(t *testing.T) {
 	list, _ := svc.Lists.Create(ctx, "Work", "")
 	it := addItems(t, svc, list.ID, "a", "b", "c")
 	for range 50 {
-		if _, err := svc.Items.Move(ctx, it[2].ID, domain.PlaceBefore(it[1].ID)); err != nil {
+		if _, err := first(svc.Items.Move(ctx, it[2], domain.PlaceBefore(it[1].ID))); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.Items.Move(ctx, it[2].ID, domain.PlaceAfter(it[1].ID)); err != nil {
+		if _, err := first(svc.Items.Move(ctx, it[2], domain.PlaceAfter(it[1].ID))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -332,7 +332,7 @@ func TestItems_MoveToList(t *testing.T) {
 	src := addItems(t, svc, from.ID, "one", "two")
 	dst := addItems(t, svc, to.ID, "x", "y")
 
-	moved, err := svc.Items.MoveToList(ctx, src[0].ID, to.ID, domain.PlaceAfter(dst[0].ID))
+	moved, err := first(svc.Items.MoveToList(ctx, src[0], to.ID, domain.PlaceAfter(dst[0].ID)))
 	if err != nil || moved.ListID != to.ID {
 		t.Fatalf("MoveToList = %+v, %v", moved, err)
 	}
@@ -343,13 +343,13 @@ func TestItems_MoveToList(t *testing.T) {
 		t.Errorf("source order = %v, want %v", got, want)
 	}
 
-	if _, err := svc.Items.MoveToList(ctx, src[1].ID, 999, domain.PlaceBottom()); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := first(svc.Items.MoveToList(ctx, src[1], 999, domain.PlaceBottom())); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("missing target list: got %v, want ErrNotFound", err)
 	}
-	if _, err := svc.Items.MoveToList(ctx, src[1].ID, to.ID, domain.PlaceBefore(src[1].ID)); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := first(svc.Items.MoveToList(ctx, src[1], to.ID, domain.PlaceBefore(src[1].ID))); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("anchor outside the target list: got %v, want ErrInvalid", err)
 	}
-	same, err := svc.Items.MoveToList(ctx, dst[1].ID, to.ID, domain.PlaceTop())
+	same, err := first(svc.Items.MoveToList(ctx, dst[1], to.ID, domain.PlaceTop()))
 	if err != nil || same.ListID != to.ID {
 		t.Fatalf("same-list move = %+v, %v", same, err)
 	}

@@ -38,7 +38,7 @@ func TestLogs_NameTheAuthorOfEveryChange(t *testing.T) {
 			_, err := first(svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Title: &title}))
 			return err
 		},
-		func() error { _, err := svc.Items.Move(ctx, item.ID, domain.PlaceTop()); return err },
+		func() error { _, err := first(svc.Items.Move(ctx, item, domain.PlaceTop())); return err },
 		func() error { _, err := svc.Lists.Update(ctx, list, domain.ListPatch{Name: &title}); return err },
 		func() error { _, err := svc.Lists.SetArchived(ctx, list, true); return err },
 		func() error { return svc.Items.Delete(ctx, item.ID) },

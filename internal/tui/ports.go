@@ -74,11 +74,11 @@ func (s itemsByID) Toggle(ctx context.Context, id int64) (domain.Item, error) {
 }
 
 func (s itemsByID) Move(ctx context.Context, id int64, at domain.Placement) (domain.Item, error) {
-	return s.items.Move(ctx, id, at)
+	return s.with(ctx, id, func(it domain.Item) (domain.ItemsWritten, error) { return s.items.Move(ctx, it, at) })
 }
 
 func (s itemsByID) MoveToList(ctx context.Context, id, listID int64, at domain.Placement) (domain.Item, error) {
-	return s.items.MoveToList(ctx, id, listID, at)
+	return s.with(ctx, id, func(it domain.Item) (domain.ItemsWritten, error) { return s.items.MoveToList(ctx, it, listID, at) })
 }
 
 func (s itemsByID) Delete(ctx context.Context, id int64) error {

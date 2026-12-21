@@ -167,15 +167,6 @@ func (s *Items) explain(ctx context.Context, err error, batch []pendingChange) e
 	return err
 }
 
-// write stores one update and returns the item as stored.
-func (s *Items) write(ctx context.Context, update domain.ItemUpdate) (domain.Item, error) {
-	written, err := s.items.Update(ctx, []domain.ItemUpdate{update})
-	if err != nil {
-		return domain.Item{}, err
-	}
-	return written.Items[0], nil
-}
-
 // Update applies a patch to every item the caller holds, in one write.
 // Holding no items writes nothing.
 func (s *Items) Update(ctx context.Context, held []domain.Item, patch domain.ItemPatch) (domain.ItemsWritten, error) {
@@ -285,54 +276,53 @@ func updateEvents(before, after domain.Item) []domain.Event {
 	return events
 }
 
-func (s *Items) Move(ctx context.Context, id int64, at domain.Placement) (domain.Item, error) {
-	return s.relocate(ctx, "move item", id, 0, at)
+// Move moves the item the caller holds within its list. Placing an item
+// next to itself changes nothing and writes nothing.
+func (s *Items) Move(ctx context.Context, held domain.Item, at domain.Placement) (domain.ItemsWritten, error) {
+	return s.relocate(ctx, "move item", held, held.ListID, at)
 }
 
-func (s *Items) MoveToList(ctx context.Context, id, listID int64, at domain.Placement) (domain.Item, error) {
+// MoveToList moves the item the caller holds to the list listID, at a
+// placement in that list.
+func (s *Items) MoveToList(ctx context.Context, held domain.Item, listID int64, at domain.Placement) (domain.ItemsWritten, error) {
 	if _, err := s.lists.Get(ctx, listID); err != nil {
-		return domain.Item{}, failed(ctx, s.log, "move item to list", err, "item_id", id, "list_id", listID)
+		return domain.ItemsWritten{}, failed(ctx, s.log, "move item to list", err, "item_id", held.ID, "list_id", listID)
 	}
-	return s.relocate(ctx, "move item to list", id, listID, at)
+	return s.relocate(ctx, "move item to list", held, listID, at)
 }
 
-func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at domain.Placement) (domain.Item, error) {
+func (s *Items) relocate(ctx context.Context, op string, held domain.Item, listID int64, at domain.Placement) (domain.ItemsWritten, error) {
+	if listID == held.ListID && at.AnchorID == held.ID && (at.Kind == domain.PlacedBefore || at.Kind == domain.PlacedAfter) {
+		return domain.ItemsWritten{Items: []domain.Item{held}}, nil
+	}
 	rec := s.rec.begin()
-	var before, after domain.Item
-	err := retryOnConflict(ctx, s.log, op, struct{}{}, noReread, func(struct{}) error {
-		current, err := s.readOne(ctx, id)
-		if err != nil {
-			return err
-		}
-		target := listID
-		if target == 0 {
-			target = current.ListID
-		}
-		before, after = current, current
-		if target == current.ListID && at.AnchorID == id && (at.Kind == domain.PlacedBefore || at.Kind == domain.PlacedAfter) {
-			return nil
-		}
+	var before domain.Item
+	var written domain.ItemsWritten
+	reread := func() (domain.Item, error) { return s.readOne(ctx, held.ID) }
+	err := retryOnConflict(ctx, s.log, op, held, reread, func(current domain.Item) error {
 		next := current
-		next.Place(target, s.rec.Author(), s.rec.Now())
+		next.Place(listID, s.rec.Author(), s.rec.Now())
 		if err := rec.check(ctx, moveEvent(current, next)); err != nil {
 			return err
 		}
-		after, err = s.write(ctx, domain.ItemUpdate{Item: next, ReadAt: current.UpdatedAt, Placement: &at})
-		return err
-	}, "item_id", id, "list_id", listID)
+		stored, err := s.items.Update(ctx, []domain.ItemUpdate{{Item: next, ReadAt: current.UpdatedAt, Placement: &at}})
+		if err != nil {
+			return err
+		}
+		before, written = current, stored
+		return nil
+	}, "item_id", held.ID, "list_id", listID)
 	if err != nil {
-		return domain.Item{}, failed(ctx, s.log, op, err, "item_id", id, "list_id", listID)
+		return domain.ItemsWritten{}, failed(ctx, s.log, op, err, "item_id", held.ID, "list_id", listID)
 	}
-	switch {
-	case after.UpdatedAt.Equal(before.UpdatedAt):
-		return after, nil
-	case after.ListID != before.ListID:
-		s.log.InfoContext(ctx, "item moved to another list", "item_id", id, "list_from", before.ListID, "list_to", after.ListID, "rank", after.Rank)
-	default:
-		s.log.InfoContext(ctx, "item moved", "item_id", id, "list_id", after.ListID, "rank_from", before.Rank, "rank_to", after.Rank, "placement", at.Kind, "anchor_id", at.AnchorID)
+	after := written.Items[0]
+	if after.ListID != before.ListID {
+		s.log.InfoContext(ctx, "item moved to another list", "item_id", after.ID, "list_from", before.ListID, "list_to", after.ListID, "rank", after.Rank)
+	} else {
+		s.log.InfoContext(ctx, "item moved", "item_id", after.ID, "list_id", after.ListID, "rank_from", before.Rank, "rank_to", after.Rank, "placement", at.Kind, "anchor_id", at.AnchorID)
 	}
 	rec.publish(ctx, moveEvent(before, after))
-	return after, nil
+	return written, nil
 }
 
 func moveEvent(before, after domain.Item) domain.Event {
@@ -360,7 +350,3 @@ func (s *Items) Delete(ctx context.Context, id int64) error {
 	rec.publish(ctx, deleted)
 	return nil
 }
-
-// noReread lets a write that reads its record itself be retried on
-// conflict.
-func noReread() (struct{}, error) { return struct{}{}, nil }

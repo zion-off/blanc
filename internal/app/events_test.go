@@ -67,7 +67,7 @@ func TestEvents_EmittedForEveryMutation(t *testing.T) {
 	assignee := "sam"
 	first(svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Assignee: &assignee}))
 	first(svc.Items.Toggle(ctx, item))
-	svc.Items.Move(ctx, second.ID, domain.PlaceTop())
+	first(svc.Items.Move(ctx, second, domain.PlaceTop()))
 	svc.Items.Delete(ctx, second.ID)
 	svc.Statuses.Add(ctx, "later", "", domain.CategoryOpen)
 	svc.Statuses.Remove(ctx, "later")
@@ -139,7 +139,7 @@ func TestEvents_MoveToListCarriesPreviousList(t *testing.T) {
 	item, _ := addOne(ctx, svc, from.ID, domain.ItemDraft{Title: "t"}, domain.PlaceBottom())
 	sink.reset()
 
-	svc.Items.MoveToList(ctx, item.ID, to.ID, domain.PlaceBottom())
+	first(svc.Items.MoveToList(ctx, item, to.ID, domain.PlaceBottom()))
 	if len(sink.events) != 1 || sink.events[0].Name != domain.EventItemMoved || sink.events[0].PreviousListID != from.ID || sink.events[0].Item.ListID != to.ID {
 		t.Errorf("events = %+v", sink.events)
 	}
@@ -162,8 +162,8 @@ func TestEvents_ChangesCarryTheRecordAsItWas(t *testing.T) {
 	assignee := "ci:build"
 	first(svc.Items.Update(ctx, []domain.Item{item}, domain.ItemPatch{Assignee: &assignee}))
 	first(svc.Items.Toggle(ctx, item))
-	svc.Items.Move(ctx, item.ID, domain.PlaceBottom())
-	svc.Items.MoveToList(ctx, item.ID, other.ID, domain.PlaceBottom())
+	first(svc.Items.Move(ctx, item, domain.PlaceBottom()))
+	first(svc.Items.MoveToList(ctx, item, other.ID, domain.PlaceBottom()))
 	name := "Renamed"
 	svc.Lists.Update(ctx, list, domain.ListPatch{Name: &name})
 	svc.Lists.SetArchived(ctx, list, true)
@@ -230,7 +230,7 @@ func TestEvents_AMoveToThePlaceAnItemHasPublishesNothing(t *testing.T) {
 	item := addItems(t, svc, list.ID, "one")[0]
 	sink.reset()
 
-	if _, err := svc.Items.Move(ctx, item.ID, domain.PlaceAfter(item.ID)); err != nil {
+	if _, err := first(svc.Items.Move(ctx, item, domain.PlaceAfter(item.ID))); err != nil {
 		t.Fatal(err)
 	}
 	if names := sink.names(); len(names) != 0 {

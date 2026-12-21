@@ -175,7 +175,7 @@ func TestItems_MoveKeepsConcurrentRename(t *testing.T) {
 			}
 		})
 	})
-	if _, err := r.svc.Items.Move(ctx, it[2].ID, domain.PlaceTop()); err != nil {
+	if _, err := first(r.svc.Items.Move(ctx, it[2], domain.PlaceTop())); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := titles(t, r.other, list.ID), []string{"renamed", "one", "two"}; !equal(got, want) {
@@ -198,7 +198,7 @@ func TestItems_UpdateKeepsConcurrentListMove(t *testing.T) {
 	title := "retitled"
 	r.hooks.set(func(h *hooks) {
 		h.itemWriting = once(func() {
-			if _, err := r.other.Items.MoveToList(ctx, it.ID, to.ID, domain.PlaceBottom()); err != nil {
+			if _, err := first(r.other.Items.MoveToList(ctx, it, to.ID, domain.PlaceBottom())); err != nil {
 				t.Error(err)
 			}
 		})
@@ -460,7 +460,7 @@ func TestItems_MoveOfDeletedItemIsNotFound(t *testing.T) {
 			}
 		})
 	})
-	if _, err := r.svc.Items.Move(ctx, it[1].ID, domain.PlaceTop()); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := first(r.svc.Items.Move(ctx, it[1], domain.PlaceTop())); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("got %v, want ErrNotFound", err)
 	}
 }
