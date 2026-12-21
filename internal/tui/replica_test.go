@@ -106,6 +106,19 @@ func TestReplica_AHiddenCardDoesNotCountItsList(t *testing.T) {
 	}
 }
 
+func TestReplica_ACardWhoseReadFailedIsReadOnItsNextChange(t *testing.T) {
+	be := threeLists()
+	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work"}}})
+	be.failWith = context.DeadlineExceeded
+	h.run(h.m.ctl.toggleChip(2))
+	be.failWith = nil
+	if _, err := (itemAdapter{be}).Add(context.Background(), 2, domain.PlaceBottom(), []domain.ItemDraft{{Title: "h-new"}}); err != nil {
+		t.Fatal(err)
+	}
+	h.deliver()
+	h.requireRows(2, "h1", "h-new")
+}
+
 func TestReplica_ItemDeletesAfterTheirListsDeleteReadNothing(t *testing.T) {
 	be := threeLists()
 	h := newHarness(t, be, nil)
