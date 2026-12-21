@@ -3,6 +3,8 @@ package tui
 import (
 	"slices"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -111,4 +113,72 @@ func (q *moveQueue) unpark() (*parkedRead, bool) {
 	read := q.parked
 	q.parked = nil
 	return read, read != nil
+}
+
+// reorder moves an item within its card at once and queues the save.
+func (c *controller) reorder(cd *card, id int64, at domain.Placement) tea.Cmd {
+	held, ok := cd.holds(id)
+	if !ok {
+		return nil
+	}
+	var mark tea.Cmd
+	if cd.moves.add(held) {
+		mark = c.markMove(cd, id)
+	}
+	cd.move(id, at)
+	cd.selectID(id)
+	if cd.moves.saving() {
+		return mark
+	}
+	return tea.Batch(mark, c.sendMove(cd))
+}
+
+// markMove marks the row of a moved item until its last move has saved.
+func (c *controller) markMove(cd *card, id int64) tea.Cmd {
+	j := newJob(pendingMark{board: c.ws.marks, key: rowMark(id)})
+	cd.moves.moving[id].mark = j
+	return j.owner.started(j)
+}
+
+// sendMove saves the place of the next waiting item, as it stands now.
+func (c *controller) sendMove(cd *card) tea.Cmd {
+	q := &cd.moves
+	id := q.next()
+	held, ok := cd.holds(id)
+	if !ok {
+		q.settle(id)
+		return c.nextMove(cd)
+	}
+	q.inflight = id
+	return c.ops.by(unmarked{}).moveItem(held, placementOf(cd.all, id, q.unsaved))
+}
+
+func (c *controller) nextMove(cd *card) tea.Cmd {
+	if len(cd.moves.waiting) > 0 {
+		return c.sendMove(cd)
+	}
+	if read, ok := cd.moves.unpark(); ok {
+		c.ws.receiveRows(cd, read.seq, read.items)
+	}
+	return nil
+}
+
+// moveSaved takes the result of a move. An item moved again meanwhile
+// keeps the place the view gave it until its last move saves. A failed move
+// drops the queue and puts every row back where the store has it.
+func (c *controller) moveSaved(msg moveSavedMsg) tea.Cmd {
+	handled := msg.job.finish(msg.err)
+	cd, ok := c.ws.cards[msg.listID]
+	if !ok {
+		return nil
+	}
+	if msg.err != nil {
+		cd.restore(cd.moves.drop())
+		return tea.Batch(c.nextMove(cd), c.reloadAfterFailure(msg.opResultMsg), c.failureNotice(msg.opResultMsg, handled))
+	}
+	p := c.ws.putWritten(msg.out.written)
+	saved := cd.moves.inflight
+	cd.moves.inflight = 0
+	cd.moves.settle(saved)
+	return tea.Batch(c.sched.request(p), c.nextMove(cd), c.resultNotice(msg.opResultMsg))
 }

@@ -28,6 +28,15 @@ type saveOwner interface {
 	finished(j *job, err error) (errorShown bool)
 }
 
+// unmarked runs a save that marks nothing on its own.
+type unmarked struct{}
+
+func (unmarked) started(*job) tea.Cmd { return nil }
+
+func (unmarked) graced(*job) {}
+
+func (unmarked) finished(*job, error) bool { return false }
+
 type saveGuard interface {
 	gate(msg tea.Msg) gate
 	cancel()

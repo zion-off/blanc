@@ -213,10 +213,13 @@ func (o *operations) toggle(listID, id int64) tea.Cmd {
 	})
 }
 
-func (o *operations) move(listID, id int64, at domain.Placement) tea.Cmd {
-	return o.withItem(saveOf("move item", listID), listID, id, func(ctx context.Context, held domain.Item) (outcome, error) {
+// moveItem saves the place of an item that the view has already moved.
+func (o *operations) moveItem(held domain.Item, at domain.Placement) tea.Cmd {
+	w := saveOf("move item", held.ListID)
+	w.deliver = func(msg opResultMsg) tea.Msg { return moveSavedMsg{opResultMsg: msg, listID: held.ListID} }
+	return o.run(w, func(ctx context.Context) (outcome, error) {
 		written, err := o.items.Move(ctx, held, at)
-		return outcome{written: written, selectItem: id}, err
+		return outcome{written: written}, err
 	})
 }
 

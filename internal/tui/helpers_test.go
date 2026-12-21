@@ -50,14 +50,6 @@ type fakeBackend struct {
 
 func checkLimit(d time.Duration) func() time.Duration { return func() time.Duration { return d } }
 
-type unowned struct{}
-
-func (unowned) started(*job) tea.Cmd { return nil }
-
-func (unowned) graced(*job) {}
-
-func (unowned) finished(*job, error) bool { return false }
-
 func newFakeBackend() *fakeBackend {
 	return &fakeBackend{statuses: domain.BuiltinStatuses()}
 }
@@ -724,8 +716,8 @@ func (h *harness) apply(msg tea.Msg) {
 	h.async(cmd)
 }
 
-// isResult matches the result of any save.
-func isResult(msg tea.Msg) bool { return is[opResultMsg](msg) }
+// isResult matches the result of any save, a move included.
+func isResult(msg tea.Msg) bool { return is[opResultMsg](msg) || is[moveSavedMsg](msg) }
 
 func (h *harness) awaitResult() {
 	h.t.Helper()

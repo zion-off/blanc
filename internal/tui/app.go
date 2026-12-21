@@ -123,6 +123,8 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		return m.ctl.applyLoaded(msg)
 	case opResultMsg:
 		return m.ctl.applyResult(msg)
+	case moveSavedMsg:
+		return m.ctl.moveSaved(msg)
 	case jobGraceMsg:
 		msg.job.grace()
 	case jobReportMsg:

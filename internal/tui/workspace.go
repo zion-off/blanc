@@ -127,6 +127,9 @@ func (w *workspace) setSummaries(summaries []domain.ListSummary) summaryDiff {
 }
 
 func (w *workspace) forget(id int64) {
+	if cd, ok := w.cards[id]; ok {
+		cd.moves.drop()
+	}
 	w.shown = slices.DeleteFunc(w.shown, func(x int64) bool { return x == id })
 	delete(w.cards, id)
 	delete(w.seen, id)

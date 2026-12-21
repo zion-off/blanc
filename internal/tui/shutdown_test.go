@@ -382,7 +382,7 @@ func TestOperations_WaitCoversArchiveAndUnarchive(t *testing.T) {
 			id := be.lists[0].ID
 			be.lists[0].SetArchived(!tc.archived, domain.UserAuthor, testTime)
 			gate := gatedArchive{ListService: listAdapter{be}, release: make(chan struct{})}
-			ops := &operations{ctx: context.Background(), lists: gate, held: workspaceItems{heldWorkspace(be)}, checkLimit: checkLimit(0), log: discardLog(), inflight: &inflight{}, owner: unowned{}}
+			ops := &operations{ctx: context.Background(), lists: gate, held: workspaceItems{heldWorkspace(be)}, checkLimit: checkLimit(0), log: discardLog(), inflight: &inflight{}, owner: unmarked{}}
 			tc.start(ops, id)
 			waited := make(chan struct{})
 			go func() {

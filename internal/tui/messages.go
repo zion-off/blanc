@@ -82,6 +82,13 @@ type opResultMsg struct {
 	unchecked []app.FailedCheck
 }
 
+// moveSavedMsg is the result of saving the place of an item that the view
+// moved in the card of listID.
+type moveSavedMsg struct {
+	opResultMsg
+	listID int64
+}
+
 type changeMsg struct{ change domain.Change }
 
 type feedClosedMsg struct{}

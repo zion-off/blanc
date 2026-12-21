@@ -61,7 +61,10 @@ func (c *controller) performItems(a action) tea.Cmd {
 	case actMoveDown, actMoveUp:
 		return c.reorderSelected(a)
 	case actMoveTo:
-		return c.marking(rowMark(a.TargetID)).move(a.ListID, a.TargetID, a.Placement)
+		if cd, ok := c.card(a); ok {
+			return c.reorder(cd, a.TargetID, a.Placement)
+		}
+		return nil
 	case actMoveToList:
 		return c.moveToList(a)
 	case actFilter:
@@ -172,7 +175,7 @@ func (c *controller) reorderSelected(a action) tea.Cmd {
 	if !moved {
 		return nil
 	}
-	return c.marking(rowMark(it.ID)).move(cd.list.ID, it.ID, at)
+	return c.reorder(cd, it.ID, at)
 }
 
 func (c *controller) moveToList(a action) tea.Cmd {

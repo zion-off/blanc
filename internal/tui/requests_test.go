@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -113,6 +114,97 @@ func TestRequests_ADeleteElsewhereRemovesTheRow(t *testing.T) {
 	h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpUpdated, ListID: 1, Ref: "1", Item: &revived}})
 	if h.contains("w1") {
 		t.Fatal("a change that was on its way before the delete brought the item back")
+	}
+}
+
+// gatedMoves holds every move until it is released, and counts them.
+type gatedMoves struct {
+	ItemService
+	release chan struct{}
+	moves   atomic.Int64
+}
+
+func (g *gatedMoves) Move(ctx context.Context, held domain.Item, at domain.Placement) (domain.ItemsWritten, error) {
+	g.moves.Add(1)
+	<-g.release
+	return g.ItemService.Move(ctx, held, at)
+}
+
+func TestMoves_ThreeQuickPressesMoveTheItemThreePlaces(t *testing.T) {
+	be := fiveItems()
+	svc := be.services()
+	gate := &gatedMoves{ItemService: svc.Items, release: make(chan struct{}, 8)}
+	svc.Items = gate
+	h := newHarnessOn(t, svc, harnessOpts{})
+	h.be = be
+	h.run(h.m.Init())
+	h.pressAsync("J")
+	h.pressAsync("J")
+	h.pressAsync("J")
+	if got := rowTitlesOf(h.m.ws.cards[1]); !slices.Equal(got, []string{"two", "three", "four", "one", "five"}) {
+		t.Fatalf("rows = %v; each press moves the item at once", got)
+	}
+	if h.selectedTitle() != "one" {
+		t.Fatalf("selected = %q; the cursor follows the moved item", h.selectedTitle())
+	}
+	gate.release <- struct{}{}
+	h.awaitResult()
+	gate.release <- struct{}{}
+	h.awaitResult()
+	if n := gate.moves.Load(); n != 2 {
+		t.Errorf("%d moves sent, want 2: the first press and the other two merged", n)
+	}
+	if got := be.titles(1); !slices.Equal(got, []string{"two", "three", "four", "one", "five"}) {
+		t.Fatalf("store order = %v", got)
+	}
+	if got := rowTitlesOf(h.m.ws.cards[1]); !slices.Equal(got, be.titles(1)) {
+		t.Fatalf("rows = %v, store = %v", got, be.titles(1))
+	}
+	if h.m.ws.marks.shown(rowMark(1)) || h.m.ws.cards[1].moves.saving() {
+		t.Fatal("the move left a mark or a busy queue behind")
+	}
+}
+
+func TestMoves_AReadThatArrivesWhileMovesSaveWaitsForThem(t *testing.T) {
+	be := fiveItems()
+	svc := be.services()
+	gate := &gatedMoves{ItemService: svc.Items, release: make(chan struct{}, 8)}
+	svc.Items = gate
+	h := newHarnessOn(t, svc, harnessOpts{})
+	h.be = be
+	h.run(h.m.Init())
+	h.pressAsync("J")
+	h.send(h.m.ctl.reload(plan(false, 1))())
+	if got := rowTitlesOf(h.m.ws.cards[1]); got[1] != "one" {
+		t.Fatalf("rows = %v; a read taken before the move saved undid it", got)
+	}
+	gate.release <- struct{}{}
+	h.awaitResult()
+	if got := rowTitlesOf(h.m.ws.cards[1]); !slices.Equal(got, []string{"two", "one", "three", "four", "five"}) {
+		t.Fatalf("rows = %v", got)
+	}
+}
+
+type failingMoves struct{ ItemService }
+
+func (failingMoves) Move(context.Context, domain.Item, domain.Placement) (domain.ItemsWritten, error) {
+	return domain.ItemsWritten{}, domain.Conflict("item", "1")
+}
+
+func TestMoves_AFailedMoveReadsTheCardAgain(t *testing.T) {
+	be := fiveItems()
+	svc := be.services()
+	svc.Items = failingMoves{svc.Items}
+	h := newHarnessOn(t, svc, harnessOpts{})
+	h.be = be
+	h.run(h.m.Init())
+	be.calls = nil
+	h.keys("J")
+	if got := rowTitlesOf(h.m.ws.cards[1]); got[0] != "one" {
+		t.Fatalf("rows = %v; a failed move goes back to the stored order", got)
+	}
+	if !slices.Equal(be.calls, []string{"items 1"}) {
+		t.Fatalf("calls = %v, want the card read again", be.calls)
 	}
 }
 
