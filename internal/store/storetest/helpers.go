@@ -70,15 +70,6 @@ func newItem(t *testing.T, st app.Store, listID int64, title, status string) dom
 	return placeItem(t, st, listID, domain.PlaceBottom(), title, status)
 }
 
-func listReadAt(t *testing.T, st app.Store, id int64) time.Time {
-	t.Helper()
-	l, err := st.Lists().Get(context.Background(), id)
-	if err != nil {
-		t.Fatalf("get list %d: %v", id, err)
-	}
-	return l.UpdatedAt
-}
-
 func getItem(t *testing.T, st app.Store, id int64) domain.Item {
 	t.Helper()
 	items, err := st.Items().Get(context.Background(), []int64{id})
@@ -97,6 +88,17 @@ func updateItem(t *testing.T, st app.Store, it domain.Item, readAt time.Time) (d
 		return domain.Item{}, err
 	}
 	return checkWritten(t, "items.update", written, 1)[0], nil
+}
+
+// updateItems applies a batch update that must succeed.
+func updateItems(t *testing.T, st app.Store, updates ...domain.ItemUpdate) domain.ItemsWritten {
+	t.Helper()
+	written, err := st.Items().Update(context.Background(), updates)
+	if err != nil {
+		t.Fatalf("update items: %v", err)
+	}
+	checkWritten(t, "items.update", written, len(updates))
+	return written
 }
 
 // checkWritten stops the case when a batch write returned another number
@@ -133,6 +135,15 @@ func assertOrder(t *testing.T, st app.Store, listID int64, want ...int64) {
 	if !slices.Equal(got, want) {
 		t.Errorf("list %d is in order %v, want %v (items %+v)", listID, got, want, items)
 	}
+}
+
+func listReadAt(t *testing.T, st app.Store, id int64) time.Time {
+	t.Helper()
+	l, err := st.Lists().Get(context.Background(), id)
+	if err != nil {
+		t.Fatalf("get list %d: %v", id, err)
+	}
+	return l.UpdatedAt
 }
 
 func next(t *testing.T, sub app.Subscription) domain.Change {

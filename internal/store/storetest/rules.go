@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strconv"
 	"sync"
 	"testing"
@@ -48,10 +49,14 @@ func testItemRules(t *testing.T, connect Connect) {
 		t.Fatal(err)
 	}
 	item.CreatedAt = later
-	if _, err := updateItem(t, st, item, readAt); err != nil {
+	stored, err := updateItem(t, st, item, readAt)
+	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
 	got := getItem(t, st, item.ID)
+	if !reflect.DeepEqual(stored, got) {
+		t.Errorf("Update returned %+v, want the item as stored %+v", stored, got)
+	}
 	if got.Title != title || !got.UpdatedAt.Equal(item.UpdatedAt) {
 		t.Errorf("after update = %+v, want title %q and updated_at %s", got, title, item.UpdatedAt)
 	}
@@ -185,8 +190,8 @@ func testBuiltinReseed(t *testing.T, connect Connect) {
 	})
 
 	checkStatuses(t, seed, custom.Key)
-	if got := getItem(t, seed, item.ID); got.Title != item.Title || got.Status != domain.StatusInProgress || got.ListID != list.ID {
-		t.Errorf("item after parallel starts = %+v; want it unchanged", got)
+	if got := getItem(t, seed, item.ID); !reflect.DeepEqual(got, item) {
+		t.Errorf("item after parallel starts = %+v; want it unchanged %+v", got, item)
 	}
 }
 
