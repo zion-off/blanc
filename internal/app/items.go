@@ -35,6 +35,79 @@ func NewItems(items ItemRepository, lists listLookup, statuses statusLookup, rec
 	}
 }
 
+// Get returns the item with the id, or not_found.
+func (s *Items) Get(ctx context.Context, id int64) (domain.Item, error) {
+	item, err := s.readOne(ctx, id)
+	if err != nil {
+		return domain.Item{}, failed(ctx, s.log, "get item", err, "item_id", id)
+	}
+	return item, nil
+}
+
+func (s *Items) readOne(ctx context.Context, id int64) (domain.Item, error) {
+	items, err := s.items.Get(ctx, []int64{id})
+	if err != nil {
+		return domain.Item{}, err
+	}
+	if len(items) == 0 {
+		return domain.Item{}, notFound(id)
+	}
+	return items[0], nil
+}
+
+func notFound(id int64) error { return domain.NotFound("item", strconv.FormatInt(id, 10)) }
+
+// GetMany returns the items with the ids, in the order of ids, with one
+// read. If an id names no item it fails with not_found as a
+// *domain.BatchError naming that id and its position.
+func (s *Items) GetMany(ctx context.Context, ids []int64) ([]domain.Item, error) {
+	items, err := s.read(ctx, ids)
+	if err != nil {
+		return nil, failed(ctx, s.log, "get items", err, "item_ids", ids)
+	}
+	return items, nil
+}
+
+func (s *Items) read(ctx context.Context, ids []int64) ([]domain.Item, error) {
+	found, err := s.items.Get(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]domain.Item, len(found))
+	for _, it := range found {
+		byID[it.ID] = it
+	}
+	items := make([]domain.Item, len(ids))
+	for i, id := range ids {
+		it, ok := byID[id]
+		if !ok {
+			return nil, domain.InEntry(i, id, notFound(id))
+		}
+		items[i] = it
+	}
+	return items, nil
+}
+
+// ByLists returns the items of the lists in scope that match filter, one
+// entry per list, with one read.
+func (s *Items) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
+	lists, err := s.items.ByLists(ctx, scope, filter)
+	if err != nil {
+		return nil, failed(ctx, s.log, "list items", err, "list_ids", scope.ListIDs, "all_lists", scope.AllLists)
+	}
+	s.log.DebugContext(ctx, "items loaded", "lists", len(lists))
+	return lists, nil
+}
+
+// ByList returns the items of one list that match filter.
+func (s *Items) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
+	lists, err := s.ByLists(ctx, domain.ListsOf(listID), filter)
+	if err != nil || len(lists) == 0 {
+		return nil, err
+	}
+	return lists[0].Items, nil
+}
+
 func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, at domain.Placement) (domain.Item, error) {
 	if _, err := s.lists.Get(ctx, listID); err != nil {
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
@@ -75,26 +148,6 @@ func (s *Items) withKnownStatus(ctx context.Context, draft domain.ItemDraft) (do
 	return draft, nil
 }
 
-func (s *Items) Get(ctx context.Context, id int64) (domain.Item, error) {
-	item, err := s.read(ctx, id)
-	if err != nil {
-		return domain.Item{}, failed(ctx, s.log, "get item", err, "item_id", id)
-	}
-	return item, nil
-}
-
-// read returns the item with the given id, or not_found.
-func (s *Items) read(ctx context.Context, id int64) (domain.Item, error) {
-	items, err := s.items.Get(ctx, []int64{id})
-	if err != nil {
-		return domain.Item{}, err
-	}
-	if len(items) == 0 {
-		return domain.Item{}, domain.NotFound("item", strconv.FormatInt(id, 10))
-	}
-	return items[0], nil
-}
-
 // write stores one update and returns the item as stored.
 func (s *Items) write(ctx context.Context, update domain.ItemUpdate) (domain.Item, error) {
 	written, err := s.items.Update(ctx, []domain.ItemUpdate{update})
@@ -102,16 +155,6 @@ func (s *Items) write(ctx context.Context, update domain.ItemUpdate) (domain.Ite
 		return domain.Item{}, err
 	}
 	return written.Items[0], nil
-}
-
-func (s *Items) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
-	lists, err := s.items.ByLists(ctx, domain.ListsOf(listID), filter)
-	if err != nil {
-		return nil, failed(ctx, s.log, "list items", err, "list_id", listID)
-	}
-	items := lists[0].Items
-	s.log.DebugContext(ctx, "items loaded", "list_id", listID, "count", len(items))
-	return items, nil
 }
 
 func (s *Items) Update(ctx context.Context, id int64, patch domain.ItemPatch) (domain.Item, error) {
@@ -143,7 +186,7 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 	rec := s.rec.begin()
 	var before, after domain.Item
 	err := retryOnConflict(ctx, s.log, op, struct{}{}, noReread, func(struct{}) error {
-		current, err := s.read(ctx, id)
+		current, err := s.readOne(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -210,7 +253,7 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 	rec := s.rec.begin()
 	var before, after domain.Item
 	err := retryOnConflict(ctx, s.log, op, struct{}{}, noReread, func(struct{}) error {
-		current, err := s.read(ctx, id)
+		current, err := s.readOne(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -254,7 +297,7 @@ func moveEvent(before, after domain.Item) domain.Event {
 }
 
 func (s *Items) Delete(ctx context.Context, id int64) error {
-	item, err := s.read(ctx, id)
+	item, err := s.readOne(ctx, id)
 	if err != nil {
 		return failed(ctx, s.log, "delete item", err, "item_id", id)
 	}

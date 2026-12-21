@@ -37,8 +37,20 @@ func (s *countingStore) take() map[string]int {
 	return calls
 }
 
+func (s *countingStore) Items() app.ItemRepository { return countedItems{s.Store.Items(), s} }
+
 func (s *countingStore) Statuses() app.StatusRepository {
 	return countedStatuses{s.Store.Statuses(), s}
+}
+
+type countedItems struct {
+	app.ItemRepository
+	s *countingStore
+}
+
+func (r countedItems) Get(ctx context.Context, ids []int64) ([]domain.Item, error) {
+	r.s.count("items.get")
+	return r.ItemRepository.Get(ctx, ids)
 }
 
 type countedStatuses struct {
@@ -60,6 +72,35 @@ func requests(t *testing.T, st *countingStore, want map[string]int) {
 	t.Helper()
 	if got := st.take(); !maps.Equal(got, want) {
 		t.Errorf("requests = %v, want %v", got, want)
+	}
+}
+
+func batchFixture(t *testing.T, opts ...app.Option) (*app.Services, *countingStore, domain.List, []domain.Item) {
+	t.Helper()
+	st := countRequests(openSQLite(t))
+	svc := servicesFor(st, opts...)
+	list, err := svc.Lists.Create(context.Background(), "Work", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := addItems(t, svc, list.ID, "one", "two", "three")
+	st.take()
+	return svc, st, list, items
+}
+
+func TestItems_GetManyKeepsTheOrderAndNamesAMissingID(t *testing.T) {
+	ctx := context.Background()
+	svc, st, _, items := batchFixture(t)
+	got, err := svc.Items.GetMany(ctx, []int64{items[2].ID, items[0].ID})
+	if err != nil || len(got) != 2 || got[0].ID != items[2].ID || got[1].ID != items[0].ID {
+		t.Fatalf("GetMany = %+v, %v; want items 3 and 1 in that order", got, err)
+	}
+	requests(t, st, map[string]int{"items.get": 1})
+
+	_, err = svc.Items.GetMany(ctx, []int64{items[0].ID, 99})
+	var entry *domain.BatchError
+	if !errors.Is(err, domain.ErrNotFound) || !errors.As(err, &entry) || entry.Index != 1 || entry.ID != 99 {
+		t.Errorf("error = %v, want not_found naming id 99 at index 1", err)
 	}
 }
 
