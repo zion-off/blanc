@@ -66,6 +66,35 @@ The JSON on standard input has the keys `event`, `time`, `author`, and one of `l
  "previous_status":"in-progress"}
 ```
 
+## Start an agent on new work
+
+A hook can start an agent as soon as you assign it a task. These two hooks pass every new or changed item to a script.
+
+```toml
+[[hook]]
+event = "item.created"
+run = "blanc-dispatch"
+
+[[hook]]
+event = "item.updated"
+run = "blanc-dispatch"
+```
+
+The script reads the event as JSON and starts an agent on new work assigned to `claude`.
+
+```sh
+#!/bin/sh
+set -e
+event=$(cat)
+[ "$(printf '%s' "$event" | jq -r .item.assignee)" = claude ] || exit 0
+[ "$(printf '%s' "$event" | jq -r .item.status)" = todo ] || exit 0
+id=$(printf '%s' "$event" | jq -r .item.id)
+blanc item set-status "$id" in-progress
+nohup env -u BLANC_IN_HOOK run-agent "$id" >/dev/null 2>&1 &
+```
+
+Replace `run-agent` with the command that starts your agent. The script marks the item in progress first, so later changes to the task don't start a second agent. It runs the agent in the background because blanc waits for its hooks to finish. It also clears `BLANC_IN_HOOK`, so the agent's own changes still run your other hooks.
+
 ## Behavior to know about
 
 - A hook runs in the process that made the change. A change made with `blanc item done 12` runs its hooks in that command. A change made in the interactive view runs them there. A hook does not run because *another* process changed the data.
