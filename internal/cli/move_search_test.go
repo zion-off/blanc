@@ -71,7 +71,7 @@ func TestItemMvToMissingListFails(t *testing.T) {
 	h.expectExit(cli.ExitFailure, "item", "mv", "99", "--list", "Home")
 }
 
-func TestItemMvToTheSameListSaysWhenNothingChanges(t *testing.T) {
+func TestItemMvToTheSameListKeepsAnItemAlreadyInPlace(t *testing.T) {
 	h := twoLists(t).terminal()
 	h.must("item", "add", "Work", "a")
 	h.must("item", "add", "Work", "b")
@@ -81,10 +81,10 @@ func TestItemMvToTheSameListSaysWhenNothingChanges(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"3", "--list", "Work"}, "item 3 is already last in Work\n"},
-		{[]string{"1", "--list", "Work", "--top"}, "item 1 is already first in Work\n"},
-		{[]string{"2", "--list", "Work", "--after", "1"}, "item 2 is already after item 1 in Work\n"},
-		{[]string{"2", "--list", "Work", "--before", "3"}, "item 2 is already before item 3 in Work\n"},
+		{[]string{"3", "--list", "Work"}, "moved item 3 to Work\n"},
+		{[]string{"1", "--list", "Work", "--top"}, "moved item 1 to Work\n"},
+		{[]string{"2", "--list", "Work", "--after", "1"}, "moved item 2 to Work\n"},
+		{[]string{"2", "--list", "Work", "--before", "3"}, "moved item 2 to Work\n"},
 		{[]string{"1", "--list", "Work"}, "moved item 1 to Work\n"},
 	}
 	for _, tc := range cases {
@@ -94,7 +94,7 @@ func TestItemMvToTheSameListSaysWhenNothingChanges(t *testing.T) {
 	}
 	h.tty = false
 	if got := titles(t, h, "Work"); !sameOrder(got, "b", "c", "a") {
-		t.Errorf("order after the last move = %v", got)
+		t.Errorf("order after the last move = %v, want the earlier moves to keep a, b, c in place", got)
 	}
 }
 
@@ -165,22 +165,21 @@ func TestInvalidThemeIsAUsageError(t *testing.T) {
 	}
 }
 
-func TestItemMvWithinItsListSaysWhenNothingChanges(t *testing.T) {
+func TestItemMvWithinItsListKeepsAnItemAlreadyInPlace(t *testing.T) {
 	h := twoLists(t)
 	h.must("item", "add", "Work", "a")
 	h.must("item", "add", "Work", "b")
 	h.must("item", "add", "Work", "c")
-	before := h.must("item", "show", "1", "--json")
 
 	h.terminal()
 	cases := []struct {
 		args []string
 		want string
 	}{
-		{[]string{"1", "--top"}, "item 1 is already first in Work\n"},
-		{[]string{"3", "--bottom"}, "item 3 is already last in Work\n"},
-		{[]string{"2", "--after", "1"}, "item 2 is already after item 1 in Work\n"},
-		{[]string{"2", "--before", "3"}, "item 2 is already before item 3 in Work\n"},
+		{[]string{"1", "--top"}, "moved item 1\n"},
+		{[]string{"3", "--bottom"}, "moved item 3\n"},
+		{[]string{"2", "--after", "1"}, "moved item 2\n"},
+		{[]string{"2", "--before", "3"}, "moved item 2\n"},
 	}
 	for _, tc := range cases {
 		if out := h.must(append([]string{"item", "mv"}, tc.args...)...); out != tc.want {
@@ -188,9 +187,6 @@ func TestItemMvWithinItsListSaysWhenNothingChanges(t *testing.T) {
 		}
 	}
 	h.tty = false
-	if after := h.must("item", "show", "1", "--json"); after != before {
-		t.Errorf("item already in place was written:\nbefore %s\nafter  %s", before, after)
-	}
 	if got := titles(t, h, "Work"); !sameOrder(got, "a", "b", "c") {
 		t.Errorf("order = %v", got)
 	}

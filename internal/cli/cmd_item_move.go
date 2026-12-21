@@ -6,7 +6,6 @@ import (
 
 	"github.com/spf13/pflag"
 
-	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -45,27 +44,21 @@ func (c *itemMv) Run(ctx context.Context, call *Call) error {
 	if err != nil {
 		return withHint(err, itemHint)
 	}
-	target, err := c.target(ctx, svc, item)
-	if err != nil {
-		return err
-	}
-	placed, err := isPlaced(ctx, svc, item, target, at)
-	if err != nil {
-		return err
-	}
-	if placed {
-		call.Confirm("item %d is already %s in %s", id, describePlacement(at), target.Name)
+	if !c.toList {
+		if _, err := svc.Items.Move(ctx, item, at); err != nil {
+			return withHint(err, itemHint)
+		}
+		call.Confirm("moved item %d", id)
 		return nil
 	}
-	if c.toList {
-		_, err = svc.Items.MoveToList(ctx, item, target.ID, at)
-	} else {
-		_, err = svc.Items.Move(ctx, item, at)
-	}
+	target, err := resolveList(ctx, svc, c.list)
 	if err != nil {
+		return err
+	}
+	if _, err := svc.Items.MoveToList(ctx, item, target.ID, at); err != nil {
 		return withHint(err, itemHint)
 	}
-	c.confirmMoved(call, id, target)
+	call.Confirm("moved item %d to %s", id, target.Name)
 	return nil
 }
 
@@ -83,72 +76,6 @@ func (c *itemMv) request(call *Call) (int64, domain.Placement, error) {
 		return 0, domain.Placement{}, usagef("item mv: say where to move it; pass --top, --bottom, --before ID, --after ID or --list LIST")
 	}
 	return id, at, nil
-}
-
-func (c *itemMv) target(ctx context.Context, svc *app.Services, item domain.Item) (domain.List, error) {
-	if c.toList {
-		return resolveList(ctx, svc, c.list)
-	}
-	return svc.Lists.Get(ctx, item.ListID)
-}
-
-func (c *itemMv) confirmMoved(call *Call, id int64, target domain.List) {
-	if c.toList {
-		call.Confirm("moved item %d to %s", id, target.Name)
-		return
-	}
-	call.Confirm("moved item %d", id)
-}
-
-func isPlaced(ctx context.Context, svc *app.Services, item domain.Item, target domain.List, at domain.Placement) (bool, error) {
-	if item.ListID != target.ID {
-		return false, nil
-	}
-	siblings, err := svc.Items.ByList(ctx, target.ID, domain.ItemFilter{})
-	if err != nil {
-		return false, err
-	}
-	return alreadyPlaced(siblings, item.ID, at), nil
-}
-
-func alreadyPlaced(ordered []domain.Item, id int64, at domain.Placement) bool {
-	pos := positionOf(ordered, id)
-	if pos < 0 {
-		return false
-	}
-	switch at.Kind {
-	case domain.PlacedBottom:
-		return pos == len(ordered)-1
-	case domain.PlacedTop:
-		return pos == 0
-	case domain.PlacedBefore:
-		return pos == positionOf(ordered, at.AnchorID)-1 && at.AnchorID != id
-	case domain.PlacedAfter:
-		anchor := positionOf(ordered, at.AnchorID)
-		return anchor >= 0 && pos == anchor+1 && at.AnchorID != id
-	}
-	return false
-}
-
-func positionOf(items []domain.Item, id int64) int {
-	for i, it := range items {
-		if it.ID == id {
-			return i
-		}
-	}
-	return -1
-}
-
-func describePlacement(at domain.Placement) string {
-	switch at.Kind {
-	case domain.PlacedTop:
-		return "first"
-	case domain.PlacedBefore:
-		return fmt.Sprintf("before item %d", at.AnchorID)
-	case domain.PlacedAfter:
-		return fmt.Sprintf("after item %d", at.AnchorID)
-	}
-	return "last"
 }
 
 type itemRm struct{ yesFlag }
