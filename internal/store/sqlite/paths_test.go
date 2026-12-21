@@ -62,7 +62,7 @@ func TestFactoryExpandsHomeInThePathOption(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Chdir(cwd)
 
-	st, err := sqlite.Factory(xdg.System())(context.Background(), store.Spec{Options: store.Options{sqlite.OptionPath: "~/notes/blanc.db"}, Builtins: domain.BuiltinStatuses()}, discard())
+	st, err := sqlite.Factory(xdg.System())(context.Background(), store.Spec{Options: store.Options{store.OptionPath: "~/notes/blanc.db"}, Builtins: domain.BuiltinStatuses()}, discard())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestFailedOpenLeavesNoDirectoriesBehind(t *testing.T) {
 			Getenv: func(string) string { return "" },
 			Home:   func() (string, error) { return "", errors.New("$HOME is not defined") },
 		}
-		if _, err := sqlite.Factory(dirs)(context.Background(), store.Spec{Options: store.Options{sqlite.OptionPath: "~/notes/blanc.db"}, Builtins: domain.BuiltinStatuses()}, discard()); err == nil {
+		if _, err := sqlite.Factory(dirs)(context.Background(), store.Spec{Options: store.Options{store.OptionPath: "~/notes/blanc.db"}, Builtins: domain.BuiltinStatuses()}, discard()); err == nil {
 			t.Fatal("expected an error without a home directory")
 		}
 		requireEmptyDir(t, cwd)

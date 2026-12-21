@@ -4,21 +4,20 @@ import (
 	"fmt"
 	"path/filepath"
 
+	"github.com/zion-off/blanc/internal/store"
 	"github.com/zion-off/blanc/internal/xdg"
 )
 
-const storePathOption = "path"
-
 func expandStorePath(options map[string]string, dirs xdg.Dirs) error {
-	path, ok := options[storePathOption]
+	path, ok := options[store.OptionPath]
 	if !ok {
 		return nil
 	}
 	expanded, err := dirs.ExpandHome(path)
 	if err != nil {
-		return fmt.Errorf("store option %s: %w", storePathOption, err)
+		return fmt.Errorf("store option %s: %w", store.OptionPath, err)
 	}
-	options[storePathOption] = expanded
+	options[store.OptionPath] = expanded
 	return nil
 }
 

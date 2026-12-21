@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/zion-off/blanc/internal/atomicfile"
+	"github.com/zion-off/blanc/internal/config"
 )
 
 const sweepLogDir = "sweeps"
@@ -27,8 +28,8 @@ type storeIdentity struct {
 func newStoreIdentity(backend string, options map[string]string) storeIdentity {
 	public := make(map[string]string, len(options))
 	for key, value := range options {
-		if !SecretOption(key) {
-			public[key] = storeOptionValue(key, value)
+		if !config.SecretOption(key) {
+			public[key] = config.StoreOptionValue(key, value)
 		}
 	}
 	return storeIdentity{Backend: backend, Options: public}
@@ -41,20 +42,6 @@ func (id storeIdentity) key() string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:16])
 }
-
-// storeOptionValue returns the value a store option means: a relative path
-// is relative to the directory blanc runs in.
-func storeOptionValue(key, value string) string {
-	if key != storePathOption || value == "" {
-		return value
-	}
-	if abs, err := filepath.Abs(value); err == nil {
-		return abs
-	}
-	return value
-}
-
-const storePathOption = "path"
 
 // sweepLogFile is the app.SweepLog of one store on this machine: a small
 // JSON file in blanc's state directory, named by the store's identity.

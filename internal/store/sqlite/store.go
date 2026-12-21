@@ -20,7 +20,6 @@ import (
 
 const (
 	Name            = "sqlite"
-	OptionPath      = "path"
 	defaultFileName = "blanc.db"
 )
 
@@ -37,7 +36,7 @@ type Store struct {
 
 func Factory(dirs xdg.Dirs) store.Factory {
 	return func(ctx context.Context, spec store.Spec, log *slog.Logger) (app.Store, error) {
-		path, err := dirs.ExpandHome(spec.Options.Get(OptionPath, filepath.Join(dirs.DataHome(), "blanc", defaultFileName)))
+		path, err := dirs.ExpandHome(spec.Options.Get(store.OptionPath, filepath.Join(dirs.DataHome(), "blanc", defaultFileName)))
 		if err != nil {
 			log.Error("resolve database path failed", "component", "sqlite", "error", err)
 			return nil, fmt.Errorf("resolve database path: %w", err)

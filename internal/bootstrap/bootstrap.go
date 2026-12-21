@@ -144,7 +144,7 @@ func pluginEnv(cfg config.Config, bin string, log *slog.Logger) []string {
 			log.Warn("store option not passed to plugins: its name is not lowercase letters, digits and _", "component", "plugins", "key", key)
 			continue
 		}
-		env = append(env, config.EnvStorePrefix+strings.ToUpper(key)+"="+storeOptionValue(key, cfg.Store[key]))
+		env = append(env, config.EnvStorePrefix+strings.ToUpper(key)+"="+config.StoreOptionValue(key, cfg.Store[key]))
 	}
 	return env
 }

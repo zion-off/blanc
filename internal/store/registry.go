@@ -12,6 +12,11 @@ import (
 
 type Options map[string]string
 
+// OptionPath is the option of a backend that keeps its data in a file: the
+// file's path. blanc expands a leading ~/ in it and makes a relative one
+// relative to the directory blanc runs in.
+const OptionPath = "path"
+
 func (o Options) Get(key, fallback string) string {
 	if v, ok := o[key]; ok && v != "" {
 		return v
