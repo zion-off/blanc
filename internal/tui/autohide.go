@@ -10,11 +10,7 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-const (
-	day = 24 * time.Hour
-	// maxAutoHideDays caps the configured days below what a duration holds.
-	maxAutoHideDays = 100 * 365
-)
+const day = 24 * time.Hour
 
 // listActivity is when a list last changed, as far as the view knows.
 type listActivity struct {
@@ -38,8 +34,9 @@ func latest(times ...time.Time) time.Time {
 // list once for each quiet spell: a card shown again by hand stays until
 // the list changes and goes quiet again.
 type autoHider struct {
-	after time.Duration
-	off   map[int64]bool
+	// days is how many whole days a list may stay idle; 0 turns hiding off.
+	days int
+	off  map[int64]bool
 	// settled holds the last activity each list was found idle at.
 	settled map[int64]time.Time
 	prefs   autoHideSwitches
@@ -47,7 +44,7 @@ type autoHider struct {
 }
 
 func newAutoHider(days int, prefs autoHideSwitches, log *slog.Logger) *autoHider {
-	a := &autoHider{after: time.Duration(clamp(days, 0, maxAutoHideDays)) * day, off: map[int64]bool{}, settled: map[int64]time.Time{}, prefs: prefs, log: log}
+	a := &autoHider{days: days, off: map[int64]bool{}, settled: map[int64]time.Time{}, prefs: prefs, log: log}
 	ids, err := prefs.AutoHideOff()
 	if err != nil {
 		log.Warn("auto-hide switches not restored", "error", err)
@@ -58,12 +55,15 @@ func newAutoHider(days int, prefs autoHideSwitches, log *slog.Logger) *autoHider
 	return a
 }
 
-func (a *autoHider) enabled() bool { return a.after > 0 }
+func (a *autoHider) enabled() bool { return a.days > 0 }
 
 func (a *autoHider) isOn(id int64) bool { return a.enabled() && !a.off[id] }
 
+// idle reports whether a list last active at last has stayed idle for the
+// configured days. It counts whole days rather than multiplying the days
+// into a duration, which a large number of days would overflow.
 func (a *autoHider) idle(last, now time.Time) bool {
-	return !last.IsZero() && now.Sub(last) >= a.after
+	return !last.IsZero() && int64(now.Sub(last)/day) >= int64(a.days)
 }
 
 // due returns the lists to hide now: those with auto-hide on that have
@@ -169,13 +169,13 @@ func (c *controller) toggleAutoHide(a action) tea.Cmd {
 	on := c.autoHide.toggle(cd.list.ID, c.ws.lastActivity(cd.list.ID))
 	c.log.Info("auto-hide switched", "list_id", cd.list.ID, "on", on)
 	if on {
-		return c.notify(fmt.Sprintf("“%s” hides after %s without changes.", cd.list.Name, daysLabel(c.autoHide.after)), false)
+		return c.notify(fmt.Sprintf("“%s” hides after %s without changes.", cd.list.Name, daysLabel(c.autoHide.days)), false)
 	}
 	return c.notify(fmt.Sprintf("“%s” stays shown when it is quiet.", cd.list.Name), false)
 }
 
-func daysLabel(d time.Duration) string {
-	if days := int(d / day); days != 1 {
+func daysLabel(days int) string {
+	if days != 1 {
 		return fmt.Sprintf("%d days", days)
 	}
 	return "a day"
