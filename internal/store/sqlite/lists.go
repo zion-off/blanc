@@ -30,6 +30,11 @@ type scanner interface {
 	Scan(dest ...any) error
 }
 
+// querier runs a query on the database or inside a transaction.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
 type trailing struct {
 	row   scanner
 	extra []any
@@ -117,7 +122,12 @@ func (r *listRepo) FindByName(ctx context.Context, name string) (domain.List, er
 }
 
 func (r *listRepo) All(ctx context.Context) ([]domain.List, error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT "+listColumns+" FROM lists ORDER BY id")
+	return queryLists(ctx, r.db, "SELECT "+listColumns+" FROM lists ORDER BY id")
+}
+
+// queryLists runs a statement that returns listColumns and scans each row.
+func queryLists(ctx context.Context, q querier, query string, args ...any) ([]domain.List, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
