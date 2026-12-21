@@ -119,16 +119,21 @@ func nonNil(values []string) []string {
 }
 
 type activityView struct {
-	Show       bool   `json:"show"`
-	LiveWithin string `json:"live_within"`
-	Fade       bool   `json:"fade"`
+	Show              bool   `json:"show"`
+	LiveWithin        string `json:"live_within"`
+	Fade              bool   `json:"fade"`
+	AutoHideAfterDays int    `json:"auto_hide_after_days"`
 }
 
 func newActivityView(a config.Activity) activityView {
-	return activityView{Show: a.Show, LiveWithin: a.LiveWithin.String(), Fade: a.Fade}
+	return activityView{Show: a.Show, LiveWithin: a.LiveWithin.String(), Fade: a.Fade, AutoHideAfterDays: a.AutoHideAfterDays}
 }
 
 func (a activityView) summary() string {
+	return a.displaySummary() + "; " + a.autoHideSummary()
+}
+
+func (a activityView) displaySummary() string {
 	if !a.Show {
 		return "hidden"
 	}
@@ -136,6 +141,13 @@ func (a activityView) summary() string {
 		return "shown; live within " + a.LiveWithin + ", fading"
 	}
 	return "shown; live within " + a.LiveWithin
+}
+
+func (a activityView) autoHideSummary() string {
+	if a.AutoHideAfterDays == 0 {
+		return "auto-hide off"
+	}
+	return "cards hide after " + plural(a.AutoHideAfterDays, "day") + " without changes"
 }
 
 func nonNilKeys(keys map[string][]string) map[string][]string {

@@ -248,24 +248,33 @@ func TestInvalidCornersAndColorsAreErrorsThatNameTheFile(t *testing.T) {
 
 func TestConfigShowReportsTheActivityDisplay(t *testing.T) {
 	h := newHarness(t)
-	if out := h.must("config", "show"); !strings.Contains(out, "activity\tshown; live within 30m0s, fading\n") {
+	if out := h.must("config", "show"); !strings.Contains(out, "activity\tshown; live within 30m0s, fading; cards hide after 1 day without changes\n") {
 		t.Errorf("config show without a config lacks the default activity:\n%s", out)
 	}
-	h.userConfig("[activity]\nlive_within = \"2m\"\nfade = false\n")
+	h.userConfig("[activity]\nlive_within = \"2m\"\nfade = false\nauto_hide_after_days = 3\n")
 	var got struct {
 		Activity struct {
-			Show       bool   `json:"show"`
-			LiveWithin string `json:"live_within"`
-			Fade       bool   `json:"fade"`
+			Show              bool   `json:"show"`
+			LiveWithin        string `json:"live_within"`
+			Fade              bool   `json:"fade"`
+			AutoHideAfterDays int    `json:"auto_hide_after_days"`
 		} `json:"activity"`
 	}
 	if err := json.Unmarshal([]byte(h.must("config", "show", "--json")), &got); err != nil {
 		t.Fatal(err)
 	}
-	if !got.Activity.Show || got.Activity.LiveWithin != "2m0s" || got.Activity.Fade {
-		t.Errorf("activity = %+v, want shown, 2m0s and no fade", got.Activity)
+	if !got.Activity.Show || got.Activity.LiveWithin != "2m0s" || got.Activity.Fade || got.Activity.AutoHideAfterDays != 3 {
+		t.Errorf("activity = %+v, want shown, 2m0s, no fade and auto-hide after 3 days", got.Activity)
 	}
-	if out := h.must("config", "show"); !strings.Contains(out, "activity\tshown; live within 2m0s\n") {
+	if out := h.must("config", "show"); !strings.Contains(out, "activity\tshown; live within 2m0s; cards hide after 3 days without changes\n") {
 		t.Errorf("config show lacks the configured activity:\n%s", out)
+	}
+}
+
+func TestConfigShowReportsAutoHideOff(t *testing.T) {
+	h := newHarness(t)
+	h.userConfig("[activity]\nshow = false\nauto_hide_after_days = 0\n")
+	if out := h.must("config", "show"); !strings.Contains(out, "activity\thidden; auto-hide off\n") {
+		t.Errorf("config show lacks the auto-hide that is off:\n%s", out)
 	}
 }
