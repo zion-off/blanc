@@ -52,6 +52,9 @@ func TestDTORoundTrips(t *testing.T) {
 	status := domain.Status{Key: "k", Name: "K", Category: domain.CategoryActive, Builtin: true, Position: 7}
 	summary := domain.ListSummary{List: list, Open: 1, Active: 2, Closed: 3}
 	change := domain.Change{Entity: domain.EntityItem, Op: domain.OpDeleted, ListID: 4, Ref: "9"}
+	moved := domain.Change{Entity: domain.EntityItem, Op: domain.OpUpdated, ListID: 4, Ref: "9", PreviousListID: 3, Item: &item}
+	listChanged := domain.Change{Entity: domain.EntityList, Op: domain.OpUpdated, ListID: 4, Ref: "4", List: &list}
+	statusChanged := domain.Change{Entity: domain.EntityStatus, Op: domain.OpCreated, Ref: "k", Status: &status}
 	listScope := domain.ListScope{AllLists: true, IncludeArchived: true}
 	lists := []domain.ListItems{{ListID: 4, Items: []domain.Item{item}}, {ListID: 5, Items: []domain.Item{}}}
 	written := domain.ItemsWritten{Items: []domain.Item{item}, Respaced: []domain.Item{}}
@@ -59,16 +62,19 @@ func TestDTORoundTrips(t *testing.T) {
 	filter := domain.ItemFilter{Statuses: []string{"todo"}, Assignee: "sam"}
 
 	checks := map[string][2]any{
-		"list":       {list, roundTrip(t, wire.ListFromDomain(list)).ToDomain()},
-		"item":       {item, roundTrip(t, wire.ItemFromDomain(item)).ToDomain()},
-		"status":     {status, roundTrip(t, wire.StatusFromDomain(status)).ToDomain()},
-		"summary":    {summary, roundTrip(t, wire.SummaryFromDomain(summary)).ToDomain()},
-		"change":     {change, roundTrip(t, wire.ChangeFromDomain(change)).ToDomain()},
-		"list scope": {listScope, roundTrip(t, wire.ListScopeFromDomain(listScope)).ToDomain()},
-		"list items": {lists, wire.ListItemsToDomain(roundTrip(t, wire.ListItemsFromDomain(lists)))},
-		"written":    {written, roundTrip(t, wire.ItemsWrittenFromDomain(written)).ToDomain()},
-		"scope":      {scope, roundTrip(t, wire.ScopeFromDomain(scope)).ToDomain()},
-		"filter":     {filter, roundTrip(t, wire.FilterFromDomain(filter)).ToDomain()},
+		"list":          {list, roundTrip(t, wire.ListFromDomain(list)).ToDomain()},
+		"item":          {item, roundTrip(t, wire.ItemFromDomain(item)).ToDomain()},
+		"status":        {status, roundTrip(t, wire.StatusFromDomain(status)).ToDomain()},
+		"summary":       {summary, roundTrip(t, wire.SummaryFromDomain(summary)).ToDomain()},
+		"change":        {change, roundTrip(t, wire.ChangeFromDomain(change)).ToDomain()},
+		"move":          {moved, roundTrip(t, wire.ChangeFromDomain(moved)).ToDomain()},
+		"list change":   {listChanged, roundTrip(t, wire.ChangeFromDomain(listChanged)).ToDomain()},
+		"status change": {statusChanged, roundTrip(t, wire.ChangeFromDomain(statusChanged)).ToDomain()},
+		"list scope":    {listScope, roundTrip(t, wire.ListScopeFromDomain(listScope)).ToDomain()},
+		"list items":    {lists, wire.ListItemsToDomain(roundTrip(t, wire.ListItemsFromDomain(lists)))},
+		"written":       {written, roundTrip(t, wire.ItemsWrittenFromDomain(written)).ToDomain()},
+		"scope":         {scope, roundTrip(t, wire.ScopeFromDomain(scope)).ToDomain()},
+		"filter":        {filter, roundTrip(t, wire.FilterFromDomain(filter)).ToDomain()},
 	}
 	for name, pair := range checks {
 		if !reflect.DeepEqual(pair[0], pair[1]) {

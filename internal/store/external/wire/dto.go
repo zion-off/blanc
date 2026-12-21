@@ -92,10 +92,14 @@ type ListItems struct {
 }
 
 type Change struct {
-	Entity string `json:"entity"`
-	Op     string `json:"op"`
-	ListID int64  `json:"list_id"`
-	Ref    string `json:"ref"`
+	Entity         string  `json:"entity"`
+	Op             string  `json:"op"`
+	ListID         int64   `json:"list_id"`
+	Ref            string  `json:"ref"`
+	PreviousListID int64   `json:"previous_list_id,omitempty"`
+	List           *List   `json:"list,omitempty"`
+	Item           *Item   `json:"item,omitempty"`
+	Status         *Status `json:"status,omitempty"`
 }
 
 type Scope struct {
@@ -271,11 +275,17 @@ func ListItemsToDomain(in []ListItems) []domain.ListItems {
 }
 
 func ChangeFromDomain(c domain.Change) Change {
-	return Change{Entity: string(c.Entity), Op: string(c.Op), ListID: c.ListID, Ref: c.Ref}
+	return Change{
+		Entity: string(c.Entity), Op: string(c.Op), ListID: c.ListID, Ref: c.Ref, PreviousListID: c.PreviousListID,
+		List: convertOptional(c.List, ListFromDomain), Item: convertOptional(c.Item, ItemFromDomain), Status: convertOptional(c.Status, StatusFromDomain),
+	}
 }
 
 func (c Change) ToDomain() domain.Change {
-	return domain.Change{Entity: domain.Entity(c.Entity), Op: domain.Op(c.Op), ListID: c.ListID, Ref: c.Ref}
+	return domain.Change{
+		Entity: domain.Entity(c.Entity), Op: domain.Op(c.Op), ListID: c.ListID, Ref: c.Ref, PreviousListID: c.PreviousListID,
+		List: convertOptional(c.List, List.ToDomain), Item: convertOptional(c.Item, Item.ToDomain), Status: convertOptional(c.Status, Status.ToDomain),
+	}
 }
 
 // convertAll converts every element, giving an empty slice, never nil, so
