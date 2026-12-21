@@ -451,3 +451,12 @@ func TestAMissingExpectedUpdatedAtIsLeftToTheStore(t *testing.T) {
 		t.Errorf("the store saw list read times %v and item read times %v, want one zero time each, for it to reject", spy.lists, spy.items)
 	}
 }
+
+func TestUnknownPlacementIsInvalid(t *testing.T) {
+	h := start(t)
+	h.initialize()
+	var list wire.ListResult
+	json.Unmarshal(h.call(wire.MethodListsCreate, wire.ListParams{List: wire.List{Name: "Work"}}).Result, &list)
+	res := h.call(wire.MethodItemsCreate, wire.ItemsCreateParams{ListID: list.List.ID, Placement: &wire.Placement{Position: "middle"}, Items: []wire.ItemInput{{Title: "t", Status: "todo"}}})
+	wantError(t, res, wire.CodeServer, wire.KindInvalid)
+}
