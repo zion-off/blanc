@@ -175,6 +175,7 @@ Every change has an *author*: a single-line label, at most 100 characters.
 - The interactive view always uses the `user` name from the config. Changes made by a person are therefore authored by that name, and never by an assignee or a plugin.
 - An agent that runs `blanc item edit 12 --status in-progress` should pass its own identity as the author, which is the assignee value for its session, such as `--author claude:abc`.
 - blanc starts every plugin with `BLANC_AUTHOR=plugin:NAME`, so the `blanc` commands a plugin runs are authored by the plugin.
+- A list that [retention](/concepts#retention) archives or deletes is authored `blanc:retention`, whichever blanc process applied the settings. The name is reserved for this; don't use it as an author yourself.
 
 The author is in the event, in the hook payload (`author`), and in the log. It is a label, not a credential: any process can claim any author.
 

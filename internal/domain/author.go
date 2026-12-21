@@ -6,6 +6,10 @@ const MaxAuthorLen = 100
 
 var UserAuthor = Author{name: "user"}
 
+// RetentionAuthor is the author of the archives and deletes a retention
+// sweep makes, whichever process happens to run it.
+var RetentionAuthor = Author{name: "blanc:retention"}
+
 type Author struct{ name string }
 
 func ParseAuthor(raw string) (Author, error) {

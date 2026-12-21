@@ -203,3 +203,29 @@ func TestMetadata_PatchesChangeOnlyTheNamedKeys(t *testing.T) {
 		t.Errorf("meta = %v, want b=3 and c=4", stored.Meta)
 	}
 }
+
+func TestAuthor_RetentionSweepsAreRecordedUnderTheRetentionAuthor(t *testing.T) {
+	ctx := context.Background()
+	st := openSQLite(t)
+	idle := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if _, err := app.NewServices(st, &fixedClock{now: idle}, log).Lists.Create(ctx, "Old", ""); err != nil {
+		t.Fatal(err)
+	}
+	sink := &captured{}
+	svc := servicesFor(st, app.WithAuthor(author(t, "claude:abc")), app.WithEventSink(sink))
+	if err := svc.Sweeper.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	lists, err := svc.Lists.All(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lists) != 1 || !lists[0].Archived || lists[0].UpdatedBy != domain.RetentionAuthor {
+		t.Fatalf("lists after the sweep = %+v, want Old archived by %v", lists, domain.RetentionAuthor)
+	}
+	events := sink.all()
+	if len(events) != 1 || events[0].Author != domain.RetentionAuthor {
+		t.Fatalf("events = %+v, want one list.archived by %v", events, domain.RetentionAuthor)
+	}
+}

@@ -192,6 +192,18 @@ func TestRouter_DoesNotEchoAPluginsOwnChanges(t *testing.T) {
 	}
 }
 
+func TestRouter_SendsRetentionSweepsToTheOwnerOfTheList(t *testing.T) {
+	rec := &eventRecorder{}
+	r, _ := rec.router(t, nil, Spec{Name: "claude"})
+	list := domain.List{ID: 3, Name: "Old", Assignee: "claude:abc", Archived: true}
+	r.Publish(context.Background(), domain.Event{Name: domain.EventListDeleted, At: time.Now(), Author: domain.RetentionAuthor, List: &list})
+	r.Close()
+	got := rec.got()
+	if len(got) != 1 || got[0].plugin != "claude" || got[0].payload["author"] != domain.RetentionAuthor.String() {
+		t.Fatalf("delivered %+v, want the sweep's list.deleted sent to claude", got)
+	}
+}
+
 func sameSet(a, b string) bool {
 	count := map[string]int{}
 	for _, s := range strings.Split(a, "|") {

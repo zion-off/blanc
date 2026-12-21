@@ -54,7 +54,7 @@ The command runs through `sh -c` (`cmd /C` on Windows). The event is written to 
 | `BLANC_ITEM_STATUS` | The item status. |
 | `BLANC_ITEM_PREVIOUS_STATUS` | The previous status, for `item.status_changed`. |
 | `BLANC_STATUS_KEY` | The status key, for status events. |
-| `BLANC_EVENT_AUTHOR` | Who made the change: `user`, or the author given with `--author`. |
+| `BLANC_EVENT_AUTHOR` | Who made the change: `user`, the author given with `--author`, or `blanc:retention` for a list that [retention](/concepts#retention) archived or deleted. |
 | `BLANC_IN_HOOK` | Set to `1` inside a hook. |
 
 The JSON on standard input has the keys `event`, `time`, `author`, and one of `list`, `item` or `status`. A list or item also has `created_by`, `updated_by` and `meta`, the object of metadata keys, which is `{}` when there are none. The payload has `previous_status` and `previous_list_id` when they apply.

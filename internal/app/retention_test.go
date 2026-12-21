@@ -108,10 +108,9 @@ func newRetentionFixture() *retentionFixture {
 		clock: &fixedClock{now: sweepNow},
 		sink:  &captured{},
 	}
-	rec := app.NewRecorder(f.clock, domain.UserAuthor, f.sink)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	f.svc = app.NewRetention(f.store, rec, log)
-	f.sweep = app.NewSweeper(f.store, f.store, f.store, f.log, rec, log)
+	f.svc = app.NewRetention(f.store, app.NewRecorder(f.clock, domain.UserAuthor, f.sink), log)
+	f.sweep = app.NewSweeper(f.store, f.store, f.store, f.log, app.NewRecorder(f.clock, domain.RetentionAuthor, f.sink), log)
 	return f
 }
 
@@ -125,8 +124,8 @@ func TestRetentionSweepSendsTheDefaultCutoffs(t *testing.T) {
 		t.Fatalf("store got %d sweeps, want 1", len(sweeps))
 	}
 	got := sweeps[0]
-	if !got.Now.Equal(sweepNow) || got.By != domain.UserAuthor {
-		t.Errorf("sweep stamped %v by %v, want %v by user", got.Now, got.By, sweepNow)
+	if !got.Now.Equal(sweepNow) || got.By != domain.RetentionAuthor {
+		t.Errorf("sweep stamped %v by %v, want %v by %v", got.Now, got.By, sweepNow, domain.RetentionAuthor)
 	}
 	if want := sweepNow.AddDate(0, 0, -7); !got.ArchiveIdleBefore.Equal(want) {
 		t.Errorf("archive cut-off = %v, want %v", got.ArchiveIdleBefore, want)
