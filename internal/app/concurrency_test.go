@@ -3,7 +3,6 @@ package app_test
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -40,7 +39,6 @@ type hooks struct {
 	mu          sync.Mutex
 	itemRead    func(id int64)
 	listRead    func(id int64)
-	byList      func(listID int64)
 	itemWrite   func(item domain.Item) error
 	itemWritten func(item domain.Item)
 }
@@ -71,14 +69,6 @@ func (r hookedItems) Get(ctx context.Context, ids []int64) ([]domain.Item, error
 		r.h.fire(func(h *hooks) func(int64) { return h.itemRead }, id)
 	}
 	return items, err
-}
-
-func (r hookedItems) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
-	lists, err := r.ItemRepository.ByLists(ctx, scope, filter)
-	for _, id := range scope.ListIDs {
-		r.h.fire(func(h *hooks) func(int64) { return h.byList }, id)
-	}
-	return lists, err
 }
 
 func (r hookedItems) Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error) {
@@ -128,7 +118,6 @@ type racer struct {
 	svc   *app.Services
 	other *app.Services
 	raw   app.Store
-	path  string
 	hooks *hooks
 	logs  *lockedBuffer
 }
@@ -157,23 +146,8 @@ func newRacer(t *testing.T, opts ...app.Option) *racer {
 		svc:   app.NewServices(hookedStore{open(), h}, clock, log, opts...),
 		other: app.NewServices(raw, clock, quiet),
 		raw:   raw,
-		path:  path,
 		hooks: h,
 		logs:  logs,
-	}
-}
-
-func (r *racer) setRank(t *testing.T, key string, items ...domain.Item) {
-	t.Helper()
-	db, err := sql.Open("sqlite", r.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	for _, it := range items {
-		if _, err := db.Exec("UPDATE items SET rank = ? WHERE id = ?", key, it.ID); err != nil {
-			t.Fatalf("set rank of item %d to %q: %v", it.ID, key, err)
-		}
 	}
 }
 
