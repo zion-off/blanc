@@ -106,7 +106,7 @@ func TestMouse_WheelScrollsTheCardUnderThePointerThenTheGrid(t *testing.T) {
 		t.Fatal("wheel must scroll the card rows")
 	}
 	cd := h.m.ws.cards[1]
-	for cd.hiddenBelow() > 0 {
+	for cd.hiddenBelow(len(cd.rows)) > 0 {
 		if h.m.ws.scrollY != 0 {
 			t.Fatal("the grid scrolled while the card still had rows to scroll")
 		}
@@ -353,7 +353,7 @@ func TestMouse_DragAboveTheFirstRowScrollsTheCardUp(t *testing.T) {
 	be.seedList("Long", titles...)
 	h := newHarnessWith(t, be, harnessOpts{width: 80, height: 24})
 	cd := h.m.ws.cards[1]
-	cd.scroll(10)
+	cd.scroll(10, len(cd.rows))
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 	src := h.regionOf(hitRow, func(t hitTarget) bool { return t.index == cd.vp.offset+3 })
 	h.press(src.x+4, src.y)

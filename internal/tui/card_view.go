@@ -28,6 +28,8 @@ type cardView struct {
 	activity   *activityClock
 	last       time.Time
 	drag       dragState
+	lift       lift
+	shown      []shownRow
 	now        time.Time
 	emit       emitter
 	late       []lateHit
@@ -64,8 +66,15 @@ func (v *cardView) blankInspector() string {
 
 func (v *cardView) bodyRows() int { return max(0, v.rect.h-cardChrome) }
 
+func (v *cardView) shownRows() []shownRow {
+	if v.shown == nil {
+		v.shown = v.lift.arrange(v.c)
+	}
+	return v.shown
+}
+
 func (v *cardView) itemDropTarget() bool {
-	return v.drag.draggingItem() && v.drag.overList == v.c.list.ID && v.drag.list != v.c.list.ID
+	return v.lift.active() && v.drag.overList == v.c.list.ID && v.drag.list != v.c.list.ID
 }
 
 func (v *cardView) headerBackground() color.Color {
@@ -327,11 +336,20 @@ func (v *cardView) rowBackground(sel bool, hovered bool) (bg color.Color, fg col
 	return t.card, t.text, 0
 }
 
+func (v *cardView) liftedBackground() (color.Color, color.Color, attr) {
+	t := v.t
+	if t.noColor() {
+		return t.card, t.text, attrReverse | attrBold
+	}
+	return t.fillOnCard, t.text, attrBold
+}
+
 func (v *cardView) rowLines(n int) []ln {
 	t := v.t
 	pw := v.panelWidth()
 	lines := make([]ln, 0, n)
-	if len(v.c.rows) == 0 {
+	shown := v.shownRows()
+	if len(shown) == 0 {
 		hint := "No items yet."
 		if key := v.keys.label(actAddEnd); key != "" {
 			hint = "No items yet. Press " + key + " to add one."
@@ -353,11 +371,11 @@ func (v *cardView) rowLines(n int) []ln {
 	}
 	for i := range n {
 		idx := v.c.vp.offset + i
-		if idx >= len(v.c.rows) {
+		if idx >= len(shown) {
 			lines = append(lines, v.inner(func(*ln, int) {}))
 			continue
 		}
-		lines = append(lines, v.itemLine(idx, pw))
+		lines = append(lines, v.itemLine(shown[idx], pw))
 	}
 	return lines
 }
@@ -442,17 +460,16 @@ func (v *cardView) assigneeLabel(it domain.Item, hovered bool) string {
 	return ""
 }
 
-func (v *cardView) itemLine(idx, pw int) ln {
+func (v *cardView) itemLine(row shownRow, pw int) ln {
 	t := v.t
-	it := v.c.rows[idx]
+	it := row.item
 	st := v.statuses.get(it.Status)
-	selected := it.ID == v.c.cursorID
+	selected := it.ID == v.c.cursorID && !row.lifted
 	h := v.hover
 	hovered := v.rowHovered(it)
 	bg, fg, a := v.rowBackground(selected, hovered)
-	dropRow := v.drag.draggingItem() && v.drag.overList == v.c.list.ID && v.drag.overIndex == idx
-	if dropRow {
-		bg = t.fillOnCard
+	if row.lifted {
+		bg, fg, a = v.liftedBackground()
 	}
 	bw := pw - 2*cardPadX
 	layout := v.layoutRow(it, bw)
@@ -462,8 +479,8 @@ func (v *cardView) itemLine(idx, pw int) ln {
 	var region ln
 	marker := " "
 	switch {
-	case dropRow:
-		marker = "▸"
+	case row.lifted && t.noColor():
+		marker = "≡"
 	case selected && t.noColor():
 		marker = "›"
 	}
@@ -475,9 +492,6 @@ func (v *cardView) itemLine(idx, pw int) ln {
 	}
 	if isCancelled(st) {
 		titleAttr |= attrStrike
-	}
-	if v.drag.draggingItem() && v.drag.item == it.ID {
-		titleFg, titleAttr = t.faint, attrItalic
 	}
 	if hovered && t.noColor() {
 		titleAttr |= attrUnderline
@@ -536,7 +550,7 @@ func (v *cardView) footerLine() ln {
 		fg, a := t.hoverText(t.accentText, hovered)
 		l.put(t, fg, t.card, attrBold|a, "＋ Add item")
 		right := ""
-		if n := v.c.hiddenBelow(); n > 0 {
+		if n := v.c.hiddenBelow(len(v.shownRows())); n > 0 {
 			right = fmt.Sprintf("▾ %d more", n)
 		}
 		if v.c.query != "" {
@@ -612,12 +626,13 @@ func (v *cardView) emitHits() {
 	for i, light := range v.lights() {
 		v.emit(rect{cardPadX + i*headerLightPitch, top, headerLightPitch, 1}, hitTarget{kind: light.kind, list: id})
 	}
+	shown := v.shownRows()
 	for i := range v.bodyRows() {
 		idx := v.c.vp.offset + i
-		if idx >= len(v.c.rows) {
+		if idx >= len(shown) {
 			break
 		}
-		it := v.c.rows[idx]
+		it := shown[idx].item
 		y := cardBodyTop + i
 		v.emit(rect{0, y, pw, 1}, hitTarget{kind: hitRow, list: id, item: it.ID, index: idx})
 		layout := v.layoutRow(it, cw)
