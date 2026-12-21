@@ -73,28 +73,32 @@ func (c *card) indexOf(id int64) int {
 // edit changes the rows. While a read of them is on its way, the edit is
 // replayed on its answer.
 func (c *card) edit(e rowEdit) {
-	c.all = e(c.all)
 	c.reads.note(e)
+	c.show(e(c.all))
+}
+
+// show changes the rows without replaying the change on a read on its way.
+func (c *card) show(all []domain.Item) {
+	c.all = all
 	c.refilter()
 }
 
 // put stores the record of an item, unless the card holds the same or a
 // newer one. An item whose move waits to save keeps the place the view
-// gave it.
+// gave it. A read on its way is answered once the moves have saved, so it
+// takes the record as the store has it.
 func (c *card) put(it domain.Item) {
-	c.edit(func(rows []domain.Item) []domain.Item { return putRow(rows, c.moves.keepPlace(it, rows)) })
+	kept := c.moves.keepPlace(it, c.all)
+	c.reads.note(func(rows []domain.Item) []domain.Item { return putRow(rows, it) })
+	c.show(putRow(c.all, kept))
 }
 
 // move puts an item where the placement says while its move is on its way.
-// Replayed on a read once the move has saved or failed, it changes nothing:
-// the read or the move's result has the item's place by then.
+// It is not replayed on a read on its way: the card keeps that read's
+// answer until the move has saved or failed, and the answer or the move's
+// result has the item's place by then.
 func (c *card) move(id int64, at domain.Placement) {
-	c.edit(func(rows []domain.Item) []domain.Item {
-		if c.moves.moving[id] == nil {
-			return rows
-		}
-		return placeRow(rows, id, at)
-	})
+	c.show(placeRow(c.all, id, at))
 }
 
 // restore puts items back at the ranks the store holds for them. It is not
@@ -107,8 +111,7 @@ func (c *card) restore(stored map[int64]string) {
 		}
 	}
 	slices.SortStableFunc(all, domain.CompareItems)
-	c.all = all
-	c.refilter()
+	c.show(all)
 }
 
 // receive takes the answer to read seq, unless a newer read was asked for.
