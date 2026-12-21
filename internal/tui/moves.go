@@ -18,14 +18,14 @@ type moveQueue struct {
 	inflight int64
 	waiting  []int64
 	moving   map[int64]*moving
-	parked   *parkedRead
+	// stored holds the store's rank of every row the view ranked itself:
+	// the moving items and the siblings their places respaced.
+	stored map[int64]string
+	parked *parkedRead
 }
 
 // moving is an item whose move is on its way or waits to be sent.
-type moving struct {
-	mark   *job
-	stored string
-}
+type moving struct{ mark *job }
 
 // parkedRead is the answer to a read of the card, kept until the card's
 // own moves have saved.
@@ -50,8 +50,22 @@ func (q *moveQueue) add(held domain.Item) (first bool) {
 	if q.moving == nil {
 		q.moving = map[int64]*moving{}
 	}
-	q.moving[held.ID] = &moving{stored: held.Rank}
+	q.moving[held.ID] = &moving{}
+	q.hold(held)
 	return true
+}
+
+// hold keeps the store's rank of rows the view is about to rank itself. A
+// row it holds already keeps the rank it was held with.
+func (q *moveQueue) hold(rows ...domain.Item) {
+	if q.stored == nil {
+		q.stored = map[int64]string{}
+	}
+	for _, it := range rows {
+		if _, ok := q.stored[it.ID]; !ok {
+			q.stored[it.ID] = it.Rank
+		}
+	}
 }
 
 // next takes the item whose move is sent next.
@@ -65,12 +79,12 @@ func (q *moveQueue) next() int64 {
 // move waits to be sent keeps the rank the view gave it; the store's rank
 // is what a failed save goes back to.
 func (q *moveQueue) keepPlace(it domain.Item, rows []domain.Item) domain.Item {
-	m := q.moving[it.ID]
+	_, held := q.stored[it.ID]
 	i := rowIndex(rows, it.ID)
-	if m == nil || i < 0 || !it.UpdatedAt.After(rows[i].UpdatedAt) {
+	if !held || i < 0 || !it.UpdatedAt.After(rows[i].UpdatedAt) {
 		return it
 	}
-	m.stored = it.Rank
+	q.stored[it.ID] = it.Rank
 	if q.unsaved(it.ID) {
 		it.Rank = rows[i].Rank
 	}
@@ -78,7 +92,8 @@ func (q *moveQueue) keepPlace(it domain.Item, rows []domain.Item) domain.Item {
 }
 
 // settle ends the move of an item that saved or left the card, unless it
-// was moved again meanwhile.
+// was moved again meanwhile. Once no move is left, the store has every
+// rank the view gave.
 func (q *moveQueue) settle(id int64) {
 	if q.unsaved(id) {
 		return
@@ -87,17 +102,19 @@ func (q *moveQueue) settle(id int64) {
 		m.mark.finish(nil)
 		delete(q.moving, id)
 	}
+	if len(q.moving) == 0 {
+		q.stored = nil
+	}
 }
 
-// drop ends every move and returns the stored rank of each item that was
-// moving.
+// drop ends every move and returns the store's rank of every row the view
+// ranked itself.
 func (q *moveQueue) drop() map[int64]string {
-	stored := make(map[int64]string, len(q.moving))
-	for id, m := range q.moving {
-		stored[id] = m.stored
+	for _, m := range q.moving {
 		m.mark.finish(nil)
 	}
-	q.inflight, q.waiting, q.moving = 0, nil, nil
+	stored := q.stored
+	q.inflight, q.waiting, q.moving, q.stored = 0, nil, nil, nil
 	return stored
 }
 

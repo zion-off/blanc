@@ -144,6 +144,22 @@ func TestMoves_ARefusedMoveGoesBackWithoutReading(t *testing.T) {
 	}
 }
 
+func TestMoves_ARefusedMoveIntoATieGoesBackToTheStoredOrder(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("Work", "one", "two", "three")
+	be.items[2].Rank = be.items[0].Rank
+	be.items[0].Rank = be.items[1].Rank
+	svc := be.services()
+	svc.Items = refusedMoves{svc.Items}
+	h := newHarnessOn(t, svc, harnessOpts{})
+	h.be = be
+	h.run(h.m.Init())
+	h.requireRows(1, "three", "one", "two")
+	h.keys("J")
+	h.requireStored(1, "three", "one", "two")
+	h.requireRows(1, "three", "one", "two")
+}
+
 type downMoves struct{ ItemService }
 
 var errStoreDown = errors.New("store unreachable")

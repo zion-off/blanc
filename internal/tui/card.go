@@ -97,8 +97,11 @@ func (c *card) put(it domain.Item) {
 // It is not replayed on a read on its way: the card keeps that read's
 // answer until the move has saved or failed, and the answer or the move's
 // result has the item's place by then.
+// The siblings it respaces go back with the item if the move fails.
 func (c *card) move(id int64, at domain.Placement) {
-	c.show(placeRow(c.all, id, at))
+	placed, respaced := placeRow(c.all, id, at)
+	c.moves.hold(respaced...)
+	c.show(placed)
 }
 
 // restore puts items back at the ranks the store holds for them. It is not

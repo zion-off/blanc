@@ -51,23 +51,26 @@ func dropRow(rows []domain.Item, id int64, asOf time.Time) []domain.Item {
 // ranked it. It ranks the item the way the store will, with the shared
 // placement algorithm over the other rows, so the rows stay in (rank, id)
 // order; siblings in a tie the placement lands in get the ranks the store
-// spreads them to. Rows that cannot take the placement stay as they are.
-func placeRow(rows []domain.Item, id int64, at domain.Placement) []domain.Item {
+// spreads them to, and come back as they were held before. Rows that
+// cannot take the placement stay as they are.
+func placeRow(rows []domain.Item, id int64, at domain.Placement) (placed, respaced []domain.Item) {
 	i := rowIndex(rows, id)
 	if i < 0 {
-		return rows
+		return rows, nil
 	}
 	moved := rows[i]
 	siblings := slices.Delete(slices.Clone(rows), i, i+1)
 	plan, err := rank.Place(domain.RankedItems(siblings), at.Rank(), 1)
 	if err != nil {
-		return rows
+		return rows, nil
 	}
 	for _, rw := range plan.Rewrites {
-		siblings[rowIndex(siblings, rw.ID)].Rank = rw.Rank
+		j := rowIndex(siblings, rw.ID)
+		respaced = append(respaced, siblings[j])
+		siblings[j].Rank = rw.Rank
 	}
 	moved.Rank = plan.Ranks[0]
-	return insertRow(siblings, moved)
+	return insertRow(siblings, moved), respaced
 }
 
 // placementOf tells the store where an item stands in rows, relative to

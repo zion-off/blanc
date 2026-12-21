@@ -87,7 +87,7 @@ func TestPlaceRow_RanksTheItemWhereTheStoreWill(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := placeRow(rows, tc.id, tc.at)
+			got, _ := placeRow(rows, tc.id, tc.at)
 			if !slices.Equal(idsIn(got), tc.want) {
 				t.Fatalf("order = %v, want %v", idsIn(got), tc.want)
 			}
@@ -103,9 +103,17 @@ func TestPlaceRow_RanksTheItemWhereTheStoreWill(t *testing.T) {
 
 func TestPlaceRow_SpreadsATieItLandsIn(t *testing.T) {
 	rows := ranked(1, "a0", 2, "a1", 3, "a1")
-	got := placeRow(rows, 1, domain.PlaceAfter(2))
+	got, respaced := placeRow(rows, 1, domain.PlaceAfter(2))
 	if !slices.Equal(idsIn(got), []int64{2, 1, 3}) || !slices.IsSortedFunc(got, domain.CompareItems) || got[0].Rank == got[2].Rank {
 		t.Fatalf("rows = %+v, want 2, 1, 3 with distinct ranks", got)
+	}
+	for _, it := range respaced {
+		if it.Rank != "a1" {
+			t.Fatalf("respaced %+v, want the rank it was held with", it)
+		}
+	}
+	if len(respaced) == 0 {
+		t.Fatal("the siblings the tie spread were not returned")
 	}
 }
 
