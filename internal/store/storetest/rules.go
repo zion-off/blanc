@@ -2,6 +2,7 @@ package storetest
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -246,4 +247,73 @@ func testBuiltinStatuses(t *testing.T, connect Connect) {
 	if again, err := second.Statuses().All(ctx); err != nil || !reflect.DeepEqual(again, customBuiltins) {
 		t.Errorf("statuses after a second start = %+v, %v; want them unchanged", again, err)
 	}
+}
+
+func testVersion(t *testing.T, h Harness) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	for _, version := range []int{wire.ProtocolVersion - 1, wire.ProtocolVersion + 1} {
+		reply := initializeWith(t, ctx, h, version)
+		if err := replyError(reply); !errors.Is(err, domain.ErrInvalid) {
+			t.Errorf("initialize with protocol version %d: got %v, want an invalid error", version, describeReply(reply))
+		}
+	}
+	reply := initializeWith(t, ctx, h, wire.ProtocolVersion)
+	var res wire.InitializeResult
+	if err := replyResult(reply, &res); err != nil {
+		t.Fatalf("initialize with protocol version %d: %v", wire.ProtocolVersion, err)
+	}
+	if res.ProtocolVersion != wire.ProtocolVersion {
+		t.Errorf("asked for protocol version %d, the backend accepted and answered with version %d", wire.ProtocolVersion, res.ProtocolVersion)
+	}
+}
+
+// initializeWith starts the backend once more and sends initialize with
+// the given version.
+func initializeWith(t *testing.T, ctx context.Context, h Harness, version int) wire.Message {
+	t.Helper()
+	probe := startProbe(t, h)
+	reply, err := probe.Initialize(ctx, version)
+	if err != nil {
+		t.Fatalf("initialize with protocol version %d: %v", version, err)
+	}
+	return reply
+}
+
+// startProbe starts the backend on its own for the length of the case,
+// skipping the case when the store is not reached through the protocol.
+func startProbe(t *testing.T, h Harness) Probe {
+	t.Helper()
+	if h.Probe == nil {
+		t.Skip("the store is not reached through the store protocol")
+	}
+	probe, err := h.Probe()
+	if err != nil {
+		t.Fatalf("start backend: %v", err)
+	}
+	t.Cleanup(func() { probe.Close() })
+	return probe
+}
+
+// replyError is the error of a reply, or nil for a result.
+func replyError(reply wire.Message) error {
+	if reply.Error == nil {
+		return nil
+	}
+	return reply.Error.ToError()
+}
+
+// replyResult decodes the result of a reply, or returns its error.
+func replyResult(reply wire.Message, into any) error {
+	if err := replyError(reply); err != nil {
+		return err
+	}
+	return json.Unmarshal(reply.Result, into)
+}
+
+func describeReply(reply wire.Message) string {
+	if reply.Error != nil {
+		return fmt.Sprintf("error %d %q (data %+v)", reply.Error.Code, reply.Error.Message, reply.Error.Data)
+	}
+	return fmt.Sprintf("result %s", reply.Result)
 }

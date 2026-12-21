@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"sync"
 	"time"
 
@@ -64,18 +65,8 @@ func (s *supervisor) backendName() string {
 func (s *supervisor) handshake(ctx context.Context, c *conn) (wire.InitializeResult, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.cfg.HandshakeTimeout)
 	defer cancel()
-	options := make(map[string]string, len(s.cfg.Options))
-	for k, v := range s.cfg.Options {
-		options[k] = v
-	}
-	params := wire.InitializeParams{
-		ProtocolVersion: wire.ProtocolVersion,
-		Client:          wire.ClientInfo{Name: clientName, Version: ClientVersion},
-		Options:         options,
-		BuiltinStatuses: wire.StatusesFromDomain(s.cfg.Builtins),
-	}
 	var res wire.InitializeResult
-	if err := c.call(ctx, wire.MethodInitialize, params, &res); err != nil {
+	if err := c.call(ctx, wire.MethodInitialize, initializeParams(s.cfg, wire.ProtocolVersion), &res); err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
 			return res, fmt.Errorf("backend handshake timed out after %s", s.cfg.HandshakeTimeout)
 		}
@@ -86,6 +77,19 @@ func (s *supervisor) handshake(ctx context.Context, c *conn) (wire.InitializeRes
 	}
 	s.log.Info("backend handshake complete", "backend_name", res.Name, "protocol_version", res.ProtocolVersion, "changes", res.Capabilities.Changes)
 	return res, nil
+}
+
+// initializeParams is what blanc sends in initialize: the protocol
+// version, who it is, the store options and its built-in statuses.
+func initializeParams(cfg Config, version int) wire.InitializeParams {
+	options := make(map[string]string, len(cfg.Options))
+	maps.Copy(options, cfg.Options)
+	return wire.InitializeParams{
+		ProtocolVersion: version,
+		Client:          wire.ClientInfo{Name: clientName, Version: ClientVersion},
+		Options:         options,
+		BuiltinStatuses: wire.StatusesFromDomain(cfg.Builtins),
+	}
 }
 
 func (s *supervisor) watch(c *conn) {

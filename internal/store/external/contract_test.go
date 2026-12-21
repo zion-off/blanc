@@ -41,6 +41,10 @@ func TestContract_RealBinary(t *testing.T) {
 			}
 			return st
 		}
-		return storetest.Harness{Connect: connect, WriteRanks: sqlitetest.Ranks(path)}
+		return storetest.Harness{
+			Connect:    connect,
+			WriteRanks: sqlitetest.Ranks(path),
+			Probe:      func() (storetest.Probe, error) { return external.StartProbe(backendBinary, cfg, discard()) },
+		}
 	})
 }

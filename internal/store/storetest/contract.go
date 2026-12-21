@@ -8,6 +8,7 @@ import (
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
+	"github.com/zion-off/blanc/internal/store/external/wire"
 )
 
 // Connect opens a connection to the store a case runs against.
@@ -22,6 +23,25 @@ type Harness struct {
 	// up tied ranks that no write produces. Cases that need it are skipped
 	// when it is nil.
 	WriteRanks func(ctx context.Context, ranks map[int64]string) error
+	// Probe starts the backend once more, to be spoken to one message at a
+	// time. Only stores reached through the store protocol have it; the
+	// cases that need it are skipped when it is nil.
+	Probe func() (Probe, error)
+}
+
+// Probe is a backend program spoken to one message at a time, as
+// external.Probe does.
+type Probe interface {
+	// Initialize sends initialize with the given protocol version and
+	// returns the reply.
+	Initialize(ctx context.Context, version int) (wire.Message, error)
+	// Call sends a request and returns the reply to it.
+	Call(ctx context.Context, method string, params any) (wire.Message, error)
+	// Send writes one line as it is.
+	Send(line string) error
+	// Receive returns the next message the backend sends.
+	Receive(ctx context.Context) (wire.Message, error)
+	Close() error
 }
 
 // Backend creates an empty store whose built-in statuses are builtins.
@@ -61,6 +81,7 @@ func cases() []contractCase {
 		{name: "placement", run: connected(testPlacement)},
 		{name: "ties", run: testTies},
 		{name: "feed-records", run: connected(testFeedRecords)},
+		{name: "version", run: testVersion},
 	}
 }
 

@@ -80,6 +80,7 @@ func (c childConfig) backend() storetest.Backend {
 			}
 			return st
 		}
-		return storetest.Harness{Connect: connect}
+		probe := func() (storetest.Probe, error) { return external.StartProbe(c.Command, cfg, log) }
+		return storetest.Harness{Connect: connect, Probe: probe}
 	}
 }
