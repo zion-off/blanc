@@ -2,7 +2,6 @@ package external
 
 import (
 	"context"
-	"time"
 
 	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/store/external/wire"
@@ -45,10 +44,16 @@ func (r *itemClient) Create(ctx context.Context, listID int64, at domain.Placeme
 	return res.ToDomain(), nil
 }
 
-func (r *itemClient) Update(ctx context.Context, item domain.Item, readAt time.Time) error {
-	params := wire.ItemUpdateParams{Item: wire.ItemFromDomain(item), ExpectedUpdatedAt: readAt}
-	_, err := write[wire.Empty](ctx, r.sup, wire.MethodItemsUpdate, params)
-	return err
+func (r *itemClient) Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error) {
+	params := wire.ItemsUpdateParams{Updates: wire.ItemUpdatesFromDomain(updates)}
+	res, err := write[wire.ItemsWrittenResult](ctx, r.sup, wire.MethodItemsUpdate, params)
+	if err == nil {
+		err = checkWritten(wire.MethodItemsUpdate, res, len(updates))
+	}
+	if err != nil {
+		return domain.ItemsWritten{}, err
+	}
+	return res.ToDomain(), nil
 }
 
 func (r *itemClient) Delete(ctx context.Context, ids []int64) error {

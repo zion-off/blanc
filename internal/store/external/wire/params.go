@@ -63,11 +63,6 @@ type SummariesResult struct {
 	Lists []ListSummary `json:"lists"`
 }
 
-type ItemUpdateParams struct {
-	Item              Item      `json:"item"`
-	ExpectedUpdatedAt time.Time `json:"expected_updated_at"`
-}
-
 type IDsParams struct {
 	IDs []int64 `json:"ids"`
 }

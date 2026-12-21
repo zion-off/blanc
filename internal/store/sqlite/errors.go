@@ -37,20 +37,6 @@ func notFoundIfNoRows(err error, entity, ref string) error {
 	return err
 }
 
-func requireUnchanged(ctx context.Context, db *sql.DB, res sql.Result, table, entity string, id int64) error {
-	n, err := res.RowsAffected()
-	if err != nil || n > 0 {
-		return err
-	}
-	ref := strconv.FormatInt(id, 10)
-	var exists int
-	err = db.QueryRowContext(ctx, "SELECT 1 FROM "+table+" WHERE id = ?", id).Scan(&exists)
-	if err != nil {
-		return notFoundIfNoRows(err, entity, ref)
-	}
-	return domain.Conflict(entity, ref)
-}
-
 // staleOrMissing explains why a write checked against the updated_at the
 // caller read matched no row: conflict when the record exists, not_found
 // when it does not.

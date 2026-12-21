@@ -70,11 +70,6 @@ func newItem(t *testing.T, st app.Store, listID int64, title, status string) dom
 	return placeItem(t, st, listID, domain.PlaceBottom(), title, status)
 }
 
-func itemReadAt(t *testing.T, st app.Store, id int64) time.Time {
-	t.Helper()
-	return getItem(t, st, id).UpdatedAt
-}
-
 func listReadAt(t *testing.T, st app.Store, id int64) time.Time {
 	t.Helper()
 	l, err := st.Lists().Get(context.Background(), id)
@@ -97,10 +92,11 @@ func getItem(t *testing.T, st app.Store, id int64) domain.Item {
 // the write.
 func updateItem(t *testing.T, st app.Store, it domain.Item, readAt time.Time) (domain.Item, error) {
 	t.Helper()
-	if err := st.Items().Update(context.Background(), it, readAt); err != nil {
+	written, err := st.Items().Update(context.Background(), []domain.ItemUpdate{{Item: it, ReadAt: readAt}})
+	if err != nil {
 		return domain.Item{}, err
 	}
-	return getItem(t, st, it.ID), nil
+	return checkWritten(t, "items.update", written, 1)[0], nil
 }
 
 // checkWritten stops the case when a batch write returned another number

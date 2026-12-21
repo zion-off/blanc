@@ -199,9 +199,12 @@ func TestVoidMethodsReplyNull(t *testing.T) {
 		t.Errorf("lists.update result = %+v, want the list as stored", renamed.List)
 	}
 	stored := made.Items[0]
-	retitled := stored
-	retitled.Title = "renamed"
-	void(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: retitled, ExpectedUpdatedAt: stored.UpdatedAt})
+	update := wire.ItemUpdate{ID: stored.ID, ExpectedUpdatedAt: stored.UpdatedAt, Title: "renamed", Status: stored.Status, Authorship: stored.Authorship, UpdatedAt: stored.UpdatedAt.Add(time.Second)}
+	var updated wire.ItemsWrittenResult
+	call(wire.MethodItemsUpdate, wire.ItemsUpdateParams{Updates: []wire.ItemUpdate{update}}, &updated)
+	if len(updated.Items) != 1 || updated.Items[0].Title != "renamed" || updated.Respaced == nil {
+		t.Errorf("items.update result = %+v, want the item as stored and an empty respaced", updated)
+	}
 	void(wire.MethodChangesWatch, wire.WatchParams{SubscriptionID: "s1", Scope: wire.Scope{AllLists: true}})
 	void(wire.MethodItemsDelete, wire.IDsParams{IDs: []int64{stored.ID}})
 	void(wire.MethodStatusesDelete, wire.KeyParams{Key: "someday"})

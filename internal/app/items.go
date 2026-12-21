@@ -21,22 +21,17 @@ type Items struct {
 	items    ItemRepository
 	lists    listLookup
 	statuses statusLookup
-	ranks    rankAllocator
-	locks    *listLocks
 	rec      Recorder
 	log      *slog.Logger
 }
 
 func NewItems(items ItemRepository, lists listLookup, statuses statusLookup, rec Recorder, log *slog.Logger) *Items {
-	log = componentLogger(log, "items", rec)
 	return &Items{
 		items:    items,
 		lists:    lists,
 		statuses: statuses,
-		ranks:    rankAllocator{items: items, clock: rec, log: log},
-		locks:    &listLocks{},
 		rec:      rec,
-		log:      log,
+		log:      componentLogger(log, "items", rec),
 	}
 }
 
@@ -100,6 +95,15 @@ func (s *Items) read(ctx context.Context, id int64) (domain.Item, error) {
 	return items[0], nil
 }
 
+// write stores one update and returns the item as stored.
+func (s *Items) write(ctx context.Context, update domain.ItemUpdate) (domain.Item, error) {
+	written, err := s.items.Update(ctx, []domain.ItemUpdate{update})
+	if err != nil {
+		return domain.Item{}, err
+	}
+	return written.Items[0], nil
+}
+
 func (s *Items) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
 	lists, err := s.items.ByLists(ctx, domain.ListsOf(listID), filter)
 	if err != nil {
@@ -150,7 +154,7 @@ func (s *Items) modify(ctx context.Context, op string, id int64, change func(*do
 		if err := rec.check(ctx, updateEvents(current, next)...); err != nil {
 			return err
 		}
-		if err := s.items.Update(ctx, next, current.UpdatedAt); err != nil {
+		if _, err := s.write(ctx, domain.ItemUpdate{Item: next, ReadAt: current.UpdatedAt}); err != nil {
 			return err
 		}
 		if current.CreatedBy != next.CreatedBy {
@@ -223,32 +227,13 @@ func (s *Items) relocate(ctx context.Context, op string, id, listID int64, at do
 		if target == current.ListID && at.AnchorID == id && (at.Kind == domain.PlacedBefore || at.Kind == domain.PlacedAfter) {
 			return nil
 		}
-		proposed := current
-		proposed.Place(target, "", s.rec.Author(), s.rec.Now())
-		if err := rec.check(ctx, moveEvent(current, proposed)); err != nil {
-			return err
-		}
-		unlock, err := s.locks.lock(ctx, target)
-		if err != nil {
-			return err
-		}
-		defer unlock()
-		key, reranked, err := s.ranks.allocate(ctx, target, at, id)
-		if err != nil {
-			return err
-		}
-		if reranked {
-			if current, err = s.reread(ctx, current); err != nil {
-				return err
-			}
-		}
 		next := current
-		next.Place(target, key, s.rec.Author(), s.rec.Now())
-		if err := s.items.Update(ctx, next, current.UpdatedAt); err != nil {
+		next.Place(target, "", s.rec.Author(), s.rec.Now())
+		if err := rec.check(ctx, moveEvent(current, next)); err != nil {
 			return err
 		}
-		after = next
-		return nil
+		after, err = s.write(ctx, domain.ItemUpdate{Item: next, ReadAt: current.UpdatedAt, Placement: &at})
+		return err
 	}, "item_id", id, "list_id", listID)
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, op, err, "item_id", id, "list_id", listID)
@@ -271,17 +256,6 @@ func moveEvent(before, after domain.Item) domain.Event {
 		e.PreviousListID = before.ListID
 	}
 	return e
-}
-
-func (s *Items) reread(ctx context.Context, item domain.Item) (domain.Item, error) {
-	current, err := s.read(ctx, item.ID)
-	if err != nil {
-		return domain.Item{}, err
-	}
-	if current.ListID != item.ListID {
-		return domain.Item{}, domain.Conflict("item", strconv.FormatInt(item.ID, 10))
-	}
-	return current, nil
 }
 
 func (s *Items) Delete(ctx context.Context, id int64) error {

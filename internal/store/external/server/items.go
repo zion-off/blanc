@@ -26,11 +26,18 @@ func itemHandlers(repo app.ItemRepository) table {
 			written, err := repo.Create(ctx, p.ListID, at, wire.ItemInputsToDomain(p.ListID, p.Items))
 			return wire.ItemsWrittenFromDomain(written), err
 		}),
-		wire.MethodItemsUpdate: handleVoid(func(ctx context.Context, p wire.ItemUpdateParams) error {
-			if p.ExpectedUpdatedAt.IsZero() {
-				return domain.Invalid("expected_updated_at is required")
+		wire.MethodItemsUpdate: handle(func(ctx context.Context, p wire.ItemsUpdateParams) (wire.ItemsWrittenResult, error) {
+			updates, err := wire.ItemUpdatesToDomain(p.Updates)
+			if err != nil {
+				return wire.ItemsWrittenResult{}, err
 			}
-			return repo.Update(ctx, p.Item.ToDomain(), p.ExpectedUpdatedAt.UTC())
+			for i, u := range updates {
+				if u.ReadAt.IsZero() {
+					return wire.ItemsWrittenResult{}, domain.InEntry(i, u.Item.ID, domain.Invalid("expected_updated_at is required"))
+				}
+			}
+			written, err := repo.Update(ctx, updates)
+			return wire.ItemsWrittenFromDomain(written), err
 		}),
 		wire.MethodItemsDelete: handleVoid(func(ctx context.Context, p wire.IDsParams) error {
 			return repo.Delete(ctx, p.IDs)

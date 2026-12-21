@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/store/external"
 	"github.com/zion-off/blanc/internal/store/external/wire"
 )
@@ -96,13 +95,9 @@ func TestVoidResultsAcceptNullAndEmptyObject(t *testing.T) {
 			}
 			t.Cleanup(func() { st.Close() })
 
-			readAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-			list := domain.List{ID: 1, Name: "Work"}
-			item := domain.Item{ID: 2, ListID: 1, Title: "task", Status: domain.StatusTodo, Rank: "a0"}
 			for name, call := range map[string]func() error{
-				wire.MethodListsDelete:    func() error { return st.Lists().Delete(ctx, list.ID) },
-				wire.MethodItemsUpdate:    func() error { return st.Items().Update(ctx, item, readAt) },
-				wire.MethodItemsDelete:    func() error { return st.Items().Delete(ctx, []int64{item.ID}) },
+				wire.MethodListsDelete:    func() error { return st.Lists().Delete(ctx, 1) },
+				wire.MethodItemsDelete:    func() error { return st.Items().Delete(ctx, []int64{2}) },
 				wire.MethodStatusesDelete: func() error { return st.Statuses().Delete(ctx, "someday") },
 			} {
 				if err := call(); err != nil {

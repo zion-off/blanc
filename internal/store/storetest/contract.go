@@ -365,6 +365,7 @@ func testListMoves(t *testing.T, connect Connect) {
 
 	from := newList(t, writer, "from")
 	to := newList(t, writer, "to")
+	resident := newItem(t, writer, to.ID, "resident", domain.StatusTodo)
 	item := newItem(t, writer, from.ID, "traveller", domain.StatusTodo)
 
 	sub, err := reader.Changes().Subscribe(ctx)
@@ -374,25 +375,26 @@ func testListMoves(t *testing.T, connect Connect) {
 	defer sub.Close()
 	sub.Watch(domain.ChangeScope{ListIDs: []int64{from.ID}})
 
-	item.ListID, item.Rank = to.ID, "b0"
-	if _, err := updateItem(t, writer, item, itemReadAt(t, writer, item.ID)); err != nil {
+	readAt := item.UpdatedAt
+	item.Place(to.ID, "", domain.UserAuthor, epoch.Add(time.Minute))
+	moved, err := updateItem(t, writer, item, readAt)
+	if err != nil {
 		t.Fatalf("move to another list: %v", err)
 	}
-	if got := getItem(t, writer, item.ID); got.ListID != to.ID || got.Rank != "b0" {
-		t.Fatalf("after move = %+v", got)
+	if moved.ListID != to.ID || moved.Rank <= resident.Rank {
+		t.Errorf("moved item = %+v, want it in list %d below %q", moved, to.ID, resident.Rank)
 	}
 	if left := listItems(t, writer, from.ID, domain.ItemFilter{}); len(left) != 0 {
 		t.Errorf("item still listed in the old list: %+v", left)
 	}
-	if arrived := listItems(t, writer, to.ID, domain.ItemFilter{}); len(arrived) != 1 {
-		t.Errorf("item missing from the new list: %+v", arrived)
-	}
+	assertOrder(t, writer, to.ID, resident.ID, item.ID)
 	if c := next(t, sub); c.Entity != domain.EntityItem || c.ListID != from.ID {
 		t.Errorf("a subscriber of the old list must hear about the move, got %+v", c)
 	}
 
-	item.ListID = 9999
-	if _, err := updateItem(t, writer, item, itemReadAt(t, writer, item.ID)); !errors.Is(err, domain.ErrInvalid) {
+	readAt = moved.UpdatedAt
+	moved.Place(unknownID, "", domain.UserAuthor, epoch.Add(2*time.Minute))
+	if _, err := updateItem(t, writer, moved, readAt); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("move to a missing list: got %v, want ErrInvalid", err)
 	}
 }

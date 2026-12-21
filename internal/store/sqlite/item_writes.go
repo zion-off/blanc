@@ -38,6 +38,28 @@ func (r *itemRepo) Create(ctx context.Context, listID int64, at domain.Placement
 	return out, err
 }
 
+func (r *itemRepo) Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error) {
+	ids := make([]int64, len(updates))
+	for i, u := range updates {
+		ids[i] = u.Item.ID
+	}
+	if err := checkBatch("items.update", ids); err != nil {
+		return domain.ItemsWritten{}, err
+	}
+	var out domain.ItemsWritten
+	err := r.w.write(ctx, func(tx *sql.Tx) error {
+		b := newItemBatch(tx)
+		for i, u := range updates {
+			if err := b.update(ctx, u); err != nil {
+				return domain.InEntry(i, u.Item.ID, err)
+			}
+		}
+		out = b.written(ids)
+		return nil
+	})
+	return out, err
+}
+
 func (r *itemRepo) Delete(ctx context.Context, ids []int64) error {
 	if err := checkBatch("items.delete", ids); err != nil {
 		return err

@@ -108,8 +108,9 @@ func testMoveTarget(t *testing.T, connect Connect) {
 	defer sub.Close()
 	sub.Watch(domain.ChangeScope{ListIDs: []int64{to.ID}})
 
-	item.ListID, item.Rank = to.ID, "b0"
-	if _, err := updateItem(t, writer, item, itemReadAt(t, writer, item.ID)); err != nil {
+	readAt := item.UpdatedAt
+	item.Place(to.ID, "", domain.UserAuthor, epoch.Add(time.Minute))
+	if _, err := updateItem(t, writer, item, readAt); err != nil {
 		t.Fatalf("move to another list: %v", err)
 	}
 	c := next(t, sub)

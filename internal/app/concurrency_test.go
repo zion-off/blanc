@@ -81,22 +81,27 @@ func (r hookedItems) ByLists(ctx context.Context, scope domain.ListScope, filter
 	return lists, err
 }
 
-func (r hookedItems) Update(ctx context.Context, item domain.Item, readAt time.Time) error {
+func (r hookedItems) Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error) {
 	r.h.mu.Lock()
 	write, written := r.h.itemWrite, r.h.itemWritten
 	r.h.mu.Unlock()
-	if write != nil {
-		if err := write(item); err != nil {
-			return err
+	for _, u := range updates {
+		if write != nil {
+			if err := write(u.Item); err != nil {
+				return domain.ItemsWritten{}, err
+			}
 		}
 	}
-	if err := r.ItemRepository.Update(ctx, item, readAt); err != nil {
-		return err
+	out, err := r.ItemRepository.Update(ctx, updates)
+	if err != nil {
+		return domain.ItemsWritten{}, err
 	}
-	if written != nil {
-		written(item)
+	for _, it := range out.Items {
+		if written != nil {
+			written(it)
+		}
 	}
-	return nil
+	return out, nil
 }
 
 type hookedLists struct {

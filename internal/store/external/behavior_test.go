@@ -173,7 +173,8 @@ func TestCloseKillsBackendThatStoppedReading(t *testing.T) {
 	for i := 1; i <= 64 && stuck == nil; i++ {
 		res := make(chan error, 1)
 		go func() {
-			res <- st.Items().Update(context.Background(), domain.Item{ID: int64(i), ListID: 1, Title: "t", Notes: notes, Status: "todo"}, readAt)
+			_, err := st.Items().Update(context.Background(), []domain.ItemUpdate{{Item: domain.Item{ID: int64(i), ListID: 1, Title: "t", Notes: notes, Status: "todo"}, ReadAt: readAt}})
+			res <- err
 		}()
 		select {
 		case <-res:

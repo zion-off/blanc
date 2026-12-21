@@ -20,6 +20,9 @@ type ListRepository interface {
 	Delete(ctx context.Context, id int64) error
 }
 
+// ItemRepository reads items by id and by list, and writes them in batches
+// that apply all or nothing. A failed entry of a batch is reported as a
+// *domain.BatchError. The store picks every rank.
 type ItemRepository interface {
 	// Get returns the items with the given ids that exist, in the order
 	// each id first appears.
@@ -30,7 +33,7 @@ type ItemRepository interface {
 	// Create adds items to a list, in order and next to each other, at a
 	// placement. The store ignores their ID, ListID and Rank.
 	Create(ctx context.Context, listID int64, at domain.Placement, items []domain.Item) (domain.ItemsWritten, error)
-	Update(ctx context.Context, item domain.Item, readAt time.Time) error
+	Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error)
 	Delete(ctx context.Context, ids []int64) error
 }
 

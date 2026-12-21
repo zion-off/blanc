@@ -144,13 +144,15 @@ func (s creatorDroppingStore) Items() app.ItemRepository {
 
 type creatorDroppingItems struct{ app.ItemRepository }
 
-func (r creatorDroppingItems) Update(ctx context.Context, item domain.Item, readAt time.Time) error {
-	stored, err := r.Get(ctx, []int64{item.ID})
-	if err != nil {
-		return err
+func (r creatorDroppingItems) Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error) {
+	for i, u := range updates {
+		stored, err := r.Get(ctx, []int64{u.Item.ID})
+		if err != nil {
+			return domain.ItemsWritten{}, err
+		}
+		updates[i].Item.CreatedBy = stored[0].CreatedBy
 	}
-	item.CreatedBy = stored[0].CreatedBy
-	return r.ItemRepository.Update(ctx, item, readAt)
+	return r.ItemRepository.Update(ctx, updates)
 }
 
 func TestAuthor_CreatorChangeFailsWhenTheStoreDoesNotSaveIt(t *testing.T) {

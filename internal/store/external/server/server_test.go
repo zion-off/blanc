@@ -385,21 +385,23 @@ func TestUpdatesCompareTheReadUpdatedAt(t *testing.T) {
 	item := made.Items[0]
 
 	next := stamp.Add(time.Second)
-	renamed, retitled := list.List, item
+	renamed := list.List
 	renamed.Name, renamed.UpdatedAt = "Office", next
-	retitled.Title, retitled.UpdatedAt = "retitled", next
+	retitle := func(expected time.Time) wire.ItemsUpdateParams {
+		return wire.ItemsUpdateParams{Updates: []wire.ItemUpdate{{ID: item.ID, ExpectedUpdatedAt: expected, Title: "retitled", Status: item.Status, Authorship: item.Authorship, UpdatedAt: next}}}
+	}
 	stale := stamp.Add(-time.Microsecond)
 	wantError(t, h.call(wire.MethodListsUpdate, wire.ListUpdateParams{List: renamed, ExpectedUpdatedAt: stale}), wire.CodeServer, wire.KindConflict)
-	wantError(t, h.call(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: retitled, ExpectedUpdatedAt: stale}), wire.CodeServer, wire.KindConflict)
+	wantError(t, h.call(wire.MethodItemsUpdate, retitle(stale)), wire.CodeServer, wire.KindConflict)
 	wantError(t, h.call(wire.MethodListsUpdate, wire.ListParams{List: renamed}), wire.CodeServer, wire.KindInvalid)
-	wantError(t, h.call(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: retitled}), wire.CodeServer, wire.KindInvalid)
+	wantError(t, h.call(wire.MethodItemsUpdate, retitle(time.Time{})), wire.CodeServer, wire.KindInvalid)
 	if res := h.call(wire.MethodListsUpdate, wire.ListUpdateParams{List: renamed, ExpectedUpdatedAt: stamp}); res.Error != nil {
 		t.Errorf("lists.update with the read updated_at: %v", res.Error)
 	}
-	if res := h.call(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: retitled, ExpectedUpdatedAt: stamp}); res.Error != nil {
+	if res := h.call(wire.MethodItemsUpdate, retitle(stamp)); res.Error != nil {
 		t.Errorf("items.update with the read updated_at: %v", res.Error)
 	}
-	wantError(t, h.call(wire.MethodItemsUpdate, wire.ItemUpdateParams{Item: retitled, ExpectedUpdatedAt: stamp}), wire.CodeServer, wire.KindConflict)
+	wantError(t, h.call(wire.MethodItemsUpdate, retitle(stamp)), wire.CodeServer, wire.KindConflict)
 
 	var got wire.ItemsResult
 	json.Unmarshal(h.call(wire.MethodItemsGet, wire.IDsParams{IDs: []int64{item.ID}}).Result, &got)
