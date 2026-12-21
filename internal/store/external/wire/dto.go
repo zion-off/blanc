@@ -6,14 +6,22 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
+// List is a list record. A write that leaves out auto_archive or
+// auto_delete turns it on. archived_at is null while the list is not
+// archived; the store keeps it and activity_at, and ignores them in a
+// write.
 type List struct {
-	ID       int64  `json:"id"`
-	Name     string `json:"name"`
-	Assignee string `json:"assignee"`
-	Archived bool   `json:"archived"`
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Assignee    string `json:"assignee"`
+	Archived    bool   `json:"archived"`
+	AutoArchive *bool  `json:"auto_archive"`
+	AutoDelete  *bool  `json:"auto_delete"`
 	domain.Authorship
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	ArchivedAt *time.Time `json:"archived_at"`
+	ActivityAt time.Time  `json:"activity_at,omitzero"`
 }
 
 type ListSummary struct {
@@ -109,16 +117,38 @@ type Scope struct {
 
 func ListFromDomain(l domain.List) List {
 	return List{
-		ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived, Authorship: l.Authorship,
-		CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt,
+		ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived,
+		AutoArchive: &l.AutoArchive, AutoDelete: &l.AutoDelete, Authorship: l.Authorship,
+		CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt, ArchivedAt: optionalTime(l.ArchivedAt), ActivityAt: l.ActivityAt,
 	}
 }
 
 func (l List) ToDomain() domain.List {
 	return domain.List{
-		ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived, Authorship: l.Authorship,
-		CreatedAt: l.CreatedAt.UTC(), UpdatedAt: l.UpdatedAt.UTC(),
+		ID: l.ID, Name: l.Name, Assignee: l.Assignee, Archived: l.Archived,
+		AutoArchive: onUnlessFalse(l.AutoArchive), AutoDelete: onUnlessFalse(l.AutoDelete), Authorship: l.Authorship,
+		CreatedAt: l.CreatedAt.UTC(), UpdatedAt: l.UpdatedAt.UTC(), ArchivedAt: timeOrZero(l.ArchivedAt), ActivityAt: l.ActivityAt.UTC(),
 	}
+}
+
+// onUnlessFalse reads a switch that is on when it is left out.
+func onUnlessFalse(v *bool) bool { return v == nil || *v }
+
+// optionalTime is a time that is sent as null, or left out, when it is
+// zero.
+func optionalTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
+}
+
+// timeOrZero reads an optional time, which is zero when it is absent.
+func timeOrZero(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return t.UTC()
 }
 
 func SummaryFromDomain(s domain.ListSummary) ListSummary {

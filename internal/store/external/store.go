@@ -13,13 +13,14 @@ const clientName = "blanc"
 var ClientVersion = "dev"
 
 type Store struct {
-	sup      *supervisor
-	cfg      Config
-	lists    *listClient
-	items    *itemClient
-	statuses *statusClient
-	feed     *feedClient
-	log      *slog.Logger
+	sup       *supervisor
+	cfg       Config
+	lists     *listClient
+	items     *itemClient
+	statuses  *statusClient
+	retention *retentionClient
+	feed      *feedClient
+	log       *slog.Logger
 }
 
 var _ app.Store = (*Store)(nil)
@@ -47,13 +48,14 @@ func connect(ctx context.Context, tr Transport, dial dialFunc, cfg Config, log *
 		return nil, err
 	}
 	return &Store{
-		sup:      sup,
-		cfg:      cfg,
-		lists:    &listClient{sup: sup},
-		items:    &itemClient{sup: sup},
-		statuses: &statusClient{sup: sup},
-		feed:     feed,
-		log:      log,
+		sup:       sup,
+		cfg:       cfg,
+		lists:     &listClient{sup: sup},
+		items:     &itemClient{sup: sup},
+		statuses:  &statusClient{sup: sup},
+		retention: &retentionClient{sup: sup},
+		feed:      feed,
+		log:       log,
 	}, nil
 }
 
@@ -65,7 +67,7 @@ func (s *Store) Items() app.ItemRepository { return s.items }
 
 func (s *Store) Statuses() app.StatusRepository { return s.statuses }
 
-func (s *Store) Retention() app.RetentionRepository { return retentionClient{} }
+func (s *Store) Retention() app.RetentionRepository { return s.retention }
 
 func (s *Store) Changes() app.ChangeFeed { return s.feed }
 

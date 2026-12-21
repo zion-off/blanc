@@ -267,6 +267,7 @@ func (s *session) install(ctx context.Context, st app.Store) {
 		listHandlers(st.Lists()),
 		itemHandlers(st.Items()),
 		statusHandlers(st.Statuses()),
+		retentionHandlers(st.Retention()),
 		s.subs.handlers(),
 	)
 }

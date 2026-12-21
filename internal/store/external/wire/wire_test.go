@@ -41,9 +41,9 @@ func author(t *testing.T, raw string) domain.Author {
 func TestDTORoundTrips(t *testing.T) {
 	mark, claude := author(t, "mark:7"), author(t, "claude:abc")
 	list := domain.List{
-		ID: 4, Name: "Work", Assignee: "sam", Archived: true,
+		ID: 4, Name: "Work", Assignee: "sam", Archived: true, AutoArchive: true, AutoDelete: false,
 		Authorship: domain.Authorship{Meta: domain.Meta{"mark.run": "7"}, CreatedBy: domain.UserAuthor, UpdatedBy: mark},
-		CreatedAt:  stamp, UpdatedAt: stamp.Add(time.Hour),
+		CreatedAt:  stamp, UpdatedAt: stamp.Add(time.Hour), ArchivedAt: stamp.Add(time.Hour), ActivityAt: stamp.Add(2 * time.Hour),
 	}
 	item := domain.Item{
 		ID: 9, ListID: 4, Title: "t", Notes: "n\nmulti", Status: "done", Assignee: "a", Rank: "a0V",
@@ -81,6 +81,64 @@ func TestDTORoundTrips(t *testing.T) {
 		if !reflect.DeepEqual(pair[0], pair[1]) {
 			t.Errorf("%s: got %+v, want %+v", name, pair[1], pair[0])
 		}
+	}
+}
+
+func TestRetentionDTORoundTrips(t *testing.T) {
+	seven := 7
+	sweep := domain.Sweep{Now: stamp, By: author(t, "mark:7"), ArchiveIdleBefore: stamp.Add(-time.Hour)}
+	swept := domain.SweepResult{Archived: []int64{1, 3}, Deleted: []int64{}}
+	settings := domain.RetentionSettings{ArchiveAfterDays: &seven}
+	patch := domain.RetentionPatch{DeleteAfterDays: &seven}
+	checks := map[string][2]any{
+		"sweep":    {sweep, roundTrip(t, wire.SweepFromDomain(sweep)).ToDomain()},
+		"swept":    {swept, roundTrip(t, wire.SweepResultFromDomain(swept)).ToDomain()},
+		"settings": {settings, roundTrip(t, wire.RetentionFromDomain(settings)).ToDomain()},
+		"patch":    {patch, roundTrip(t, wire.RetentionPatchFromDomain(patch)).ToDomain()},
+	}
+	for name, pair := range checks {
+		if !reflect.DeepEqual(pair[0], pair[1]) {
+			t.Errorf("%s: got %+v, want %+v", name, pair[1], pair[0])
+		}
+	}
+}
+
+func TestRetentionDTOsLeaveOutWhatIsNotSet(t *testing.T) {
+	sweep, _ := json.Marshal(wire.SweepFromDomain(domain.Sweep{Now: stamp, By: domain.UserAuthor}))
+	if want := `{"now":"2026-03-04T05:06:07.123456Z","by":"user"}`; string(sweep) != want {
+		t.Errorf("a sweep without cut-offs = %s, want %s", sweep, want)
+	}
+	swept, _ := json.Marshal(wire.SweepResultFromDomain(domain.SweepResult{}))
+	if want := `{"archived":[],"deleted":[]}`; string(swept) != want {
+		t.Errorf("an empty sweep result = %s, want %s", swept, want)
+	}
+	settings, _ := json.Marshal(wire.RetentionFromDomain(domain.RetentionSettings{}))
+	if want := `{"archive_after_days":null,"delete_after_days":null}`; string(settings) != want {
+		t.Errorf("settings never set = %s, want %s", settings, want)
+	}
+	patch, _ := json.Marshal(wire.RetentionPatchFromDomain(domain.RetentionPatch{}))
+	if string(patch) != `{}` {
+		t.Errorf("an empty retention patch = %s, want {}", patch)
+	}
+}
+
+func TestAListWithoutRetentionFields(t *testing.T) {
+	var l wire.List
+	if err := json.Unmarshal([]byte(`{"id":1,"name":"Work","archived":false,"meta":{},"created_by":"user","updated_by":"user"}`), &l); err != nil {
+		t.Fatal(err)
+	}
+	got := l.ToDomain()
+	if !got.AutoArchive || !got.AutoDelete || !got.ArchivedAt.IsZero() || !got.ActivityAt.IsZero() {
+		t.Errorf("a list without retention fields = %+v, want both switches on and no times", got)
+	}
+	raw, _ := json.Marshal(wire.ListFromDomain(domain.List{Name: "Work"}))
+	for _, want := range []string{`"auto_archive":false`, `"auto_delete":false`, `"archived_at":null`} {
+		if !bytes.Contains(raw, []byte(want)) {
+			t.Errorf("%s does not contain %s", raw, want)
+		}
+	}
+	if bytes.Contains(raw, []byte(`"activity_at"`)) {
+		t.Errorf("%s carries an activity_at that was never set", raw)
 	}
 }
 

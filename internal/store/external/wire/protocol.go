@@ -23,6 +23,7 @@ const (
 	MethodListsSummaries  = "lists.summaries"
 	MethodListsUpdate     = "lists.update"
 	MethodListsDelete     = "lists.delete"
+	MethodListsSweep      = "lists.sweep"
 
 	MethodItemsGet     = "items.get"
 	MethodItemsByLists = "items.by_lists"
@@ -34,6 +35,9 @@ const (
 	MethodStatusesGet    = "statuses.get"
 	MethodStatusesAll    = "statuses.all"
 	MethodStatusesDelete = "statuses.delete"
+
+	MethodRetentionGet = "retention.get"
+	MethodRetentionSet = "retention.set"
 
 	MethodChangesSubscribe   = "changes.subscribe"
 	MethodChangesEvent       = "changes.event"
