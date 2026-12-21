@@ -26,6 +26,7 @@ type cardView struct {
 	keys       *keymap
 	editor     *inlineEditor
 	activity   *activityClock
+	last       time.Time
 	drag       dragState
 	now        time.Time
 	emit       emitter

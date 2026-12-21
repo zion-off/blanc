@@ -340,6 +340,8 @@ func TestCards_AssignItemWithShiftA(t *testing.T) {
 	h.requireText("@alex")
 }
 
+// The view shows a hidden list of its own again when it changes, so these
+// cases hide a list the view does not name.
 func TestCards_ReshownCardShowsTheItemsChangedWhileHidden(t *testing.T) {
 	cases := []struct {
 		name string
@@ -352,8 +354,9 @@ func TestCards_ReshownCardShowsTheItemsChangedWhileHidden(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			be := threeLists()
-			h := newHarness(t, be, nil)
-			h.keys("2", "c")
+			h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work", "Reading"}}})
+			h.clickRegion(hitChip, forList(2))
+			h.keys("c")
 			if h.m.ws.isShown(2) {
 				t.Fatal("Home is still shown")
 			}

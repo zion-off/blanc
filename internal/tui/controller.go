@@ -37,6 +37,7 @@ type controller struct {
 
 	suggest   *suggester
 	activity  *activityClock
+	autoHide  *autoHider
 	inspector *inspectorMemory
 	actions   *actionRunner
 
@@ -119,6 +120,8 @@ func (c *controller) performCards(a action) (tea.Cmd, bool) {
 		return c.hide(a), true
 	case actUndoHide:
 		return c.undoHide(), true
+	case actToggleAutoHide:
+		return c.toggleAutoHide(a), true
 	case actChooseLists:
 		c.openChooser()
 		return nil, true

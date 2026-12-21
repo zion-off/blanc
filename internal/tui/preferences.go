@@ -2,9 +2,21 @@ package tui
 
 import "log/slog"
 
+// Preferences is what the view remembers between runs on this machine.
 type Preferences interface {
+	inspectorWidths
+	autoHideSwitches
+}
+
+type inspectorWidths interface {
 	InspectorWidth() (int, error)
 	SetInspectorWidth(width int) error
+}
+
+// autoHideSwitches holds the lists whose auto-hide switch is off.
+type autoHideSwitches interface {
+	AutoHideOff() ([]int64, error)
+	SetAutoHide(listID int64, on bool) error
 }
 
 type noPreferences struct{}
@@ -13,16 +25,17 @@ func (noPreferences) InspectorWidth() (int, error) { return 0, nil }
 
 func (noPreferences) SetInspectorWidth(int) error { return nil }
 
+func (noPreferences) AutoHideOff() ([]int64, error) { return nil, nil }
+
+func (noPreferences) SetAutoHide(int64, bool) error { return nil }
+
 type inspectorMemory struct {
-	prefs Preferences
+	prefs inspectorWidths
 	saved int
 	log   *slog.Logger
 }
 
-func newInspectorMemory(prefs Preferences, log *slog.Logger) *inspectorMemory {
-	if prefs == nil {
-		prefs = noPreferences{}
-	}
+func newInspectorMemory(prefs inspectorWidths, log *slog.Logger) *inspectorMemory {
 	return &inspectorMemory{prefs: prefs, log: log}
 }
 

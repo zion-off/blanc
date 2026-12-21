@@ -104,7 +104,7 @@ func (f *fakeBackend) takeChanges() []domain.Change {
 
 func (f *fakeBackend) seedList(name string, titles ...string) domain.List {
 	f.nextList++
-	l := domain.List{ID: f.nextList, Name: name, CreatedAt: testTime, UpdatedAt: testTime}
+	l := domain.List{ID: f.nextList, Name: name, CreatedAt: testTime, UpdatedAt: testTime, ActivityAt: testTime}
 	f.lists = append(f.lists, l)
 	for _, title := range titles {
 		f.appendItem(l.ID, title)

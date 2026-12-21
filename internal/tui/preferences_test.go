@@ -11,6 +11,7 @@ type fakePrefs struct {
 	loadErr  error
 	saveErr  error
 	attempts []int
+	off      []int64
 }
 
 func (f *fakePrefs) InspectorWidth() (int, error) { return f.width, f.loadErr }
@@ -21,6 +22,19 @@ func (f *fakePrefs) SetInspectorWidth(width int) error {
 		f.width = width
 	}
 	return f.saveErr
+}
+
+func (f *fakePrefs) AutoHideOff() ([]int64, error) { return slices.Clone(f.off), f.loadErr }
+
+func (f *fakePrefs) SetAutoHide(id int64, on bool) error {
+	if f.saveErr != nil {
+		return f.saveErr
+	}
+	f.off = slices.DeleteFunc(f.off, func(x int64) bool { return x == id })
+	if !on {
+		f.off = append(f.off, id)
+	}
+	return nil
 }
 
 func maximizedWith(t *testing.T, prefs Preferences) *harness {

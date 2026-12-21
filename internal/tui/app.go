@@ -63,6 +63,9 @@ func newModel(d appDeps) *model {
 		hits: &hitMap{}, drag: &dragState{}, toast: &toaster{}, view: d.view, ctx: d.ctx, log: d.log,
 		live: newLiveSync(d.services.Changes, d.log),
 	}
+	if d.prefs == nil {
+		d.prefs = noPreferences{}
+	}
 	activity := newActivityClock(d.activity)
 	inspector := newInspectorMemory(d.prefs, d.log)
 	m.ws.split.width = inspector.restore()
@@ -71,7 +74,7 @@ func newModel(d appDeps) *model {
 	ops := &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, held: workspaceItems{m.ws}, checkLimit: d.services.CheckLimit, log: d.log, inflight: &inflight{}}
 	m.ctl = &controller{
 		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
-		ops: ops, inspector: inspector, activity: activity, catalog: d.services.Statuses,
+		ops: ops, inspector: inspector, activity: activity, autoHide: newAutoHider(d.activity.AutoHideAfterDays, d.prefs, d.log), catalog: d.services.Statuses,
 		suggest: &suggester{menus: d.menus, assignees: d.services.Assignees, log: d.log},
 		actions: &actionRunner{runs: d.ctx, menus: d.menus, actions: d.services.Actions, log: d.log, inflight: ops.inflight},
 		size:    func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,

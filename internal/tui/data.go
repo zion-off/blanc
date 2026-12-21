@@ -57,11 +57,20 @@ func (c *controller) reloadAll() tea.Cmd {
 	return c.reload(everything())
 }
 
+// scope is what the view watches: every list until it knows its lists,
+// then the lists it shows and the lists of its view, hidden or not, so a
+// change can show a hidden one again.
 func (c *controller) scope() domain.ChangeScope {
 	if c.ws.follow || !c.booted {
 		return domain.ChangeScope{AllLists: true}
 	}
-	return domain.ChangeScope{ListIDs: slices.Clone(c.ws.shown)}
+	return domain.ChangeScope{ListIDs: slices.Concat(c.ws.shown, c.viewLists)}
+}
+
+// watches reports whether a list belongs to the view: a change to it shows
+// it again when it is hidden.
+func (c *controller) watches(id int64) bool {
+	return c.ws.follow || slices.Contains(c.viewLists, id)
 }
 
 func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
@@ -79,6 +88,7 @@ func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
 			c.ws.recount(list.ListID)
 		}
 	}
+	c.hideIdle()
 	c.ws.revealFocus = true
 	if len(view.warnings) > 0 {
 		return c.notify(view.warnings[0], true)
@@ -118,6 +128,7 @@ func (c *controller) applySummaries(seq int, summaries []domain.ListSummary) tea
 	if !ok {
 		return nil
 	}
+	c.hideIdle()
 	if len(diff.removed) > 0 {
 		c.log.Info("lists left the view", "list_ids", diff.removed)
 	}

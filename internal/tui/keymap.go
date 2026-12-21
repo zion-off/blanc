@@ -48,6 +48,7 @@ const (
 	actMaximize
 	actHideCard
 	actUndoHide
+	actToggleAutoHide
 	actChooseLists
 	actMoveCardLeft
 	actMoveCardRight

@@ -186,12 +186,22 @@ func (w *workspace) show(id int64) bool {
 	return true
 }
 
+// hide takes a card off the screen and remembers it for undoHide.
 func (w *workspace) hide(id int64) bool {
+	i := slices.Index(w.shown, id)
+	if !w.conceal(id) {
+		return false
+	}
+	w.undo = append(w.undo, hideRecord{id: id, index: i})
+	return true
+}
+
+// conceal takes a card off the screen.
+func (w *workspace) conceal(id int64) bool {
 	i := slices.Index(w.shown, id)
 	if i < 0 {
 		return false
 	}
-	w.undo = append(w.undo, hideRecord{id: id, index: i})
 	w.shown = slices.Delete(w.shown, i, i+1)
 	if w.maxed == id {
 		w.maxed = 0

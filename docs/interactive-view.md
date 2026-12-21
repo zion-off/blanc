@@ -20,6 +20,12 @@ Each list is a card in a grid, and the items of a list are the rows of its card.
 - The lists bar at the top has a chip for every list with its `done/total` count. Click a list chip to show or hide that list. `＋ New list` at the end creates a list in place. `Show all` and `Hide all` are on the right.
 - The `Archived (N)` chip next to `＋ New list` opens the archived lists. An archived list leaves the bar and the grid, keeps its items, and can be restored or deleted from the `Archived` dialog. When the list chips run short of room, the bar first shortens `＋ New list` to `＋` and the chip to `↧N`, then drops the shown count, then the chip itself; `V` still opens the dialog.
 
+### Auto-hide
+
+A card hides itself when its list has gone a day without changes. Its chip stays in the lists bar, dimmed, and one click shows the card again. Any change to a hidden list shows its card again, whether the card hid itself or you hid it, and whether the change came from you or from another process. In a view with an explicit set of lists, this applies to the lists the view names.
+
+Press `C` to turn auto-hide off or back on for the focused list. A list with auto-hide off stays shown however quiet it gets. blanc remembers the switch on your machine, so it lasts across restarts but is not shared with other machines. Change the number of days, or turn auto-hide off for every list, with [`auto_hide_after_days`](/configuration#activity).
+
 ### Maximize
 
 Press `z`, or click the green light in a card header, to make one card fill the window. An inspector on the right shows the status, assignee, last update, list, notes and metadata of the selected item. Drag the border between the item list and the inspector with the mouse to resize it; the border highlights under the pointer. blanc remembers the width when you let go and uses it the next time you open the view. A terminal too narrow for the saved width gets the widest inspector that fits. Press `Esc`, `z` or `‹ All lists` to go back.
@@ -121,6 +127,7 @@ Keys follow Vim. Many accept a count (`3j`) and some are sequences (`dd`). Run `
 | `/` | Search the focused list as you type; `Esc` clears the search |
 | `z` | Maximize or restore the focused card |
 | `c`, `u` | Hide the focused card, undo the last hide |
+| `C` | Turn [auto-hide](#auto-hide) off or on for the focused list |
 | `H`, `L` | Move the focused card left or right |
 | `v` | Choose which lists are shown |
 | `n` | New list |
@@ -169,7 +176,7 @@ The terminal title is set to `blanc — <view or lists>`, so windows and tmux pa
 
 ## Live updates
 
-The view follows changes from other processes without polling. A view that shows all lists listens to every list. A view with an explicit set of lists listens only to those lists, so the chips of hidden lists show no counts.
+The view follows changes from other processes without polling. A view that shows all lists listens to every list. A view with an explicit set of lists listens only to those lists and to any other list you show, so the chips of the other lists show no counts.
 
 ## Appearance
 

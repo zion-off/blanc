@@ -6,11 +6,19 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-// onChange applies a change of the store's feed and returns what still has
-// to be read. Changes arrive only once the first load is in. A change the
-// protocol does not allow cannot be patched in, so the view reads everything
-// again, as for a resync.
+// onChange applies a change of the store's feed, shows the hidden lists it
+// changed and returns what still has to be read. Changes arrive only once
+// the first load is in.
 func (c *controller) onChange(change domain.Change) reloadPlan {
+	p := c.applyChange(change)
+	p.merge(c.revealChanged(change))
+	return p
+}
+
+// applyChange patches a change in. A change the protocol does not allow
+// cannot be patched in, so the view reads everything again, as for a
+// resync.
+func (c *controller) applyChange(change domain.Change) reloadPlan {
 	c.catalog.Apply(change)
 	switch {
 	case change.Op == domain.OpResync:

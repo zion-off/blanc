@@ -820,6 +820,18 @@ prints every action with its keys, and the
 .B [keys]
 table of the config file rebinds them.
 .PP
+The card of a list that has gone a day without changes hides itself; its chip stays in the lists bar, dimmed, and a click shows it again.
+Any change to a hidden list shows its card again, whether it hid itself or was hidden by hand.
+.B C
+turns auto\-hide off or back on for the focused list.
+The switch is kept in
+.I tui.json
+on this machine, and
+.B auto_hide_after_days
+in
+.B [activity]
+sets the number of days.
+.PP
 A plugin can offer actions on the items and lists assigned to it.
 .B p
 lists the actions for the selected item, and
@@ -1233,6 +1245,10 @@ The default is 30m, and 0s highlights nothing.
 .B fade
 true or false.
 The default is true; false keeps a live list in the live color without the fade.
+.TP
+.B auto_hide_after_days
+How many days a list may go without changes before its card hides itself.
+The default is 1, and 0 hides nothing.
 .RE
 .TP
 .BI [view. NAME ]

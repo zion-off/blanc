@@ -158,12 +158,19 @@ func TestView_ExplicitShowsOnlyItsListsAndScopesTheFeed(t *testing.T) {
 	}
 }
 
-func TestView_ScopeFollowsHideAndShow(t *testing.T) {
+func TestView_ScopeKeepsTheListsOfTheViewAndFollowsOthersShownAndHidden(t *testing.T) {
 	h := newHarnessWith(t, threeLists(), harnessOpts{view: ViewSpec{Lists: []string{"Work", "Home"}}})
 	h.keys("c")
-	scope := h.sub.lastScope()
-	if len(scope.ListIDs) != 1 || scope.ListIDs[0] != 2 {
-		t.Fatalf("scope after hiding Work = %+v", scope)
+	if got := h.sub.lastScope().ListIDs; !slices.Equal(got, []int64{1, 2}) {
+		t.Fatalf("scope after hiding Work = %v, want the lists of the view [1 2]", got)
+	}
+	h.clickRegion(hitChip, forList(3))
+	if got := h.sub.lastScope().ListIDs; !slices.Equal(got, []int64{1, 2, 3}) {
+		t.Fatalf("scope after showing Reading = %v, want [1 2 3]", got)
+	}
+	h.keys("c")
+	if got := h.sub.lastScope().ListIDs; !slices.Equal(got, []int64{1, 2}) {
+		t.Fatalf("scope after hiding Reading = %v, want [1 2]", got)
 	}
 }
 

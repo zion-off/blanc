@@ -20,6 +20,9 @@ type ActivitySettings struct {
 	Show       bool
 	LiveWithin time.Duration
 	Fade       bool
+	// AutoHideAfterDays hides the card of a list that has not changed for
+	// that many days; 0 hides none.
+	AutoHideAfterDays int
 }
 
 type activityTickMsg struct{}
@@ -35,12 +38,18 @@ func newActivityClock(settings ActivitySettings) *activityClock {
 
 func (a *activityClock) enabled() bool { return a != nil && a.settings.Show }
 
+// needed reports whether anything waits for the clock: the activity shown
+// on the cards, or the auto-hide.
+func (a *activityClock) needed() bool {
+	return a.enabled() || a.settings.AutoHideAfterDays > 0
+}
+
 func (a *activityClock) isLive(last, now time.Time) bool {
 	return a.enabled() && a.settings.LiveWithin > 0 && !last.IsZero() && now.Sub(last) <= a.settings.LiveWithin
 }
 
 func (a *activityClock) start() tea.Cmd {
-	if !a.enabled() {
+	if !a.needed() {
 		return nil
 	}
 	return a.schedule(activityRestEvery)
@@ -75,10 +84,11 @@ func (c *card) lastActivity() time.Time {
 }
 
 func (c *controller) onActivityTick() tea.Cmd {
+	c.hideIdle()
 	live := false
 	now := c.now()
 	for _, id := range c.ws.shown {
-		if cd, ok := c.ws.cards[id]; ok && cd.loaded && c.activity.isLive(cd.lastActivity(), now) {
+		if cd, ok := c.ws.cards[id]; ok && cd.loaded && c.activity.isLive(c.ws.lastActivity(id), now) {
 			live = true
 			break
 		}
@@ -119,7 +129,7 @@ func (v *cardView) footerRight(l *ln, cw int, hidden string) {
 	if hidden != "" {
 		gap = activityGap
 	}
-	last := v.c.lastActivity()
+	last := v.last
 	label := v.activityLabel(last, room-textWidth(hidden)-textWidth(gap)-1)
 	used := textWidth(hidden)
 	if label != "" {

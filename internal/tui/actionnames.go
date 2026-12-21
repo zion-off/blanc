@@ -30,6 +30,7 @@ const (
 	nameMaximize      = "maximize"
 	nameHideCard      = "hide-card"
 	nameUndoHide      = "undo-hide"
+	nameAutoHide      = "auto-hide"
 	nameChooseLists   = "choose-lists"
 	nameMoveCardLeft  = "move-card-left"
 	nameMoveCardRight = "move-card-right"

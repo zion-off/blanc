@@ -18,10 +18,12 @@ type replica struct {
 	gone     tombstones
 	// newest is the updated_at of the newest record seen of each item.
 	newest map[int64]time.Time
+	// heard is when the latest change of each list arrived.
+	heard map[int64]time.Time
 }
 
 func newReplica() replica {
-	return replica{statuses: newStatusBook(nil), gone: newTombstones(), newest: map[int64]time.Time{}}
+	return replica{statuses: newStatusBook(nil), gone: newTombstones(), newest: map[int64]time.Time{}, heard: map[int64]time.Time{}}
 }
 
 // tombstones remember what was deleted, so a change that was on its way
@@ -46,6 +48,25 @@ func (w *workspace) anyList(id int64) (domain.ListSummary, bool) {
 		}
 	}
 	return domain.ListSummary{}, false
+}
+
+// hear notes that a change of each of the lists arrived at a time.
+func (w *workspace) hear(lists []int64, at time.Time) {
+	for _, id := range lists {
+		w.heard[id] = at
+	}
+}
+
+// lastActivity returns when a list last changed, as far as the view knows:
+// the latest of the list's own activity time, the arrival of its latest
+// change, and the newest record on its card.
+func (w *workspace) lastActivity(id int64) time.Time {
+	l, _ := w.anyList(id)
+	last := latest(l.ActivityAt, w.heard[id])
+	if cd, ok := w.cards[id]; ok {
+		last = latest(last, cd.lastActivity())
+	}
+	return last
 }
 
 // summaries returns every list, archived or not, ordered by id.

@@ -33,6 +33,7 @@ var actionSpecs = []actionSpec{
 	{actMaximize, nameMaximize, groupCards, "Maximize or restore the focused card", []string{"z"}},
 	{actHideCard, nameHideCard, groupCards, "Hide the focused card", []string{"c"}},
 	{actUndoHide, nameUndoHide, groupCards, "Undo the last hide", []string{"u"}},
+	{actToggleAutoHide, nameAutoHide, groupCards, "Turn auto-hide on or off for the focused list", []string{"C"}},
 	{actChooseLists, nameChooseLists, groupCards, "Choose which lists are shown", []string{"v"}},
 	{actMoveCardLeft, nameMoveCardLeft, groupCards, "Move the focused card left", []string{"H"}},
 	{actMoveCardRight, nameMoveCardRight, groupCards, "Move the focused card right", []string{"L"}},
