@@ -16,8 +16,9 @@ type ListCatalog interface {
 
 // Sweeper applies the retention policy to the store: it asks the store to
 // archive the lists idle for longer than the policy allows and to delete
-// the lists archived for longer, at most once per SweepInterval from this
-// machine.
+// the lists archived for longer, unless a process on this machine swept
+// the store within SweepInterval. Processes that check at the same moment
+// may each sweep, which is harmless: a list is archived or deleted once.
 type Sweeper struct {
 	settings RetentionSettingsRepository
 	store    ListSweeper

@@ -429,8 +429,10 @@ Built\-in statuses cannot be removed.
 blanc archives a list that has had no activity for a number of days, 7 by default, and deletes an archived list once it has stayed archived for a number of days more, 30 by default.
 Activity is any change to the list or to its items, including deleting an item.
 The clock in the archive starts when the list is archived, by hand or by blanc, and unarchiving a list stops it.
+Working in an archived list does not stop it.
 The settings are kept in the store, so every machine and agent using it follows the same ones.
-Any blanc process that opens the store applies them at most once an hour per machine, beside its own work;
+Any blanc process that opens the store applies them beside its own work, unless they were applied on this machine in the last hour;
+processes that start together may each apply them, which does no harm;
 .B watch
 and the interactive view also apply them every hour while they stay open.
 .BR "retention set" ,

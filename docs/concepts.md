@@ -18,14 +18,15 @@ A list is an independent to-do list. It has a name and an optional assignee.
 
 ## Retention
 
-Lists you stop using clean themselves up. blanc archives a list after 7 days without activity, and deletes it after 30 more days in the archive. Activity is any change to the list or to one of its items, including deleting an item, so a list you still work in stays put.
+Lists you stop using clean themselves up. blanc archives a list after 7 days without activity, and deletes it after 30 more days in the archive. Activity is any change to the list or to one of its items, including deleting an item, so a list you still work in stays out of the archive.
 
 - The archive clock starts when a list is archived, by you or by blanc. Unarchiving a list stops it and counts as activity, so the list gets another 7 days.
 - Only archived lists are deleted. A list you never archive and keep using is never deleted.
+- An archived list is still deleted when its time in the archive is up, even if you keep working in it. Unarchive it, or turn its `--auto-delete` switch off, to keep it.
 - To keep one list, turn its switches off: `blanc list edit Work --auto-archive off` keeps it out of the archive, and `--auto-delete off` keeps it in the archive for good. New lists have both on.
 - `blanc retention` shows the settings and `blanc retention set --archive-after 14 --delete-after 90` changes them. `0` turns a rule off.
 - The settings live in the store, so every machine and agent using it follows the same ones.
-- blanc applies them whenever it opens the store, at most once an hour on each machine, beside the work you asked for. The interactive view and `blanc watch` apply them every hour while they stay open. Each list archived or deleted this way shows up as an ordinary change, so open views, hooks and plugins see it. Plugin checks aren't asked about these changes; a list's switches are how you protect it.
+- blanc applies them when it opens the store, beside the work you asked for, if it hasn't on this machine in the last hour. Commands that start at the same moment may each apply them; that does no harm, since a list that is due is archived or deleted only once. The interactive view and `blanc watch` apply them every hour while they stay open. Each list archived or deleted this way shows up as an ordinary change, so open views, hooks and plugins see it. Plugin checks aren't asked about these changes; a list's switches are how you protect it.
 - `blanc retention set`, `blanc list edit` and `blanc list unarchive` don't apply the settings, so the change you make with them is in place before blanc next applies them.
 - To recover lists from an old copy of a store, turn both rules off in the copy before anything else: `blanc --store-opt path=old.db retention set --archive-after 0 --delete-after 0`. Any other command may apply the settings as it opens the store.
 
