@@ -117,6 +117,7 @@ Keys follow Vim. Many accept a count (`3j`) and some are sequences (`dd`). Run `
 | `a` | Add an item at the end |
 | `o`, `O` | Add an item below or above the selected one |
 | `e`, `i`, `Enter` | Edit the title |
+| `I` | Show the details of the item in a box below its row: the full title, status, assignee, last update, list, authors and notes, but not the metadata. Any key or click closes it |
 | `N` | Edit the notes |
 | `M` | Edit the metadata of the item (maximized view) |
 | `A` | Set the assignee of the item |

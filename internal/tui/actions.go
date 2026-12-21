@@ -236,7 +236,7 @@ func actionsTitle(name string) string { return "Actions for “" + truncate(name
 
 func (c *controller) inputOpen() bool {
 	cd := c.ws.focused()
-	return c.ov.modals.open() || c.ov.popover != nil || c.ov.editor.active() || c.ov.field.active || cd != nil && cd.filtering
+	return c.ov.modals.open() || c.ov.popped() || c.ov.editor.active() || c.ov.field.active || cd != nil && cd.filtering
 }
 
 func (c *controller) startAction(subject app.Subject, act app.Action) tea.Cmd {

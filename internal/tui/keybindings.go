@@ -56,6 +56,7 @@ var actionSpecs = []actionSpec{
 	{actAddBelow, nameAddBelow, groupItems, "Add an item below", []string{"o"}},
 	{actAddAbove, nameAddAbove, groupItems, "Add an item above", []string{"O"}},
 	{actEditTitle, nameEditTitle, groupItems, "Edit the title", []string{"e", "i", "enter"}},
+	{actPeek, namePeek, groupItems, "Show the details of the item", []string{"I"}},
 	{actEditNotes, nameEditNotes, groupItems, "Edit the notes", []string{"N"}},
 	{actEditMeta, nameEditMeta, groupItems, "Edit the metadata of the item (maximized view)", []string{"M"}},
 	{actAssign, nameAssign, groupItems, "Set the assignee of the item", []string{"A"}},

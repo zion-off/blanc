@@ -203,6 +203,9 @@ func (m *model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.ov.modals.update(msg)
 	case m.ov.popover != nil:
 		return m.popoverKey(msg)
+	case m.ov.peek != nil:
+		m.ctl.dismissPeek("key " + msg.String())
+		return nil
 	case m.ov.editor.active():
 		return m.ov.editor.key(msg)
 	case m.ov.field.active:
