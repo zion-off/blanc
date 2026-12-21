@@ -11,8 +11,6 @@ import (
 	"time"
 )
 
-const registryDirName = "sessions"
-
 type Registry struct {
 	dir   string
 	probe Prober
@@ -21,21 +19,6 @@ type Registry struct {
 
 func NewRegistry(dir string, probe Prober, log *slog.Logger) *Registry {
 	return &Registry{dir: dir, probe: probe, log: log}
-}
-
-func RegistryDir(configDir string, getenv func(string) string, home func() (string, error)) (string, error) {
-	base := configDir
-	if base == "" {
-		base = getenv("CLAUDE_CONFIG_DIR")
-	}
-	if base == "" {
-		userHome, err := home()
-		if err != nil {
-			return "", fmt.Errorf("locate the home directory: %w", err)
-		}
-		base = filepath.Join(userHome, ".claude")
-	}
-	return filepath.Join(base, registryDirName), nil
 }
 
 type entry struct {

@@ -14,7 +14,7 @@ import (
 const openID = "open"
 
 type Directories interface {
-	ForRecord(ctx context.Context, kind protocol.Kind, record protocol.Record) (string, error)
+	ForSession(ctx context.Context, id string, subject protocol.Subject) (string, error)
 }
 
 type OpenSession struct {
@@ -59,11 +59,8 @@ func (a OpenSession) focus(ctx context.Context, found session.Session) (string, 
 
 func (a OpenSession) resume(ctx context.Context, id, cwd string, subject protocol.Subject) (string, error) {
 	if cwd == "" {
-		kind, record, err := subject.Record()
-		if err != nil {
-			return "", fmt.Errorf("resume session %s: %w", id, err)
-		}
-		if cwd, err = a.dirs.ForRecord(ctx, kind, record); err != nil {
+		var err error
+		if cwd, err = a.dirs.ForSession(ctx, id, subject); err != nil {
 			return "", fmt.Errorf("resume session %s: %w", id, err)
 		}
 	}

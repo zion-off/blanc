@@ -99,7 +99,7 @@ type fakeDirs struct {
 	err error
 }
 
-func (f fakeDirs) ForRecord(context.Context, protocol.Kind, protocol.Record) (string, error) {
+func (f fakeDirs) ForSession(context.Context, string, protocol.Subject) (string, error) {
 	return f.dir, f.err
 }
 
@@ -157,7 +157,7 @@ func TestOpenSession_AnExitedSessionIsResumedWhereItRan(t *testing.T) {
 	}
 }
 
-func TestOpenSession_AForgottenSessionIsResumedInTheRecordsDirectory(t *testing.T) {
+func TestOpenSession_AForgottenSessionIsResumedInTheDirectoryTheResolverChooses(t *testing.T) {
 	term := &fakeTerminal{}
 	finder := fakeFinder{err: session.ErrNotFound}
 	if _, err := open(finder, term, fakeDirs{dir: "/w/list"}).Execute(context.Background(), protocol.RunRequest{Subject: subject("abc")}); err != nil {
