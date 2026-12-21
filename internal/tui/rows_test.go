@@ -134,3 +134,28 @@ func TestTally_CountsByTheCategoryOfEachStatus(t *testing.T) {
 		t.Fatalf("counts = %+v", got)
 	}
 }
+
+func TestLoadGuard(t *testing.T) {
+	var g loadGuard[[]int]
+	appendOne := func(xs []int) []int { return append(slices.Clone(xs), 1) }
+	g.note(appendOne)
+	first := g.ask()
+	g.note(appendOne)
+	second := g.ask()
+	g.note(appendOne)
+	if _, ok := g.receive(first, []int{9}); ok {
+		t.Fatal("the answer to an older read was taken")
+	}
+	got, ok := g.receive(second, []int{0})
+	if !ok || !slices.Equal(got, []int{0, 1}) {
+		t.Fatalf("got %v %v; want the answer with the one edit made after it was asked for", got, ok)
+	}
+	if g.pending() {
+		t.Fatal("the guard still waits after its answer")
+	}
+	third := g.ask()
+	g.fail(third)
+	if _, ok := g.receive(third, nil); ok || g.pending() {
+		t.Fatal("a failed read still counts")
+	}
+}
