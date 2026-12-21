@@ -56,25 +56,11 @@ func (s *Items) Add(ctx context.Context, listID int64, draft domain.ItemDraft, a
 	if err := rec.check(ctx, itemEvent(domain.EventItemCreated, item)); err != nil {
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
 	}
-	err = retryOnConflict(ctx, s.log, "add item", func() error {
-		unlock, err := s.locks.lock(ctx, listID)
-		if err != nil {
-			return err
-		}
-		defer unlock()
-		if _, _, err = s.ranks.allocate(ctx, listID, at, 0); err != nil {
-			return err
-		}
-		written, err := s.items.Create(ctx, listID, at, []domain.Item{item})
-		if err != nil {
-			return err
-		}
-		item = written.Items[0]
-		return nil
-	}, "list_id", listID)
+	written, err := s.items.Create(ctx, listID, at, []domain.Item{item})
 	if err != nil {
 		return domain.Item{}, failed(ctx, s.log, "add item", err, "list_id", listID)
 	}
+	item = written.Items[0]
 	s.log.With(metaAttrs(domain.MetaPatch{Set: draft.Meta})...).InfoContext(ctx, "item added", "item_id", item.ID, "list_id", listID, "status", item.Status, "rank", item.Rank)
 	rec.publish(ctx, itemEvent(domain.EventItemCreated, item))
 	return item, nil
