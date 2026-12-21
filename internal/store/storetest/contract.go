@@ -52,6 +52,7 @@ func cases() []contractCase {
 		{name: "create-batch", run: connected(testCreateBatch)},
 		{name: "update-batch", run: connected(testUpdateBatch)},
 		{name: "delete-batch", run: connected(testDeleteBatch)},
+		{name: "placement", run: connected(testPlacement)},
 	}
 }
 
