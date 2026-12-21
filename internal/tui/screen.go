@@ -59,6 +59,11 @@ func (s *screen) compose() string {
 		rows := p.lines()
 		layers = append(layers, lipgloss.NewLayer(strings.Join(rows[:min(len(rows), p.box.h)], "\n")).X(p.box.x).Y(p.box.y).Z(2))
 	}
+	if pk := s.ov.peek; pk != nil {
+		if layer, ok := s.peekLayer(pk); ok {
+			layers = append(layers, layer)
+		}
+	}
 	if top := s.ov.modals.top(); top != nil {
 		view := clipBlock(top.view(), s.w, s.h)
 		r := placeModal(s.ws, top, s.w, s.h, lipgloss.Width(view), lipgloss.Height(view))
@@ -87,6 +92,18 @@ func centeredIn(host rect, termW, termH, bw, bh int) rect {
 	x := clamp(host.x+(host.w-bw)/2, 0, termW-bw)
 	y := clamp(host.y+(host.h-bh)/2, 0, termH-bh)
 	return rect{x, y, bw, bh}
+}
+
+func (s *screen) peekLayer(pk *itemPeek) (*lipgloss.Layer, bool) {
+	it, found := s.ws.findItem(pk.listID, pk.itemID)
+	if !found || !pk.follow(s.hits) {
+		s.log.Debug("item peek closed; its item left the screen", "list_id", pk.listID, "item_id", pk.itemID, "item_found", found)
+		s.ov.peek = nil
+		return nil, false
+	}
+	list, _ := s.ws.list(pk.listID)
+	pk.place(s.w, s.h, peekFacts{item: it, status: s.ws.statuses.get(it.Status), list: list.Name, now: s.now()})
+	return lipgloss.NewLayer(strings.Join(pk.lines(), "\n")).X(pk.box.x).Y(pk.box.y).Z(2), true
 }
 
 func (s *screen) toastLayer(text string, isErr bool) *lipgloss.Layer {

@@ -121,7 +121,7 @@ func (a *autoHider) toggle(id int64, last time.Time) (on bool) {
 // open. Those cards are not counted as found idle, so they hide on a later
 // check.
 func (c *controller) hideIdle() {
-	if !c.autoHide.enabled() || c.ov.modals.open() || c.ov.popover != nil {
+	if !c.autoHide.enabled() || c.ov.modals.open() || c.ov.popped() {
 		return
 	}
 	lists := make([]listActivity, 0, len(c.ws.lists))

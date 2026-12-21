@@ -61,6 +61,7 @@ const (
 	actJumpCard
 	actItemActions
 	actListActions
+	actPeek
 )
 
 type action struct {

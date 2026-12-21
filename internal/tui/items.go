@@ -67,6 +67,8 @@ func (c *controller) performItems(a action) tea.Cmd {
 		return c.startFilter(a)
 	case actItemActions:
 		return c.openItemActions(a)
+	case actPeek:
+		return c.openPeek(a)
 	}
 	return nil
 }
@@ -230,6 +232,26 @@ func (c *controller) openStatusPopover(a action) tea.Cmd {
 		c.ov.popover = newStatusPopover(c.th, cd.list.ID, it, c.ws.statuses.list, hitRowStatus, anchor)
 		return nil
 	})
+}
+
+func (c *controller) openPeek(a action) tea.Cmd {
+	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
+		anchor, ok := c.hits.find(hitRow, cd.list.ID, it.ID)
+		if !ok {
+			c.log.Debug("item peek not opened; the item is off screen", "list_id", cd.list.ID, "item_id", it.ID)
+			return c.notify("The item is not visible.", true)
+		}
+		c.ws.setFocus(cd.list.ID)
+		cd.selectID(it.ID)
+		c.ov.peek = newItemPeek(c.th, cd.list.ID, it.ID, anchor)
+		c.log.Debug("item peek opened", "list_id", cd.list.ID, "item_id", it.ID)
+		return nil
+	})
+}
+
+func (c *controller) dismissPeek(why string) {
+	c.ov.peek = nil
+	c.log.Debug("item peek closed", "by", why)
 }
 
 func (c *controller) pickStatus(p *statusPopover, idx int) tea.Cmd {

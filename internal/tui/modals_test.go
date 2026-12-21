@@ -339,7 +339,7 @@ func TestModal_TallerThanTheCardIsCenteredOnTheTerminal(t *testing.T) {
 }
 
 func TestHelpModal_IsCenteredOnTheTerminalEvenWhenItFitsTheFocusedCard(t *testing.T) {
-	h := newHarnessWith(t, threeLists(), harnessOpts{width: 300, height: 60})
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 300, height: 70})
 	h.keys("l", "l")
 	cell, ok := h.m.ws.cellFor(h.m.ws.focus)
 	if !ok {
@@ -353,7 +353,7 @@ func TestHelpModal_IsCenteredOnTheTerminalEvenWhenItFitsTheFocusedCard(t *testin
 	if got, want := box.x, (300-box.w)/2; got != want {
 		t.Errorf("help x = %d, want terminal-centered %d", got, want)
 	}
-	if got, want := box.y, (60-box.h)/2; got != want {
+	if got, want := box.y, (70-box.h)/2; got != want {
 		t.Errorf("help y = %d, want terminal-centered %d", got, want)
 	}
 }

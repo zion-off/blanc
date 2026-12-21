@@ -42,4 +42,5 @@ const (
 	nameClearFilter   = "clear-filter"
 	nameItemActions   = "actions"
 	nameListActions   = "list-actions"
+	namePeek          = "peek"
 )

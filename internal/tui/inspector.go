@@ -3,6 +3,7 @@ package tui
 import (
 	"image/color"
 	"strings"
+	"time"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -49,6 +50,20 @@ func authorshipRows(it domain.Item) []inspectorRow {
 }
 
 const inspectorPadX = 2
+
+const noNotesLabel = "No notes."
+
+func assigneeText(it domain.Item) string {
+	if it.Assignee == "" {
+		return unassignedLabel
+	}
+	return "@" + it.Assignee
+}
+
+func detailRows(it domain.Item, list string, now time.Time) []inspectorRow {
+	rows := []inspectorRow{{"updated", updatedLabel(now, it.UpdatedAt)}, {"list", list}}
+	return append(rows, authorshipRows(it)...)
+}
 
 type paneHit struct {
 	row, x, w int
@@ -248,10 +263,7 @@ func (p *inspectorPane) assignee(it domain.Item) {
 		p.editor(it, labelCell("assignee"))
 		return
 	}
-	who := unassignedLabel
-	if it.Assignee != "" {
-		who = "@" + it.Assignee
-	}
+	who := assigneeText(it)
 	fg, a := p.t.hoverText(p.t.text, p.hovered(hitInspectorAssignee))
 	row := p.kv("assignee", func(l *ln) { l.put(p.t, fg, p.t.card, a, fit(who, p.valueW())) })
 	p.hit(row, inspectorLabelW, p.valueW(), p.target(hitInspectorAssignee, it))
@@ -265,9 +277,7 @@ func (p *inspectorPane) fields(it domain.Item) {
 	row := p.kv("status", func(l *ln) { l.put(t, sfg, t.card, sa, fit(st.Name, p.valueW())) })
 	p.hit(row, inspectorLabelW, p.valueW(), p.target(hitInspectorStatus, it))
 	p.assignee(it)
-	p.kv("updated", func(l *ln) { l.put(t, t.text, t.card, 0, updatedLabel(v.now, it.UpdatedAt)) })
-	p.plain("list", v.c.list.Name)
-	for _, r := range authorshipRows(it) {
+	for _, r := range detailRows(it, v.c.list.Name, v.now) {
 		p.plain(r.label, r.value)
 	}
 }
@@ -281,7 +291,7 @@ func (p *inspectorPane) notes(it domain.Item) {
 	lines := wrapText(it.Notes, p.contentW())
 	if strings.TrimSpace(it.Notes) == "" {
 		fg, a = p.t.hoverText(p.t.dim, p.hovered(hitInspectorNotes))
-		lines = []string{"No notes."}
+		lines = []string{noNotesLabel}
 	}
 	for _, line := range lines {
 		row := p.text(fg, a, line)

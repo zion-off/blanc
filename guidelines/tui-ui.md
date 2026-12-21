@@ -37,3 +37,9 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 - A dragged row is lifted out of its place. Every card shows its rows without the lifted one, and the card the pointer is over shows the lifted row in the slot it would drop into (`lift.arrange`). The rows around the slot make room, so no marker is drawn beside a row.
 - Nothing is saved until the pointer is released. Moving the pointer off every card puts the lifted row back where it came from, and releasing there saves nothing. The lifted row is read from its card on every frame, so a change made elsewhere shows at once, and an item that is deleted mid-drag ends the lift.
 - Hit regions of a card are the rows it shows. The lifted row has a hit region of its own, so the pointer over it leaves the slot where it is.
+
+## Peeks
+
+- A peek is a box under a row that shows what the row cuts off: the same fields as the inspector except the metadata. It sits on the same surface as the status popover (`fillOnCard`), starts at the left of the row, is as wide as the card (at most `peekMaxWidth` columns), and moves above the row when there is no room below. A peek and a popover share their position and padding through `anchoredBox` and the `overlay*` constants.
+- The title is capped like the inspector's and the notes at `peekMaxNotes`. Both end in an ellipsis when cut, and the notes give way first on a terminal too short for the whole box. The layer is never taller than the terminal.
+- Any key or a click closes a peek, and that key or click does nothing else. The wheel and the pointer keep working while it is open. A peek follows its row and shows its current values, and it closes when the row leaves the screen.

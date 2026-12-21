@@ -80,6 +80,14 @@ func (w *workspace) listensTo(id int64) bool {
 	return w.inView(id) || w.isShown(id)
 }
 
+func (w *workspace) findItem(list, item int64) (domain.Item, bool) {
+	cd, ok := w.cards[list]
+	if !ok {
+		return domain.Item{}, false
+	}
+	return cd.find(item)
+}
+
 func (w *workspace) list(id int64) (domain.ListSummary, bool) {
 	for _, l := range w.lists {
 		if l.ID == id {

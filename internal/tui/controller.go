@@ -15,9 +15,12 @@ import (
 type overlays struct {
 	modals  *modalStack
 	popover *statusPopover
+	peek    *itemPeek
 	field   *newListField
 	editor  *inlineEditor
 }
+
+func (o *overlays) popped() bool { return o.popover != nil || o.peek != nil }
 
 type controller struct {
 	th    *theme

@@ -28,6 +28,10 @@ func (p *pointer) handle(kind mouseKind, x, y int) tea.Cmd {
 	if p.ov.popover != nil {
 		return p.popover(kind, x, y)
 	}
+	if p.ov.peek != nil && kind == mousePress {
+		p.c.dismissPeek("click")
+		return nil
+	}
 	if kind == mousePress && p.ov.editor.active() {
 		return p.editorPress(x, y)
 	}

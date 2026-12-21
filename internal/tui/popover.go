@@ -9,28 +9,19 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-const (
-	popoverMinWidth = 30
-	popoverMaxKeys  = 8
-	popoverPadX     = 2
-	popoverPadY     = 1
-)
+const popoverMaxKeys = 8
 
 type statusPopover struct {
+	anchoredBox
 	th       *theme
-	listID   int64
-	itemID   int64
 	current  string
 	statuses []domain.Status
 	cursor   int
 	hover    int
-	on       hitKind
-	anchor   rect
-	box      rect
 }
 
 func newStatusPopover(th *theme, listID int64, item domain.Item, statuses []domain.Status, on hitKind, anchor rect) *statusPopover {
-	p := &statusPopover{th: th, listID: listID, itemID: item.ID, current: item.Status, statuses: statuses, hover: noHover, on: on, anchor: anchor}
+	p := &statusPopover{anchoredBox: anchoredBox{listID: listID, itemID: item.ID, on: on, anchor: anchor}, th: th, current: item.Status, statuses: statuses, hover: noHover}
 	for i, s := range statuses {
 		if s.Key == item.Status {
 			p.cursor = i
@@ -39,39 +30,24 @@ func newStatusPopover(th *theme, listID int64, item domain.Item, statuses []doma
 	return p
 }
 
-func (p *statusPopover) follow(hits *hitMap) bool {
-	anchor, ok := hits.find(p.on, p.listID, p.itemID)
-	if ok {
-		p.anchor = anchor
-	}
-	return ok
-}
-
 func (p *statusPopover) optionCount() int { return len(p.statuses) + 1 }
 
 func (p *statusPopover) width() int {
-	w := popoverMinWidth
+	w := overlayMinWidth
 	for _, s := range p.statuses {
-		w = max(w, textWidth(s.Name)+4+2*popoverPadX)
+		w = max(w, textWidth(s.Name)+4+2*overlayPadX)
 	}
 	return w
 }
 
-func (p *statusPopover) height() int { return popoverPadY + len(p.statuses) + 1 + 1 + popoverPadY }
+func (p *statusPopover) height() int { return overlayPadY + len(p.statuses) + 1 + 1 + overlayPadY }
 
 func (p *statusPopover) place(screenW, screenH int) {
-	w, h := p.width(), p.height()
-	x := clamp(p.anchor.x+p.anchor.w-w, 0, max(0, screenW-w))
-	y := p.anchor.y + 1
-	if y+h > screenH-1 {
-		y = p.anchor.y - h
-	}
-	y = clamp(y, 0, max(0, screenH-h))
-	p.box = rect{x, y, w, min(h, screenH)}
+	p.placeNear(p.width(), p.height(), screenW, screenH, true)
 }
 
 func (p *statusPopover) optionRect(i int) rect {
-	y := p.box.y + popoverPadY + i
+	y := p.box.y + overlayPadY + i
 	if i == len(p.statuses) {
 		y++
 	}
@@ -117,14 +93,14 @@ func (p *statusPopover) key(msg tea.KeyPressMsg) (popoverResult, int) {
 func (p *statusPopover) lines() []string {
 	t := p.th
 	surface := p.surface()
-	cw := p.box.w - 2*popoverPadX
-	edge := t.paint(nil, surface, 0, spaces(popoverPadX))
+	cw := p.box.w - 2*overlayPadX
+	edge := t.paint(nil, surface, 0, spaces(overlayPadX))
 	row := func(content string) string {
 		return edge + content + t.paint(nil, surface, 0, spaces(cw-textWidth(content))) + edge
 	}
 	blank := t.paint(nil, surface, 0, spaces(p.box.w))
 	out := make([]string, 0, p.height())
-	for range popoverPadY {
+	for range overlayPadY {
 		out = append(out, blank)
 	}
 	for i, s := range p.statuses {
@@ -132,7 +108,7 @@ func (p *statusPopover) lines() []string {
 	}
 	out = append(out, row(t.paint(t.line, surface, 0, repeat("─", cw))))
 	out = append(out, row(p.newStatusRow(cw)))
-	for range popoverPadY {
+	for range overlayPadY {
 		out = append(out, blank)
 	}
 	return out
