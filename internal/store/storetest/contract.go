@@ -86,7 +86,7 @@ func testLists(t *testing.T, connect Connect) {
 		t.Errorf("duplicate name: got %v, want ErrAlreadyExists", err)
 	}
 
-	if _, err := st.Lists().Get(ctx, 9999); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := st.Lists().Get(ctx, unknownID); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("Get missing: got %v, want ErrNotFound", err)
 	}
 
@@ -131,9 +131,8 @@ func testLists(t *testing.T, connect Connect) {
 			t.Errorf("All omits list %d: %+v", home.ID, all)
 		}
 	}
-	clash := "work"
 	other := home
-	other.Name = clash
+	other.Name = "work"
 	if _, err := st.Lists().Update(ctx, other, listReadAt(t, st, other.ID)); !errors.Is(err, domain.ErrAlreadyExists) {
 		t.Errorf("rename onto existing: got %v, want ErrAlreadyExists", err)
 	}
@@ -185,8 +184,9 @@ func testItems(t *testing.T, connect Connect) {
 	}
 
 	who := "Sam"
+	readAt := second.UpdatedAt
 	second.Apply(domain.ItemPatch{Assignee: &who}, domain.UserAuthor, epoch)
-	if _, err := updateItem(t, st, second, itemReadAt(t, st, second.ID)); err != nil {
+	if _, err := updateItem(t, st, second, readAt); err != nil {
 		t.Fatal(err)
 	}
 	assigned := listItems(t, st, list.ID, domain.ItemFilter{Assignee: "sam"})
@@ -201,7 +201,7 @@ func testItems(t *testing.T, connect Connect) {
 
 	bad := first
 	bad.Status = "no-such-status"
-	if _, err := updateItem(t, st, bad, itemReadAt(t, st, bad.ID)); !errors.Is(err, domain.ErrInvalid) {
+	if _, err := updateItem(t, st, bad, first.UpdatedAt); !errors.Is(err, domain.ErrInvalid) {
 		t.Errorf("unknown status on update: got %v, want ErrInvalid", err)
 	}
 	orphan, _ := domain.NewItem(unknownID, domain.ItemDraft{Title: "x", Status: domain.StatusTodo}, domain.UserAuthor, epoch)
@@ -298,8 +298,9 @@ func testFeed(t *testing.T, connect Connect) {
 	}
 
 	done := domain.StatusDone
+	readAt := wanted.UpdatedAt
 	wanted.Apply(domain.ItemPatch{Status: &done}, domain.UserAuthor, epoch)
-	if _, err := updateItem(t, writer, wanted, itemReadAt(t, writer, wanted.ID)); err != nil {
+	if _, err := updateItem(t, writer, wanted, readAt); err != nil {
 		t.Fatal(err)
 	}
 	if got := next(t, sub); got.Op != domain.OpUpdated || got.Ref == "" {
