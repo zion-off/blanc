@@ -27,6 +27,7 @@ type options struct {
 	actions     ActionProvider
 	checker     ChangeChecker
 	limit       func() time.Duration
+	sweeps      SweepLog
 }
 
 func WithEventSink(sink EventSink) Option {
@@ -53,8 +54,14 @@ func WithCheckLimit(limit func() time.Duration) Option {
 	return func(o *options) { o.limit = limit }
 }
 
+// WithSweepLog keeps the time of the last retention sweep in log, so the
+// gate holds across processes. Without it the gate holds within the process.
+func WithSweepLog(log SweepLog) Option {
+	return func(o *options) { o.sweeps = log }
+}
+
 func resolveOptions(opts []Option) options {
-	o := options{sink: discardSink{}, suggestions: noSuggestions{}, actions: noActions{}, checker: noChecks{}, limit: noCheckLimit}
+	o := options{sink: discardSink{}, suggestions: noSuggestions{}, actions: noActions{}, checker: noChecks{}, limit: noCheckLimit, sweeps: &memorySweepLog{}}
 	for _, apply := range opts {
 		apply(&o)
 	}
