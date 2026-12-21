@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -143,15 +144,20 @@ func TestLoader_ReloadsSummariesAndStatusesTogetherWithTheItems(t *testing.T) {
 	}
 }
 
-func TestLoader_TheFirstLoadFetchesTheSummariesAndTheStatusesTogether(t *testing.T) {
+func TestLoader_TheFirstLoadReadsTheSummariesTheStatusesAndEveryListTogether(t *testing.T) {
 	be := newFakeBackend()
 	be.seedList("Work", "w1")
+	be.seedList("Home", "h1")
 	svc := be.services()
-	meeting := newRendezvous(2)
-	l := &loader{ctx: context.Background(), lists: meetingLists{svc.Lists, meeting}, items: svc.Items, statuses: meetingStatuses{svc.Statuses, meeting}, live: newLiveSync(nil, discardLog()), log: discardLog()}
-	msg := l.boot(ViewSpec{All: true})().(bootMsg)
-	if msg.err != nil || len(msg.summaries) != 1 || len(msg.statuses) == 0 || len(msg.ids) != 1 {
+	meeting := newRendezvous(3)
+	items := meetingItems{svc.Items, meeting}
+	l := &loader{ctx: context.Background(), lists: meetingLists{svc.Lists, meeting}, items: items, statuses: meetingStatuses{svc.Statuses, meeting}, live: newLiveSync(nil, discardLog()), log: discardLog()}
+	msg := l.boot()().(bootMsg)
+	if msg.err != nil || len(msg.summaries) != 2 || len(msg.statuses) == 0 || len(msg.items) != 2 {
 		t.Fatalf("msg = %+v", msg)
+	}
+	if got := be.calls; !slices.Contains(got, "items all") {
+		t.Errorf("calls = %v, want one read of every list", got)
 	}
 }
 

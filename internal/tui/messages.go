@@ -37,6 +37,11 @@ func plan(summaries bool, lists ...int64) reloadPlan {
 	return p
 }
 
+// everything reads all the view shows again.
+func everything() reloadPlan {
+	return reloadPlan{summaries: true, statuses: true, items: map[int64]bool{allShownLists: true}}
+}
+
 // loadRequest numbers each part of a reload, so an answer older than the
 // data already shown is dropped. A zero number means the part is not read.
 type loadRequest struct {
@@ -65,10 +70,7 @@ type bootMsg struct {
 	sub       app.Subscription
 	summaries []domain.ListSummary
 	statuses  []domain.Status
-	ids       []int64
-	maxID     int64
-	follow    bool
-	warnings  []string
+	items     []domain.ListItems
 	err       error
 }
 

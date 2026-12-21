@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -104,6 +105,25 @@ func TestResolveView_ArchivedListsAreSkippedWithWarnings(t *testing.T) {
 	all := resolveView(ViewSpec{All: true}, summariesOf(be), discardLog())
 	if !slices.Equal(all.ids, []int64{1, 3}) {
 		t.Fatalf("an all view shows %v, want the lists that are not archived", all.ids)
+	}
+}
+
+func TestView_ANamedViewOfTwelveListsStartsWithThreeReadsAndNoLookups(t *testing.T) {
+	be := newFakeBackend()
+	var names []string
+	for i := range 12 {
+		name := fmt.Sprintf("List %d", i+1)
+		be.seedList(name, "a", "b", "c", "d", "e")
+		names = append(names, name)
+	}
+	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Name: "twelve", Lists: names}})
+	if len(idsOf(h)) != 12 {
+		t.Fatalf("shown = %v", idsOf(h))
+	}
+	got := slices.Clone(be.calls)
+	slices.Sort(got)
+	if want := []string{"items all", "statuses", "summaries"}; !slices.Equal(got, want) {
+		t.Fatalf("calls = %v, want %v", got, want)
 	}
 }
 

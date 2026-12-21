@@ -44,6 +44,7 @@ type controller struct {
 
 	pendingList int64
 	pendingItem int64
+	booted      bool
 
 	viewLists []int64
 }
@@ -95,7 +96,7 @@ func (c *controller) performCards(a action) (tea.Cmd, bool) {
 		c.ov.modals.push(newHelpModal(c.th, c.keys.helpSections(), h-6, w))
 		return nil, true
 	case actReload:
-		return c.reload(reloadPlan{summaries: true, statuses: true, items: map[int64]bool{allShownLists: true}}), true
+		return c.reloadAll(), true
 	case actFocusNext:
 		return c.focusStep(1), true
 	case actFocusPrev:

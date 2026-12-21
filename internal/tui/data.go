@@ -59,8 +59,17 @@ func (c *controller) onChange(change domain.Change) reloadPlan {
 	return planFor(change, c.ws.isShown)
 }
 
+// reloadAll reads all the view shows again, or runs the first load again
+// when it failed.
+func (c *controller) reloadAll() tea.Cmd {
+	if !c.booted {
+		return c.loads.boot()
+	}
+	return c.reload(everything())
+}
+
 func (c *controller) scope() domain.ChangeScope {
-	if c.ws.follow {
+	if c.ws.follow || !c.booted {
 		return domain.ChangeScope{AllLists: true}
 	}
 	return domain.ChangeScope{ListIDs: slices.Clone(c.ws.shown)}
@@ -70,15 +79,22 @@ func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
 	if msg.err != nil {
 		return c.notify("Could not load data: "+msg.err.Error(), true)
 	}
-	c.ws.statuses = newStatusBook(msg.statuses)
-	c.ws.init(msg.summaries, msg.ids, msg.maxID, msg.follow)
-	c.viewLists = msg.ids
-	cmds := []tea.Cmd{c.reload(reloadPlan{items: map[int64]bool{allShownLists: true}})}
-	if len(msg.warnings) > 0 {
-		cmds = append(cmds, c.notify(msg.warnings[0], true))
+	c.booted = true
+	view := resolveView(c.view, msg.summaries, c.log)
+	c.ws.setStatuses(msg.statuses)
+	c.ws.init(msg.summaries, view.ids, view.maxID, view.follow)
+	c.viewLists = view.ids
+	for _, list := range msg.items {
+		if cd, ok := c.ws.cards[list.ListID]; ok {
+			cd.set(list.Items)
+			c.ws.recount(list.ListID)
+		}
 	}
 	c.ws.revealFocus = true
-	return tea.Batch(cmds...)
+	if len(view.warnings) > 0 {
+		return c.notify(view.warnings[0], true)
+	}
+	return nil
 }
 
 func (c *controller) applyLoaded(msg loadedMsg) tea.Cmd {

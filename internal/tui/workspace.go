@@ -52,6 +52,7 @@ func (w *workspace) init(summaries []domain.ListSummary, ids []int64, maxID int6
 		}
 	}
 	w.syncCards()
+	w.recountAll()
 	w.maxed = 0
 	if maxID != 0 && slices.Contains(w.shown, maxID) {
 		w.maxed = maxID
@@ -120,6 +121,7 @@ func (w *workspace) setSummaries(summaries []domain.ListSummary) summaryDiff {
 		}
 	}
 	w.syncCards()
+	w.recountAll()
 	w.fixFocus()
 	return diff
 }

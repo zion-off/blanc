@@ -84,7 +84,7 @@ func newModel(d appDeps) *model {
 }
 
 func (m *model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.loads.boot(m.view), m.ctl.activity.start()}
+	cmds := []tea.Cmd{m.loads.boot(), m.ctl.activity.start()}
 	if m.th.mode == themeAuto {
 		cmds = append(cmds, tea.RequestBackgroundColor)
 	}

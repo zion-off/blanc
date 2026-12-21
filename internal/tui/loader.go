@@ -19,6 +19,8 @@ type subscriber interface {
 	open(ctx context.Context) app.Subscription
 }
 
+// loader reads from the store. Every read of several lists is one ByLists
+// call.
 type loader struct {
 	ctx      context.Context
 	lists    ListService
@@ -28,7 +30,10 @@ type loader struct {
 	log      *slog.Logger
 }
 
-func (l *loader) boot(spec ViewSpec) tea.Cmd {
+// boot subscribes to the store's changes and then reads the lists, the
+// statuses and the items of every list at once, so the reads take one round
+// trip and every change after them reaches the view.
+func (l *loader) boot() tea.Cmd {
 	return func() tea.Msg {
 		msg := bootMsg{sub: l.live.open(l.ctx)}
 		started := time.Now()
@@ -41,13 +46,15 @@ func (l *loader) boot(spec ViewSpec) tea.Cmd {
 				msg.statuses, err = l.statuses.All(ctx)
 				return err
 			},
+			func(ctx context.Context) (err error) {
+				msg.items, err = l.items.ByLists(ctx, domain.ListScope{AllLists: true}, domain.ItemFilter{})
+				return err
+			},
 		)
 		if msg.err != nil {
 			l.log.Error("initial load failed", "error", msg.err)
 			return msg
 		}
-		view := resolveView(spec, msg.summaries, l.log)
-		msg.ids, msg.maxID, msg.follow, msg.warnings = view.ids, view.maxID, view.follow, view.warnings
 		l.log.Debug("initial load finished", "lists", len(msg.summaries), "took", time.Since(started))
 		return msg
 	}

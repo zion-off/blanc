@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -179,5 +180,20 @@ func TestLive_CreatingAListInTheTUIIsSeenByTheOtherTerminal(t *testing.T) {
 	b.pumpUntil(func() bool { return containsText(b.m, "2 Garden") })
 	if b.m.ws.focus == 2 {
 		t.Fatal("focus is per terminal; the other terminal must keep its own")
+	}
+}
+
+func TestLive_ReloadingAfterAFailedStartLoadsTheBoard(t *testing.T) {
+	be := threeLists()
+	be.failWith = errors.New("store unavailable")
+	h := newHarness(t, be, nil)
+	if h.contains("w1") {
+		t.Fatal("the board showed although its first load failed")
+	}
+	be.failWith = nil
+	h.keys("ctrl+r")
+	h.requireText("w1")
+	if got := h.sub.lastScope(); !got.AllLists {
+		t.Fatalf("scope = %+v, want every list for a view that follows the store", got)
 	}
 }
