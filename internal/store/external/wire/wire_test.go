@@ -87,7 +87,17 @@ func TestDTORoundTrips(t *testing.T) {
 func TestRetentionDTORoundTrips(t *testing.T) {
 	seven := 7
 	sweep := domain.Sweep{Now: stamp, By: author(t, "mark:7"), ArchiveIdleBefore: stamp.Add(-time.Hour)}
-	swept := domain.SweepResult{Archived: []int64{1, 3}, Deleted: []int64{}}
+	idle := domain.List{
+		ID: 1, Name: "Idle", AutoArchive: true, AutoDelete: true,
+		Authorship: domain.Authorship{Meta: domain.Meta{}, CreatedBy: domain.UserAuthor, UpdatedBy: domain.UserAuthor},
+		CreatedAt:  stamp, UpdatedAt: stamp, ActivityAt: stamp,
+	}
+	archived := idle
+	archived.SetArchived(true, domain.RetentionAuthor, stamp.Add(time.Hour))
+	archived.ActivityAt = archived.UpdatedAt
+	old := archived
+	old.ID, old.Name = 3, "Old"
+	swept := domain.SweepResult{Archived: []domain.ArchivedList{{Before: idle, After: archived}}, Deleted: []domain.List{old}}
 	settings := domain.RetentionSettings{ArchiveAfterDays: &seven}
 	patch := domain.RetentionPatch{DeleteAfterDays: &seven}
 	checks := map[string][2]any{

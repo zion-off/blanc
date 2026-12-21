@@ -17,15 +17,17 @@ import (
 )
 
 // fakeRetentionStore keeps retention settings and lists in memory and
-// records each sweep it is asked for.
+// records each sweep it is asked for. A sweep archives the lists named in
+// toArchive and deletes those named in toDelete.
 type fakeRetentionStore struct {
-	mu       sync.Mutex
-	settings domain.RetentionSettings
-	lists    []domain.List
-	sweeps   []domain.Sweep
-	result   domain.SweepResult
-	getErr   error
-	sweepErr error
+	mu        sync.Mutex
+	settings  domain.RetentionSettings
+	lists     []domain.List
+	sweeps    []domain.Sweep
+	toArchive []int64
+	toDelete  []int64
+	getErr    error
+	sweepErr  error
 }
 
 func (f *fakeRetentionStore) Get(context.Context) (domain.RetentionSettings, error) {
@@ -52,8 +54,8 @@ func patched(s domain.RetentionSettings, p domain.RetentionPatch) domain.Retenti
 	return s
 }
 
-// Sweep records the sweep and archives or deletes the lists named by the
-// configured result.
+// Sweep records the sweep, archives and deletes the lists it is set up to,
+// and returns them as a store does.
 func (f *fakeRetentionStore) Sweep(_ context.Context, sweep domain.Sweep) (domain.SweepResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -62,17 +64,24 @@ func (f *fakeRetentionStore) Sweep(_ context.Context, sweep domain.Sweep) (domai
 		return domain.SweepResult{}, f.sweepErr
 	}
 	var kept []domain.List
+	var result domain.SweepResult
 	for _, l := range f.lists {
 		switch {
-		case slices.Contains(f.result.Deleted, l.ID):
+		case slices.Contains(f.toDelete, l.ID):
+			result.Deleted = append(result.Deleted, l)
 			continue
-		case slices.Contains(f.result.Archived, l.ID):
+		case slices.Contains(f.toArchive, l.ID):
+			before := l
 			l.Archived, l.ArchivedAt, l.UpdatedAt, l.UpdatedBy = true, sweep.Now, sweep.Now, sweep.By
+			if sweep.Now.After(l.ActivityAt) {
+				l.ActivityAt = sweep.Now
+			}
+			result.Archived = append(result.Archived, domain.ArchivedList{Before: before, After: l})
 		}
 		kept = append(kept, l)
 	}
 	f.lists = kept
-	return f.result, nil
+	return result, nil
 }
 
 func (f *fakeRetentionStore) All(context.Context) ([]domain.List, error) {
@@ -293,7 +302,7 @@ func TestRetentionSweepPublishesWhatItArchivedAndDeleted(t *testing.T) {
 		{ID: 2, Name: "Long archived", Archived: true, ArchivedAt: old, UpdatedAt: old},
 		{ID: 3, Name: "Busy", ActivityAt: sweepNow, UpdatedAt: sweepNow},
 	}
-	f.store.result = domain.SweepResult{Archived: []int64{1}, Deleted: []int64{2}}
+	f.store.toArchive, f.store.toDelete = []int64{1}, []int64{2}
 	if err := f.sweep.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}

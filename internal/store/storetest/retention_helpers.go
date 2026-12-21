@@ -3,6 +3,7 @@ package storetest
 import (
 	"context"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -79,6 +80,56 @@ func sweepLists(t *testing.T, st app.Store, s domain.Sweep) domain.SweepResult {
 		t.Fatalf("sweep %+v: %v", s, err)
 	}
 	return swept
+}
+
+// expectArchived reports a sweep result that does not hold exactly the
+// lists want, in id order, each as it was before the sweep and as a read
+// after it returns it. want holds the lists as stored before the sweep.
+func expectArchived(t *testing.T, st app.Store, got []domain.ArchivedList, want ...domain.List) {
+	t.Helper()
+	if !slices.Equal(archivedIDs(got), listIDs(want)) {
+		t.Errorf("sweep archived lists %v, want %v in id order", archivedIDs(got), listIDs(want))
+		return
+	}
+	for i, was := range want {
+		if !reflect.DeepEqual(got[i].Before, was) {
+			t.Errorf("sweep returned list %d before it was archived as %+v, want it as stored before: %+v", was.ID, got[i].Before, was)
+		}
+		if stored := storedList(t, st, was.ID); !reflect.DeepEqual(got[i].After, stored) {
+			t.Errorf("sweep returned archived list %d as %+v, want it as a read returns it: %+v", was.ID, got[i].After, stored)
+		}
+	}
+}
+
+// expectDeleted reports a sweep result that does not hold exactly the
+// lists want, in id order, each as stored just before the sweep.
+func expectDeleted(t *testing.T, got []domain.List, want ...domain.List) {
+	t.Helper()
+	if !slices.Equal(listIDs(got), listIDs(want)) {
+		t.Errorf("sweep deleted lists %v, want %v in id order", listIDs(got), listIDs(want))
+		return
+	}
+	for i, was := range want {
+		if !reflect.DeepEqual(got[i], was) {
+			t.Errorf("sweep returned deleted list %d as %+v, want it as stored before: %+v", was.ID, got[i], was)
+		}
+	}
+}
+
+func listIDs(lists []domain.List) []int64 {
+	ids := make([]int64, len(lists))
+	for i, l := range lists {
+		ids[i] = l.ID
+	}
+	return ids
+}
+
+func archivedIDs(archived []domain.ArchivedList) []int64 {
+	ids := make([]int64, len(archived))
+	for i, a := range archived {
+		ids[i] = a.After.ID
+	}
+	return ids
 }
 
 func expectActivity(t *testing.T, what string, l domain.List, want time.Time) {

@@ -31,9 +31,16 @@ type Sweep struct {
 	DeleteArchivedBefore time.Time
 }
 
-// SweepResult names the lists a sweep archived and deleted, each in id
-// order.
+// SweepResult holds the lists a sweep changed, as its transaction read and
+// wrote them, each in id order: the lists it archived and the lists it
+// deleted, as they were just before.
 type SweepResult struct {
-	Archived []int64
-	Deleted  []int64
+	Archived []ArchivedList
+	Deleted  []List
+}
+
+// ArchivedList is a list a sweep archived, as it was and as stored after.
+type ArchivedList struct {
+	Before List
+	After  List
 }

@@ -15,9 +15,17 @@ type SweepParams struct {
 	DeleteArchivedBefore *time.Time    `json:"delete_archived_before,omitempty"`
 }
 
+// SweepResult is the result of lists.sweep: the lists it archived, as they
+// were and as stored, and the lists it deleted, as they were.
 type SweepResult struct {
-	Archived []int64 `json:"archived"`
-	Deleted  []int64 `json:"deleted"`
+	Archived []ArchivedList `json:"archived"`
+	Deleted  []List         `json:"deleted"`
+}
+
+// ArchivedList is a list a sweep archived, as it was and as stored.
+type ArchivedList struct {
+	Before List `json:"before"`
+	After  List `json:"after"`
 }
 
 // Retention is the result of retention.get and retention.set: a period
@@ -51,11 +59,25 @@ func (p SweepParams) ToDomain() domain.Sweep {
 // SweepResultFromDomain converts a sweep's outcome, sending [] for no
 // lists.
 func SweepResultFromDomain(r domain.SweepResult) SweepResult {
-	return SweepResult{Archived: append([]int64{}, r.Archived...), Deleted: append([]int64{}, r.Deleted...)}
+	out := SweepResult{Archived: make([]ArchivedList, len(r.Archived)), Deleted: make([]List, len(r.Deleted))}
+	for i, a := range r.Archived {
+		out.Archived[i] = ArchivedList{Before: ListFromDomain(a.Before), After: ListFromDomain(a.After)}
+	}
+	for i, l := range r.Deleted {
+		out.Deleted[i] = ListFromDomain(l)
+	}
+	return out
 }
 
 func (r SweepResult) ToDomain() domain.SweepResult {
-	return domain.SweepResult{Archived: r.Archived, Deleted: r.Deleted}
+	var out domain.SweepResult
+	for _, a := range r.Archived {
+		out.Archived = append(out.Archived, domain.ArchivedList{Before: a.Before.ToDomain(), After: a.After.ToDomain()})
+	}
+	for _, l := range r.Deleted {
+		out.Deleted = append(out.Deleted, l.ToDomain())
+	}
+	return out
 }
 
 func RetentionFromDomain(s domain.RetentionSettings) Retention {

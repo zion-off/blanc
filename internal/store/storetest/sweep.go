@@ -15,8 +15,9 @@ import (
 
 // testSweepArchive checks that a sweep archives exactly the lists that are
 // not archived, have auto_archive and were last active before the cut-off,
-// stamps each with the sweep's time and author, and returns their ids in
-// order. Times compare as instants, even within one second.
+// stamps each with the sweep's time and author, and returns each in id
+// order as it was and as stored. Times compare as instants, even within one
+// second.
 func testSweepArchive(t *testing.T, connect Connect) {
 	st := connect(t)
 	t.Cleanup(func() { st.Close() })
@@ -34,9 +35,8 @@ func testSweepArchive(t *testing.T, connect Connect) {
 	sweeper := parseAuthor(t, "blanc:retention")
 	now := epoch.Add(20 * day)
 	swept := sweepLists(t, st, domain.Sweep{Now: now, By: sweeper, ArchiveIdleBefore: cutoff})
-	if want := []int64{idle.ID, later.ID}; !slices.Equal(swept.Archived, want) || len(swept.Deleted) != 0 {
-		t.Fatalf("sweep = %+v, want lists %v archived, in id order, and none deleted", swept, want)
-	}
+	expectArchived(t, st, swept.Archived, idle, later)
+	expectDeleted(t, swept.Deleted)
 	for _, l := range []domain.List{idle, later} {
 		got := storedList(t, st, l.ID)
 		if !got.Archived || !got.ArchivedAt.Equal(now) || !got.UpdatedAt.Equal(now) || got.UpdatedBy != sweeper || !got.ActivityAt.Equal(now) {
@@ -56,14 +56,13 @@ func testSweepArchive(t *testing.T, connect Connect) {
 	}
 
 	quiet := listAt(t, st, "Quiet", epoch)
-	if swept := sweepLists(t, st, domain.Sweep{Now: now, By: sweeper, ArchiveIdleBefore: epoch.Add(sameSecond)}); !slices.Equal(swept.Archived, []int64{quiet.ID}) {
-		t.Errorf("a sweep with a cut-off later in the same second = %+v, want list %d archived", swept, quiet.ID)
-	}
+	swept = sweepLists(t, st, domain.Sweep{Now: now, By: sweeper, ArchiveIdleBefore: epoch.Add(sameSecond)})
+	expectArchived(t, st, swept.Archived, quiet)
 }
 
 // testSweepDelete checks that a sweep deletes exactly the archived lists
 // with auto_delete that were archived before the cut-off, with their
-// items, and returns their ids in order.
+// items, and returns each in id order as it was just before.
 func testSweepDelete(t *testing.T, connect Connect) {
 	ctx := context.Background()
 	st := connect(t)
@@ -81,9 +80,8 @@ func testSweepDelete(t *testing.T, connect Connect) {
 	old = storedList(t, st, old.ID)
 
 	swept := sweepLists(t, st, domain.Sweep{Now: epoch.Add(40 * day), By: domain.UserAuthor, DeleteArchivedBefore: cutoff})
-	if want := []int64{old.ID, older.ID}; !slices.Equal(swept.Deleted, want) || len(swept.Archived) != 0 {
-		t.Fatalf("sweep = %+v, want lists %v deleted, in id order, and none archived", swept, want)
-	}
+	expectDeleted(t, swept.Deleted, old, older)
+	expectArchived(t, st, swept.Archived)
 	for _, l := range []domain.List{old, older} {
 		if _, err := st.Lists().Get(ctx, l.ID); !errors.Is(err, domain.ErrNotFound) {
 			t.Errorf("list %q after the sweep: %v, want not_found", l.Name, err)
@@ -124,12 +122,8 @@ func testSweepCutoffs(t *testing.T, connect Connect) {
 	expectUnchanged(t, st, "a sweep that did nothing", old)
 
 	swept := sweepLists(t, st, domain.Sweep{Now: now, By: domain.UserAuthor, ArchiveIdleBefore: now, DeleteArchivedBefore: now.Add(day)})
-	if !slices.Equal(swept.Deleted, []int64{old.ID}) || !slices.Equal(swept.Archived, []int64{idle.ID}) {
-		t.Errorf("a sweep with both cut-offs = %+v, want list %d deleted and list %d archived but not deleted", swept, old.ID, idle.ID)
-	}
-	if got := storedList(t, st, idle.ID); !got.Archived {
-		t.Errorf("list archived by a sweep with both cut-offs = %+v, want it archived and kept", got)
-	}
+	expectDeleted(t, swept.Deleted, old)
+	expectArchived(t, st, swept.Archived, idle)
 }
 
 // testSweepFeed checks that each list a sweep archives or deletes reaches
@@ -177,15 +171,16 @@ func testSweepFeed(t *testing.T, connect Connect) {
 
 // testSweepConcurrent sweeps from two connections at once: since a sweep
 // is one atomic step, each list is archived or deleted by exactly one of
-// them.
+// them, and is in that sweep's result as it was before and, if archived,
+// as stored after.
 func testSweepConcurrent(t *testing.T, connect Connect) {
 	const lists = 8
 	first, second := connect(t), connect(t)
 	t.Cleanup(func() { first.Close(); second.Close() })
-	var idle, old []int64
+	var idle, old []domain.List
 	for i := range lists {
-		idle = append(idle, listAt(t, first, "Idle "+strconv.Itoa(i), epoch).ID)
-		old = append(old, archivedListAt(t, first, "Old "+strconv.Itoa(i), epoch.Add(time.Hour)).ID)
+		idle = append(idle, listAt(t, first, "Idle "+strconv.Itoa(i), epoch))
+		old = append(old, archivedListAt(t, first, "Old "+strconv.Itoa(i), epoch.Add(time.Hour)))
 	}
 
 	now := epoch.Add(50 * day)
@@ -202,8 +197,17 @@ func testSweepConcurrent(t *testing.T, connect Connect) {
 			t.Fatalf("sweep %d: %v", i, err)
 		}
 	}
-	expectOnce(t, "archived", idle, results[0].Archived, results[1].Archived)
-	expectOnce(t, "deleted", old, results[0].Deleted, results[1].Deleted)
+	expectOnce(t, "archived", listIDs(idle), archivedIDs(results[0].Archived), archivedIDs(results[1].Archived))
+	expectOnce(t, "deleted", listIDs(old), listIDs(results[0].Deleted), listIDs(results[1].Deleted))
+	for _, r := range results {
+		expectArchived(t, first, r.Archived, withIDs(idle, archivedIDs(r.Archived))...)
+		expectDeleted(t, r.Deleted, withIDs(old, listIDs(r.Deleted))...)
+	}
+}
+
+// withIDs returns the lists whose ids are in ids, in their order in lists.
+func withIDs(lists []domain.List, ids []int64) []domain.List {
+	return slices.DeleteFunc(slices.Clone(lists), func(l domain.List) bool { return !slices.Contains(ids, l.ID) })
 }
 
 // expectOnce reports ids that two sweeps did not report exactly once

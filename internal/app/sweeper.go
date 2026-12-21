@@ -102,14 +102,14 @@ func (s *Sweeper) publish(ctx context.Context, result domain.SweepResult, before
 	}
 	was, is := listsByID(before), listsByID(after)
 	var changes [][]domain.Event
-	for _, id := range result.Deleted {
-		if list, ok := was[id]; ok {
+	for _, d := range result.Deleted {
+		if list, ok := was[d.ID]; ok {
 			changes = append(changes, []domain.Event{listEvent(domain.EventListDeleted, list)})
 		}
 	}
-	for _, id := range result.Archived {
-		if list, ok := is[id]; ok {
-			changes = append(changes, []domain.Event{listChange(domain.EventListArchived, was[id], list)})
+	for _, a := range result.Archived {
+		if list, ok := is[a.After.ID]; ok {
+			changes = append(changes, []domain.Event{listChange(domain.EventListArchived, was[a.After.ID], list)})
 		}
 	}
 	s.rec.begin().publishBatch(ctx, changes)
