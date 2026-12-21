@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -165,7 +164,7 @@ func (c *controller) revealNewList() tea.Cmd {
 func (c *controller) applyResult(msg opResultMsg) tea.Cmd {
 	handled := msg.job.finish(msg.err)
 	if msg.err != nil {
-		if handled || errors.Is(msg.err, context.Canceled) {
+		if handled || failureOf(msg.err) == writeCancelled {
 			return nil
 		}
 		return c.notify(errorText(msg.err), true)

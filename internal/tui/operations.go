@@ -77,12 +77,31 @@ func (o *operations) run(w write, fn func(ctx context.Context) (outcome, error))
 	return tea.Batch(wait, j.owner.started(j))
 }
 
-func (o *operations) logFailure(op string, err error, took time.Duration) {
-	var refused *app.RefusedError
+// failureKind says why a write failed.
+type failureKind int
+
+const (
+	writeFailed failureKind = iota
+	writeCancelled
+	writeRefused
+)
+
+func failureOf(err error) failureKind {
+	var refusal *app.RefusedError
 	switch {
 	case errors.Is(err, context.Canceled):
+		return writeCancelled
+	case errors.As(err, &refusal):
+		return writeRefused
+	}
+	return writeFailed
+}
+
+func (o *operations) logFailure(op string, err error, took time.Duration) {
+	switch failureOf(err) {
+	case writeCancelled:
 		o.log.Debug("operation cancelled", "op", op, "took", took)
-	case errors.As(err, &refused):
+	case writeRefused:
 		o.log.Info("operation refused", "op", op, "error", err, "took", took)
 	default:
 		o.log.Warn("operation failed", "op", op, "error", err, "took", took)
