@@ -17,7 +17,8 @@ const (
 	DefaultLogLevel = "info"
 	DefaultTheme    = "auto"
 
-	DefaultLiveWithin = 30 * time.Minute
+	DefaultLiveWithin        = 30 * time.Minute
+	DefaultAutoHideAfterDays = 1
 
 	EnvAuthor      = "BLANC_AUTHOR"
 	EnvBackend     = "BLANC_BACKEND"
@@ -33,9 +34,10 @@ const (
 type Hook = hooks.Spec
 
 type Activity struct {
-	Show       bool
-	LiveWithin time.Duration
-	Fade       bool
+	Show              bool
+	LiveWithin        time.Duration
+	Fade              bool
+	AutoHideAfterDays int
 }
 
 type Config struct {

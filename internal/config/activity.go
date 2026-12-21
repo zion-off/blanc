@@ -7,19 +7,24 @@ import (
 )
 
 type fileActivity struct {
-	Show       *bool  `toml:"show"`
-	LiveWithin string `toml:"live_within"`
-	Fade       *bool  `toml:"fade"`
+	Show              *bool  `toml:"show"`
+	LiveWithin        string `toml:"live_within"`
+	Fade              *bool  `toml:"fade"`
+	AutoHideAfterDays *int   `toml:"auto_hide_after_days"`
 }
 
 type activityLayer struct {
-	show       *bool
-	liveWithin *time.Duration
-	fade       *bool
+	show          *bool
+	liveWithin    *time.Duration
+	fade          *bool
+	autoHideAfter *int
 }
 
 func parseActivity(raw fileActivity) (activityLayer, error) {
-	layer := activityLayer{show: raw.Show, fade: raw.Fade}
+	layer := activityLayer{show: raw.Show, fade: raw.Fade, autoHideAfter: raw.AutoHideAfterDays}
+	if days := raw.AutoHideAfterDays; days != nil && *days < 0 {
+		return activityLayer{}, domain.Invalid("activity.auto_hide_after_days %d must be a number of days, or 0 to hide nothing", *days)
+	}
 	if raw.LiveWithin == "" {
 		return layer, nil
 	}
@@ -42,11 +47,14 @@ func (base activityLayer) overlay(top activityLayer) activityLayer {
 	if top.fade != nil {
 		merged.fade = top.fade
 	}
+	if top.autoHideAfter != nil {
+		merged.autoHideAfter = top.autoHideAfter
+	}
 	return merged
 }
 
 func (l activityLayer) resolve() Activity {
-	activity := Activity{Show: true, LiveWithin: DefaultLiveWithin, Fade: true}
+	activity := Activity{Show: true, LiveWithin: DefaultLiveWithin, Fade: true, AutoHideAfterDays: DefaultAutoHideAfterDays}
 	if l.show != nil {
 		activity.Show = *l.show
 	}
@@ -55,6 +63,9 @@ func (l activityLayer) resolve() Activity {
 	}
 	if l.fade != nil {
 		activity.Fade = *l.fade
+	}
+	if l.autoHideAfter != nil {
+		activity.AutoHideAfterDays = *l.autoHideAfter
 	}
 	return activity
 }
