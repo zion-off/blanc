@@ -22,7 +22,7 @@ Each list is a card in a grid, and the items of a list are the rows of its card.
 
 ### Auto-hide
 
-A card hides itself when its list has gone a day without changes. Its chip stays in the lists bar, dimmed, and one click shows the card again. A maximized card doesn't hide, and no card hides while a dialog is open. They hide once you're done. Any change to a hidden list shows its card again, whether the card hid itself or you hid it, and whether the change came from you or from another process. In a view with an explicit set of lists, this applies to the lists the view names.
+A card hides itself when its list has gone a day without changes. Its chip stays in the lists bar, dimmed, and one click shows the card again. A maximized card doesn't hide, and no card hides while a dialog is open. They hide once you're done. Any change to a hidden list shows its card again, whether the card hid itself or you hid it, and whether the change came from you or from another process. This happens even with auto-hide off, for every list or for that one, so a list you hide by hand comes back when it changes. In a view with an explicit set of lists, this applies to the lists the view names.
 
 Press `C` to turn auto-hide off or back on for the focused list. A list with auto-hide off stays shown however quiet it gets. blanc remembers the switch on your machine, so it lasts across restarts but is not shared with other machines. Change the number of days, or turn auto-hide off for every list, with [`auto_hide_after_days`](/configuration#activity).
 
