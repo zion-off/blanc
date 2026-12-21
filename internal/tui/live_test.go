@@ -86,13 +86,9 @@ func openSession(t *testing.T, ctx context.Context, path string) *bootstrap.Sess
 
 func startTerminal(t *testing.T, ctx context.Context, s *bootstrap.Session, view ViewSpec) *loop {
 	t.Helper()
-	sub, err := s.Services.Changes.Subscribe(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { sub.Close() })
-	m := newModel(appDeps{ctx: ctx, menus: ctx, services: servicesFrom(s.Services), sub: sub, log: discardLog(),
+	m := newModel(appDeps{ctx: ctx, menus: ctx, services: servicesFrom(s.Services), log: discardLog(),
 		keys: newKeymap(nil, discardLog()), theme: themeDark, view: view, now: time.Now})
+	t.Cleanup(m.live.close)
 	lp := newLoop(t, m)
 	lp.send(tea.WindowSizeMsg{Width: 120, Height: 36})
 	lp.dispatch(m.Init())

@@ -6,15 +6,12 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-
-	"github.com/zion-off/blanc/internal/app"
 )
 
 type appDeps struct {
 	ctx      context.Context
 	menus    context.Context
 	services Services
-	sub      app.Subscription
 	keys     *keymap
 	theme    string
 	corners  string
@@ -42,6 +39,7 @@ type model struct {
 	live    *liveSync
 	loads   *loader
 	view    ViewSpec
+	ctx     context.Context
 	log     *slog.Logger
 	w, h    int
 	frame   string
@@ -62,14 +60,14 @@ func newModel(d appDeps) *model {
 	}
 	m := &model{
 		th: th, ws: newWorkspace(th), keys: d.keys, resolve: newResolver(d.keys.bindings),
-		hits: &hitMap{}, drag: &dragState{}, toast: &toaster{}, view: d.view, log: d.log,
-		live: newLiveSync(d.sub, d.log),
+		hits: &hitMap{}, drag: &dragState{}, toast: &toaster{}, view: d.view, ctx: d.ctx, log: d.log,
+		live: newLiveSync(d.services.Changes, d.log),
 	}
 	activity := newActivityClock(d.activity)
 	inspector := newInspectorMemory(d.prefs, d.log)
 	m.ws.split.width = inspector.restore()
 	m.ov = &overlays{modals: &modalStack{}, field: newNewListField(th)}
-	m.loads = &loader{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, log: d.log}
+	m.loads = &loader{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, live: m.live, log: d.log}
 	ops := &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, checkLimit: d.services.CheckLimit, log: d.log, inflight: &inflight{}}
 	m.ctl = &controller{
 		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
@@ -86,7 +84,7 @@ func newModel(d appDeps) *model {
 }
 
 func (m *model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.loads.boot(m.view), m.live.wait(), m.ctl.activity.start()}
+	cmds := []tea.Cmd{m.loads.boot(m.view), m.ctl.activity.start()}
 	if m.th.mode == themeAuto {
 		cmds = append(cmds, tea.RequestBackgroundColor)
 	}
@@ -120,7 +118,7 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 	case tea.MouseMsg:
 		return m.onMouse(msg)
 	case bootMsg:
-		return m.ctl.applyBoot(msg)
+		return m.onBoot(msg)
 	case loadedMsg:
 		return m.ctl.applyLoaded(msg)
 	case opResultMsg:
@@ -160,6 +158,17 @@ func (m *model) route(msg tea.Msg) tea.Cmd {
 		m.toast.expire(msg.seq)
 	}
 	return nil
+}
+
+// onBoot shows the first load and then starts taking changes. After a
+// failed load the changes wait in the subscription until a load succeeds,
+// so none is lost or applied to a board that is not there.
+func (m *model) onBoot(msg bootMsg) tea.Cmd {
+	cmd := m.ctl.applyBoot(msg)
+	if msg.err != nil {
+		return cmd
+	}
+	return tea.Batch(cmd, m.live.attach(msg.sub))
 }
 
 func (m *model) refresh() {

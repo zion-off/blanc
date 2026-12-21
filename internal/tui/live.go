@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"context"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -13,25 +15,80 @@ import (
 
 const reloadDebounce = 12 * time.Millisecond
 
+// everyList is the scope the view watches until it knows its lists.
+var everyList = domain.ChangeScope{AllLists: true}
+
+// liveSync follows the store's changes. The view subscribes and watches
+// every list before its first reads go out, so no change made while it
+// starts is lost.
 type liveSync struct {
-	sub    app.Subscription
-	log    *slog.Logger
-	scope  domain.ChangeScope
-	set    bool
-	closed bool
+	feed     app.ChangeFeed
+	log      *slog.Logger
+	scope    domain.ChangeScope
+	attached bool
+	closed   bool
+
+	// mu guards sub and shut: the start sets sub on its own goroutine.
+	mu   sync.Mutex
+	sub  app.Subscription
+	shut bool
 }
 
-func newLiveSync(sub app.Subscription, log *slog.Logger) *liveSync {
-	return &liveSync{sub: sub, log: log.With("component", "live")}
+func newLiveSync(feed app.ChangeFeed, log *slog.Logger) *liveSync {
+	return &liveSync{feed: feed, log: log.With("component", "live")}
 }
 
-func (l *liveSync) active() bool { return l.sub != nil && !l.closed }
+// open subscribes and watches every list. It returns nil when the store
+// has no changes to follow, and the same subscription when called again.
+// A store applies a watch before the requests sent after it, so every
+// change committed after the reads that follow open is delivered.
+func (l *liveSync) open(ctx context.Context) app.Subscription {
+	if l.feed == nil {
+		return nil
+	}
+	if sub := l.current(); sub != nil {
+		return sub
+	}
+	sub, err := l.feed.Subscribe(ctx)
+	if err != nil {
+		l.log.Warn("live updates unavailable", "error", err)
+		return nil
+	}
+	sub.Watch(everyList)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.shut {
+		_ = sub.Close()
+		return nil
+	}
+	l.sub = sub
+	return sub
+}
+
+func (l *liveSync) current() app.Subscription {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.sub
+}
+
+// attach starts taking the changes of the subscription open made, once the
+// first reads are in.
+func (l *liveSync) attach(sub app.Subscription) tea.Cmd {
+	if sub == nil || l.attached {
+		return nil
+	}
+	l.attached, l.scope = true, everyList
+	l.log.Info("live updates on")
+	return l.wait()
+}
+
+func (l *liveSync) active() bool { return l.attached && !l.closed }
 
 func (l *liveSync) wait() tea.Cmd {
 	if !l.active() {
 		return nil
 	}
-	ch := l.sub.Changes()
+	ch := l.current().Changes()
 	return func() tea.Msg {
 		change, ok := <-ch
 		if !ok {
@@ -53,15 +110,19 @@ func (l *liveSync) watch(scope domain.ChangeScope) {
 	scope.ListIDs = slices.Clone(scope.ListIDs)
 	slices.Sort(scope.ListIDs)
 	scope.ListIDs = slices.Compact(scope.ListIDs)
-	if l.set && l.scope.AllLists == scope.AllLists && slices.Equal(l.scope.ListIDs, scope.ListIDs) {
+	if l.scope.AllLists == scope.AllLists && slices.Equal(l.scope.ListIDs, scope.ListIDs) {
 		return
 	}
-	l.scope, l.set = scope, true
-	l.sub.Watch(scope)
+	l.scope = scope
+	l.current().Watch(scope)
 	l.log.Debug("watching lists", "all_lists", scope.AllLists, "list_ids", scope.ListIDs)
 }
 
+// close ends the subscription, including one the start is still making.
 func (l *liveSync) close() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.shut = true
 	if l.sub != nil {
 		_ = l.sub.Close()
 	}

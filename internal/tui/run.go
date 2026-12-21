@@ -70,25 +70,16 @@ func run(ctx context.Context, svc Services, log *slog.Logger, stderr io.Writer, 
 	}
 	log = log.With("component", "tui")
 
-	var sub app.Subscription
-	if svc.Changes != nil {
-		var err error
-		if sub, err = svc.Changes.Subscribe(ctx); err != nil {
-			log.Warn("live updates unavailable", "error", err)
-			sub = nil
-		}
-	}
-
 	menus, closeMenus := context.WithCancel(ctx)
 	model := newModel(appDeps{
-		ctx: ctx, menus: menus, services: svc, sub: sub, log: log, now: time.Now,
+		ctx: ctx, menus: menus, services: svc, log: log, now: time.Now,
 		keys: newKeymap(cfg.keyOverrides, log), theme: cfg.theme,
 		corners: cfg.corners, colors: cfg.colors, view: cfg.view, prefs: cfg.prefs, activity: cfg.activity,
 	})
 	defer model.live.close()
 
 	programOpts = append([]tea.ProgramOption{tea.WithContext(ctx)}, programOpts...)
-	log.Info("tui started", "live_updates", sub != nil)
+	log.Info("tui started")
 	_, err := tea.NewProgram(model, programOpts...).Run()
 	closeMenus()
 	model.ctl.ops.wait(stderr)

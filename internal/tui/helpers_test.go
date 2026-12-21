@@ -399,6 +399,10 @@ func (f *fakeBackend) services() Services {
 	return Services{Lists: listAdapter{f}, Items: itemAdapter{f}, Statuses: statusAdapter{f}, Assignees: &f.assignees, Actions: &f.actions, CheckLimit: checkLimit(f.checkLimit)}
 }
 
+type fakeFeed struct{ sub *fakeSub }
+
+func (f fakeFeed) Subscribe(context.Context) (app.Subscription, error) { return f.sub, nil }
+
 type fakeSub struct {
 	ch     chan domain.Change
 	mu     sync.Mutex
@@ -740,8 +744,11 @@ func newHarnessOn(t *testing.T, svc Services, o harnessOpts) *harness {
 	if o.width == 0 {
 		o.width, o.height = 120, 36
 	}
+	if svc.Changes == nil {
+		svc.Changes = fakeFeed{h.sub}
+	}
 	h.m = newModel(appDeps{
-		ctx: context.Background(), menus: context.Background(), services: svc, sub: h.sub, log: discardLog(),
+		ctx: context.Background(), menus: context.Background(), services: svc, log: discardLog(),
 		keys: newKeymap(o.overrides, discardLog()), theme: o.theme, corners: o.corners, colors: o.colors, view: o.view, prefs: o.prefs, activity: o.activity,
 		now: func() time.Time { return h.clock },
 	})

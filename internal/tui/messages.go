@@ -56,7 +56,10 @@ type loadedMsg struct {
 	err       error
 }
 
+// bootMsg is the first load, with the subscription made before it (nil
+// when the store has no changes to follow).
 type bootMsg struct {
+	sub       app.Subscription
 	summaries []domain.ListSummary
 	statuses  []domain.Status
 	ids       []int64

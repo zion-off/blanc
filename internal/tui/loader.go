@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/domain"
 )
 
@@ -16,20 +17,26 @@ const (
 	maxConcurrentLoads = 8
 )
 
+// subscriber opens the subscription to the store's changes.
+type subscriber interface {
+	open(ctx context.Context) app.Subscription
+}
+
 type loader struct {
 	ctx      context.Context
 	lists    ListService
 	items    ItemService
 	statuses StatusService
+	live     subscriber
 	log      *slog.Logger
 }
 
 func (l *loader) boot(spec ViewSpec) tea.Cmd {
 	return func() tea.Msg {
+		msg := bootMsg{sub: l.live.open(l.ctx)}
 		ctx, cancel := context.WithTimeout(l.ctx, serviceTimeout)
 		defer cancel()
 		started := time.Now()
-		msg := bootMsg{}
 		group, groupCtx := errgroup.WithContext(ctx)
 		group.Go(func() (err error) {
 			msg.summaries, err = l.lists.Summaries(groupCtx)

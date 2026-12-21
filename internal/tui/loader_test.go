@@ -158,7 +158,7 @@ func TestLoader_TheFirstLoadFetchesTheSummariesAndTheStatusesTogether(t *testing
 	be.seedList("Work", "w1")
 	svc := be.services()
 	meeting := newRendezvous(2)
-	l := &loader{ctx: context.Background(), lists: meetingLists{svc.Lists, meeting}, items: svc.Items, statuses: meetingStatuses{svc.Statuses, meeting}, log: discardLog()}
+	l := &loader{ctx: context.Background(), lists: meetingLists{svc.Lists, meeting}, items: svc.Items, statuses: meetingStatuses{svc.Statuses, meeting}, live: newLiveSync(nil, discardLog()), log: discardLog()}
 	msg := l.boot(ViewSpec{All: true})().(bootMsg)
 	if msg.err != nil || len(msg.summaries) != 1 || len(msg.statuses) == 0 || len(msg.ids) != 1 {
 		t.Fatalf("msg = %+v", msg)
