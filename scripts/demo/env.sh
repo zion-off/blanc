@@ -1,0 +1,10 @@
+export HOME=$DEMO/home/alex
+export XDG_CONFIG_HOME=$DEMO/xdg/config
+export XDG_DATA_HOME=$DEMO/xdg/data
+export BLANC_LOG_FILE=$DEMO/blanc.log
+export CLAUDE_CONFIG_DIR=$DEMO/claude-config
+export CLAUDE_CODE_TMUX_TRUECOLOR=1
+export COLORTERM=truecolor
+export DISABLE_AUTOUPDATER=1
+export LANG=C.UTF-8
+export LC_ALL=C.UTF-8
