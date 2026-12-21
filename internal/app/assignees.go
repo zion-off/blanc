@@ -3,20 +3,21 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
-
-	"golang.org/x/sync/errgroup"
 
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-const (
-	maxConcurrentListReads = 8
-	knownAssigneesTimeout  = 10 * time.Second
-)
+const knownAssigneesTimeout = 10 * time.Second
+
+// everyList is the scope of the assignee read: every list, archived ones
+// too.
+var everyList = domain.ListScope{AllLists: true, IncludeArchived: true}
 
 type Suggestion struct {
 	Assignee string
@@ -46,18 +47,18 @@ type allLists interface {
 	All(ctx context.Context) ([]domain.List, error)
 }
 
-type itemsByList interface {
-	ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error)
+type itemsByLists interface {
+	ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error)
 }
 
 type Assignees struct {
 	lists  allLists
-	items  itemsByList
+	items  itemsByLists
 	source SuggestionSource
 	log    *slog.Logger
 }
 
-func NewAssignees(lists allLists, items itemsByList, source SuggestionSource, rec Recorder, log *slog.Logger) *Assignees {
+func NewAssignees(lists allLists, items itemsByLists, source SuggestionSource, rec Recorder, log *slog.Logger) *Assignees {
 	return &Assignees{lists: lists, items: items, source: source, log: componentLogger(log, "assignees", rec)}
 }
 
@@ -88,33 +89,29 @@ func (s *Assignees) readKnown(ctx context.Context) <-chan knownAnswer {
 	return answer
 }
 
+// known returns the assignees of every list and every item. It reads the
+// lists and the items at the same time, and keeps the names of one read
+// when the other fails.
 func (s *Assignees) known(ctx context.Context) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, knownAssigneesTimeout)
 	defer cancel()
-	lists, err := s.lists.All(ctx)
-	if err != nil {
-		return nil, err
-	}
-	perList := make([][]domain.Item, len(lists))
-	group, groupCtx := errgroup.WithContext(ctx)
-	group.SetLimit(maxConcurrentListReads)
-	for i, l := range lists {
-		group.Go(func() (err error) {
-			perList[i], err = s.items.ByList(groupCtx, l.ID, domain.ItemFilter{})
-			return err
-		})
-	}
-	if err := group.Wait(); err != nil {
-		return nil, err
-	}
+	var lists []domain.List
+	var perList []domain.ListItems
+	var listsErr, itemsErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { lists, listsErr = s.lists.All(ctx) })
+	wg.Go(func() { perList, itemsErr = s.items.ByLists(ctx, everyList, domain.ItemFilter{}) })
+	wg.Wait()
 	var names []string
-	for i, l := range lists {
+	for _, l := range lists {
 		names = append(names, l.Assignee)
-		for _, it := range perList[i] {
+	}
+	for _, entry := range perList {
+		for _, it := range entry.Items {
 			names = append(names, it.Assignee)
 		}
 	}
-	return names, nil
+	return names, errors.Join(listsErr, itemsErr)
 }
 
 func inSourceOrder(offers []Offer) []Suggestion {

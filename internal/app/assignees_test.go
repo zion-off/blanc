@@ -3,9 +3,9 @@ package app_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -113,19 +113,19 @@ func finalUpdate(t *testing.T, updates <-chan app.SuggestionUpdate) app.Suggesti
 	return last.SuggestionUpdate
 }
 
-func storeWith(assignees ...string) (allListsFunc, byListFunc) {
+func storeWith(assignees ...string) (allListsFunc, byListsFunc) {
 	lists := allListsFunc(func(context.Context) ([]domain.List, error) { return []domain.List{{ID: 1}}, nil })
-	items := byListFunc(func(context.Context, int64, domain.ItemFilter) ([]domain.Item, error) {
+	items := byListsFunc(func(context.Context, domain.ListScope, domain.ItemFilter) ([]domain.ListItems, error) {
 		found := make([]domain.Item, len(assignees))
 		for i, a := range assignees {
 			found[i] = domain.Item{Assignee: a}
 		}
-		return found, nil
+		return []domain.ListItems{{ListID: 1, Items: found}}, nil
 	})
 	return lists, items
 }
 
-func newTestAssignees(lists allListsFunc, items byListFunc, source app.SuggestionSource, log *slog.Logger) *app.Assignees {
+func newTestAssignees(lists allListsFunc, items byListsFunc, source app.SuggestionSource, log *slog.Logger) *app.Assignees {
 	return app.NewAssignees(lists, items, source, app.NewRecorder(app.SystemClock{}, domain.UserAuthor, nil), log)
 }
 
@@ -226,40 +226,63 @@ type allListsFunc func(ctx context.Context) ([]domain.List, error)
 
 func (f allListsFunc) All(ctx context.Context) ([]domain.List, error) { return f(ctx) }
 
-type byListFunc func(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error)
+type byListsFunc func(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error)
 
-func (f byListFunc) ByList(ctx context.Context, listID int64, filter domain.ItemFilter) ([]domain.Item, error) {
-	return f(ctx, listID, filter)
+func (f byListsFunc) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
+	return f(ctx, scope, filter)
 }
 
-func TestAssignees_ReadsTheListsConcurrently(t *testing.T) {
-	const lists = 4
-	all := make([]domain.List, lists)
-	for i := range all {
-		all[i] = domain.List{ID: int64(i + 1)}
-	}
-	arrived := make(chan struct{}, lists)
+var noItems = byListsFunc(func(context.Context, domain.ListScope, domain.ItemFilter) ([]domain.ListItems, error) {
+	return nil, nil
+})
+
+func TestAssignees_ReadsTheListsAndEveryListsItemsAtOnce(t *testing.T) {
+	arrived := make(chan string, 2)
 	release := make(chan struct{})
-	items := byListFunc(func(_ context.Context, listID int64, _ domain.ItemFilter) ([]domain.Item, error) {
-		arrived <- struct{}{}
+	lists := allListsFunc(func(context.Context) ([]domain.List, error) {
+		arrived <- "lists"
 		<-release
-		return []domain.Item{{Assignee: fmt.Sprintf("owner-%d", listID)}}, nil
+		return []domain.List{{ID: 1, Assignee: "lead"}, {ID: 2, Archived: true}}, nil
 	})
-	assignees := newTestAssignees(allListsFunc(func(context.Context) ([]domain.List, error) { return all, nil }), items, &fakeSource{}, discardLog())
+	var scopes []domain.ListScope
+	items := byListsFunc(func(_ context.Context, scope domain.ListScope, _ domain.ItemFilter) ([]domain.ListItems, error) {
+		scopes = append(scopes, scope)
+		arrived <- "items"
+		<-release
+		return []domain.ListItems{
+			{ListID: 1, Items: []domain.Item{{Assignee: "owner-1"}}},
+			{ListID: 2, Items: []domain.Item{{Assignee: "owner-2"}}},
+		}, nil
+	})
+	assignees := newTestAssignees(lists, items, &fakeSource{}, discardLog())
 
 	updates := assignees.Suggest(context.Background(), app.Subject{}, "")
 	timeout := time.After(5 * time.Second)
-	for range lists {
+	for range 2 {
 		select {
 		case <-arrived:
 		case <-timeout:
-			t.Fatal("the lists were read one after another; every read must be in flight at once")
+			t.Fatal("the lists and the items were read one after the other; both reads must be in flight at once")
 		}
 	}
 	close(release)
-	want := []string{"owner-1", "owner-2", "owner-3", "owner-4"}
+	want := []string{"lead", "owner-1", "owner-2"}
 	if got := assigneesOf(finalUpdate(t, updates).All); !slices.Equal(got, want) {
 		t.Errorf("suggestions = %v, want %v", got, want)
+	}
+	if want := []domain.ListScope{{AllLists: true, IncludeArchived: true}}; !reflect.DeepEqual(scopes, want) {
+		t.Errorf("item reads = %+v, want one read of every list, archived ones too", scopes)
+	}
+}
+
+func TestAssignees_AFailedReadKeepsTheNamesOfTheOther(t *testing.T) {
+	lists := allListsFunc(func(context.Context) ([]domain.List, error) { return []domain.List{{ID: 1, Assignee: "lead"}}, nil })
+	items := byListsFunc(func(context.Context, domain.ListScope, domain.ItemFilter) ([]domain.ListItems, error) {
+		return nil, errors.New("backend exited")
+	})
+	final := finalUpdate(t, newTestAssignees(lists, items, &fakeSource{}, discardLog()).Suggest(context.Background(), app.Subject{}, ""))
+	if final.Err == nil || !slices.Equal(assigneesOf(final.All), []string{"lead"}) {
+		t.Errorf("final update = %+v, want the list's assignee and the item read's error", final)
 	}
 }
 
@@ -272,7 +295,7 @@ func TestAssignees_TheStoreReadHasItsOwnDeadline(t *testing.T) {
 		}
 		return nil, nil
 	})
-	assignees := newTestAssignees(lists, byListFunc(nil), &fakeSource{}, discardLog())
+	assignees := newTestAssignees(lists, noItems, &fakeSource{}, discardLog())
 	if final := finalUpdate(t, assignees.Suggest(context.Background(), app.Subject{}, "")); final.Err != nil {
 		t.Fatal(final.Err)
 	}
@@ -283,11 +306,8 @@ func TestAssignees_TheStoreReadHasItsOwnDeadline(t *testing.T) {
 
 func TestAssignees_AStoreFailureEndsInTheLastUpdateAndKeepsThePluginRows(t *testing.T) {
 	lists := allListsFunc(func(context.Context) ([]domain.List, error) { return []domain.List{{ID: 1}, {ID: 2}}, nil })
-	items := byListFunc(func(_ context.Context, listID int64, _ domain.ItemFilter) ([]domain.Item, error) {
-		if listID == 2 {
-			return nil, errors.New("backend exited")
-		}
-		return nil, nil
+	items := byListsFunc(func(context.Context, domain.ListScope, domain.ItemFilter) ([]domain.ListItems, error) {
+		return nil, errors.New("backend exited")
 	})
 	logs := &lockedBuffer{}
 	source := &fakeSource{offers: []app.Offer{offerOf("ci", 0, "ci:build")}}
@@ -307,7 +327,7 @@ func TestAssignees_AStoreFailureEndsInTheLastUpdateAndKeepsThePluginRows(t *test
 func TestAssignees_AStoreFailureIsReportedOnlyOnTheLastUpdate(t *testing.T) {
 	lists := allListsFunc(func(context.Context) ([]domain.List, error) { return nil, errors.New("backend exited") })
 	source := chanSource(make(chan app.Offer, 1))
-	assignees := newTestAssignees(lists, byListFunc(nil), source, discardLog())
+	assignees := newTestAssignees(lists, noItems, source, discardLog())
 	updates := assignees.Suggest(context.Background(), app.Subject{}, "")
 	go func() {
 		time.Sleep(300 * time.Millisecond)
@@ -338,7 +358,7 @@ func TestAssignees_CancellingWaitsForTheStoreReadAndLogsNoError(t *testing.T) {
 		return nil, ctx.Err()
 	})
 	logs := &lockedBuffer{}
-	assignees := newTestAssignees(lists, byListFunc(nil), &fakeSource{}, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	assignees := newTestAssignees(lists, noItems, &fakeSource{}, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	ctx, cancel := context.WithCancel(context.Background())
 	updates := assignees.Suggest(ctx, app.Subject{}, "")
 	select {
@@ -491,7 +511,7 @@ func TestAssignees_AStoreReadPendingAtTheGraceIsNamed(t *testing.T) {
 		return nil, ctx.Err()
 	})
 	logs := &lockedBuffer{}
-	assignees := newTestAssignees(lists, byListFunc(nil), &fakeSource{}, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	assignees := newTestAssignees(lists, noItems, &fakeSource{}, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	ctx, cancel := context.WithCancel(context.Background())
 	updates := assignees.Suggest(ctx, app.Subject{}, "")
 	if first := nextUpdate(t, updates); !first.Loading {
@@ -514,7 +534,7 @@ func TestAssignees_TheStoreIsNamedApartFromAnyPlugin(t *testing.T) {
 	})
 	logs := &lockedBuffer{}
 	source := &fakeSource{offers: []app.Offer{offerOf("store", 0, "store:x")}}
-	assignees := newTestAssignees(lists, byListFunc(nil), source, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	assignees := newTestAssignees(lists, noItems, source, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	finalUpdate(t, assignees.Suggest(context.Background(), app.Subject{}, ""))
 	if !strings.Contains(logs.String(), "pending_at_grace=[(store)]") {
 		t.Errorf("a slow store read is not named apart from a plugin called store: %s", logs)

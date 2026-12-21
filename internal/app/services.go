@@ -25,7 +25,7 @@ func NewServices(st Store, clock Clock, log *slog.Logger, opts ...Option) *Servi
 		Lists:      lists,
 		Items:      items,
 		Statuses:   statuses,
-		Assignees:  NewAssignees(st.Lists(), items, o.suggestions, rec, log),
+		Assignees:  NewAssignees(st.Lists(), st.Items(), o.suggestions, rec, log),
 		Actions:    o.actions,
 		CheckLimit: o.limit,
 		Changes:    st.Changes(),
