@@ -5,8 +5,6 @@ import (
 
 	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/store/external/wire"
-
-	"github.com/zion-off/blanc/internal/domain"
 )
 
 func listHandlers(repo app.ListRepository) table {
@@ -49,9 +47,6 @@ func listHandlers(repo app.ListRepository) table {
 			return out, nil
 		}),
 		wire.MethodListsUpdate: handle(func(ctx context.Context, p wire.ListUpdateParams) (wire.ListResult, error) {
-			if p.ExpectedUpdatedAt.IsZero() {
-				return wire.ListResult{}, domain.Invalid("expected_updated_at is required")
-			}
 			list, err := repo.Update(ctx, p.List.ToDomain(), p.ExpectedUpdatedAt.UTC())
 			return wire.ListResult{List: wire.ListFromDomain(list)}, err
 		}),

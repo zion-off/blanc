@@ -393,8 +393,6 @@ func TestUpdatesCompareTheReadUpdatedAt(t *testing.T) {
 	stale := stamp.Add(-time.Microsecond)
 	wantError(t, h.call(wire.MethodListsUpdate, wire.ListUpdateParams{List: renamed, ExpectedUpdatedAt: stale}), wire.CodeServer, wire.KindConflict)
 	wantError(t, h.call(wire.MethodItemsUpdate, retitle(stale)), wire.CodeServer, wire.KindConflict)
-	wantError(t, h.call(wire.MethodListsUpdate, wire.ListParams{List: renamed}), wire.CodeServer, wire.KindInvalid)
-	wantError(t, h.call(wire.MethodItemsUpdate, retitle(time.Time{})), wire.CodeServer, wire.KindInvalid)
 	if res := h.call(wire.MethodListsUpdate, wire.ListUpdateParams{List: renamed, ExpectedUpdatedAt: stamp}); res.Error != nil {
 		t.Errorf("lists.update with the read updated_at: %v", res.Error)
 	}
@@ -407,5 +405,49 @@ func TestUpdatesCompareTheReadUpdatedAt(t *testing.T) {
 	json.Unmarshal(h.call(wire.MethodItemsGet, wire.IDsParams{IDs: []int64{item.ID}}).Result, &got)
 	if len(got.Items) != 1 || got.Items[0].Title != "retitled" || !got.Items[0].UpdatedAt.Equal(next) {
 		t.Errorf("item after update = %+v", got.Items)
+	}
+}
+
+// readAtSpy records the read times the server hands the store.
+type readAtSpy struct {
+	app.Store
+	lists []time.Time
+	items []time.Time
+}
+
+func (s *readAtSpy) Lists() app.ListRepository { return spyLists{s.Store.Lists(), s} }
+
+func (s *readAtSpy) Items() app.ItemRepository { return spyItems{s.Store.Items(), s} }
+
+type spyLists struct {
+	app.ListRepository
+	spy *readAtSpy
+}
+
+func (l spyLists) Update(ctx context.Context, list domain.List, readAt time.Time) (domain.List, error) {
+	l.spy.lists = append(l.spy.lists, readAt)
+	return domain.List{}, domain.Invalid("spied")
+}
+
+type spyItems struct {
+	app.ItemRepository
+	spy *readAtSpy
+}
+
+func (i spyItems) Update(ctx context.Context, updates []domain.ItemUpdate) (domain.ItemsWritten, error) {
+	for _, u := range updates {
+		i.spy.items = append(i.spy.items, u.ReadAt)
+	}
+	return domain.ItemsWritten{}, domain.Invalid("spied")
+}
+
+func TestAMissingExpectedUpdatedAtIsLeftToTheStore(t *testing.T) {
+	spy := &readAtSpy{}
+	h := startWrapped(t, func(st app.Store) app.Store { spy.Store = st; return spy })
+	h.initialize()
+	h.call(wire.MethodListsUpdate, wire.ListParams{List: wire.List{ID: 1, Name: "Work"}})
+	h.call(wire.MethodItemsUpdate, wire.ItemsUpdateParams{Updates: []wire.ItemUpdate{{ID: 1, Title: "t", Status: "todo"}}})
+	if len(spy.lists) != 1 || !spy.lists[0].IsZero() || len(spy.items) != 1 || !spy.items[0].IsZero() {
+		t.Errorf("the store saw list read times %v and item read times %v, want one zero time each, for it to reject", spy.lists, spy.items)
 	}
 }

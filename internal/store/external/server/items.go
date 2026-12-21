@@ -31,11 +31,6 @@ func itemHandlers(repo app.ItemRepository) table {
 			if err != nil {
 				return wire.ItemsWrittenResult{}, err
 			}
-			for i, u := range updates {
-				if u.ReadAt.IsZero() {
-					return wire.ItemsWrittenResult{}, domain.InEntry(i, u.Item.ID, domain.Invalid("expected_updated_at is required"))
-				}
-			}
 			written, err := repo.Update(ctx, updates)
 			return wire.ItemsWrittenFromDomain(written), err
 		}),
