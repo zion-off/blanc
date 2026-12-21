@@ -67,7 +67,7 @@ func TestNewList_NewListBecomesTheFocusedEmptyCard(t *testing.T) {
 	h.keys("n")
 	h.typeText("Garden")
 	h.keys("enter")
-	h.send(changeMsg{change: domain.Change{Entity: domain.EntityList, Op: domain.OpCreated, ListID: 4}})
+	h.deliver()
 	if h.m.ws.focus != 4 {
 		t.Fatalf("focus = %d, want the new list 4", h.m.ws.focus)
 	}

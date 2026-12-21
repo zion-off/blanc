@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -72,7 +73,11 @@ func TestFilter_SurvivesReloadsAndIsPerCard(t *testing.T) {
 	h.keys("/")
 	h.typeText("w2")
 	h.keys("enter")
-	h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpUpdated, ListID: 1}})
+	title := "w1 renamed"
+	if _, err := (itemAdapter{be}).Update(context.Background(), []domain.Item{h.heldItem(1)}, domain.ItemPatch{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+	h.deliver()
 	if h.contains("w1") {
 		t.Fatalf("filter lost on reload:\n%s", h.screen())
 	}

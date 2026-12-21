@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -129,8 +130,10 @@ func TestBar_ExplicitViewHiddenChipsHaveNoCounts(t *testing.T) {
 func TestBar_NewChipsAppearWhenListsAreCreatedElsewhere(t *testing.T) {
 	be := threeLists()
 	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work"}}})
-	be.seedList("Garden")
-	h.send(changeMsg{change: domain.Change{Entity: domain.EntityList, Op: domain.OpCreated, ListID: 4}})
+	if _, err := be.Create(context.Background(), "Garden", ""); err != nil {
+		t.Fatal(err)
+	}
+	h.deliver()
 	h.requireText("Garden")
 	if !slices.Equal(h.m.ws.shown, []int64{1}) {
 		t.Fatalf("shown = %v", h.m.ws.shown)

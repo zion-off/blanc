@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -183,6 +186,67 @@ func TestLive_CreatingAListInTheTUIIsSeenByTheOtherTerminal(t *testing.T) {
 	}
 }
 
+// protocolFeed follows the store protocol's rules for a subscription: it
+// delivers only changes committed after it was made, and item changes only
+// in the scope of the newest watch, which starts empty.
+type protocolFeed struct {
+	be  *fakeBackend
+	sub *fakeSub
+}
+
+func newProtocolFeed(be *fakeBackend) *protocolFeed {
+	f := &protocolFeed{be: be}
+	be.feed = f
+	return f
+}
+
+func (f *protocolFeed) Subscribe(context.Context) (app.Subscription, error) {
+	f.be.mu.Lock()
+	defer f.be.mu.Unlock()
+	f.sub = newFakeSub()
+	return f.sub, nil
+}
+
+// publish runs with the backend locked, as the commit that made the change.
+func (f *protocolFeed) publish(c domain.Change) {
+	if f.sub == nil {
+		return
+	}
+	scope := f.sub.lastScope()
+	if c.Entity != domain.EntityItem || scope.AllLists || slices.Contains(scope.ListIDs, c.ListID) || slices.Contains(scope.ListIDs, c.PreviousListID) {
+		f.sub.ch <- c
+	}
+}
+
+// writeAfterRead adds an item from another process right after the first
+// read of every list has been answered.
+type writeAfterRead struct {
+	ItemService
+	be   *fakeBackend
+	once sync.Once
+}
+
+func (w *writeAfterRead) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
+	lists, err := w.ItemService.ByLists(ctx, scope, filter)
+	w.once.Do(func() {
+		if _, err := (itemAdapter{w.be}).Add(ctx, 1, domain.PlaceBottom(), []domain.ItemDraft{{Title: "added just after the read"}}); err != nil {
+			panic(err)
+		}
+	})
+	return lists, err
+}
+
+func TestLive_AChangeMadeWhileTheViewStartsIsShown(t *testing.T) {
+	be := threeLists()
+	svc := be.services()
+	svc.Items = &writeAfterRead{ItemService: svc.Items, be: be}
+	svc.Changes = newProtocolFeed(be)
+	h := newHarnessOn(t, svc, harnessOpts{view: ViewSpec{Lists: []string{"Work"}}})
+	h.be = be
+	h.run(h.m.Init())
+	h.requireText("added just after the read")
+}
+
 func TestLive_ReloadingAfterAFailedStartLoadsTheBoard(t *testing.T) {
 	be := threeLists()
 	be.failWith = errors.New("store unavailable")
@@ -196,4 +260,41 @@ func TestLive_ReloadingAfterAFailedStartLoadsTheBoard(t *testing.T) {
 	if got := h.sub.lastScope(); !got.AllLists {
 		t.Fatalf("scope = %+v, want every list for a view that follows the store", got)
 	}
+}
+
+// failFirstRead fails the first read of every list, and adds an item from
+// another process right after the second one has been answered.
+type failFirstRead struct {
+	ItemService
+	be    *fakeBackend
+	reads atomic.Int64
+}
+
+func (f *failFirstRead) ByLists(ctx context.Context, scope domain.ListScope, filter domain.ItemFilter) ([]domain.ListItems, error) {
+	switch f.reads.Add(1) {
+	case 1:
+		return nil, errors.New("store unavailable")
+	case 2:
+		lists, err := f.ItemService.ByLists(ctx, scope, filter)
+		if _, err := (itemAdapter{f.be}).Add(ctx, 1, domain.PlaceBottom(), []domain.ItemDraft{{Title: "added during the second start"}}); err != nil {
+			panic(err)
+		}
+		return lists, err
+	}
+	return f.ItemService.ByLists(ctx, scope, filter)
+}
+
+func TestLive_AChangeMadeWhileTheStartRunsAgainIsShown(t *testing.T) {
+	be := threeLists()
+	svc := be.services()
+	svc.Items = &failFirstRead{ItemService: svc.Items, be: be}
+	svc.Changes = newProtocolFeed(be)
+	h := newHarnessOn(t, svc, harnessOpts{})
+	h.be = be
+	h.async(h.m.Init())
+	h.await(is[bootMsg])
+	h.pressAsync("ctrl+r")
+	h.await(is[bootMsg])
+	h.settleFor(200 * time.Millisecond)
+	h.requireText("added during the second start")
 }

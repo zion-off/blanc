@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -204,18 +205,25 @@ func TestDrag_ReleaseClearsTheDragState(t *testing.T) {
 	}
 }
 
-func TestLive_MovingBetweenListsKeepsTheScopeAndReloadsOnlyShownCards(t *testing.T) {
+func TestLive_AMoveBetweenListsElsewhereMovesTheRowWithoutReading(t *testing.T) {
 	be := fiveItems()
 	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work", "Home"}}})
-	h.keys("m", "enter")
-	be.calls = nil
-	h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpUpdated, ListID: 2, PreviousListID: 1}})
-	h.send(reloadTickMsg{})
-	if !slices.ContainsFunc(be.calls, func(c string) bool { return c == "items 1,2" || c == "items 2,1" }) {
-		t.Errorf("the shown lists were not reloaded in one read: %v", be.calls)
+	if _, err := (itemAdapter{be}).MoveToList(context.Background(), h.heldItem(1), 2, domain.PlaceBottom()); err != nil {
+		t.Fatal(err)
 	}
-	if slices.ContainsFunc(be.calls, func(c string) bool { return strings.HasPrefix(c, "items") && strings.Contains(c, "3") }) {
-		t.Errorf("a hidden list must not be reloaded: %v", be.calls)
+	be.calls = nil
+	h.deliver()
+	if len(be.calls) != 0 {
+		t.Errorf("calls = %v; the change carries the item, so nothing is read", be.calls)
+	}
+	if _, held := h.m.ws.cards[1].holds(1); held {
+		t.Error("the item stayed in the list it left")
+	}
+	if rows := h.m.ws.cards[2].all; len(rows) != 2 || rows[1].ID != 1 {
+		t.Errorf("rows of Home = %+v, want the item at the bottom", rows)
+	}
+	if l, _ := h.m.ws.list(2); l.Total() != 2 {
+		t.Errorf("Home counts %d items, want 2", l.Total())
 	}
 }
 
@@ -227,6 +235,21 @@ func TestLoad_AnOlderReadDoesNotOverwriteNewerRows(t *testing.T) {
 	h.send(loadedMsg{req: loadRequest{lists: []listRead{{listID: 1, seq: older}}}, items: map[int64][]domain.Item{1: {{ID: 77, ListID: 1, Title: "stale", Status: domain.StatusTodo, Rank: "a0"}}}})
 	if h.contains("stale") || !h.contains("fresh") {
 		t.Fatalf("an older read replaced the rows of a newer one:\n%s", h.screen())
+	}
+}
+
+func TestLoad_ChangesThatArriveDuringARead(t *testing.T) {
+	h := newHarness(t, fiveItems(), nil)
+	cd := h.m.ws.cards[1]
+	seq := cd.reads.ask()
+	snapshot := slices.Clone(cd.all)
+	renamed := snapshot[0]
+	renamed.Title, renamed.UpdatedAt = "renamed meanwhile", renamed.UpdatedAt.Add(time.Second)
+	h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpUpdated, ListID: 1, Ref: "1", Item: &renamed}})
+	h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpDeleted, ListID: 1, Ref: "2"}})
+	h.send(loadedMsg{req: loadRequest{lists: []listRead{{listID: 1, seq: seq}}}, items: map[int64][]domain.Item{1: snapshot}})
+	if !h.contains("renamed meanwhile") || h.contains("two") {
+		t.Fatalf("a read taken before two changes undid them:\n%s", h.screen())
 	}
 }
 

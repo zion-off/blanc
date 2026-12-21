@@ -41,6 +41,7 @@ type fakeBackend struct {
 	failWith error
 	calls    []string
 	changes  []domain.Change
+	feed     *protocolFeed
 
 	assignees  fakeAssignees
 	actions    fakeActions
@@ -72,9 +73,13 @@ func (f *fakeBackend) now() time.Time {
 	return testTime.Add(time.Duration(f.ticks) * time.Microsecond)
 }
 
-// report records the change a store would send for a write.
+// report records the change a store would send for a write, and sends it
+// to a subscription made through protocolFeed.
 func (f *fakeBackend) report(c domain.Change) {
 	f.changes = append(f.changes, c)
+	if f.feed != nil {
+		f.feed.publish(c)
+	}
 }
 
 func (f *fakeBackend) reportItem(op domain.Op, it domain.Item, from int64) {

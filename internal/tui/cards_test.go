@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -356,9 +357,10 @@ func TestCards_ReshownCardShowsTheItemsChangedWhileHidden(t *testing.T) {
 			if h.m.ws.isShown(2) {
 				t.Fatal("Home is still shown")
 			}
-			be.seedItem(2, "h2")
-			h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpCreated, ListID: 2}})
-			h.send(reloadTickMsg{})
+			if _, err := (itemAdapter{be}).Add(context.Background(), 2, domain.PlaceBottom(), []domain.ItemDraft{{Title: "h2"}}); err != nil {
+				t.Fatal(err)
+			}
+			h.deliver()
 			tc.show(h)
 			if !h.m.ws.isShown(2) {
 				t.Fatal("Home is not shown again")

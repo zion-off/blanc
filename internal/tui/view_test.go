@@ -170,8 +170,10 @@ func TestView_ScopeFollowsHideAndShow(t *testing.T) {
 func TestView_ExplicitViewIgnoresNewListsButChipsShowThemDimmed(t *testing.T) {
 	be := threeLists()
 	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work"}}})
-	be.seedList("Elsewhere", "e1")
-	h.send(changeMsg{change: domain.Change{Entity: domain.EntityList, Op: domain.OpCreated, ListID: 4}})
+	if _, err := be.Create(context.Background(), "Elsewhere", ""); err != nil {
+		t.Fatal(err)
+	}
+	h.deliver()
 	h.requireText("Elsewhere")
 	if h.m.ws.isShown(4) || h.contains("4 Elsewhere") {
 		t.Fatalf("a list created elsewhere must stay hidden in an explicit view:\n%s", h.screen())
@@ -181,8 +183,10 @@ func TestView_ExplicitViewIgnoresNewListsButChipsShowThemDimmed(t *testing.T) {
 func TestView_AllFollowsListsCreatedElsewhere(t *testing.T) {
 	be := threeLists()
 	h := newHarness(t, be, nil)
-	be.seedList("Elsewhere", "e1")
-	h.send(changeMsg{change: domain.Change{Entity: domain.EntityList, Op: domain.OpCreated, ListID: 4}})
+	if _, err := be.Create(context.Background(), "Elsewhere", ""); err != nil {
+		t.Fatal(err)
+	}
+	h.deliver()
 	if !h.m.ws.isShown(4) {
 		t.Fatalf("an all view must show new lists, shown = %v", h.m.ws.shown)
 	}

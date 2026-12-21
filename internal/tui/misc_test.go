@@ -142,12 +142,17 @@ func TestLive_ResyncReloadsEverything(t *testing.T) {
 	h.requireText("sneaked in")
 }
 
-func TestLive_StatusChangesAlwaysReloadStatuses(t *testing.T) {
+func TestLive_AStatusCreatedElsewhereJoinsTheStatusesWithoutAReload(t *testing.T) {
 	be := threeLists()
 	h := newHarness(t, be, nil)
-	be.statuses = append(be.statuses, domainStatus("waiting", "Waiting", "active"))
-	h.send(changeMsg{change: domain.Change{Entity: domain.EntityStatus, Op: domain.OpCreated}})
-	h.send(reloadTickMsg{})
+	if _, err := (statusAdapter{be}).Add(context.Background(), "waiting", "Waiting", domain.CategoryActive); err != nil {
+		t.Fatal(err)
+	}
+	be.calls = nil
+	h.deliver()
+	if len(be.calls) != 0 {
+		t.Errorf("calls = %v; the change carries the status, so nothing is read", be.calls)
+	}
 	h.keys("s")
 	h.requireText("Waiting")
 }

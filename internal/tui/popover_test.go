@@ -260,8 +260,7 @@ func TestPopover_FollowsItsRowWhenItemsChangeElsewhere(t *testing.T) {
 		if err := (itemAdapter{be}).Delete(context.Background(), []domain.Item{h.heldItem(id)}); err != nil {
 			t.Fatal(err)
 		}
-		h.send(changeMsg{change: domain.Change{Entity: domain.EntityItem, Op: domain.OpDeleted, ListID: 1}})
-		h.send(reloadTickMsg{})
+		h.deliver()
 	}
 
 	remove(1)
