@@ -74,6 +74,12 @@ func (w *workspace) inView(id int64) bool {
 	return w.follow || slices.Contains(w.viewLists, id)
 }
 
+// listensTo reports whether the view follows changes to a list, so its
+// counts stay right: a list of the view, or one it shows.
+func (w *workspace) listensTo(id int64) bool {
+	return w.inView(id) || w.isShown(id)
+}
+
 func (w *workspace) list(id int64) (domain.ListSummary, bool) {
 	for _, l := range w.lists {
 		if l.ID == id {

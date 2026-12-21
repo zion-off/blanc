@@ -52,10 +52,6 @@ type chipPlan struct {
 	counts bool
 }
 
-func (b *barView) explicitHidden(l domain.ListSummary) bool {
-	return !b.ws.follow && !b.ws.isShown(l.ID)
-}
-
 func chipText(name, counts string) string {
 	text := truncate(name, barChipName)
 	if counts != "" {
@@ -65,7 +61,7 @@ func chipText(name, counts string) string {
 }
 
 func (b *barView) counts(l domain.ListSummary) string {
-	if b.explicitHidden(l) {
+	if !b.ws.listensTo(l.ID) {
 		return ""
 	}
 	return fmt.Sprintf("%d/%d", l.Closed, l.Total())

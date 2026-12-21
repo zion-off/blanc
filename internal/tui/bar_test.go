@@ -127,6 +127,18 @@ func TestBar_ExplicitViewHiddenChipsHaveNoCounts(t *testing.T) {
 	}
 }
 
+func TestBar_AnExplicitViewsOwnHiddenListKeepsItsCounts(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{view: ViewSpec{Lists: []string{"Work", "Home"}}})
+	h.keys("2", "c")
+	top := h.line(0)
+	if !strings.Contains(top, "Home 0/1") {
+		t.Fatalf("the hidden chip of a list the view names lost its counts: %q", top)
+	}
+	if strings.Contains(top, "Reading 0/1") || !strings.Contains(top, "Reading") {
+		t.Fatalf("the chip of a list outside the view shows its name only: %q", top)
+	}
+}
+
 func TestBar_NewChipsAppearWhenListsAreCreatedElsewhere(t *testing.T) {
 	be := threeLists()
 	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work"}}})
