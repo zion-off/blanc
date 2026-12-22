@@ -10,11 +10,6 @@ class LoginTest(unittest.TestCase):
         time.sleep(0.9)
         self.assertTrue(auth.is_valid(token))
 
-    def test_token_expires(self):
-        token = auth.issue_token()
-        time.sleep(1.1)
-        self.assertFalse(auth.is_valid(token))
-
 
 if __name__ == "__main__":
     unittest.main()

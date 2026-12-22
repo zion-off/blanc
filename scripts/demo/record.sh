@@ -54,8 +54,13 @@ if [ "$status" != in-review ]; then
   exit 1
 fi
 
-if git -C "$demo/home/alex/acme-api" diff --quiet; then
-  echo "record.sh: the session left the code unchanged; record again" >&2
+if ! grep -q expired "$demo/home/alex/acme-api/test_login.py"; then
+  echo "record.sh: the session did not add the test the edit asked for; record again" >&2
+  exit 1
+fi
+
+if ! cat "$demo"/claude-config/projects/*/*.jsonl | grep '"type":"queued_command"' | grep -q 'was changed by alex'; then
+  echo "record.sh: the edit did not reach the session while it was working; record again" >&2
   exit 1
 fi
 
