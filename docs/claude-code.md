@@ -27,7 +27,9 @@ Open the assignee menu with `A` on an item or `@` on a list. The menu shows each
 
 Assigning to a session writes a message to it. The session shows the message as `Message from @blanc` and reads it like a prompt. A busy session reads the message after its current step. A session that is waiting for you to answer a permission dialog reads it after you answer, and the message never answers the dialog.
 
-The message includes the identity that the session should use for its own changes, for example `blanc item edit 12 --author claude:SESSION-ID`. blanc does not send a session the changes that carry its own identity. It sends the session every other change, including yours.
+A `blanc` command that a session runs is recorded as `claude:SESSION-ID` without `--author`, from the session's first command. blanc does not send a session the changes that carry its own identity. It sends the session every other change, including yours.
+
+The plugin recognizes a session by `CLAUDE_CODE_SESSION_ID` and `CLAUDE_PID`. It accepts them only when that process is an ancestor of the command and its file in the session registry names the same session. A terminal that a session started, and that has since detached from it, still carries the variables, and its commands are recorded under your user name. Commands that you type with `!` in a session are recorded as the session.
 
 ## Start a new session
 

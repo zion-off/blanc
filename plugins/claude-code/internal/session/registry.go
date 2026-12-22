@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -76,6 +77,14 @@ func (r *Registry) Find(id string) (Session, error) {
 	}
 	r.log.Debug("session not in the registry", "session", id, "dir", r.dir)
 	return Session{}, ErrNotFound
+}
+
+func (r *Registry) ByPID(pid int) (Session, error) {
+	s, ok := r.load(filepath.Join(r.dir, strconv.Itoa(pid)+".json"))
+	if !ok || s.PID != pid {
+		return Session{}, ErrNotFound
+	}
+	return s, nil
 }
 
 func (r *Registry) FindByPrefix(prefix string) (Session, error) {

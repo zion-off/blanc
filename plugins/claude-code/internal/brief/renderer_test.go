@@ -36,7 +36,7 @@ func TestRender_AssignedItemTellsTheSessionWhoItIsAndHowToReport(t *testing.T) {
 		"Status: todo",
 		"Notes:\nCover Q3",
 		"Your identity in blanc is claude:abc.",
-		"does not send it back:\n\n  blanc item show 12\n  blanc item edit 12 --author claude:abc ...\n\nRun `blanc status ls`",
+		"does not send them back to you:\n\n  blanc item show 12\n  blanc item edit 12 ...\n\nRun `blanc status ls`",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("message lacks %q:\n%s", want, got)
@@ -52,7 +52,7 @@ func TestRender_AssignedListPointsAtTheItemsOfTheList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"assigned you list 3: Work", "does not send it back:\n\n  blanc item ls 3\n  blanc list edit 3 --author claude:abc ..."} {
+	for _, want := range []string{"assigned you list 3: Work", "does not send them back to you:\n\n  blanc item ls 3\n  blanc list edit 3 ..."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("message lacks %q:\n%s", want, got)
 		}

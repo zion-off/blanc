@@ -33,14 +33,14 @@ sequenceDiagram
 
 **You assign.** An item has a title, notes, a status and an assignee. Press `A` and pick a running session, or `New Claude` to start one. `in-review` is a [status you add](/quick-start).
 
-**The session receives a message.** It holds the title, status and notes, and the name the session passes with each change, such as `--author claude:SESSION-ID`. blanc uses that name so that a session is not told about its own changes.
+**The session receives a message.** It holds the title, status and notes, and the name of the session. blanc records that name on the changes the session makes, so that the session is not told about them.
 
 **Progress comes back on the item.** The session runs commands like these, and an open view updates as it does:
 
 ```sh
-blanc item set-status 1 in-progress --author claude:SESSION-ID
-blanc item edit 1 --notes "Opened PR #41" --author claude:SESSION-ID
-blanc item set-status 1 in-review --author claude:SESSION-ID
+blanc item set-status 1 in-progress
+blanc item edit 1 --notes "Opened PR #41"
+blanc item set-status 1 in-review
 ```
 
 **You review.** Read the notes, and open the session from the item's actions menu if you want to see how it got there. Mark the item done, or edit it, and the session is told.
