@@ -341,3 +341,25 @@ func TestCache_WithoutAStateDirectoryDescribesEveryProcess(t *testing.T) {
 		t.Errorf("described %d times, want 2", got)
 	}
 }
+
+func TestCache_IgnoresAnAnswerStoredInAnotherFormat(t *testing.T) {
+	f := newDescribeFixture(t, answering(`{"identify":true}`))
+	p, _ := f.plugin(t)
+	p.description(context.Background())
+	path := filepath.Join(f.state, "plugins.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := strings.NewReplacer(`"format":2,`, "", `"identify":true`, "").Replace(string(data))
+	if err := os.WriteFile(path, []byte(strings.ReplaceAll(old, `{,`, `{`)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	next, _ := f.plugin(t)
+	if d := next.description(context.Background()); !d.identify {
+		t.Errorf("description = %+v", d)
+	}
+	if got := f.describes(); got != 2 {
+		t.Errorf("described %d times, want again after a change of format", got)
+	}
+}

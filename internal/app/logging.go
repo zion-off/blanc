@@ -9,7 +9,7 @@ import (
 )
 
 func componentLogger(log *slog.Logger, component string, rec Recorder) *slog.Logger {
-	return log.With("component", component, "author", rec.Author().String())
+	return slog.New(authorLog{Handler: log.Handler(), authors: rec.authors}).With("component", component)
 }
 
 func metaAttrs(p domain.MetaPatch) []any {

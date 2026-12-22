@@ -18,7 +18,7 @@ func NewLists(repo ListRepository, rec Recorder, log *slog.Logger) *Lists {
 }
 
 func (s *Lists) Create(ctx context.Context, name, assignee string) (domain.List, error) {
-	list, err := domain.NewList(name, assignee, s.rec.Author(), s.rec.Now())
+	list, err := domain.NewList(name, assignee, s.rec.ResolveAuthor(ctx), s.rec.Now())
 	if err != nil {
 		return domain.List{}, failed(ctx, s.log, "create list", err, "name", name)
 	}
@@ -76,7 +76,7 @@ func (s *Lists) Summaries(ctx context.Context) ([]domain.ListSummary, error) {
 // read it.
 func (s *Lists) Update(ctx context.Context, held domain.List, patch domain.ListPatch) (domain.List, error) {
 	return s.modify(ctx, listEdit{op: "update list", done: "list updated", attrs: metaAttrs(patch.Meta)}, held, func(l *domain.List) (string, bool, error) {
-		return domain.EventListUpdated, true, l.Apply(patch, s.rec.Author(), s.rec.Now())
+		return domain.EventListUpdated, true, l.Apply(patch, s.rec.ResolveAuthor(ctx), s.rec.Now())
 	})
 }
 
@@ -88,7 +88,7 @@ func (s *Lists) SetArchived(ctx context.Context, held domain.List, archived bool
 		if l.Archived == archived {
 			return "", false, nil
 		}
-		l.SetArchived(archived, s.rec.Author(), s.rec.Now())
+		l.SetArchived(archived, s.rec.ResolveAuthor(ctx), s.rec.Now())
 		if archived {
 			return domain.EventListArchived, true, nil
 		}

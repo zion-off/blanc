@@ -49,7 +49,7 @@ timeout = "1m"
 
 | Key | Values | Environment |
 | --- | --- | --- |
-| `user` | Your name, recorded as the author of the changes you make and shown wherever an author is. The default is `user`. The interactive view always uses it, and so does a command without `--author`. Only the user file can set it. | |
+| `user` | Your name, recorded as the author of the changes you make and shown wherever an author is. The default is `user`. The interactive view always uses it, and so does a command without `--author` or `BLANC_AUTHOR` whose caller no plugin identifies. Only the user file can set it. | |
 | `backend` | Backend name. The default is `sqlite`. | `BLANC_BACKEND` |
 | `log_level` | `debug`, `info`, `warn` or `error`. The default is `info`. | `BLANC_LOG_LEVEL` |
 | `log_file` | Log file path. A leading `~/` is your home directory. The default is `~/.local/state/blanc/blanc.log`. | `BLANC_LOG_FILE` |

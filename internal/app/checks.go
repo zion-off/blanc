@@ -186,7 +186,7 @@ func stoppedByAnotherCheck(ctx context.Context, err error) bool {
 func (c *recording) verdict(ctx context.Context, events []domain.Event) ([]FailedCheck, error) {
 	stamped := make([]domain.Event, len(events))
 	for i, e := range events {
-		stamped[i] = c.rec.stamp(e)
+		stamped[i] = c.rec.stamp(ctx, e)
 	}
 	checking, cancel := checkContext(ctx)
 	defer cancel()
@@ -215,7 +215,7 @@ func (c *recording) publishBatch(ctx context.Context, changes [][]domain.Event) 
 	for _, events := range changes {
 		stamped := make([]domain.Event, len(events))
 		for i, e := range events {
-			stamped[i] = c.rec.stamp(e)
+			stamped[i] = c.rec.stamp(ctx, e)
 		}
 		c.rec.sink.Publish(ctx, stamped...)
 	}

@@ -65,7 +65,7 @@ func (s *Sweeper) sweep(ctx context.Context, now time.Time) error {
 	if policy.Off() {
 		return nil
 	}
-	result, err := s.store.Sweep(ctx, policy.Sweep(now, s.rec.Author()))
+	result, err := s.store.Sweep(ctx, policy.Sweep(now, s.rec.ResolveAuthor(ctx)))
 	if err != nil {
 		return err
 	}

@@ -423,20 +423,20 @@ func TestViews_Errors(t *testing.T) {
 	}
 }
 
-func TestUserName_ComesFromTheUserFileAndBecomesTheDefaultAuthor(t *testing.T) {
+func TestUserName_ComesFromTheUserFileAndDeclaresNoAuthor(t *testing.T) {
 	cfg, err := config.Load(layered("/repo", map[string]string{userFile: `user = "zion"`}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.User.String() != "zion" || cfg.Author.String() != "zion" {
-		t.Errorf("user = %q, author = %q; want zion for both", cfg.User, cfg.Author)
+	if cfg.User.String() != "zion" || !cfg.Author.IsZero() {
+		t.Errorf("user = %q, author = %q; want zion and no author", cfg.User, cfg.Author)
 	}
 	cfg, err = config.Load(layered("/repo", map[string]string{userFile: `user = "zion"`}, "BLANC_AUTHOR=claude:abc"))
 	if err != nil || cfg.User.String() != "zion" || cfg.Author.String() != "claude:abc" {
 		t.Errorf("env author over user name: user = %q, author = %q, %v", cfg.User, cfg.Author, err)
 	}
 	cfg, err = config.Load(layered("/repo", nil))
-	if err != nil || cfg.User.String() != "user" || cfg.Author.String() != "user" {
+	if err != nil || cfg.User.String() != "user" || !cfg.Author.IsZero() {
 		t.Errorf("without a name: user = %q, author = %q, %v", cfg.User, cfg.Author, err)
 	}
 }
