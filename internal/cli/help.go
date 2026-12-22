@@ -112,15 +112,20 @@ func writeGroupHelp(w io.Writer, group string, members []*bound) {
 	fmt.Fprintf(w, "\nTry 'blanc %s COMMAND --help' for the options of one command.\n", group)
 }
 
-func writeCommandHelp(w io.Writer, b *bound) {
+func writeCommandHelp(w io.Writer, b *bound, subcommands []*bound) {
 	fmt.Fprintf(w, "Usage:\n  blanc %s [OPTION]...\n\n%s\n", b.synopsis(), b.spec.Summary)
 	if b.spec.Notes != "" {
 		fmt.Fprintf(w, "\n%s\n", b.spec.Notes)
 	}
+	if len(subcommands) > 0 {
+		fmt.Fprintln(w, "\nCommands:")
+		writeCommandTable(w, subcommands)
+		fmt.Fprintf(w, "\nTry 'blanc %s COMMAND --help' for the options of one command.\n", b.spec.Name)
+	}
 	if usages := formatFlags(b.local); usages != "" {
 		fmt.Fprintf(w, "\nOptions:\n%s", usages)
 	}
-	fmt.Fprintf(w, "\nOptions for every command:\n%s", globalUsages())
+	fmt.Fprintln(w, "\nRun 'blanc --help' for the options that every command takes.")
 }
 
 func globalUsages() string {

@@ -148,8 +148,11 @@ Print the updated list as JSON.
 .BI "list archive " LIST
 Hide a list from
 .B list ls
-and from the interactive view without deleting it.
+and from the interactive view.
 The items stay, and the list can still be addressed by name or id.
+Retention deletes a list that has stayed archived long enough, 30 days by default, unless its
+.B \-\-auto\-delete
+switch is off.
 .RS
 .TP
 .B \-\-json
@@ -158,6 +161,7 @@ Print the list as JSON.
 .TP
 .BI "list unarchive " LIST
 Bring an archived list back.
+Unarchiving counts as activity, so retention waits the whole idle period again before it can archive the list.
 .RS
 .TP
 .B \-\-json

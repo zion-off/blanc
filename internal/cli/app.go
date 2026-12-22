@@ -113,13 +113,17 @@ func (a *application) help(topic []string) error {
 	case len(topic) == 0:
 		writeRootHelp(out, a.Registry)
 	case a.Registry.find(strings.Join(topic, " ")) != nil:
-		writeCommandHelp(out, a.Registry.find(strings.Join(topic, " ")))
+		a.commandHelp(out, a.Registry.find(strings.Join(topic, " ")))
 	case len(a.Registry.group(topic[0])) > 0 && len(topic) == 1:
 		writeGroupHelp(out, topic[0], a.Registry.group(topic[0]))
 	default:
 		return usagef("unknown command '%s'; try 'blanc --help'", strings.Join(topic, " "))
 	}
 	return nil
+}
+
+func (a *application) commandHelp(w io.Writer, b *bound) {
+	writeCommandHelp(w, b, a.Registry.group(b.spec.Name))
 }
 
 func (a *application) runCommand(ctx context.Context, root rootOptions, args []string) (err error) {
@@ -135,7 +139,7 @@ func (a *application) runCommand(ctx context.Context, root rootOptions, args []s
 		return a.printVersion()
 	}
 	if b.global.Help {
-		writeCommandHelp(a.Env.Stdout, b)
+		a.commandHelp(a.Env.Stdout, b)
 		return nil
 	}
 	if root.json {
@@ -143,7 +147,7 @@ func (a *application) runCommand(ctx context.Context, root rootOptions, args []s
 			return err
 		}
 	}
-	if err := b.checkArity(cmdArgs); err != nil {
+	if err := b.checkArity(cmdArgs, a.Registry.group(b.spec.Name)); err != nil {
 		return err
 	}
 	merged := root.global.Merge(b.global)

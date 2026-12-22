@@ -83,7 +83,7 @@ func TestGroupHelpExitsZero(t *testing.T) {
 func TestCommandHelp(t *testing.T) {
 	h := newHarness(t)
 	out := h.must("item", "add", "-h")
-	for _, want := range []string{"blanc item add LIST [TITLE|-]", "--notes", "--before", "Options for every command:", "--store-opt"} {
+	for _, want := range []string{"blanc item add LIST [TITLE|-]", "--notes", "--before", "Run 'blanc --help'"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("command help lacks %q:\n%s", want, out)
 		}
@@ -136,8 +136,48 @@ func TestMissingArgumentIsAUsageError(t *testing.T) {
 func TestExtraArgumentIsAUsageError(t *testing.T) {
 	h := newHarness(t)
 	h.expectExit(cli.ExitUsage, "list", "ls", "extra")
-	if !strings.Contains(h.Err.String(), "unexpected argument") {
+	if !strings.Contains(h.Err.String(), "unexpected argument 'extra' (usage: list ls)") {
 		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestUnknownSubcommandOfACommandIsNamed(t *testing.T) {
+	for _, group := range []string{"retention", "plugins"} {
+		h := newHarness(t)
+		h.expectExit(cli.ExitUsage, group, "bogus")
+		want := "unknown command '" + group + " bogus'; try 'blanc " + group + " --help'"
+		if !strings.Contains(h.Err.String(), want) {
+			t.Errorf("stderr = %q, want %q", h.Err, want)
+		}
+	}
+}
+
+func TestOptionsBeforeASubcommandAreExplained(t *testing.T) {
+	h := newHarness(t)
+	h.expectExit(cli.ExitUsage, "retention", "--json", "set")
+	if !strings.Contains(h.Err.String(), "put options after the whole command: 'blanc retention set [OPTION]...'") {
+		t.Errorf("stderr = %q", h.Err)
+	}
+}
+
+func TestCommandHelpLeavesGlobalOptionsToRootHelp(t *testing.T) {
+	h := newHarness(t)
+	out := h.must("retention", "--help")
+	if strings.Contains(out, "--author") || !strings.Contains(out, "Run 'blanc --help'") {
+		t.Errorf("retention help = %q", out)
+	}
+	if root := h.must("--help"); !strings.Contains(root, "--author") {
+		t.Errorf("root help = %q", root)
+	}
+	h.must("retention", "--author", "sam")
+}
+
+func TestCommandHelpListsItsSubcommands(t *testing.T) {
+	h := newHarness(t)
+	for _, args := range [][]string{{"retention", "--help"}, {"help", "retention"}} {
+		if out := h.must(args...); !strings.Contains(out, "retention set") || !strings.Contains(out, "--archive-after DAYS") {
+			t.Errorf("%v = %q", args, out)
+		}
 	}
 }
 

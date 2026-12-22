@@ -395,7 +395,10 @@ func TestPlugins_HelpListsEverySubcommand(t *testing.T) {
 			t.Errorf("root help lacks %q", want)
 		}
 	}
-	if help := h.must("plugins", "--help"); !strings.Contains(help, "blanc plugins install NAME[@VERSION]...") || !strings.Contains(help, "--prefix DIR") {
-		t.Errorf("plugins help = %q", help)
+	help := h.must("plugins", "--help")
+	for _, want := range []string{"plugins install NAME[@VERSION]...", "plugins update [NAME]...", "plugins enable NAME...", "plugins disable NAME...", "--prefix DIR"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("plugins help lacks %q: %q", want, help)
+		}
 	}
 }

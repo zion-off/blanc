@@ -36,8 +36,8 @@ Options may be given before or after the operands. Use `--` to end option parsin
 | `list ls` | Show the lists with the number of open, active and closed items. Archived lists are left out; `--archived` shows only them, and `--all` shows both, with a column that says whether each list is archived. With `--json`, each list also has `auto_archive`, `auto_delete`, `archived_at` (when it was archived, or `null`) and `activity_at` (its last activity). |
 | `list add NAME` | Create a list. `-a, --assignee USER` assigns it. |
 | `list edit LIST` | Rename (`--name`), reassign (`-a`), switch retention (`--auto-archive on\|off`, `--auto-delete on\|off`) or change the metadata (`--meta KEY=VALUE`, `--unset-meta KEY`) of a list. An empty assignee clears it. See [Retention](#retention). |
-| `list archive LIST` | Hide a list from `list ls` and from the interactive view without deleting it. Its items stay and it can still be addressed by name or id. |
-| `list unarchive LIST` | Bring an archived list back. |
+| `list archive LIST` | Hide a list from `list ls` and from the interactive view. Its items stay and it can still be addressed by name or id. [Retention](#retention) deletes it once it has stayed archived long enough, unless its `--auto-delete` switch is off. |
+| `list unarchive LIST` | Bring an archived list back. This counts as activity, so the list gets the whole idle period again. |
 | `list rm LIST` | Delete a list and all its items. `-y, --yes` skips the confirmation, which is required when standard input is not a terminal. |
 | `list actions LIST` | List the actions a plugin offers on the list. See [Plugin actions](#plugin-actions). |
 | `list run LIST ACTION` | Run a plugin action on the list. |

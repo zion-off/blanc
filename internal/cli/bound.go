@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/pflag"
@@ -52,20 +53,30 @@ func (b *bound) enableJSON() error {
 	return b.fs.Set("json", "true")
 }
 
-func (b *bound) checkArity(args []string) error {
+func (b *bound) checkArity(args []string, subcommands []*bound) error {
 	n := len(args)
 	tooMany := b.spec.MaxArgs >= 0 && n > b.spec.MaxArgs
-	if n >= b.spec.MinArgs && !tooMany {
+	switch {
+	case n < b.spec.MinArgs:
+		return b.arityError("missing argument")
+	case !tooMany:
 		return nil
+	case len(subcommands) > 0:
+		return b.subcommandError(args[b.spec.MaxArgs], subcommands)
 	}
-	return usagef("%s: %s; try 'blanc %s --help'", b.spec.Name, arityProblem(b.spec, n), b.spec.Name)
+	return b.arityError(fmt.Sprintf("unexpected argument '%s'", args[b.spec.MaxArgs]))
 }
 
-func arityProblem(spec Spec, got int) string {
-	if got < spec.MinArgs {
-		return fmt.Sprintf("missing argument (usage: %s)", strings.TrimSpace(spec.Name+" "+spec.Args))
+func (b *bound) subcommandError(word string, subcommands []*bound) error {
+	name := b.spec.Name + " " + word
+	if slices.ContainsFunc(subcommands, func(s *bound) bool { return s.spec.Name == name }) {
+		return usagef("put options after the whole command: 'blanc %s [OPTION]...'", name)
 	}
-	return fmt.Sprintf("unexpected argument %d (usage: %s)", spec.MaxArgs+1, strings.TrimSpace(spec.Name+" "+spec.Args))
+	return usagef("unknown command '%s'; try 'blanc %s --help'", name, b.spec.Name)
+}
+
+func (b *bound) arityError(problem string) error {
+	return usagef("%s: %s (usage: %s); try 'blanc %s --help'", b.spec.Name, problem, b.synopsis(), b.spec.Name)
 }
 
 func (b *bound) words() []string { return strings.Fields(b.spec.Name) }

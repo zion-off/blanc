@@ -17,9 +17,15 @@ func (c *retentionShow) Spec() Spec {
 	return Spec{
 		Name:    "retention",
 		Summary: "show when idle lists are archived and archived lists deleted",
-		Notes:   "Every machine and agent that uses the store shares these settings. A period that was never set shows blanc's default; off means the rule is turned off.",
+		Notes:   retentionNotes(),
 		MaxArgs: 0,
 	}
+}
+
+func retentionNotes() string {
+	return fmt.Sprintf("By default blanc archives a list after %d days without activity and deletes it after %d more days in the archive. Activity is any change to the list or its items. 'blanc list edit LIST --auto-archive off' or '--auto-delete off' exempts one list.\n\n"+
+		"Every machine and agent that uses the store shares these settings. A period that was never set shows blanc's default; off means the rule is turned off. Like most commands that open the store, this one may apply the settings; 'blanc retention set' does not.",
+		app.DefaultArchiveAfterDays, app.DefaultDeleteAfterDays)
 }
 
 func (c *retentionShow) Bind(fs *pflag.FlagSet) { c.bindJSON(fs) }
