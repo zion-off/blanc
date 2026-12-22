@@ -1,5 +1,7 @@
 import type { MermaidConfig } from 'mermaid'
-import { diagramThemeVariables } from './diagramTheme.ts'
+import { diagramRoleStyles, diagramThemeVariables } from './diagramTheme.ts'
+
+const FLOWCHART = /^\s*(flowchart|graph)\b/
 
 const UNSAFE_ID_CHARACTERS = /[^a-zA-Z0-9_-]/g
 
@@ -13,7 +15,7 @@ function diagramConfig(): MermaidConfig {
     securityLevel: 'strict',
     theme: 'base',
     themeVariables: diagramThemeVariables(),
-    flowchart: { useMaxWidth: false, padding: 12 },
+    flowchart: { useMaxWidth: false, padding: 14, curve: 'rounded', nodeSpacing: 40, rankSpacing: 48 },
     sequence: {
       useMaxWidth: false,
       width: ACTOR_WIDTH,
@@ -28,6 +30,9 @@ function diagramConfig(): MermaidConfig {
 export async function renderDiagram(id: string, source: string): Promise<string> {
   const { default: mermaid } = await import('mermaid')
   mermaid.initialize(diagramConfig())
-  const { svg } = await mermaid.render(id.replace(UNSAFE_ID_CHARACTERS, ''), source)
+  const { svg } = await mermaid.render(
+    id.replace(UNSAFE_ID_CHARACTERS, ''),
+    FLOWCHART.test(source) ? `${source}\n${diagramRoleStyles()}` : source,
+  )
   return svg
 }

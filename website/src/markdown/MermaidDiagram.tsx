@@ -33,7 +33,7 @@ export function MermaidDiagram({ source }: MermaidDiagramProps) {
   return (
     <figure
       aria-busy={state.status === 'loading'}
-      className="my-8 flex min-h-24 justify-center overflow-x-auto rounded-surface bg-muted/40 p-6 [&_svg]:h-auto [&_svg]:max-w-full"
+      className="mermaid-diagram my-8 flex min-h-24 justify-center overflow-x-auto rounded-xl border border-border bg-card p-8 [&_svg]:h-auto [&_svg]:max-w-full"
       dangerouslySetInnerHTML={state.status === 'ready' ? { __html: state.svg } : undefined}
     />
   )

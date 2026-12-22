@@ -135,3 +135,43 @@
     html { scroll-behavior: auto; }
     }
 }
+/* Diagram styling in the manner of the diagrams on claude.com: rounded cards,
+   hairline borders and thin connectors. Mermaid 13 removed themeCSS, so this
+   targets the rendered SVG from outside. */
+.mermaid-diagram :is(.node rect, .node polygon, .cluster rect, rect.actor, rect.note) {
+    rx: 10px;
+    ry: 10px;
+    stroke-width: 1px;
+}
+.mermaid-diagram .cluster rect {
+    fill: transparent;
+    stroke-dasharray: 4 4;
+}
+.mermaid-diagram :is(.nodeLabel, .actor, .messageText) {
+    font-weight: 500;
+}
+.mermaid-diagram :is(.flowchart-link, .messageLine0, .messageLine1) {
+    stroke-width: 1.25px;
+}
+.mermaid-diagram .actor-line {
+    stroke-dasharray: 3 4;
+    stroke-width: 1px;
+}
+
+/* Role colors for diagrams: front ends and inputs, the core, and adapters. */
+:root {
+    --diagram-front-fill: #e3efff;
+    --diagram-front-line: #8db9ee;
+    --diagram-core-fill: #e4f4e8;
+    --diagram-core-line: #86c496;
+    --diagram-adapter-fill: #fdeedd;
+    --diagram-adapter-line: #e6b27a;
+}
+.dark {
+    --diagram-front-fill: #1d2e45;
+    --diagram-front-line: #3f648f;
+    --diagram-core-fill: #1e3326;
+    --diagram-core-line: #3f7a53;
+    --diagram-adapter-fill: #382b1c;
+    --diagram-adapter-line: #8a6232;
+}

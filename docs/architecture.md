@@ -25,6 +25,10 @@ flowchart TD
     External["External store client"] --> Ports
     Hooks["Hook runner"] --> Ports
     Plugins["Plugin runner"] --> Ports
+
+    class CLI,TUI front
+    class Services,Ports,Domain core
+    class SQLite,External,Hooks,Plugins adapter
 ```
 
 Both front ends call the same use cases, so the command line and the interactive view cannot disagree about a rule. The interactive view does not run `blanc` as a subprocess.
@@ -53,6 +57,10 @@ flowchart LR
     Bootstrap --> Services["Use cases"]
     Runner -. "event sink" .-> Services
     Plugins -. "event sink, suggestions, actions, checks" .-> Services
+
+    class Flags,Env,Project,User front
+    class Config,Bootstrap,Services core
+    class Registry,Builtin,Program,Runner,Plugins adapter
 ```
 
 The registry knows the built-in store by name. Any other name falls back to looking for a program called `blanc-store-NAME`. Flags win over the environment, which wins over the project file, which wins over the user file.
