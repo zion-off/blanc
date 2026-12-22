@@ -39,7 +39,7 @@ func (c *controller) performItems(a action) tea.Cmd {
 	case actSelectItem:
 		return c.selectItem(a)
 	case actToggle:
-		return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd { return c.marking(rowMark(it.ID)).toggle(cd.list.ID, it.ID) })
+		return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd { return c.marking(rowMark(it.ID)).toggle(it.ListID, it.ID) })
 	case actAddBelow, actAddAbove, actAddEnd:
 		return c.promptNewItem(a)
 	case actEditTitle:
@@ -78,7 +78,7 @@ func (c *controller) selectItem(a action) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	c.ws.setFocus(cd.list.ID)
+	c.ws.setFocus(cd.id)
 	cd.selectID(a.TargetID)
 	return nil
 }
@@ -97,7 +97,7 @@ func (c *controller) promptNewItem(a action) tea.Cmd {
 			at = domain.PlaceBefore(current.ID)
 		}
 	}
-	c.ws.setFocus(listID)
+	c.ws.setFocus(cd.id)
 	c.log.Debug("new item dialog opened", "list_id", listID, "placement", at.Kind)
 	return c.itemFormDialog(cd.list.List, at)
 }
@@ -119,7 +119,7 @@ func (c *controller) promptEditTitle(a action) tea.Cmd {
 
 func (c *controller) titleDialog(cd *card, it domain.Item) tea.Cmd {
 	c.ov.modals.push(newInputModal(c.th.dialog(), inputSpec{title: "Edit title", initial: it.Title}, func(save *saveState, title string) tea.Cmd {
-		return c.ops.by(save).setTitle(cd.list.ID, it.ID, title)
+		return c.ops.by(save).setTitle(it.ListID, it.ID, title)
 	}))
 	return nil
 }
@@ -129,7 +129,7 @@ func (c *controller) promptEditNotes(a action) tea.Cmd {
 }
 
 func (c *controller) notesDialog(cd *card, it domain.Item) tea.Cmd {
-	save := func(save *saveState, notes string) tea.Cmd { return c.ops.by(save).setNotes(cd.list.ID, it.ID, notes) }
+	save := func(save *saveState, notes string) tea.Cmd { return c.ops.by(save).setNotes(it.ListID, it.ID, notes) }
 	c.ov.modals.push(newNotesModal(c.th.dialog(), "Notes — "+truncate(it.Title, 40), it.Notes, save, c.confirmDiscard))
 	return nil
 }
@@ -147,14 +147,14 @@ func (c *controller) promptAssign(a action) tea.Cmd {
 
 func (c *controller) assignDialog(cd *card, it domain.Item) tea.Cmd {
 	return c.promptAssignee("Assign item", app.ItemSubject(it), func(save *saveState, who string) tea.Cmd {
-		return c.ops.by(save).setAssignee(cd.list.ID, it.ID, who)
+		return c.ops.by(save).setAssignee(it.ListID, it.ID, who)
 	})
 }
 
 func (c *controller) promptDelete(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
 		c.ov.modals.push(newConfirmModal(c.th.dialog(), confirmSpec{title: "Delete item", message: "Delete “" + it.Title + "”?", confirm: "Delete"}, c.log, func(save *saveState) tea.Cmd {
-			return c.ops.by(save).deleteItem(cd.list.ID, it.ID)
+			return c.ops.by(save).deleteItem(it.ListID, it.ID)
 		}))
 		return nil
 	})
@@ -186,7 +186,7 @@ func (c *controller) moveToList(a action) tea.Cmd {
 	}
 	var targets []domain.ListSummary
 	for _, l := range c.ws.lists {
-		if l.ID != cd.list.ID {
+		if l.ID != it.ListID {
 			targets = append(targets, l)
 		}
 	}
@@ -212,39 +212,44 @@ type listMove struct {
 
 func (c *controller) sendToList(ops *operations, m listMove) tea.Cmd {
 	l, ok := c.ws.list(m.dest)
-	if !ok || m.dest == m.from.list.ID {
+	if !ok || m.dest == m.item.ListID {
 		return c.notify("Pick a different list.", true)
 	}
-	next := m.from.neighbourAfterRemoval(m.item.ID)
-	c.log.Info("moving item to list", "item_id", m.item.ID, "from_list", m.from.list.ID, "to_list", m.dest)
-	return ops.moveToList(m.from.list.ID, m.dest, m.item.ID, m.at, l.Name, next)
+	// A card of one list selects the neighbour. On a card that keeps the
+	// item, such as the feed, the selection stays with it.
+	var next int64
+	if m.from.list.ID == m.item.ListID {
+		next = m.from.neighbourAfterRemoval(m.item.ID)
+	}
+	c.log.Info("moving item to list", "item_id", m.item.ID, "from_list", m.item.ListID, "to_list", m.dest)
+	return ops.moveToList(m.item.ListID, m.dest, m.item.ID, m.at, l.Name, next)
 }
 
 func (c *controller) openStatusPopover(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
-		anchor, ok := c.hits.find(hitRowStatus, cd.list.ID, it.ID)
+		anchor, ok := c.hits.find(hitRowStatus, cd.id, it.ID)
 		if !ok {
-			c.log.Debug("status popover not opened; the item is off screen", "list_id", cd.list.ID, "item_id", it.ID)
+			c.log.Debug("status popover not opened; the item is off screen", "card_id", cd.id, "item_id", it.ID)
 			return c.notify("The item is not visible.", true)
 		}
-		c.ws.setFocus(cd.list.ID)
+		c.ws.setFocus(cd.id)
 		cd.selectID(it.ID)
-		c.ov.popover = newStatusPopover(c.th, cd.list.ID, it, c.ws.statuses.list, hitRowStatus, anchor)
+		c.ov.popover = newStatusPopover(c.th, cd.id, it, c.ws.statuses.list, hitRowStatus, anchor)
 		return nil
 	})
 }
 
 func (c *controller) openPeek(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
-		anchor, ok := c.hits.find(hitRow, cd.list.ID, it.ID)
+		anchor, ok := c.hits.find(hitRow, cd.id, it.ID)
 		if !ok {
-			c.log.Debug("item peek not opened; the item is off screen", "list_id", cd.list.ID, "item_id", it.ID)
+			c.log.Debug("item peek not opened; the item is off screen", "card_id", cd.id, "item_id", it.ID)
 			return c.notify("The item is not visible.", true)
 		}
-		c.ws.setFocus(cd.list.ID)
+		c.ws.setFocus(cd.id)
 		cd.selectID(it.ID)
-		c.ov.peek = newItemPeek(c.th, cd.list.ID, it.ID, anchor)
-		c.log.Debug("item peek opened", "list_id", cd.list.ID, "item_id", it.ID)
+		c.ov.peek = newItemPeek(c.th, cd.id, it.ID, anchor)
+		c.log.Debug("item peek opened", "card_id", cd.id, "item_id", it.ID)
 		return nil
 	})
 }
@@ -255,18 +260,23 @@ func (c *controller) dismissPeek(why string) {
 }
 
 func (c *controller) pickStatus(p *statusPopover, idx int) tea.Cmd {
-	cd, ok := c.ws.cards[p.listID]
+	cd, ok := c.ws.cardAt(p.card)
 	if !ok {
 		return nil
 	}
+	it, found := cd.holds(p.itemID)
+	if !found {
+		c.log.Debug("status not set; the item is gone", "card_id", p.card, "item_id", p.itemID)
+		return nil
+	}
 	if idx >= len(p.statuses) {
-		return c.promptNewStatus(cd.list.ID, p.itemID)
+		return c.promptNewStatus(it.ListID, p.itemID)
 	}
 	key := p.statuses[idx].Key
 	if key == p.current {
 		return nil
 	}
-	return c.marking(rowMark(p.itemID)).patchItem("set status", cd.list.ID, p.itemID, domain.ItemPatch{Status: &key})
+	return c.marking(rowMark(p.itemID)).patchItem("set status", it.ListID, p.itemID, domain.ItemPatch{Status: &key})
 }
 
 func (c *controller) promptNewStatus(listID, itemID int64) tea.Cmd {
@@ -307,7 +317,7 @@ func (c *controller) startFilter(a action) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	c.ws.setFocus(cd.list.ID)
+	c.ws.setFocus(cd.id)
 	return cd.startFilter()
 }
 
@@ -336,18 +346,18 @@ func (c *controller) typed(cd *card, msg tea.Msg) tea.Cmd {
 
 func (c *controller) applyFilter(cd *card) {
 	if cd.commitFilter() {
-		c.log.Debug("filter applied", "list_id", cd.list.ID, "text", cd.query, "matches", len(cd.rows))
+		c.log.Debug("filter applied", "card_id", cd.id, "text", cd.query, "matches", len(cd.rows))
 	}
 }
 
 func (c *controller) dropFilter(cd *card) {
 	if cd.clearFilter() {
-		c.log.Debug("filter cleared", "list_id", cd.list.ID)
+		c.log.Debug("filter cleared", "card_id", cd.id)
 	}
 }
 
 func (c *controller) openInspectorStatus(t hitTarget, anchor rect) tea.Cmd {
-	cd, ok := c.ws.cards[t.list]
+	cd, ok := c.ws.cardAt(t.card)
 	if !ok {
 		return nil
 	}
@@ -355,6 +365,6 @@ func (c *controller) openInspectorStatus(t hitTarget, anchor rect) tea.Cmd {
 	if !found {
 		return nil
 	}
-	c.ov.popover = newStatusPopover(c.th, cd.list.ID, it, c.ws.statuses.list, hitInspectorStatus, anchor)
+	c.ov.popover = newStatusPopover(c.th, cd.id, it, c.ws.statuses.list, hitInspectorStatus, anchor)
 	return nil
 }

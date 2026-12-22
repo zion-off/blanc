@@ -211,7 +211,7 @@ func TestChooserModal_ClickTogglesAndFooterButtonsWork(t *testing.T) {
 }
 
 func TestModal_IsCompositedOverTheScreenWithoutChangingItsSize(t *testing.T) {
-	h := newHarness(t, threeLists(), nil)
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 160, height: 60})
 	before := lineCount(h.m.frame)
 	h.keys("?")
 	if got := lineCount(h.m.frame); got != before {
@@ -323,7 +323,7 @@ func TestModal_IsCenteredOverTheFocusedCard(t *testing.T) {
 	if center < cell.x || center >= cell.x+cell.w {
 		t.Errorf("modal center %d is outside the focused card columns [%d,%d)", center, cell.x, cell.x+cell.w)
 	}
-	if h.m.ws.focus == h.m.ws.shown[0] {
+	if h.m.ws.focus.list() == h.m.ws.shown[0] {
 		t.Fatal("test needs a card other than the first")
 	}
 }

@@ -41,6 +41,13 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 - There is no count of hidden items. A cut-off item shows that there is more, and keyboard navigation keeps `scrollMargin` lines of the neighbour in view. Clicking does not, so items do not move under the pointer.
 - A peek and a popover open below their anchor, which for a peek is the whole item.
 
+## Feed
+
+- A card is named by a `cardID` and a list by its `int64` id. A list's card takes its list's id; a write takes a list id, so the two types do not mix. What a card draws around its items is its `cardTraits`.
+- The feed is a card with its own id (`feedID`) that gathers the rows of every list's card (`syncFeed`). It is shown maximized, so it shares the card view and the inspector.
+- An item is written to the list its record names (`it.ListID`), never to the card it is shown on.
+- The feed takes only the actions in `feedActions`. It has no adding, reordering, dragging or card controls.
+
 ## Dragging rows
 
 - A dragged row is lifted out of its place. Every card shows its rows without the lifted one, and the card the pointer is over shows the lifted row in the slot it would drop into (`lift.arrange`). The rows around the slot make room, so no marker is drawn beside a row.

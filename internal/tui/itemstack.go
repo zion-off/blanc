@@ -52,18 +52,21 @@ func wrapTitle(title string, textW, limit int) []string {
 
 type itemMetrics struct {
 	textW, bodyRows int
+	captionRows     int
 	items           int
 	titles          *titleCache
 }
 
+func (m itemMetrics) frameRows() int { return itemFrameRows + m.captionRows }
+
 func (m itemMetrics) titleLines(title string) []string {
-	limit := clamp(m.bodyRows-itemFrameRows, 1, itemMaxTitleLines)
+	limit := clamp(m.bodyRows-m.frameRows(), 1, itemMaxTitleLines)
 	return m.titles.wrap(title, m.textW, limit, m.items)
 }
 
-func (m itemMetrics) height(it domain.Item) int { return itemFrameRows + len(m.titleLines(it.Title)) }
+func (m itemMetrics) height(it domain.Item) int { return m.frameRows() + len(m.titleLines(it.Title)) }
 
-func (m itemMetrics) pageSize() int { return max(1, m.bodyRows/(itemFrameRows+1)) }
+func (m itemMetrics) pageSize() int { return max(1, m.bodyRows/(m.frameRows()+1)) }
 
 // itemStack places items of differing heights one under the other. It holds
 // the first line of each item and, last, the line after the last one.

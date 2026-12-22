@@ -10,7 +10,7 @@ import (
 )
 
 func liftedCard(id int64, titles ...string) *card {
-	c := &card{list: domain.ListSummary{List: domain.List{ID: id}}}
+	c := &card{id: cardOf(id), list: domain.ListSummary{List: domain.List{ID: id}}}
 	for i, title := range titles {
 		c.rows = append(c.rows, domain.Item{ID: id*100 + int64(i), Title: title})
 	}
@@ -30,7 +30,7 @@ func titlesShown(rows []shownRow) []string {
 }
 
 func liftOf(c *card, index int, over int64, slot int) lift {
-	d := dragState{kind: dragItem, active: true, list: c.list.ID, item: c.rows[index].ID, overList: over, overIndex: slot}
+	d := dragState{kind: dragItem, active: true, card: c.id, item: c.rows[index].ID, overCard: cardOf(over), overIndex: slot}
 	return lift{drag: d, held: c.rows[index], from: index}
 }
 
@@ -166,7 +166,7 @@ func TestDrag_ALiftedRowLeavesItsCardForTheCardItIsOver(t *testing.T) {
 	h.press(src.x+4, src.y)
 	h.drag(dst.x+4, dst.y)
 	inList := func(list int64) bool {
-		return h.hasRegion(hitRow, func(t hitTarget) bool { return t.item == 1 && t.list == list })
+		return h.hasRegion(hitRow, func(t hitTarget) bool { return t.item == 1 && t.card == cardOf(list) })
 	}
 	if inList(1) || !inList(2) {
 		t.Fatalf("row shown in Work = %v, in Home = %v", inList(1), inList(2))

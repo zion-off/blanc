@@ -176,7 +176,7 @@ func TestView_ScopeKeepsTheListsOfTheViewAndFollowsOthersShownAndHidden(t *testi
 
 func TestView_ExplicitViewIgnoresNewListsButChipsShowThemDimmed(t *testing.T) {
 	be := threeLists()
-	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work"}}})
+	h := newHarnessWith(t, be, harnessOpts{width: 140, height: 36, view: ViewSpec{Lists: []string{"Work"}}})
 	if _, err := be.Create(context.Background(), "Elsewhere", ""); err != nil {
 		t.Fatal(err)
 	}

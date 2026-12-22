@@ -28,6 +28,7 @@ const (
 	hitChip
 	hitNewList
 	hitArchived
+	hitFeed
 	hitShowAll
 	hitHideAll
 	hitBack
@@ -65,7 +66,7 @@ const (
 
 type hitTarget struct {
 	kind  hitKind
-	list  int64
+	card  cardID
 	item  int64
 	index int
 }
@@ -105,9 +106,9 @@ func (h *hitMap) at(x, y int) hitTarget {
 	return hitTarget{}
 }
 
-func (h *hitMap) find(kind hitKind, list, item int64) (rect, bool) {
+func (h *hitMap) find(kind hitKind, card cardID, item int64) (rect, bool) {
 	for i := len(h.regions) - 1; i >= 0; i-- {
-		if t := h.regions[i].target; t.kind == kind && t.list == list && t.item == item {
+		if t := h.regions[i].target; t.kind == kind && t.card == card && t.item == item {
 			return h.regions[i].area, true
 		}
 	}

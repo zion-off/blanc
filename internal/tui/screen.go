@@ -48,7 +48,7 @@ func (s *screen) compose() string {
 	lines = append(lines, s.areaLines(area)...)
 	screen := strings.Join(lines, "\n")
 	if p := s.ov.popover; p != nil && !p.follow(s.hits) {
-		s.log.Debug("status popover closed; its item left the screen", "list_id", p.listID, "item_id", p.itemID)
+		s.log.Debug("status popover closed; its item left the screen", "card_id", p.card, "item_id", p.itemID)
 		s.ov.popover = nil
 	}
 
@@ -95,13 +95,13 @@ func centeredIn(host rect, termW, termH, bw, bh int) rect {
 }
 
 func (s *screen) peekLayer(pk *itemPeek) (*lipgloss.Layer, bool) {
-	it, found := s.ws.findItem(pk.listID, pk.itemID)
+	it, found := s.ws.findItem(pk.card, pk.itemID)
 	if !found || !pk.follow(s.hits) {
-		s.log.Debug("item peek closed; its item left the screen", "list_id", pk.listID, "item_id", pk.itemID, "item_found", found)
+		s.log.Debug("item peek closed; its item left the screen", "card_id", pk.card, "item_id", pk.itemID, "item_found", found)
 		s.ov.peek = nil
 		return nil, false
 	}
-	list, _ := s.ws.list(pk.listID)
+	list, _ := s.ws.list(it.ListID)
 	pk.place(s.w, s.h, peekFacts{item: it, status: s.ws.statuses.get(it.Status), list: list.Name, now: s.now()})
 	return lipgloss.NewLayer(strings.Join(pk.lines(), "\n")).X(pk.box.x).Y(pk.box.y).Z(2), true
 }
@@ -143,8 +143,8 @@ func (s *screen) areaLines(area rect) []string {
 		cell := s.ws.grid.cell(i)
 		origin := rect{area.x + cell.x, area.y + cell.y - s.ws.scrollY, 0, 0}
 		view := &cardView{
-			t: s.th, c: c, rect: cell, number: s.ws.number(c.list.ID), focused: c.list.ID == s.ws.focus,
-			offers: s.offers, maxed: s.ws.maxed != 0, inspectorW: s.ws.inspectorWidth(cell.w), hover: s.hover, statuses: s.ws.statuses, marks: s.ws.marks, keys: s.keys, editor: s.ov.editor, activity: s.activity, last: s.ws.lastActivity(c.list.ID), drag: *s.drag, lift: lifted, now: s.now(),
+			t: s.th, c: c, rect: cell, number: s.ws.number(c.list.ID), focused: c.id == s.ws.focus,
+			offers: s.offers, listName: s.ws.listName, maxed: s.ws.maxed != 0, inspectorW: s.ws.inspectorWidth(cell.w), hover: s.hover, statuses: s.ws.statuses, marks: s.ws.marks, keys: s.keys, editor: s.ov.editor, activity: s.activity, last: s.ws.lastActivity(c.list.ID), drag: *s.drag, lift: lifted, now: s.now(),
 			emit: s.hits.emitter(origin, clip),
 		}
 		rendered[i] = view.lines()

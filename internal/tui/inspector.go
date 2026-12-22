@@ -167,7 +167,7 @@ func (p *inspectorPane) build() {
 }
 
 func (p *inspectorPane) target(kind hitKind, it domain.Item) hitTarget {
-	return hitTarget{kind: kind, list: p.v.c.list.ID, item: it.ID}
+	return hitTarget{kind: kind, card: p.v.c.id, item: it.ID}
 }
 
 func (p *inspectorPane) targetAt(kind hitKind, it domain.Item, index int) hitTarget {
@@ -177,11 +177,11 @@ func (p *inspectorPane) targetAt(kind hitKind, it domain.Item, index int) hitTar
 }
 
 func (p *inspectorPane) editing(it domain.Item, kind fieldKind, key string) bool {
-	return p.v.editor.editing(editTarget{p.v.c.list.ID, it.ID}, kind, key)
+	return p.v.editor.editing(editTarget{it.ListID, it.ID}, kind, key)
 }
 
 func (p *inspectorPane) hovered(kind hitKind) bool {
-	return p.v.hover.kind == kind && p.v.hover.list == p.v.c.list.ID
+	return p.v.hover.kind == kind && p.v.hover.card == p.v.c.id
 }
 
 func (p *inspectorPane) hoveredAt(kind hitKind, index int) bool {
@@ -272,12 +272,12 @@ func (p *inspectorPane) assignee(it domain.Item) {
 func (p *inspectorPane) fields(it domain.Item) {
 	t, v := p.t, p.v
 	st := v.statuses.get(it.Status)
-	hovered := v.hover.kind == hitInspectorStatus && v.hover.list == v.c.list.ID
+	hovered := v.hover.kind == hitInspectorStatus && v.hover.card == v.c.id
 	sfg, sa := t.hoverText(t.statusColor(st), hovered)
 	row := p.kv("status", func(l *ln) { l.put(t, sfg, t.card, sa, fit(st.Name, p.valueW())) })
 	p.hit(row, inspectorLabelW, p.valueW(), p.target(hitInspectorStatus, it))
 	p.assignee(it)
-	for _, r := range detailRows(it, v.c.list.Name, v.now) {
+	for _, r := range detailRows(it, v.listName(it.ListID), v.now) {
 		p.plain(r.label, r.value)
 	}
 }
@@ -303,7 +303,7 @@ func (p *inspectorPane) emit(n, offset int) {
 	origin := p.v.panelWidth() + 1 + inspectorPadX
 	for _, h := range p.hits {
 		if row := h.row - offset; row >= 0 && row < n {
-			p.v.late = append(p.v.late, lateHit{rect{origin + h.x, cardBodyTop + row, h.w, 1}, h.target})
+			p.v.late = append(p.v.late, lateHit{rect{origin + h.x, p.v.c.bodyTop() + row, h.w, 1}, h.target})
 		}
 	}
 }

@@ -62,13 +62,14 @@ const (
 	actItemActions
 	actListActions
 	actPeek
+	actFeed
 )
 
 type action struct {
 	Kind      actionKind
 	Count     int
 	TargetID  int64
-	ListID    int64
+	CardID    cardID
 	DestID    int64
 	Placement domain.Placement
 }

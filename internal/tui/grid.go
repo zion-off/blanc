@@ -6,8 +6,6 @@ const (
 	cardPadX      = 2
 	cardPadY      = 1
 	cardHeaderGap = 0
-	cardChrome    = 2 + 2*cardPadY + cardHeaderGap
-	cardBodyTop   = cardPadY + 1 + cardHeaderGap
 	gridMarginX   = 2
 	gridMarginY   = 1
 	gridGapX      = 2

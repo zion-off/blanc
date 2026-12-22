@@ -19,6 +19,7 @@ const (
 	barCompactLead  = 1
 	barCompactNew   = "＋"
 	barArchivedIcon = "↧"
+	barFeedIcon     = "≡"
 	barScrollMark   = 3
 	barScrollRoomX  = 4
 	barTrackMin     = 12
@@ -38,11 +39,14 @@ type barFit struct {
 	compact  bool
 	summary  bool
 	archived bool
+	feed     bool
+	feedWord bool
 }
 
 var barDegrades = []func(*barFit){
 	func(f *barFit) { f.compact = true },
 	func(f *barFit) { f.summary = false },
+	func(f *barFit) { f.feed = false },
 	func(f *barFit) { f.archived = false },
 }
 
@@ -70,7 +74,10 @@ func (b *barView) counts(l domain.ListSummary) string {
 func (b *barView) fit() barFit {
 	_, total := b.plan()
 	need := min(barTrackMin, total)
-	f := barFit{compact: b.width < barCompactBelow, summary: b.width >= barNarrowBelow, archived: true}
+	f := barFit{compact: b.width < barCompactBelow, summary: b.width >= barNarrowBelow, archived: true, feed: true, feedWord: true}
+	if b.trackRoom(f) < total {
+		f.feedWord = false
+	}
 	for _, degrade := range barDegrades {
 		if b.trackRoom(f) >= need {
 			break
@@ -122,26 +129,41 @@ func (b *barView) archivedSlot(f barFit) int {
 	return textWidth(b.archivedLabel(f)) + 5
 }
 
+func (b *barView) feedLabel(f barFit) string {
+	if f.compact || !f.feedWord {
+		return barFeedIcon
+	}
+	return barFeedIcon + " " + feedName
+}
+
+func (b *barView) feedSlot(f barFit) int {
+	if !f.feed {
+		return 0
+	}
+	return textWidth(b.feedLabel(f)) + 5
+}
+
 func (b *barView) editing() bool { return b.field != nil && b.field.active }
 
 func (b *barView) addWidth(f barFit) int {
 	if b.editing() {
-		room := b.width - b.leadWidth() - b.rightWidth(f) - b.archivedSlot(f) - 3
+		room := b.width - b.leadWidth() - b.rightWidth(f) - b.archivedSlot(f) - b.feedSlot(f) - 3
 		return clamp(newListFieldWidth+4, newListFieldMin+2, room)
 	}
 	return textWidth(b.newLabel(f)) + 4
 }
 
 func (b *barView) trackRoom(f barFit) int {
-	return b.width - b.leadWidth() - b.addWidth(f) - 1 - b.archivedSlot(f) - b.rightWidth(f) - 2
+	return b.width - b.leadWidth() - b.addWidth(f) - 1 - b.archivedSlot(f) - b.feedSlot(f) - b.rightWidth(f) - 2
 }
 
 func (b *barView) trackBounds() (x, w int) {
 	if b.ws.maxed != 0 {
-		x = 1 + textWidth(barBackLabel) + 2
+		x = 1 + b.feedSlot(b.maxedFit()) + textWidth(barBackLabel) + 2
 		return x, max(0, b.width-x-1)
 	}
-	return b.leadWidth(), max(0, b.trackRoom(b.fit()))
+	f := b.fit()
+	return b.leadWidth() + b.feedSlot(f), max(0, b.trackRoom(f))
 }
 
 func (b *barView) plan() (chips []chipPlan, total int) {
@@ -210,16 +232,16 @@ func (b *barView) paintChip(l *ln, c chipPlan) {
 	if b.ws.maxed != 0 {
 		fill, fg = nil, t.dim
 		switch {
-		case c.list.ID == b.ws.maxed:
+		case cardOf(c.list.ID) == b.ws.maxed:
 			fill, fg, a = t.accent, t.onAccent, attrBold
-		case b.hover.kind == hitTab && b.hover.list == c.list.ID:
+		case b.hover.kind == hitTab && b.hover.card == cardOf(c.list.ID):
 			fill, fg = t.hoverOnBg, t.text
 			if t.noColor() {
 				a = attrUnderline
 			}
 		}
 	} else {
-		fill, fg, a = b.chipStyle(c.list, b.hover.kind == hitChip && b.hover.list == c.list.ID)
+		fill, fg, a = b.chipStyle(c.list, b.hover.kind == hitChip && b.hover.card == cardOf(c.list.ID))
 	}
 	name := truncate(c.list.Name, barChipName)
 	l.putChipStart(t, fill)
@@ -263,8 +285,15 @@ func (l *ln) putChipEnd(t *theme, fill color.Color) {
 func (b *barView) line() string {
 	t := b.t
 	var l ln
+	if b.ws.feedOpen() {
+		l.pad(t, t.bg, b.leadWidth())
+		b.paintFeed(&l, b.maxedFit())
+		l.fillTo(t, t.bg, b.width)
+		return l.String()
+	}
 	if b.ws.maxed != 0 {
 		l.pad(t, t.bg, 1)
+		b.paintLeadingFeed(&l, b.maxedFit())
 		hovered := b.hover.kind == hitBack
 		fg, a := t.hoverText(t.accentText, hovered)
 		b.emit(rect{l.w, 0, textWidth(barBackLabel), 1}, hitTarget{kind: hitBack})
@@ -272,6 +301,7 @@ func (b *barView) line() string {
 		l.pad(t, t.bg, 2)
 	} else {
 		l.pad(t, t.bg, b.leadWidth())
+		b.paintLeadingFeed(&l, b.fit())
 	}
 	trackX, trackW := b.trackBounds()
 	chips, total := b.plan()
@@ -334,7 +364,7 @@ func (b *barView) paintTrack(l *ln, chips []chipPlan, total, trackX, trackW int)
 		if b.ws.maxed != 0 {
 			kind = hitTab
 		}
-		b.emit(rect{x, 0, c.w, 1}.intersect(visible), hitTarget{kind: kind, list: c.list.ID})
+		b.emit(rect{x, 0, c.w, 1}.intersect(visible), hitTarget{kind: kind, card: cardOf(c.list.ID)})
 	}
 }
 
@@ -442,6 +472,44 @@ func (b *barView) paintArchived(l *ln, f barFit) {
 	b.emit(rect{x, 0, l.w - x, 1}, hitTarget{kind: hitArchived})
 }
 
+// maxedFit is the fit of the bar beside a maximized card, which has no
+// buttons to make room for.
+func (b *barView) maxedFit() barFit {
+	return barFit{compact: b.width < barCompactBelow, feed: true, feedWord: true}
+}
+
+func (b *barView) paintLeadingFeed(l *ln, f barFit) {
+	if f.feed {
+		b.paintFeed(l, f)
+		l.pad(b.t, b.t.bg, 1)
+	}
+}
+
+func (b *barView) paintFeed(l *ln, f barFit) {
+	t := b.t
+	x := l.w
+	var fill color.Color
+	fg := t.dim
+	var a attr
+	hovered := b.hover.kind == hitFeed
+	switch {
+	case b.ws.feedOpen():
+		fill, fg, a = t.accent, t.onAccent, attrBold
+		if t.noColor() {
+			a |= attrReverse
+		}
+	case hovered:
+		fill, fg = t.hoverOnBg, t.text
+	}
+	if hovered && t.noColor() {
+		a |= attrUnderline
+	}
+	l.putChipStart(t, fill)
+	l.put(t, fg, fillOrBg(t, fill), a, " "+b.feedLabel(f)+" ")
+	l.putChipEnd(t, fill)
+	b.emit(rect{x, 0, l.w - x, 1}, hitTarget{kind: hitFeed})
+}
+
 func (b *barView) paintRight(l *ln, f barFit) {
 	t := b.t
 	sum, show, hide, _ := b.rightGroup(f)
@@ -469,12 +537,12 @@ func (b *barView) paintRight(l *ln, f barFit) {
 	l.pad(t, t.bg, 1)
 }
 
-func (b *barView) reveal(id int64) {
+func (b *barView) reveal(id cardID) {
 	_, trackW := b.trackBounds()
 	mark := scrollMarkWidth(trackW)
 	chips, _ := b.plan()
 	for _, c := range chips {
-		if c.list.ID != id {
+		if cardOf(c.list.ID) != id {
 			continue
 		}
 		switch {

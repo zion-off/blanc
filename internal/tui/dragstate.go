@@ -11,14 +11,14 @@ const (
 
 type dragState struct {
 	kind   dragKind
-	list   int64
+	card   cardID
 	item   int64
 	active bool
-	// overList and overIndex are the slot the lifted item sits in: the card
+	// overCard and overIndex are the slot the lifted item sits in: the card
 	// and the position among that card's other rows.
-	overList  int64
+	overCard  cardID
 	overIndex int
-	dropCard  int64
+	dropCard  cardID
 	dropAfter bool
 	lastY     int
 	edge      int

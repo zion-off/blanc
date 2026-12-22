@@ -31,7 +31,7 @@ func (w *workspace) liftOf(d dragState) lift {
 	if d.kind != dragItem {
 		return l
 	}
-	if src, ok := w.cards[d.list]; ok {
+	if src, ok := w.cards[d.card.list()]; ok {
 		if l.from = src.indexOf(d.item); l.from >= 0 {
 			l.held = src.rows[l.from]
 		}
@@ -44,7 +44,7 @@ func (l lift) active() bool { return l.drag.draggingItem() && l.from >= 0 }
 // others returns the rows of a card without the lifted item. They are what
 // the lifted item is placed among.
 func (l lift) others(c *card) []domain.Item {
-	if !l.active() || c.list.ID != l.drag.list {
+	if !l.active() || c.id != l.drag.card {
 		return c.rows
 	}
 	rest := make([]domain.Item, 0, len(c.rows))
@@ -65,7 +65,7 @@ func (l lift) arrange(c *card) []shownRow {
 	for _, it := range rest {
 		shown = append(shown, shownRow{item: it})
 	}
-	if l.active() && c.list.ID == l.drag.overList {
+	if l.active() && c.id == l.drag.overCard {
 		at := min(max(l.drag.overIndex, 0), len(shown))
 		shown = slices.Insert(shown, at, shownRow{item: l.held, lifted: true})
 	}

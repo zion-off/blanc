@@ -127,13 +127,13 @@ func (w *workspace) dropList(id int64) summaryDiff {
 // card is shown, and its rows are loaded or a read of them is on its way.
 func (w *workspace) keeps(id int64) (*card, bool) {
 	cd, ok := w.cards[id]
-	return cd, ok && w.isShown(id) && (cd.loaded || cd.reads.pending())
+	return cd, ok && w.wants(id) && (cd.loaded || cd.reads.pending())
 }
 
 // recount works out the counts of a shown, loaded list from its rows.
 func (w *workspace) recount(id int64) {
 	cd, ok := w.cards[id]
-	if !ok || !cd.loaded || !w.isShown(id) {
+	if !ok || !cd.loaded || !w.wants(id) {
 		return
 	}
 	count := func(s domain.ListSummary) domain.ListSummary { return s.CountByCategory(cd.all, w.statuses.category) }
@@ -158,9 +158,9 @@ func (w *workspace) needs(id int64) reloadPlan {
 	switch {
 	case w.gone.lists[id]:
 		return reloadPlan{}
-	case ok && w.isShown(id) && !cd.loaded && !cd.reads.pending():
+	case ok && w.wants(id) && !cd.loaded && !cd.reads.pending():
 		return plan(false, id)
-	case ok && w.isShown(id):
+	case ok && w.wants(id):
 		return reloadPlan{}
 	}
 	return plan(true)

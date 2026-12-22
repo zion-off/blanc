@@ -17,9 +17,10 @@ type workspace struct {
 	archived []domain.ListSummary
 	cards    map[int64]*card
 	shown    []int64
-	focus    int64
-	maxed    int64
+	focus    cardID
+	maxed    cardID
 	split    inspectorSplit
+	feed     *feedState
 	follow   bool
 	// viewLists are the lists a view with an explicit set of lists names.
 	viewLists []int64
@@ -57,11 +58,11 @@ func (w *workspace) init(summaries []domain.ListSummary, ids []int64, maxID int6
 	w.recountAll()
 	w.maxed = 0
 	if maxID != 0 && slices.Contains(w.shown, maxID) {
-		w.maxed = maxID
+		w.maxed = cardOf(maxID)
 	}
 	w.focus = 0
 	if len(w.shown) > 0 {
-		w.focus = w.shown[0]
+		w.focus = cardOf(w.shown[0])
 	}
 	if w.maxed != 0 {
 		w.focus = w.maxed
@@ -80,8 +81,8 @@ func (w *workspace) listensTo(id int64) bool {
 	return w.inView(id) || w.isShown(id)
 }
 
-func (w *workspace) findItem(list, item int64) (domain.Item, bool) {
-	cd, ok := w.cards[list]
+func (w *workspace) findItem(id cardID, item int64) (domain.Item, bool) {
+	cd, ok := w.cardAt(id)
 	if !ok {
 		return domain.Item{}, false
 	}
@@ -97,8 +98,13 @@ func (w *workspace) list(id int64) (domain.ListSummary, bool) {
 	return domain.ListSummary{}, false
 }
 
+func (w *workspace) listName(id int64) string {
+	l, _ := w.list(id)
+	return l.Name
+}
+
 func (w *workspace) syncCards() {
-	for _, id := range w.shown {
+	for _, id := range w.wanted() {
 		l, ok := w.list(id)
 		if !ok {
 			continue
@@ -159,13 +165,16 @@ func (w *workspace) forget(id int64) {
 }
 
 func (w *workspace) fixFocus() {
-	if !slices.Contains(w.shown, w.focus) {
+	if w.feedOpen() {
+		return
+	}
+	if !w.isShown(w.focus.list()) {
 		w.focus = 0
 		if len(w.shown) > 0 {
-			w.focus = w.shown[0]
+			w.focus = cardOf(w.shown[0])
 		}
 	}
-	if w.maxed != 0 && !slices.Contains(w.shown, w.maxed) {
+	if w.maxed != 0 && !w.isShown(w.maxed.list()) {
 		w.maxed = 0
 	}
 }
@@ -175,9 +184,12 @@ func (w *workspace) isShown(id int64) bool { return slices.Contains(w.shown, id)
 func (w *workspace) number(id int64) int { return slices.Index(w.shown, id) + 1 }
 
 func (w *workspace) visibleCards() []*card {
+	if w.feedOpen() {
+		return []*card{w.feed.card}
+	}
 	ids := w.shown
 	if w.maxed != 0 {
-		ids = []int64{w.maxed}
+		ids = []int64{w.maxed.list()}
 	}
 	out := make([]*card, 0, len(ids))
 	for _, id := range ids {
@@ -188,7 +200,10 @@ func (w *workspace) visibleCards() []*card {
 	return out
 }
 
-func (w *workspace) focused() *card { return w.cards[w.focus] }
+func (w *workspace) focused() *card {
+	cd, _ := w.cardAt(w.focus)
+	return cd
+}
 
 func (w *workspace) show(id int64) bool {
 	if _, ok := w.list(id); !ok || w.isShown(id) {
@@ -225,13 +240,13 @@ func (w *workspace) conceal(id int64) bool {
 		return false
 	}
 	w.shown = slices.Delete(w.shown, i, i+1)
-	if w.maxed == id {
-		w.maxed = 0
+	if w.maxed == cardOf(id) {
+		w.maxed = noCard
 	}
-	if w.focus == id {
+	if w.focus == cardOf(id) {
 		w.focus = 0
 		if len(w.shown) > 0 {
-			w.focus = w.shown[min(i, len(w.shown)-1)]
+			w.focus = cardOf(w.shown[min(i, len(w.shown)-1)])
 		}
 	}
 	return true
@@ -246,7 +261,7 @@ func (w *workspace) undoHide() (int64, bool) {
 		}
 		w.shown = slices.Insert(w.shown, min(last.index, len(w.shown)), last.id)
 		w.syncCards()
-		w.focus = last.id
+		w.focus = cardOf(last.id)
 		return last.id, true
 	}
 	return 0, false
@@ -296,8 +311,8 @@ func (w *workspace) reorder(id, target int64, after bool) bool {
 	return true
 }
 
-func (w *workspace) setFocus(id int64) {
-	if !w.isShown(id) {
+func (w *workspace) setFocus(id cardID) {
+	if w.feedOpen() || !w.isShown(id.list()) {
 		return
 	}
 	w.focus = id
@@ -307,7 +322,7 @@ func (w *workspace) setFocus(id int64) {
 }
 
 func (w *workspace) focusStep(delta int) bool {
-	i := slices.Index(w.shown, w.focus)
+	i := slices.Index(w.shown, w.focus.list())
 	if i < 0 || len(w.shown) == 0 {
 		return false
 	}
@@ -315,25 +330,25 @@ func (w *workspace) focusStep(delta int) bool {
 	if j == i {
 		return false
 	}
-	w.setFocus(w.shown[j])
+	w.setFocus(cardOf(w.shown[j]))
 	return true
 }
 
 func (w *workspace) focusNumber(n int) bool {
-	if n < 1 || n > len(w.shown) || w.shown[n-1] == w.focus {
+	if n < 1 || n > len(w.shown) || cardOf(w.shown[n-1]) == w.focus {
 		return false
 	}
-	w.setFocus(w.shown[n-1])
+	w.setFocus(cardOf(w.shown[n-1]))
 	return true
 }
 
-func (w *workspace) maximize(id int64) {
-	if !w.isShown(id) {
+func (w *workspace) maximize(id cardID) {
+	if !w.isShown(id.list()) {
 		return
 	}
 	w.focus = id
 	if w.maxed == id {
-		w.maxed = 0
+		w.maxed = noCard
 		return
 	}
 	w.maxed = id
@@ -349,8 +364,8 @@ func (w *workspace) arrange(area rect, reveal bool) {
 	}
 	for i, c := range cards {
 		cell := w.grid.cell(i)
-		c.setBody(cell.h-cardChrome, itemTextWidth(cell.w-w.inspectorWidth(cell.w)))
-		if w.maxed == 0 && (reveal || w.revealFocus) && c.list.ID == w.focus {
+		c.setBody(cell.h-c.chrome(), itemTextWidth(cell.w-w.inspectorWidth(cell.w)))
+		if w.maxed == 0 && (reveal || w.revealFocus) && c.id == w.focus {
 			w.scrollY = scrollToShow(w.scrollY, cell, area.h)
 		}
 	}
@@ -366,7 +381,7 @@ func (w *workspace) inspectorWidth(cardW int) int {
 	return w.split.widthFor(cardW)
 }
 
-func (w *workspace) inspectorShown(id int64) bool {
+func (w *workspace) inspectorShown(id cardID) bool {
 	if w.maxed != id {
 		return false
 	}
@@ -374,10 +389,10 @@ func (w *workspace) inspectorShown(id int64) bool {
 	return ok && w.inspectorWidth(cell.w) > 0
 }
 
-func (w *workspace) cellFor(id int64) (rect, bool) {
+func (w *workspace) cellFor(id cardID) (rect, bool) {
 	cards := w.visibleCards()
 	for i, c := range cards {
-		if c.list.ID == id {
+		if c.id == id {
 			return w.grid.cell(i), true
 		}
 	}

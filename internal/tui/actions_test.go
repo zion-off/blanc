@@ -392,11 +392,11 @@ func TestActionsChip_ListHeaderShowsItAndOpensTheListActions(t *testing.T) {
 	be := withActions(openAction)
 	be.lists[0].Assignee = "claude:abc"
 	h := newHarnessWith(t, be, harnessOpts{width: 150, height: 30})
-	header := h.regionOf(hitCardHeader, forList(be.lists[0].ID))
+	header := h.regionOf(hitCardHeader, forList(cardOf(be.lists[0].ID)))
 	if !strings.Contains(h.line(header.y), actionsGlyph) {
 		t.Fatalf("the focused list's header must show the chip:\n%s", h.screen())
 	}
-	h.clickRegion(hitCardActions, forList(be.lists[0].ID))
+	h.clickRegion(hitCardActions, forList(cardOf(be.lists[0].ID)))
 	h.requireText("Actions for “Work”")
 }
 

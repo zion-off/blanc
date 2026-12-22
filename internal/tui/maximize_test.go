@@ -255,7 +255,7 @@ func TestMaximize_ChangesTheWindowTitleToTheList(t *testing.T) {
 func TestMaximize_HidingTheMaximizedCardRestores(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 	h.keys("z", "c")
-	if h.m.ws.maxed != 0 && !h.m.ws.isShown(h.m.ws.maxed) {
+	if h.m.ws.maxed != 0 && !h.m.ws.isShown(h.m.ws.maxed.list()) {
 		t.Fatalf("maxed = %d refers to a hidden card", h.m.ws.maxed)
 	}
 }
