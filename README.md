@@ -7,7 +7,7 @@ The control pane for you and your agents.
 
 With several agent sessions open, it gets hard to tell what each one is doing, which work is waiting for your review and which session needs to hear that the plan changed. blanc keeps that work in one place, outside any session. A plugin connects assignees to agents. With the Claude Code plugin, you assign an item to a running session or a new one, edit it while the session works, and the session is told what changed.
 
-![The blanc terminal UI beside a Claude Code session. An item is assigned to the session, a requirement is added to its notes while Claude works, and Claude writes the extra test and moves the item to review.](assets/demo.gif)
+https://github.com/user-attachments/assets/02266c46-3c14-4704-8397-0f7cdf7f7160
 
 ## Hand work to a session
 
