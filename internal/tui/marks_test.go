@@ -383,7 +383,7 @@ func TestMarks_ARowMarkDimsTheRowWithAnEllipsisBeforeItsStatus(t *testing.T) {
 		look   func(t *testing.T, h *harness, texts ...string)
 	}{
 		{"a row", 2, domain.StatusTodo, pendingGlyph + " To do", fadedOnCard},
-		{"the selected row", 1, domain.StatusTodo, pendingGlyph + " To do", fadedOnAccent},
+		{"the selected row", 1, domain.StatusTodo, pendingGlyph + " To do", fadedOnCard},
 		{"a row without color", 2, domain.StatusTodo, pendingGlyph + " To do", fadedWithoutColor},
 		{"a row with the widest status", 2, "in-progress", pendingGlyph + " In progress", fadedOnCard},
 	} {

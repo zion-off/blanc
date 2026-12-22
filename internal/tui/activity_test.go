@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -141,17 +140,6 @@ func TestActivity_TheLiveColorCanBeChanged(t *testing.T) {
 	h.tickActivityAt(time.Minute)
 	if got, want := h.activityColor(), foreground(h.m.th, h.m.th.live); got != want || got != "255;0;255" {
 		t.Fatalf("color = %s, want the configured magenta (%s)", got, want)
-	}
-}
-
-func TestActivity_SharesTheFooterWithTheHiddenItemCount(t *testing.T) {
-	be := newFakeBackend()
-	be.seedList("Many", "i1", "i2", "i3", "i4", "i5", "i6", "i7", "i8", "i9", "i10", "i11", "i12")
-	h := activityHarness(t, liveActivity, 14, be)
-	h.tickActivityAt(time.Minute)
-	row := splitLines(h.screen())[h.rowOf("＋ Add item")]
-	if !strings.Contains(row, "more") || !strings.Contains(row, "Updated 1m ago") {
-		t.Fatalf("footer = %q, want the hidden count and the activity", row)
 	}
 }
 

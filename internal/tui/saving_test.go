@@ -337,7 +337,11 @@ func checkSavingOutcomes(t *testing.T, d savingDialog) {
 		}
 		h.awaitGrace()
 		h.awaitShows(func() string { return d.label(h) }, savingLabel+" "+report)
-		if got, want := h.foregroundAt(savingLabel), foreground(h.m.th, h.m.th.dim); got != want {
+		dim := h.m.th.dim
+		if h.m.ov.modals.open() {
+			dim = h.m.th.dialog().dim
+		}
+		if got, want := h.foregroundAt(savingLabel), foreground(h.m.th, dim); got != want {
 			t.Errorf("%q is drawn in %s, want the dim %s", savingLabel, got, want)
 		}
 		h.keys(d.submit...)

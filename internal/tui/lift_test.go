@@ -1,6 +1,7 @@
 package tui
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -78,7 +79,7 @@ func TestArrange_ASlotPastTheLastRowLandsAtTheEnd(t *testing.T) {
 func TestShownCount_CountsTheRowsTheCardShows(t *testing.T) {
 	src, dst := liftedCard(1, "a", "b", "c"), liftedCard(2, "x")
 	d := liftOf(src, 0, 2, 0)
-	if got := []int{d.shownCount(src), d.shownCount(dst), (lift{from: -1}).shownCount(src)}; !slices.Equal(got, []int{2, 2, 3}) {
+	if got := []int{len(d.shownItems(src)), len(d.shownItems(dst)), len((lift{from: -1}).shownItems(src))}; !slices.Equal(got, []int{2, 2, 3}) {
 		t.Errorf("counts = %v", got)
 	}
 }
@@ -103,7 +104,7 @@ func movesMade(be *fakeBackend) int {
 
 func TestDrag_TheLiftedRowMakesRoomAndNothingIsSavedBeforeRelease(t *testing.T) {
 	be := fiveItems()
-	h := newHarness(t, be, nil)
+	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 40})
 	src := h.regionOf(hitRow, forItem(1))
 	dst := h.regionOf(hitRow, forItem(3))
 	h.press(src.x+4, src.y)
@@ -248,13 +249,13 @@ func TestDrag_ASourceCardScrolledToTheEndStaysFilledWhileItsRowIsOverAnotherCard
 	be.seedList("Other", "o1")
 	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 24})
 	cd := h.m.ws.cards[1]
-	cd.scroll(len(cd.rows), len(cd.rows))
-	h.m.View()
+	cd.scroll(cd.metrics().stack(cd.rows).lines(), cd.rows)
+	h.send(tea.WindowSizeMsg{Width: 120, Height: 24})
 	src := h.regionOf(hitRow, forList(1))
 	hdr := h.regionOf(hitCardHeader, forList(2))
 	h.press(src.x+4, src.y)
 	h.drag(hdr.x+hdr.w/2, hdr.y)
-	if shown := len(cd.rows) - 1; cd.vp.offset+cd.bodyRows > shown {
-		t.Errorf("offset %d leaves a blank row: %d rows shown in %d lines", cd.vp.offset, shown, cd.bodyRows)
+	if shown := cd.metrics().stack(cd.rows[1:]).lines(); cd.vp.offset+cd.bodyRows > shown {
+		t.Errorf("offset %d leaves a blank row: %d lines shown in %d", cd.vp.offset, shown, cd.bodyRows)
 	}
 }

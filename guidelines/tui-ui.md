@@ -32,6 +32,15 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 - Take every color from the theme the dialog was given (`th.dialog()`), never a fixed value.
 - The line under the fields shows the key hints. While a save runs, and after a refusal, the same line shows `Saving…` or the reason, and the dialog keeps what was typed.
 
+## Item cards
+
+- An item is a filled block inside its list card: a padding row, the title, a footer and a padding row. The padding rows are block characters (`▇` above, `▁` below), so neighbours sit a quarter of a row apart. Without color they are box borders.
+- The title wraps to at most `itemMaxTitleLines` lines, fewer in a short card. The footer has the assignee on the left and the status on the right (`planRow`).
+- A resting item is filled with `fillOnCard`, and dialogs and popovers have their own `overlay` color, so they stand out from the items under them. Hovered and selected items take `menuSurface`, unless the user set `hover` or `sel_inactive`. The selected title is bold. There is no bar or accent fill, and only the focused list shows its selection. On 16 colors the selected item is filled with `accent`.
+- Items differ in height, so a card scrolls by lines, through `itemStack`. A frame lays out every title, so wrapped titles are cached per card (`titleCache`).
+- There is no count of hidden items. A cut-off item shows that there is more, and keyboard navigation keeps `scrollMargin` lines of the neighbour in view. Clicking does not, so items do not move under the pointer.
+- A peek and a popover open below their anchor, which for a peek is the whole item.
+
 ## Dragging rows
 
 - A dragged row is lifted out of its place. Every card shows its rows without the lifted one, and the card the pointer is over shows the lifted row in the slot it would drop into (`lift.arrange`). The rows around the slot make room, so no marker is drawn beside a row.
@@ -40,6 +49,6 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 
 ## Peeks
 
-- A peek is a box under a row that shows what the row cuts off: the same fields as the inspector except the metadata. It sits on the same surface as the status popover (`fillOnCard`), starts at the left of the row, is as wide as the card (at most `peekMaxWidth` columns), and moves above the row when there is no room below. A peek and a popover share their position and padding through `anchoredBox` and the `overlay*` constants.
+- A peek is a box under a row that shows what the row cuts off: the same fields as the inspector except the metadata. It sits on the same surface as the status popover (`overlay`), starts at the left of the row, is as wide as the card (at most `peekMaxWidth` columns), and moves above the row when there is no room below. A peek and a popover share their position and padding through `anchoredBox` and the `overlay*` constants.
 - The title is capped like the inspector's and the notes at `peekMaxNotes`. Both end in an ellipsis when cut, and the notes give way first on a terminal too short for the whole box. The layer is never taller than the terminal.
 - Any key or a click closes a peek, and that key or click does nothing else. The wheel and the pointer keep working while it is open. A peek follows its row and shows its current values, and it closes when the row leaves the screen.

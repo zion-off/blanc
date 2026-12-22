@@ -102,11 +102,12 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 | `text` | Primary text |
 | `dim` | Secondary text |
 | `faint` | Disabled text |
-| `accent` | Selection fill, focus ring and the solid tab |
+| `accent` | Selection fill in menus and dialogs, the focus ring, the solid tab, and the selected item on 16-color terminals |
 | `accent_text` | Links, quiet buttons and the controls that add things |
-| `hover` | Fill of a hovered row or chip |
+| `hover` | Fill of a hovered row, item or chip |
 | `fill` | Fill of quiet controls |
-| `sel_inactive` | The selected row of a card that has no focus |
+| `sel_inactive` | Fill of the selected item, and of an item while it is dragged |
+| `overlay` | Surface of dialogs, popovers and item details |
 | `open` | Statuses in the open category, such as To do |
 | `prog` | Statuses in the active category, such as In progress |
 | `review` | The `in-review` status, whatever its category |

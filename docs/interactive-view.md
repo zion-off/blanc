@@ -13,12 +13,13 @@ Run `blanc` in a terminal with no command to open the interactive view. The mous
 
 ## Layout
 
-Each list is a card in a grid, and the items of a list are the rows of its card.
+Each list is a card in a grid, and the items of a list are smaller cards stacked inside it.
 
 - A card header has three traffic lights on the left, followed by the list number (for jumping with `1` to `9`), the list name and its assignee. The lights are red to archive the list, yellow to hide the card (on a maximized card it restores the grid, like `Esc`) and green to maximize it. They are colored on the focused card and gray elsewhere until the pointer is over the header. Without color, the light under the pointer shows its action instead: `↧` archive, `−` hide and `⤢` maximize (`⤡` restore).
-- A row shows the title, the assignee, and on the right the status, colored by its category, except that `blocked` and `in-review` have colors of their own. Finished items are dimmed and cancelled items are struck through.
-- The footer of a card has `＋ Add item` on the left. On the right it shows how many items are hidden below and how long ago the list last changed, such as `Updated 3m ago`. A list that changed in the last 30 minutes is live, so its time is yellow and fades to grey and back. You can [change or switch this off](/configuration#activity).
-- Cards are never squeezed below about 46 columns. When the rows of cards do not fit, the card area scrolls.
+- An item shows its title, wrapped over up to three lines, and under it the assignee on the left and the status on the right. The status is colored by its category, except that `blocked` and `in-review` have colors of their own. Finished items are dimmed and cancelled items are struck through.
+- The selected item of the focused list has a lighter fill and a bold title. Moving the selection with the keyboard keeps a little of the neighbouring item in view.
+- The footer of a card has `＋ Add item` on the left. On the right it shows how long ago the list last changed, such as `Updated 3m ago`. A list that changed in the last 30 minutes is live, so its time is yellow and fades to grey and back. You can [change or switch this off](/configuration#activity).
+- Cards are never squeezed below about 46 columns. When the rows of cards do not fit, the card area scrolls. Inside a card, the wheel scrolls the items two lines at a time.
 - The lists bar at the top has a chip for every list with its `done/total` count. Click a list chip to show or hide that list. `＋ New list` at the end creates a list in place. `Show all` and `Hide all` are on the right.
 - The `Archived (N)` chip next to `＋ New list` opens the archived lists. An archived list leaves the bar and the grid, keeps its items, and can be restored or deleted from the `Archived` dialog. When the list chips run short of room, the bar first shortens `＋ New list` to `＋` and the chip to `↧N`, then drops the shown count, then the chip itself; `V` still opens the dialog.
 

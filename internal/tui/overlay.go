@@ -28,7 +28,7 @@ func (a *anchoredBox) placeNear(width, height, screenW, screenH int, alignRight 
 		x = a.anchor.x + a.anchor.w - width
 	}
 	x = clamp(x, 0, max(0, screenW-width))
-	y := a.anchor.y + 1
+	y := a.anchor.y + a.anchor.h
 	if y+height > screenH-1 {
 		y = a.anchor.y - height
 	}

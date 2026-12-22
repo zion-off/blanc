@@ -9,13 +9,13 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-const longTitle = "Investigate why the nightly export job silently skips archived projects when the owner has been removed from the workspace and then re-added"
+const longTitle = "Investigate why the nightly export job silently skips archived projects when the owner has been removed from the workspace, which also leaves their scheduled reports and saved filters behind, and then re-added"
 
 func peekHarness(t *testing.T) *harness {
 	t.Helper()
 	be := newFakeBackend()
 	be.seedList("Work", longTitle, "short")
-	h := newHarness(t, be, nil)
+	h := newHarnessWith(t, be, harnessOpts{width: 60, height: 40})
 	cd := h.m.ws.focused()
 	cd.rows[0].Notes = "Reproduce with the staging workspace first.\nThe job logs nothing when it skips."
 	cd.rows[0].Assignee = "sam"

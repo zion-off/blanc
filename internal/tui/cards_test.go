@@ -235,17 +235,6 @@ func TestCards_ScrollingKeepsSelectionVisible(t *testing.T) {
 	h.requireText("task 1 ")
 }
 
-func TestCards_MoreIndicatorCountsHiddenRows(t *testing.T) {
-	be := newFakeBackend()
-	var titles []string
-	for i := range 30 {
-		titles = append(titles, "task "+itoa(i+1))
-	}
-	be.seedList("Long", titles...)
-	h := newHarnessWith(t, be, harnessOpts{width: 80, height: 24})
-	h.requireText("▾ 14 more")
-}
-
 func TestCards_AddItemKeyCreatesItem(t *testing.T) {
 	be := threeLists()
 	h := newHarness(t, be, nil)
@@ -461,13 +450,13 @@ func TestRow_HoveringAnUnassignedItemOffersToAssignIt(t *testing.T) {
 		t.Fatalf("no row is hovered, so none offers to assign:\n%s", h.screen())
 	}
 	id := be.items[0].ID
-	row := h.rowOf("w1")
+	row := h.footerOf("w1")
 	h.hoverAt(4, row)
 	if !strings.Contains(h.line(row), unassignedLabel) {
 		t.Fatalf("the hovered unassigned row must say %q:\n%s", unassignedLabel, h.screen())
 	}
 	h.hoverAt(4, h.rowOf("w2"))
-	if strings.Contains(h.line(h.rowOf("w1")), unassignedLabel) {
+	if strings.Contains(h.line(h.footerOf("w1")), unassignedLabel) {
 		t.Fatalf("a row that is no longer hovered must stop offering:\n%s", h.screen())
 	}
 	h.hoverAt(4, h.rowOf("w1"))
@@ -484,7 +473,7 @@ func TestRow_AnAssignedItemKeepsItsAssigneeWhenHoveredAndOpensTheDialogOnClick(t
 	be := threeLists()
 	be.items[0].Assignee = "sam"
 	h := newHarness(t, be, nil)
-	row := h.rowOf("w1")
+	row := h.footerOf("w1")
 	if !strings.Contains(h.line(row), "@sam") {
 		t.Fatalf("the assignee must show:\n%s", h.screen())
 	}

@@ -165,7 +165,7 @@ func TestMaximize_RowsGainAnUpdatedColumn(t *testing.T) {
 	h := newHarness(t, be, nil)
 	h.clock = testTime.Add(3 * time.Hour)
 	h.keys("z")
-	if row := h.line(h.rowOf("w1")); !strings.Contains(row, "3h") {
+	if row := h.rowTextOf(be.items[0].ID); !strings.Contains(row, "3h") {
 		t.Fatalf("maximized row has no updated column: %q", row)
 	}
 	h.requireText("3h ago")

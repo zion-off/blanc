@@ -132,12 +132,12 @@ func TestCorners_ChipWidthIsTheSameInBothStyles(t *testing.T) {
 
 func TestColors_OverridesReachTheFrame(t *testing.T) {
 	plain := newHarnessWith(t, threeLists(), harnessOpts{})
-	custom := newHarnessWith(t, threeLists(), harnessOpts{colors: map[string]map[string]string{"dark": {"accent": "#ff0000"}}})
+	custom := newHarnessWith(t, threeLists(), harnessOpts{colors: map[string]map[string]string{"dark": {"sel_inactive": "#ff0000"}}})
 	if strings.Contains(plain.m.frame, "48;2;255;0;0") {
 		t.Fatal("precondition: default frame has no red")
 	}
 	if !strings.Contains(custom.m.frame, "48;2;255;0;0") {
-		t.Fatalf("accent override missing from the frame")
+		t.Fatalf("sel_inactive override missing from the frame")
 	}
 }
 
@@ -342,7 +342,7 @@ func TestDialogTheme_FollowsTheTerminalBackground(t *testing.T) {
 	if !th.setBackground(false) {
 		t.Fatal("an auto theme must follow a light background")
 	}
-	if rgbaOf(d.card) != rgbaOf(th.fillOnCard) || rgbaOf(d.fillOnCard) != rgbaOf(th.card) {
+	if rgbaOf(d.card) != rgbaOf(th.overlay) || rgbaOf(d.fillOnCard) != rgbaOf(th.card) {
 		t.Errorf("an open dialog kept the dark colors: card %v, field %v", d.card, d.fillOnCard)
 	}
 }

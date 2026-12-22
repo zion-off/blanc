@@ -43,12 +43,14 @@ func (v *viewport) reveal(index, rows, count int) {
 	if rows <= 0 {
 		return
 	}
-	if index < v.offset {
-		v.offset = index
+	v.revealSpan(index, index+1, rows, count)
+}
+
+func (v *viewport) revealSpan(top, bottom, rows, count int) {
+	if rows <= 0 {
+		return
 	}
-	if index >= v.offset+rows {
-		v.offset = index - rows + 1
-	}
+	v.offset = min(max(v.offset, bottom-rows), top)
 	v.clamp(rows, count)
 }
 
