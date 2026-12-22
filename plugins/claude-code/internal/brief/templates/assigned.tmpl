@@ -6,13 +6,13 @@ Status: {{.Status}}{{end}}
 Notes:
 {{.Notes}}{{end}}
 
-Your identity in blanc is {{.Author}}. Pass it on every change you make, so blanc knows the change came from you and does not send it back:
+Your identity in blanc is {{.Author}}. blanc records it on the changes you make and does not send them back to you:
 {{if eq .Kind "item"}}
   blanc item show {{.ID}}
-  blanc item edit {{.ID}} --author {{.Author}} ...
+  blanc item edit {{.ID}} ...
 
 Run `blanc status ls` to see the status keys.
 {{- else}}
   blanc item ls {{.ID}}
-  blanc list edit {{.ID}} --author {{.Author}} ...
+  blanc list edit {{.ID}} ...
 {{- end}}

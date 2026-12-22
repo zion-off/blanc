@@ -12,6 +12,7 @@ import (
 	"github.com/zion-off/blanc/plugins/claude-code/internal/dispatch"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/execx"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/inbox"
+	"github.com/zion-off/blanc/plugins/claude-code/internal/process"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/session"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/terminal"
 	"github.com/zion-off/blanc/plugins/claude-code/internal/text"
@@ -79,6 +80,7 @@ func newRouter(log *slog.Logger, env config.Environment) (verb.Router, error) {
 
 	router := verb.NewRouter(log, map[string]verb.Verb{
 		"describe": verb.NewDescribe(version),
+		"identify": verb.NewIdentify(env.Getenv, os.Getpid(), process.NewAncestry(runner), registry, log),
 		"suggest":  verb.NewSuggest(registry, shorten, log),
 		"event":    verb.NewEvent(dispatcher, log),
 		"actions":  verb.NewActions(actions, log),

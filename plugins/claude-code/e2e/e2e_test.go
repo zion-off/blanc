@@ -46,6 +46,8 @@ func newWorkspace(t *testing.T) *workspace {
 		"XDG_STATE_HOME="+filepath.Join(root, "state"),
 		"CLAUDE_CONFIG_DIR="+filepath.Join(root, "claude"),
 		"BLANC_AUTHOR=",
+		"CLAUDE_CODE_SESSION_ID=",
+		"CLAUDE_PID=",
 		"TMUX_PANE=",
 	)
 	w.configure()
@@ -146,8 +148,9 @@ func (w *workspace) assertQuiet() {
 }
 
 type itemJSON struct {
-	Assignee string            `json:"assignee"`
-	Meta     map[string]string `json:"meta"`
+	Assignee  string            `json:"assignee"`
+	UpdatedBy string            `json:"updated_by"`
+	Meta      map[string]string `json:"meta"`
 }
 
 func (w *workspace) item(id string) itemJSON {
@@ -228,5 +231,23 @@ func TestAssigningToNewStartsASessionAndTellsItWhatToDo(t *testing.T) {
 		if !strings.Contains(first, want) {
 			t.Errorf("first message lacks %q:\n%s", want, first)
 		}
+	}
+}
+
+func TestACommandRunByASessionIsAuthoredByItWithoutAFlag(t *testing.T) {
+	w := newWorkspace(t)
+	w.blanc("list", "add", "Work")
+	w.blanc("item", "add", "Work", "Task")
+	w.blanc("item", "edit", "1", "--assignee", "claude:abc")
+	w.received()
+
+	entry := fmt.Sprintf(`{"sessionId":"abc","pid":%d}`, os.Getpid())
+	w.write(filepath.Join(w.root, "claude", "sessions", fmt.Sprintf("%d.json", os.Getpid())), entry, 0o600)
+	w.env = append(w.env, "CLAUDE_CODE_SESSION_ID=abc", fmt.Sprintf("CLAUDE_PID=%d", os.Getpid()))
+
+	w.blanc("item", "edit", "1", "--status", "in-progress")
+	w.assertQuiet()
+	if got := w.item("1").UpdatedBy; got != "claude:abc" {
+		t.Errorf("updated_by = %q, want claude:abc", got)
 	}
 }
