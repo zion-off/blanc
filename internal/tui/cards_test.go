@@ -513,7 +513,7 @@ func TestHeader_AnAssignedListOpensTheDialogWhenItsAssigneeIsClicked(t *testing.
 	if !h.contains("@sam") {
 		t.Fatalf("the list assignee must show:\n%s", h.screen())
 	}
-	h.clickRegion(hitCardAssignee, forList(id))
+	h.clickRegion(hitCardAssignee, forList(cardOf(id)))
 	if !h.m.ov.modals.open() {
 		t.Fatalf("clicking the assignee must open the dialog:\n%s", h.screen())
 	}

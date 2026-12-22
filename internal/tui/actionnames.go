@@ -43,4 +43,5 @@ const (
 	nameItemActions   = "actions"
 	nameListActions   = "list-actions"
 	namePeek          = "peek"
+	nameFeed          = "feed"
 )

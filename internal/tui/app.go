@@ -177,6 +177,7 @@ func (m *model) onBoot(msg bootMsg) tea.Cmd {
 }
 
 func (m *model) refresh() {
+	m.ws.syncFeed()
 	m.scr.w, m.scr.h, m.scr.hover = m.w, m.h, m.hover
 	m.frame = m.scr.compose()
 }

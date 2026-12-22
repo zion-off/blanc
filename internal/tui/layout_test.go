@@ -96,7 +96,7 @@ func TestHitTesting_EveryCellPointResolvesToItsOwnCard(t *testing.T) {
 		h := newHarnessWith(t, demoBackend(), harnessOpts{width: size[0], height: size[1]})
 		ws := h.m.ws
 		for _, id := range ws.shown {
-			cell, ok := ws.cellFor(id)
+			cell, ok := ws.cellFor(cardOf(id))
 			if !ok {
 				continue
 			}
@@ -105,8 +105,8 @@ func TestHitTesting_EveryCellPointResolvesToItsOwnCard(t *testing.T) {
 				continue
 			}
 			for _, p := range [][2]int{{visible.x + 2, visible.y + 1}, {visible.x + visible.w/2, visible.y + visible.h/2}} {
-				if got := h.m.hits.at(p[0], p[1]); got.list != id {
-					t.Errorf("%v: point %v inside card %d resolves to list %d (%+v)", size, p, id, got.list, got)
+				if got := h.m.hits.at(p[0], p[1]); got.card != cardOf(id) {
+					t.Errorf("%v: point %v inside card %d resolves to list %d (%+v)", size, p, id, got.card, got)
 				}
 			}
 		}

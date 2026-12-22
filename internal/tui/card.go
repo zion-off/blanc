@@ -20,8 +20,20 @@ type rowsState struct {
 	moves  moveQueue
 }
 
+// cardTraits is what a card draws around its items.
+type cardTraits struct {
+	header      bool
+	adds        bool
+	activity    bool
+	captionRows int
+}
+
+var listTraits = cardTraits{header: true, adds: true, activity: true}
+
 type card struct {
-	list domain.ListSummary
+	id     cardID
+	list   domain.ListSummary
+	traits cardTraits
 	rowsState
 	// rows holds the items on screen, narrowed by the search.
 	rows      []domain.Item
@@ -41,8 +53,20 @@ func newCard(list domain.ListSummary, th *theme) *card {
 	input.Prompt = ""
 	styleInput(&input, th)
 	input.CharLimit = 80
-	return &card{list: list, filter: input}
+	return &card{id: cardOf(list.ID), list: list, traits: listTraits, filter: input}
 }
+
+// bodyTop is the line of the card its items start on.
+func (c *card) bodyTop() int {
+	if !c.traits.header {
+		return cardPadY
+	}
+	return cardPadY + 1 + cardHeaderGap
+}
+
+// chrome is how many lines of the card are not for items: what is above
+// them, the footer and the bottom padding.
+func (c *card) chrome() int { return c.bodyTop() + 1 + cardPadY }
 
 func (c *card) setBody(rows, textW int) {
 	rows = max(0, rows)
@@ -55,7 +79,7 @@ func (c *card) setBody(rows, textW int) {
 }
 
 func (c *card) metrics() itemMetrics {
-	return itemMetrics{textW: c.textW, bodyRows: c.bodyRows, items: len(c.all), titles: &c.titles}
+	return itemMetrics{textW: c.textW, bodyRows: c.bodyRows, captionRows: c.traits.captionRows, items: len(c.all), titles: &c.titles}
 }
 
 func (c *card) reveal(index int) { c.revealWithin(index, 0) }

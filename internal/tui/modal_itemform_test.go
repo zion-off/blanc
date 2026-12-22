@@ -313,7 +313,7 @@ func TestNewItem_IsCenteredOnTheTerminalAndAddsEveryField(t *testing.T) {
 		}
 	}
 	want := be.statuses[defaultStatusIndex(be.statuses)+1].Key
-	if got.Assignee != "sam" || got.Status != want || got.Notes != "Book flights" || got.ListID != h.m.ws.focus {
+	if got.Assignee != "sam" || got.Status != want || got.Notes != "Book flights" || got.ListID != h.m.ws.focus.list() {
 		t.Fatalf("item = %+v, want assignee sam, status %q, notes %q in list %d", got, want, "Book flights", h.m.ws.focus)
 	}
 }

@@ -1059,7 +1059,7 @@ func (h *harness) hasRegion(kind hitKind, match func(hitTarget) bool) bool {
 	return false
 }
 
-func forList(id int64) func(hitTarget) bool { return func(t hitTarget) bool { return t.list == id } }
+func forList(id cardID) func(hitTarget) bool { return func(t hitTarget) bool { return t.card == id } }
 
 func forItem(id int64) func(hitTarget) bool { return func(t hitTarget) bool { return t.item == id } }
 

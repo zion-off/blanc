@@ -81,7 +81,7 @@ func (p *inspectorPane) metaValue(it domain.Item, idx int, value string) {
 }
 
 func (p *inspectorPane) metaPending(it domain.Item) {
-	kind, key, ok := p.v.editor.pendingKey(editTarget{p.v.c.list.ID, it.ID})
+	kind, key, ok := p.v.editor.pendingKey(editTarget{it.ListID, it.ID})
 	switch {
 	case ok && kind == fieldMetaKey:
 		p.editor(it, "")

@@ -16,10 +16,10 @@ import (
 func (c *controller) askReads(p reloadPlan) []listRead {
 	var ids []int64
 	if p.items[allShownLists] {
-		ids = slices.Clone(c.ws.shown)
+		ids = c.ws.wanted()
 	}
 	for id := range p.items {
-		if id != allShownLists && c.ws.isShown(id) && !slices.Contains(ids, id) {
+		if id != allShownLists && c.ws.wants(id) && !slices.Contains(ids, id) {
 			ids = append(ids, id)
 		}
 	}
@@ -61,7 +61,7 @@ func (c *controller) reloadAll() tea.Cmd {
 // then the lists it shows and the lists of its view, hidden or not, so a
 // change can show a hidden one again.
 func (c *controller) scope() domain.ChangeScope {
-	if c.ws.follow || !c.booted {
+	if c.ws.follow || !c.booted || c.ws.feedOpen() {
 		return domain.ChangeScope{AllLists: true}
 	}
 	return domain.ChangeScope{ListIDs: slices.Concat(c.ws.shown, c.ws.viewLists)}
@@ -202,7 +202,7 @@ func (c *controller) focusList(id int64) (shownNow bool) {
 		return false
 	}
 	shownNow = c.ws.show(id)
-	c.ws.setFocus(id)
+	c.ws.setFocus(cardOf(id))
 	c.ws.revealFocus = true
 	c.log.Info("list focused", "list_id", id)
 	return shownNow

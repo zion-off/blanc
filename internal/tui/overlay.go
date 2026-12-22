@@ -7,7 +7,7 @@ const (
 )
 
 type anchoredBox struct {
-	listID int64
+	card   cardID
 	itemID int64
 	on     hitKind
 	anchor rect
@@ -15,7 +15,7 @@ type anchoredBox struct {
 }
 
 func (a *anchoredBox) follow(hits *hitMap) bool {
-	anchor, ok := hits.find(a.on, a.listID, a.itemID)
+	anchor, ok := hits.find(a.on, a.card, a.itemID)
 	if ok {
 		a.anchor = anchor
 	}

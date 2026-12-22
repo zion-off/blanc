@@ -51,7 +51,7 @@ type controller struct {
 }
 
 type jumpMemory struct {
-	from int64
+	from cardID
 	at   time.Time
 	live bool
 }
@@ -65,8 +65,8 @@ func (c *controller) marking(k markKey) *operations {
 }
 
 func (c *controller) card(a action) (*card, bool) {
-	if a.ListID != 0 {
-		cd, ok := c.ws.cards[a.ListID]
+	if a.CardID != 0 {
+		cd, ok := c.ws.cardAt(a.CardID)
 		return cd, ok
 	}
 	cd := c.ws.focused()
@@ -77,7 +77,11 @@ func (c *controller) perform(a action) tea.Cmd {
 	if a.Kind == actNone {
 		return nil
 	}
-	c.log.Debug("action", "action", kindName(a.Kind), "count", a.Count, "list_id", a.ListID, "target_id", a.TargetID)
+	c.log.Debug("action", "action", kindName(a.Kind), "count", a.Count, "card_id", a.CardID, "target_id", a.TargetID)
+	if c.ws.feedOpen() && !feedActions[a.Kind] {
+		c.log.Debug("action ignored on the feed", "action", kindName(a.Kind))
+		return nil
+	}
 	if cmd, handled := c.performCards(a); handled {
 		return cmd
 	}
@@ -105,16 +109,22 @@ func (c *controller) performCards(a action) (tea.Cmd, bool) {
 	case actJumpCard:
 		return c.jumpTo(a.Count), true
 	case actFocusCard:
-		c.ws.setFocus(a.ListID)
+		c.ws.setFocus(a.CardID)
 		c.ws.revealFocus = true
 		return nil, true
 	case actMaximize:
 		return c.maximize(a), true
+	case actFeed:
+		return c.toggleFeed(), true
 	case actBack:
+		if c.ws.feedOpen() {
+			c.closeFeed()
+			return nil, true
+		}
 		c.ws.maxed = 0
 		return nil, true
 	case actTab:
-		c.ws.setFocus(a.ListID)
+		c.ws.setFocus(a.CardID)
 		c.ws.revealFocus = true
 		return nil, true
 	case actHideCard:
@@ -131,7 +141,7 @@ func (c *controller) performCards(a action) (tea.Cmd, bool) {
 	case actMoveCardRight:
 		return c.moveCard(1), true
 	case actToggleChip:
-		return c.toggleChip(a.ListID), true
+		return c.toggleChip(a.CardID.list()), true
 	case actShowAll:
 		return c.showAll(), true
 	case actHideAll:
@@ -186,7 +196,7 @@ func (c *controller) maximize(a action) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	c.ws.maximize(cd.list.ID)
+	c.ws.maximize(cd.id)
 	c.ws.revealFocus = true
 	c.log.Info("maximize toggled", "list_id", cd.list.ID, "maximized", c.ws.maxed != 0)
 	return nil
@@ -214,7 +224,7 @@ func (c *controller) undoHide() tea.Cmd {
 }
 
 func (c *controller) moveCard(delta int) tea.Cmd {
-	if c.ws.moveCard(c.ws.focus, delta) {
+	if c.ws.moveCard(c.ws.focus.list(), delta) {
 		c.ws.revealFocus = true
 	}
 	return nil
@@ -227,7 +237,7 @@ func (c *controller) toggleChip(id int64) tea.Cmd {
 	}
 	c.log.Info("list visibility toggled", "list_id", id, "shown", on)
 	if on {
-		c.ws.setFocus(id)
+		c.ws.setFocus(cardOf(id))
 		c.ws.revealFocus = true
 		return c.loadNewlyShown(id)
 	}
@@ -256,6 +266,10 @@ func (c *controller) loadNewlyShown(ids ...int64) tea.Cmd {
 func (c *controller) escape() tea.Cmd {
 	if cd := c.ws.focused(); cd != nil && cd.filterActive() {
 		c.dropFilter(cd)
+		return nil
+	}
+	if c.ws.feedOpen() {
+		c.closeFeed()
 		return nil
 	}
 	if c.ws.maxed != 0 {
@@ -390,10 +404,13 @@ func (c *controller) windowTitle() string {
 }
 
 func (c *controller) titleSubject() string {
+	if c.ws.feedOpen() {
+		return strings.ToLower(feedName)
+	}
 	if strings.TrimSpace(c.view.Name) != "" {
 		return c.view.Name
 	}
-	if l, ok := c.ws.list(c.ws.maxed); ok {
+	if l, ok := c.ws.list(c.ws.maxed.list()); ok {
 		return l.Name
 	}
 	if c.view.isAll() {

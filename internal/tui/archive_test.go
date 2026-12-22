@@ -68,7 +68,7 @@ func listNames(h *harness) []string {
 
 func (h *harness) hoverHeader(id int64) {
 	h.t.Helper()
-	r := h.regionOf(hitCardHeader, forList(id))
+	r := h.regionOf(hitCardHeader, forList(cardOf(id)))
 	h.hoverAt(r.x+r.w/2, r.y)
 }
 
@@ -132,7 +132,7 @@ func TestHeader_ClickOnALightDoesNotStartAHeaderDoubleClick(t *testing.T) {
 	r := h.regionOf(hitCardHide, forList(2))
 	h.hoverAt(r.x, r.y)
 	h.click(r.x, r.y)
-	if got := h.m.hits.at(r.x, r.y); got.kind != hitCardHeader || got.list != 1 {
+	if got := h.m.hits.at(r.x, r.y); got.kind != hitCardHeader || got.card != 1 {
 		t.Fatalf("after hiding Home the pointer is over %+v, want the header of Work", got)
 	}
 	h.click(r.x, r.y)

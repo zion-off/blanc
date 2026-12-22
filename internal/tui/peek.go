@@ -27,8 +27,8 @@ type itemPeek struct {
 	rows  []string
 }
 
-func newItemPeek(th *theme, listID, itemID int64, anchor rect) *itemPeek {
-	return &itemPeek{anchoredBox: anchoredBox{listID: listID, itemID: itemID, on: hitRow, anchor: anchor}, th: th}
+func newItemPeek(th *theme, card cardID, itemID int64, anchor rect) *itemPeek {
+	return &itemPeek{anchoredBox: anchoredBox{card: card, itemID: itemID, on: hitRow, anchor: anchor}, th: th}
 }
 
 func (p *itemPeek) place(screenW, screenH int, facts peekFacts) {

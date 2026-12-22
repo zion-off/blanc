@@ -20,8 +20,8 @@ type statusPopover struct {
 	hover    int
 }
 
-func newStatusPopover(th *theme, listID int64, item domain.Item, statuses []domain.Status, on hitKind, anchor rect) *statusPopover {
-	p := &statusPopover{anchoredBox: anchoredBox{listID: listID, itemID: item.ID, on: on, anchor: anchor}, th: th, current: item.Status, statuses: statuses, hover: noHover}
+func newStatusPopover(th *theme, card cardID, item domain.Item, statuses []domain.Status, on hitKind, anchor rect) *statusPopover {
+	p := &statusPopover{anchoredBox: anchoredBox{card: card, itemID: item.ID, on: on, anchor: anchor}, th: th, current: item.Status, statuses: statuses, hover: noHover}
 	for i, s := range statuses {
 		if s.Key == item.Status {
 			p.cursor = i

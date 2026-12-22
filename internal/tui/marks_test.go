@@ -172,7 +172,7 @@ var changesWithoutADialog = []markedChange{
 		marked: rowMarked("w1"),
 		saved:  func(h checkedHarness) bool { return h.item("w1").ListID == h.list("Home").ID },
 		shown: func(h checkedHarness) bool {
-			return h.hasRegion(hitRow, func(t hitTarget) bool { return t.item == h.item("w1").ID && t.list == h.list("Home").ID })
+			return h.hasRegion(hitRow, func(t hitTarget) bool { return t.item == h.item("w1").ID && t.card == cardOf(h.list("Home").ID) })
 		},
 	},
 	{
@@ -192,15 +192,15 @@ var changesWithoutADialog = []markedChange{
 		change: func(h checkedHarness) { h.pressAsync("Z") },
 		marked: func(h checkedHarness) bool { return h.contains("Work " + pendingGlyph) },
 		saved:  func(h checkedHarness) bool { return h.list("Work").Archived },
-		shown:  func(h checkedHarness) bool { return !h.hasRegion(hitCardHeader, forList(h.list("Work").ID)) },
+		shown:  func(h checkedHarness) bool { return !h.hasRegion(hitCardHeader, forList(cardOf(h.list("Work").ID))) },
 	},
 	{
 		name:   "the archive button on a card",
 		start:  noStart,
-		change: func(h checkedHarness) { h.clickAsync(hitCardArchive, forList(h.list("Work").ID)) },
+		change: func(h checkedHarness) { h.clickAsync(hitCardArchive, forList(cardOf(h.list("Work").ID))) },
 		marked: func(h checkedHarness) bool { return h.contains("Work " + pendingGlyph) },
 		saved:  func(h checkedHarness) bool { return h.list("Work").Archived },
-		shown:  func(h checkedHarness) bool { return !h.hasRegion(hitCardHeader, forList(h.list("Work").ID)) },
+		shown:  func(h checkedHarness) bool { return !h.hasRegion(hitCardHeader, forList(cardOf(h.list("Work").ID))) },
 	},
 	{
 		name:   "restore a list",

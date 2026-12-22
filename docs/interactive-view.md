@@ -20,8 +20,8 @@ Each list is a card in a grid, and the items of a list are smaller cards stacked
 - The selected item of the focused list has a lighter fill and a bold title. Moving the selection with the keyboard keeps a little of the neighbouring item in view.
 - The footer of a card has `＋ Add item` on the left. On the right it shows how long ago the list last changed, such as `Updated 3m ago`. A list that changed in the last 30 minutes is live, so its time is yellow and fades to grey and back. You can [change or switch this off](/configuration#activity).
 - Cards are never squeezed below about 46 columns. When the rows of cards do not fit, the card area scrolls. Inside a card, the wheel scrolls the items two lines at a time.
-- The lists bar at the top has a chip for every list with its `done/total` count. Click a list chip to show or hide that list. `＋ New list` at the end creates a list in place. `Show all` and `Hide all` are on the right.
-- The `Archived (N)` chip next to `＋ New list` opens the archived lists. An archived list leaves the bar and the grid, keeps its items, and can be restored or deleted from the `Archived` dialog. When the list chips run short of room, the bar first shortens `＋ New list` to `＋` and the chip to `↧N`, then drops the shown count, then the chip itself; `V` still opens the dialog.
+- The lists bar at the top starts with the `≡ Feed` button, which turns the [feed](#feed) on and off. After it comes a chip for every list with its `done/total` count. Click a list chip to show or hide that list. `＋ New list` at the end creates a list in place. `Show all` and `Hide all` are on the right.
+- The `Archived (N)` chip next to `＋ New list` opens the archived lists. An archived list leaves the bar and the grid, keeps its items, and can be restored or deleted from the `Archived` dialog. When the list chips run short of room, the bar first shortens `≡ Feed` to `≡`, `＋ New list` to `＋` and the chip to `↧N`, then drops the shown count, then the feed button, then the chip itself; `f` and `V` still work.
 
 ### Auto-hide
 
@@ -32,6 +32,12 @@ Press `C` to turn auto-hide off or back on for the focused list. A list with aut
 ### Maximize
 
 Press `z`, or click the green light in a card header, to make one card fill the window. An inspector on the right shows the status, assignee, last update, list, notes and metadata of the selected item. Drag the border between the item list and the inspector with the mouse to resize it; the border highlights under the pointer. blanc remembers the width when you let go and uses it the next time you open the view. A terminal too narrow for the saved width gets the widest inspector that fits. Press `Esc`, `z` or `‹ All lists` to go back.
+
+### Feed
+
+Press `f`, or click `≡ Feed` at the left of the lists bar, to see the items of every list in one column, the most recently updated first. Hidden lists are included and archived lists are not. Each item shows the name of its list above its title, and how long ago it changed. A change, yours or another process's, moves the item to the top, and the selection follows the selected item.
+
+The inspector is beside the feed, and the keys that act on an item work there: toggle done, set the status, edit the title, notes, metadata and assignee, move it to another list, run a plugin action, delete it and search. Each change applies to the item's own list. Items cannot be added or reordered in the feed. The button stays highlighted while the feed is open. Click it again, or press `Esc` or `f`, to go back to the view as you left it.
 
 ### Editing in the inspector
 
@@ -130,6 +136,7 @@ Keys follow Vim. Many accept a count (`3j`) and some are sequences (`dd`). Run `
 | `dd`, `D` | Delete the item |
 | `/` | Search the focused list as you type; `Esc` clears the search |
 | `z` | Maximize or restore the focused card |
+| `f` | Show or close the [feed](#feed) |
 | `c`, `u` | Hide the focused card, undo the last hide |
 | `C` | Turn [auto-hide](#auto-hide) off or on for the focused list |
 | `H`, `L` | Move the focused card left or right |

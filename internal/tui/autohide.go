@@ -117,16 +117,16 @@ func (a *autoHider) toggle(id int64, last time.Time) (on bool) {
 
 // hideIdle hides the cards of the lists that went idle. No card goes away
 // while someone works on it: the maximized card, which holds the inspector
-// and its editor, stays, and nothing hides while a dialog or popover is
-// open. Those cards are not counted as found idle, so they hide on a later
+// and its editor, stays, and nothing hides while a dialog, popover or the
+// feed is open. Those cards are not counted as found idle, so they hide on a later
 // check.
 func (c *controller) hideIdle() {
-	if !c.autoHide.enabled() || c.ov.modals.open() || c.ov.popped() {
+	if !c.autoHide.enabled() || c.ov.modals.open() || c.ov.popped() || c.ws.feedOpen() {
 		return
 	}
 	lists := make([]listActivity, 0, len(c.ws.lists))
 	for _, l := range c.ws.lists {
-		if l.ID == c.ws.maxed {
+		if cardOf(l.ID) == c.ws.maxed {
 			continue
 		}
 		lists = append(lists, listActivity{id: l.ID, last: c.ws.lastActivity(l.ID)})

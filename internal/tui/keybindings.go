@@ -30,6 +30,7 @@ var actionSpecs = []actionSpec{
 
 	{actFocusNext, nameNextPane, groupCards, "Focus the next card (in a maximized list: the next list)", []string{"l", "right", "tab"}},
 	{actFocusPrev, namePrevPane, groupCards, "Focus the previous card", []string{"h", "left", "shift+tab"}},
+	{actFeed, nameFeed, groupCards, "Show or close the feed: the items of all lists, newest first", []string{"f"}},
 	{actMaximize, nameMaximize, groupCards, "Maximize or restore the focused card", []string{"z"}},
 	{actHideCard, nameHideCard, groupCards, "Hide the focused card", []string{"c"}},
 	{actUndoHide, nameUndoHide, groupCards, "Undo the last hide", []string{"u"}},
