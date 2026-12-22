@@ -564,3 +564,29 @@ func TestAssignees_LoadingCarriesTheNewestReportOfAPluginStillAnswering(t *testi
 		t.Errorf("last update = %+v, want no report once every plugin has answered", last)
 	}
 }
+
+func TestAssignees_TheMostRecentlyActiveComeFirstWhereverTheyWereOffered(t *testing.T) {
+	at := func(minute int) time.Time { return time.Date(2026, 1, 1, 0, minute, 0, 0, time.UTC) }
+	by := func(name string) domain.Author {
+		author, err := domain.ParseAuthor(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return author
+	}
+	lists := allListsFunc(func(context.Context) ([]domain.List, error) {
+		return []domain.List{{ID: 1, Assignee: "zoe", Authorship: domain.Authorship{CreatedBy: by("CI:old"), UpdatedBy: by("zoe")}, CreatedAt: at(1), UpdatedAt: at(4)}}, nil
+	})
+	items := byListsFunc(func(context.Context, domain.ListScope, domain.ItemFilter) ([]domain.ListItems, error) {
+		return []domain.ListItems{{ListID: 1, Items: []domain.Item{
+			{Assignee: "alex", Authorship: domain.Authorship{CreatedBy: by("ci:busy"), UpdatedBy: by("ci:busy")}, CreatedAt: at(2), UpdatedAt: at(9)},
+			{Assignee: "bob"},
+		}}}, nil
+	})
+	source := &fakeSource{offers: []app.Offer{{Source: "ci", Suggestions: []app.Suggestion{{Assignee: "ci:idle"}, {Assignee: "ci:old"}, {Assignee: "ci:busy"}}}}}
+	final := finalUpdate(t, newTestAssignees(lists, items, source, discardLog()).Suggest(context.Background(), app.Subject{}, ""))
+	want := []string{"ci:busy", "zoe", "ci:old", "ci:idle", "alex", "bob"}
+	if got := assigneesOf(final.All); !slices.Equal(got, want) {
+		t.Errorf("suggestions = %v, want %v", got, want)
+	}
+}
