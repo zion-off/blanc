@@ -80,19 +80,19 @@ func (s *Assignees) Suggest(ctx context.Context, subject Subject, query string) 
 func (s *Assignees) readKnown(ctx context.Context) <-chan knownAnswer {
 	answer := make(chan knownAnswer, 1)
 	go func() {
-		names, err := s.known(ctx)
+		names, active, err := s.known(ctx)
 		if err != nil && ctx.Err() == nil {
 			err = failed(ctx, s.log, "suggest assignees", err)
 		}
-		answer <- knownAnswer{names: names, err: err}
+		answer <- knownAnswer{names: names, active: active, err: err}
 	}()
 	return answer
 }
 
-// known returns the assignees of every list and every item. It reads the
-// lists and the items at the same time, and keeps the names of one read
-// when the other fails.
-func (s *Assignees) known(ctx context.Context) ([]string, error) {
+// known returns the assignees of every list and every item, and when each
+// author last created or changed one. It reads the lists and the items at
+// the same time, and keeps what one read found when the other fails.
+func (s *Assignees) known(ctx context.Context) ([]string, activity, error) {
 	ctx, cancel := context.WithTimeout(ctx, knownAssigneesTimeout)
 	defer cancel()
 	var lists []domain.List
@@ -103,15 +103,18 @@ func (s *Assignees) known(ctx context.Context) ([]string, error) {
 	wg.Go(func() { perList, itemsErr = s.items.ByLists(ctx, everyList, domain.ItemFilter{}) })
 	wg.Wait()
 	var names []string
+	active := activity{}
 	for _, l := range lists {
 		names = append(names, l.Assignee)
+		active.record(l.Authorship, l.CreatedAt, l.UpdatedAt)
 	}
 	for _, entry := range perList {
 		for _, it := range entry.Items {
 			names = append(names, it.Assignee)
+			active.record(it.Authorship, it.CreatedAt, it.UpdatedAt)
 		}
 	}
-	return names, errors.Join(listsErr, itemsErr)
+	return names, active, errors.Join(listsErr, itemsErr)
 }
 
 func inSourceOrder(offers []Offer) []Suggestion {
@@ -123,7 +126,7 @@ func inSourceOrder(offers []Offer) []Suggestion {
 	return all
 }
 
-func mergeSuggestions(offered []Suggestion, known []string) []Suggestion {
+func mergeSuggestions(offered []Suggestion, known []string, active activity) []Suggestion {
 	seen := map[string]bool{}
 	merged := make([]Suggestion, 0, len(offered)+len(known))
 	add := func(s Suggestion) {
@@ -142,6 +145,7 @@ func mergeSuggestions(offered []Suggestion, known []string) []Suggestion {
 	for _, name := range known {
 		add(Suggestion{Assignee: name})
 	}
+	active.newestFirst(merged)
 	return merged
 }
 

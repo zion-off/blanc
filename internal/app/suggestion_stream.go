@@ -24,8 +24,9 @@ func (u SuggestionUpdate) same(v SuggestionUpdate) bool {
 }
 
 type knownAnswer struct {
-	names []string
-	err   error
+	names  []string
+	active activity
+	err    error
 }
 
 type streamStats struct {
@@ -62,6 +63,7 @@ type suggestionStream struct {
 	released bool
 	received []Offer
 	names    []string
+	active   activity
 	err      error
 	last     SuggestionUpdate
 }
@@ -123,12 +125,12 @@ func (st *suggestionStream) takeOffer(o Offer, ok bool) {
 
 func (st *suggestionStream) takeKnown(a knownAnswer) {
 	st.known = nil
-	st.names, st.err = a.names, a.err
+	st.names, st.active, st.err = a.names, a.active, a.err
 	st.stats.answered(storeSource, st.released)
 }
 
 func (st *suggestionStream) update() SuggestionUpdate {
-	u := SuggestionUpdate{All: mergeSuggestions(inSourceOrder(st.received), st.names), Loading: st.pending(), Progress: st.progress.Newest()}
+	u := SuggestionUpdate{All: mergeSuggestions(inSourceOrder(st.received), st.names, st.active), Loading: st.pending(), Progress: st.progress.Newest()}
 	if !u.Loading {
 		u.Err = st.err
 	}
@@ -155,6 +157,6 @@ func (st *suggestionStream) finished(ctx context.Context) {
 	for _, o := range st.received {
 		offered += len(o.Suggestions)
 	}
-	attrs := []any{"known", len(st.names), "offered", offered, "merged", len(st.last.All)}
+	attrs := []any{"known", len(st.names), "active_authors", len(st.active), "offered", offered, "merged", len(st.last.All)}
 	st.log.DebugContext(ctx, "assignee suggestions streamed", append(attrs, st.stats.attrs()...)...)
 }
