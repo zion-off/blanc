@@ -264,3 +264,51 @@ func TestSession_PluginsGetAnAbsoluteStorePathAndOnlyExportableOptions(t *testin
 		t.Errorf("log = %s", logs.String())
 	}
 }
+
+const identifyingPlugin = `#!/bin/sh
+case "$1" in
+describe) echo '{"identify":true}' ;;
+identify) echo '{"id":"abc"}' ;;
+esac
+`
+
+func TestOpen_APluginNamesTheCallerUnlessTheAuthorIsDeclared(t *testing.T) {
+	for name, tc := range map[string]struct {
+		declared string
+		want     string
+	}{
+		"undeclared": {want: "ci:abc"},
+		"declared":   {declared: "me", want: "me"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			testsupport.RequirePOSIX(t)
+			dir := t.TempDir()
+			program := filepath.Join(dir, "plugin")
+			if err := os.WriteFile(program, []byte(identifyingPlugin), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			var declared domain.Author
+			if err := declared.UnmarshalText([]byte(tc.declared)); err != nil {
+				t.Fatal(err)
+			}
+			opener := bootstrap.Opener{Registry: bootstrap.DefaultRegistry(xdg.System()), Clock: app.SystemClock{}, Getenv: noEnv, StateDir: filepath.Join(dir, "state")}
+			session, err := opener.Open(context.Background(), config.Config{
+				Author:  declared,
+				Backend: "sqlite",
+				Store:   map[string]string{"path": filepath.Join(dir, "blanc.db")},
+				Plugins: []config.Plugin{{Name: "ci", Command: program}},
+			}, discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer session.Close()
+			list, err := session.Services.Lists.Create(context.Background(), "Work", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := list.CreatedBy.String(); got != tc.want {
+				t.Errorf("created_by = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

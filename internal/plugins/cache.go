@@ -12,7 +12,10 @@ import (
 	"github.com/zion-off/blanc/internal/atomicfile"
 )
 
-const cacheFile = "plugins.json"
+const (
+	cacheFile   = "plugins.json"
+	cacheFormat = 2
+)
 
 type cacheKey struct {
 	path    string
@@ -29,6 +32,7 @@ type cacheEntry struct {
 }
 
 type cacheContent struct {
+	Format  int                   `json:"format"`
 	Plugins map[string]cacheEntry `json:"plugins"`
 }
 
@@ -79,8 +83,12 @@ func (c *cache) read() cacheContent {
 		case json.Unmarshal(data, &content) != nil:
 			c.log.Warn("plugin cache ignored: not valid JSON", "path", c.path)
 			content = cacheContent{}
+		case content.Format != cacheFormat:
+			c.log.Debug("plugin cache ignored: written in another format", "path", c.path, "format", content.Format)
+			content = cacheContent{}
 		}
 	}
+	content.Format = cacheFormat
 	if content.Plugins == nil {
 		content.Plugins = map[string]cacheEntry{}
 	}

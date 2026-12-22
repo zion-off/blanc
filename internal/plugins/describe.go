@@ -24,6 +24,7 @@ type answer struct {
 	Version         string   `json:"version,omitempty"`
 	Subscribe       []string `json:"subscribe,omitempty"`
 	Check           []string `json:"check,omitempty"`
+	Identify        bool     `json:"identify,omitempty"`
 }
 
 type description struct {
@@ -31,6 +32,7 @@ type description struct {
 	version         string
 	subscribe       []string
 	check           []string
+	identify        bool
 }
 
 func (d description) supported() bool { return d.protocolVersion == ProtocolVersion }
@@ -160,6 +162,7 @@ func (p *plugin) accept(ctx context.Context, a answer) description {
 		version:         firstLine(a.Version),
 		subscribe:       p.knownEvents(ctx, "subscription", a.Subscribe),
 		check:           p.knownEvents(ctx, "check", a.Check),
+		identify:        a.Identify,
 	}
 	if !d.supported() {
 		p.log.WarnContext(ctx, "plugin not run: protocol version not supported", "plugin", p.spec.Name, "version", d.version, "protocol_version", d.protocolVersion, "supported", ProtocolVersion)

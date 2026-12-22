@@ -41,7 +41,8 @@ type Activity struct {
 }
 
 type Config struct {
-	User     domain.Author
+	User domain.Author
+	// Author is zero unless the flag or the environment declares one.
 	Author   domain.Author
 	Backend  string
 	Store    map[string]string
@@ -104,9 +105,11 @@ func Load(src Sources) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	author, err := domain.ParseAuthor(first(src.Overrides.Author, env[EnvAuthor], person.String()))
-	if err != nil {
-		return Config{}, err
+	var author domain.Author
+	if declared := first(src.Overrides.Author, env[EnvAuthor]); declared != "" {
+		if author, err = domain.ParseAuthor(declared); err != nil {
+			return Config{}, err
+		}
 	}
 	backend := first(src.Overrides.Backend, env[EnvBackend], merged.backend, DefaultBackend)
 	level, err := parseLevel(first(src.Overrides.LogLevel, env[EnvLogLevel], merged.logLevel, DefaultLogLevel))

@@ -68,6 +68,7 @@ type PluginStatus struct {
 	ProtocolVersion int
 	Subscribe       []string
 	Check           []string
+	Identify        bool
 	Problem         string
 }
 

@@ -53,9 +53,9 @@ func TestLoad_Defaults(t *testing.T) {
 	}
 }
 
-func TestLoad_AuthorDefaultsToUserAndFollowsFlagsOverEnv(t *testing.T) {
+func TestLoad_AuthorIsUndeclaredByDefaultAndFollowsFlagsOverEnv(t *testing.T) {
 	cfg, err := config.Load(sources(""))
-	if err != nil || cfg.Author != domain.UserAuthor {
+	if err != nil || !cfg.Author.IsZero() || cfg.User != domain.UserAuthor {
 		t.Fatalf("default author = %q, %v", cfg.Author, err)
 	}
 	cfg, err = config.Load(sources("", "BLANC_AUTHOR=claude:abc"))

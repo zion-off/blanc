@@ -115,7 +115,7 @@ func (s *Items) Add(ctx context.Context, listID int64, at domain.Placement, draf
 	items := make([]domain.ItemInput, len(drafts))
 	batch := make([]pendingChange, len(drafts))
 	for i, draft := range drafts {
-		item, err := domain.NewItem(listID, draft, s.rec.Author(), s.rec.Now())
+		item, err := domain.NewItem(listID, draft, s.rec.ResolveAuthor(ctx), s.rec.Now())
 		if err != nil {
 			return domain.ItemsWritten{}, failed(ctx, s.log, "add items", domain.InEntry(i, 0, err), "list_id", listID)
 		}
@@ -172,7 +172,7 @@ func (s *Items) Update(ctx context.Context, held []domain.Item, patch domain.Ite
 	return s.modify(ctx, held, itemWrite{
 		op: "update items",
 		change: func(it *domain.Item) error {
-			return it.Apply(patch, s.rec.Author(), s.rec.Now())
+			return it.Apply(patch, s.rec.ResolveAuthor(ctx), s.rec.Now())
 		},
 		events: updateEvents,
 		logged: s.loggedUpdate(metaAttrs(patch.Meta)...),
@@ -192,7 +192,7 @@ func (s *Items) Toggle(ctx context.Context, held domain.Item) (domain.ItemsWritt
 			if current.Closed() {
 				next = domain.StatusTodo
 			}
-			return it.Apply(domain.ItemPatch{Status: &next}, s.rec.Author(), s.rec.Now())
+			return it.Apply(domain.ItemPatch{Status: &next}, s.rec.ResolveAuthor(ctx), s.rec.Now())
 		},
 		events: updateEvents,
 		logged: s.loggedUpdate(),
@@ -218,7 +218,7 @@ func (s *Items) relocate(ctx context.Context, op string, held domain.Item, listI
 	return s.modify(ctx, []domain.Item{held}, itemWrite{
 		op: op,
 		change: func(it *domain.Item) error {
-			it.MoveTo(listID, s.rec.Author(), s.rec.Now())
+			it.MoveTo(listID, s.rec.ResolveAuthor(ctx), s.rec.Now())
 			return nil
 		},
 		placement: &at,

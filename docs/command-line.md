@@ -189,7 +189,7 @@ blanc archives a list after a number of days without activity and deletes it aft
 
 | Option | Description |
 | --- | --- |
-| `--author NAME` | Record the changes of this command as made by NAME. The default is your `user` name from the config file, or `user` when there is none. The interactive view always records your user name. |
+| `--author NAME` | Record the changes of this command as made by NAME. The default is the caller that a [plugin identifies](/plugin-protocol#identifying-the-caller), and otherwise your `user` name from the config file, or `user` when there is none. The interactive view always records your user name. |
 | `--backend NAME` | Data store backend. The default is `sqlite`. |
 | `--store-opt KEY=VALUE` | Backend option. May be repeated. |
 | `--log-level LEVEL` | `debug`, `info`, `warn` or `error`. |
@@ -205,7 +205,7 @@ Flags win over environment variables, which win over the config file.
 
 | Variable | Meaning |
 | --- | --- |
-| `BLANC_AUTHOR` | Author recorded for the changes a command makes. The default is your `user` name from the config file, or `user`. `--author` wins. |
+| `BLANC_AUTHOR` | Author recorded for the changes a command makes. The default is the caller a plugin identifies, or your `user` name. `--author` wins. |
 | `BLANC_BACKEND` | Backend name. The default is `sqlite`. |
 | `BLANC_STORE_KEY` | Option passed to the backend, with the key in lower case. For SQLite, `BLANC_STORE_PATH` sets the database file. |
 | `BLANC_LOG_LEVEL` | `debug`, `info`, `warn` or `error`. The default is `info`. |

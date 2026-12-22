@@ -23,6 +23,7 @@ type Option func(*options)
 type options struct {
 	sink        EventSink
 	author      domain.Author
+	identifier  CallerIdentifier
 	suggestions SuggestionSource
 	actions     ActionProvider
 	checker     ChangeChecker
@@ -36,6 +37,12 @@ func WithEventSink(sink EventSink) Option {
 
 func WithAuthor(author domain.Author) Option {
 	return func(o *options) { o.author = author }
+}
+
+// WithCallerIdentifier asks identifier for the author at the first change.
+// The author of WithAuthor stands when it cannot tell.
+func WithCallerIdentifier(identifier CallerIdentifier) Option {
+	return func(o *options) { o.identifier = identifier }
 }
 
 func WithSuggestionSource(source SuggestionSource) Option {
@@ -70,7 +77,7 @@ func resolveOptions(opts []Option) options {
 
 type Recorder struct {
 	clock   Clock
-	author  domain.Author
+	authors *authorship
 	sink    EventSink
 	checker ChangeChecker
 }
@@ -79,7 +86,7 @@ func NewRecorder(clock Clock, author domain.Author, sink EventSink) Recorder {
 	if author.IsZero() {
 		author = domain.UserAuthor
 	}
-	return Recorder{clock: clock, author: author, sink: sink, checker: noChecks{}}
+	return Recorder{clock: clock, authors: fixedAuthorship(author), sink: sink, checker: noChecks{}}
 }
 
 func (r Recorder) checkedBy(checker ChangeChecker) Recorder {
@@ -87,14 +94,21 @@ func (r Recorder) checkedBy(checker ChangeChecker) Recorder {
 	return r
 }
 
+func (r Recorder) identifiedBy(identifier CallerIdentifier) Recorder {
+	if identifier != nil {
+		r.authors = identifiedAuthorship(identifier, r.authors.fallback)
+	}
+	return r
+}
+
 func (r Recorder) Now() time.Time { return r.clock.Now() }
 
-func (r Recorder) Author() domain.Author { return r.author }
+func (r Recorder) ResolveAuthor(ctx context.Context) domain.Author { return r.authors.resolve(ctx) }
 
 func (r Recorder) begin() *recording { return &recording{rec: r} }
 
-func (r Recorder) stamp(e domain.Event) domain.Event {
+func (r Recorder) stamp(ctx context.Context, e domain.Event) domain.Event {
 	e.At = r.clock.Now()
-	e.Author = r.author
+	e.Author = r.ResolveAuthor(ctx)
 	return e
 }

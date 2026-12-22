@@ -99,17 +99,24 @@ func (p *plugin) describedFor(ctx context.Context, x exchange) (description, err
 	return d, err
 }
 
+var errPaddedAssignee = errors.New("assignee must not start or end with a space")
+
+func (p *plugin) assignee(id string) (string, error) {
+	assignee := p.spec.Name + ":" + id
+	parsed, err := domain.ParseAssignee(assignee)
+	if err == nil && parsed != assignee {
+		err = errPaddedAssignee
+	}
+	return assignee, err
+}
+
 func (p *plugin) suggestion(o offeredSuggestion) (app.Suggestion, string) {
 	if o.ID == "" {
 		return app.Suggestion{}, "empty id"
 	}
-	assignee := p.spec.Name + ":" + o.ID
-	parsed, err := domain.ParseAssignee(assignee)
-	switch {
-	case err != nil:
+	assignee, err := p.assignee(o.ID)
+	if err != nil {
 		return app.Suggestion{}, err.Error()
-	case parsed != assignee:
-		return app.Suggestion{}, "assignee must not start or end with a space"
 	}
 	label := o.Label
 	if label == "" {

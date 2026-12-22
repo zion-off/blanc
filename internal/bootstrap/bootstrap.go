@@ -94,7 +94,11 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 		return nil, err
 	}
 	session := &Session{store: st, inHook: o.inHook(), log: log}
-	opts := []app.Option{app.WithAuthor(cfg.Author)}
+	author, declared := cfg.Author, !cfg.Author.IsZero()
+	if !declared {
+		author = cfg.User
+	}
+	opts := []app.Option{app.WithAuthor(author)}
 	if o.StateDir != "" {
 		opts = append(opts, app.WithSweepLog(newSweepLogFile(o.StateDir, newStoreIdentity(cfg.Backend, cfg.Store))))
 	}
@@ -109,6 +113,9 @@ func (o Opener) Open(ctx context.Context, cfg config.Config, log *slog.Logger) (
 		session.router = plugins.NewRouter(set, plugins.WithInterrupt(ctx.Done()))
 		sinks = append(sinks, session.router)
 		checker := plugins.NewChecker(set)
+		if !declared {
+			opts = append(opts, app.WithCallerIdentifier(plugins.NewIdentifier(set)))
+		}
 		opts = append(opts,
 			app.WithSuggestionSource(plugins.NewSuggester(set)),
 			app.WithActionProvider(plugins.NewActions(set)),

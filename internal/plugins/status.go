@@ -16,6 +16,7 @@ type Status struct {
 	ProtocolVersion int
 	Subscribe       []string
 	Check           []string
+	Identify        bool
 	Problem         string
 }
 
@@ -37,6 +38,7 @@ func (p *plugin) status(ctx context.Context) Status {
 	}
 	d := p.description(ctx)
 	st.Version, st.ProtocolVersion, st.Subscribe, st.Check = d.version, d.protocolVersion, d.subscribe, d.check
+	st.Identify = d.identify
 	if err := d.unsupported(); err != nil {
 		st.Problem = err.Error()
 	}

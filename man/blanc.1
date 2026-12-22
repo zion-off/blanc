@@ -741,7 +741,7 @@ These options are accepted by every command.
 .TP
 .BI \-\-author " NAME"
 Record the changes made by this command as made by NAME, for the creator and last author stored on items and lists and for the author in events and hook payloads.
-The default is the
+The default is the caller that a plugin identifies, and otherwise the
 .B user
 name of the config file, or user when there is none.
 The interactive view always records its changes as that name.
@@ -911,7 +911,7 @@ Cancelled with Ctrl+C, or a confirmation was declined.
 .TP
 .B BLANC_AUTHOR
 Author recorded for the changes made by a command.
-The default is the
+The default is the caller that a plugin identifies, and otherwise the
 .B user
 name of the config file, or user when there is none.
 The
