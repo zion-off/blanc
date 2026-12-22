@@ -72,16 +72,12 @@ func (l lift) arrange(c *card) []shownRow {
 	return shown
 }
 
-func (l lift) shownCount(c *card) int {
-	n := len(c.rows)
-	if !l.active() {
-		return n
+func (l lift) shownItems(c *card) []domain.Item { return itemsOf(l.arrange(c)) }
+
+func itemsOf(rows []shownRow) []domain.Item {
+	items := make([]domain.Item, len(rows))
+	for i, row := range rows {
+		items[i] = row.item
 	}
-	if c.list.ID == l.drag.list {
-		n--
-	}
-	if c.list.ID == l.drag.overList {
-		n++
-	}
-	return n
+	return items
 }

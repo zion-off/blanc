@@ -20,6 +20,7 @@ const (
 const (
 	doubleClickWindow = 400 * time.Millisecond
 	wheelStep         = 3
+	cardWheelStep     = 2
 )
 
 type modalMouse struct {

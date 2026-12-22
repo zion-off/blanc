@@ -12,7 +12,6 @@ const (
 	activityPulsePeriod = 2 * time.Second
 	activityFrameEvery  = 100 * time.Millisecond
 	activityRestEvery   = time.Second
-	activityGap         = "  "
 	activityPrefix      = "Updated "
 )
 
@@ -115,25 +114,16 @@ func (v *cardView) activityStyle(last time.Time) (color.Color, attr) {
 	return v.t.pulse(v.activity.level), 0
 }
 
-func (v *cardView) footerRight(l *ln, cw int, hidden string) {
+func (v *cardView) footerRight(l *ln, cw int) {
 	t := v.t
 	room := cw - l.w
-	gap := ""
-	if hidden != "" {
-		gap = activityGap
-	}
 	last := v.last
-	label := v.activityLabel(last, room-textWidth(hidden)-textWidth(gap)-1)
-	used := textWidth(hidden)
-	if label != "" {
-		used += textWidth(gap) + textWidth(label)
-	}
-	l.pad(t, t.card, room-used)
-	l.put(t, t.dim, t.card, 0, hidden)
+	label := v.activityLabel(last, room-1)
 	if label == "" {
+		l.pad(t, t.card, room)
 		return
 	}
-	l.pad(t, t.card, textWidth(gap))
+	l.pad(t, t.card, room-textWidth(label))
 	fg, a := v.activityStyle(last)
 	l.put(t, fg, t.card, a, label)
 }

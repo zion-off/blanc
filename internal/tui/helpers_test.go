@@ -1165,7 +1165,7 @@ func (h *harness) faintAt(text string) bool {
 func (h *harness) rowTextOf(item int64) string {
 	h.t.Helper()
 	r := h.regionOf(hitRow, forItem(item))
-	return ansi.Cut(h.line(r.y), r.x, r.x+r.w)
+	return ansi.Cut(h.line(r.y+r.h-itemFooterRise), r.x, r.x+r.w)
 }
 
 func foreground(th *theme, c color.Color) string {
@@ -1225,4 +1225,19 @@ func (h *harness) heldItem(id int64) domain.Item {
 	}
 	h.t.Fatalf("the view holds no item %d", id)
 	return domain.Item{}
+}
+
+// footerOf returns the screen row of the footer of the item whose title
+// holds text.
+func (h *harness) footerOf(text string) int {
+	h.t.Helper()
+	row := h.rowOf(text)
+	at := textWidth(h.line(row)[:strings.Index(h.line(row), text)])
+	for _, r := range h.m.hits.regions {
+		if r.target.kind == hitRow && r.area.contains(at, row) {
+			return r.area.y + r.area.h - itemFooterRise
+		}
+	}
+	h.t.Fatalf("no item holds %q:\n%s", text, h.screen())
+	return -1
 }

@@ -346,7 +346,7 @@ func TestActionsChip_AppearsOnTheSelectedAndHoveredRowsOfAPluginAssignee(t *test
 	be.items[1].Assignee = "claude:def"
 	be.items[2].Assignee = "sam"
 	h := newHarness(t, be, nil)
-	selected, other := h.rowOf("w1"), h.rowOf("w2")
+	selected, other := h.footerOf("w1"), h.footerOf("w2")
 	if !strings.Contains(h.line(selected), actionsGlyph) {
 		t.Fatalf("the selected row has actions and must say so:\n%s", h.screen())
 	}
@@ -407,7 +407,7 @@ func TestActionsChip_ListHeaderNeverTradesTheAssigneeForAnEllipsis(t *testing.T)
 	h := newHarnessWith(t, be, harnessOpts{width: 150, height: 30})
 	header := func(width int, focused bool) string {
 		c := h.m.ws.cards[be.lists[0].ID]
-		c.setBody(8)
+		c.setBody(8, 40)
 		view := &cardView{
 			t: h.m.th, c: c, rect: rect{0, 0, width, 12}, number: 1, focused: focused, statuses: h.m.ws.statuses, marks: h.m.ws.marks,
 			keys: h.m.keys, now: testTime, offers: h.m.scr.offers, emit: h.m.hits.emitter(rect{}, rect{}),

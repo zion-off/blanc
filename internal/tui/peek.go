@@ -42,12 +42,12 @@ func (p *itemPeek) build(cw, room int) []string {
 	it, t := p.facts.item, p.th
 	var rows []string
 	add := func(fg color.Color, a attr, text string) {
-		rows = append(rows, p.row(cw, func(l *ln) { l.put(t, fg, t.fillOnCard, a, text) }))
+		rows = append(rows, p.row(cw, func(l *ln) { l.put(t, fg, t.overlay, a, text) }))
 	}
 	field := func(label string, fg color.Color, value string) {
 		rows = append(rows, p.row(cw, func(l *ln) {
-			l.put(t, t.dim, t.fillOnCard, 0, labelCell(label))
-			l.put(t, fg, t.fillOnCard, 0, fit(value, cw-inspectorLabelW))
+			l.put(t, t.dialog().dim, t.overlay, 0, labelCell(label))
+			l.put(t, fg, t.overlay, 0, fit(value, cw-inspectorLabelW))
 		}))
 	}
 	for _, line := range capLines(wrapText(it.Title, cw), inspectorMaxTitle, cw) {
@@ -81,15 +81,15 @@ func capLines(lines []string, limit, width int) []string {
 
 func (p *itemPeek) row(cw int, paint func(l *ln)) string {
 	t := p.th
-	edge := t.paint(nil, t.fillOnCard, 0, spaces(overlayPadX))
+	edge := t.paint(nil, t.overlay, 0, spaces(overlayPadX))
 	var l ln
 	paint(&l)
-	l.fillTo(t, t.fillOnCard, cw)
+	l.fillTo(t, t.overlay, cw)
 	return edge + l.String() + edge
 }
 
 func (p *itemPeek) lines() []string {
-	blank := p.th.paint(nil, p.th.fillOnCard, 0, spaces(p.box.w))
+	blank := p.th.paint(nil, p.th.overlay, 0, spaces(p.box.w))
 	out := make([]string, 0, len(p.rows)+2*overlayPadY)
 	for range overlayPadY {
 		out = append(out, blank)

@@ -3,56 +3,26 @@ package tui
 const (
 	rowUpdatedWidth = 6
 	rowGap          = 2
-	rowMinTitle     = 10
-	rowShrunkTitle  = 3
-	statusDropBelow = 30
 )
 
 type rowGeom struct {
-	titleW, assignX, assignW int
-	updatedX                 int
-	statusX, statusW         int
+	assignW          int
+	updatedX         int
+	updatedW         int
+	statusX, statusW int
 }
 
-func planRow(cw, cardW, titleLen, assigneeLen, statusW int, withUpdated bool) rowGeom {
-	g := rowGeom{statusW: statusW}
-	if cardW < statusDropBelow {
-		g.statusW = 0
+func planRow(width, assigneeLen, statusLen int, withUpdated bool) rowGeom {
+	g := rowGeom{statusW: min(statusLen, max(0, width))}
+	g.statusX = max(0, width) - g.statusW
+	free := max(0, g.statusX-rowGap)
+	g.assignW = min(assigneeLen, free)
+	if g.assignW > 0 {
+		free = max(0, free-g.assignW-rowGap)
 	}
-	g.statusX = cw - g.statusW
-	right := g.statusX
-	if withUpdated {
-		g.updatedX = right - rowUpdatedWidth
-		right = g.updatedX
-	}
-	avail := max(0, right-1)
-
-	title, assignee := titleLen, assigneeLen
-	if assignee > 0 {
-		assignee += rowGap
-	}
-	excess := title + assignee - avail
-	if excess > 0 {
-		shrink := min(excess, max(0, title-min(title, rowMinTitle)))
-		title -= shrink
-		excess -= shrink
-	}
-	if excess > 0 && assignee > 0 {
-		shrink := min(excess, max(0, assignee-(rowGap+2)))
-		assignee -= shrink
-		excess -= shrink
-	}
-	if excess > 0 && assignee > 0 && excess >= assignee {
-		excess -= assignee
-		assignee = 0
-	}
-	if excess > 0 {
-		title = max(min(title, rowShrunkTitle), title-excess)
-	}
-	g.titleW = title
-	if assignee > 0 {
-		g.assignX = title + rowGap
-		g.assignW = assignee - rowGap
+	if withUpdated && free >= rowUpdatedWidth {
+		g.updatedW = rowUpdatedWidth
+		g.updatedX = g.statusX - rowGap - g.updatedW
 	}
 	return g
 }

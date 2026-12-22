@@ -9,7 +9,7 @@ import (
 
 var tokens = []string{
 	"bg", "card", "line", "text", "dim", "faint",
-	"accent", "accent_text", "hover", "fill", "sel_inactive",
+	"accent", "accent_text", "hover", "fill", "sel_inactive", "overlay",
 	"open", "prog", "review", "blocked", "closed", "live",
 }
 

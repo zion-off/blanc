@@ -28,6 +28,8 @@ type card struct {
 	cursorID  int64
 	vp        viewport
 	bodyRows  int
+	textW     int
+	titles    titleCache
 	query     string
 	filter    textinput.Model
 	filtering bool
@@ -42,14 +44,32 @@ func newCard(list domain.ListSummary, th *theme) *card {
 	return &card{list: list, filter: input}
 }
 
-func (c *card) setBody(rows int) {
+func (c *card) setBody(rows, textW int) {
 	rows = max(0, rows)
-	resized := rows != c.bodyRows
-	c.bodyRows = rows
-	c.vp.clamp(c.bodyRows, len(c.rows))
+	resized := rows != c.bodyRows || textW != c.textW
+	c.bodyRows, c.textW = rows, textW
+	c.clampView(c.rows)
 	if resized {
-		c.vp.reveal(c.index(), c.bodyRows, len(c.rows))
+		c.reveal(c.index())
 	}
+}
+
+func (c *card) metrics() itemMetrics {
+	return itemMetrics{textW: c.textW, bodyRows: c.bodyRows, items: len(c.all), titles: &c.titles}
+}
+
+func (c *card) reveal(index int) { c.revealWithin(index, 0) }
+
+// revealWithin scrolls to an item and keeps up to margin lines of its
+// neighbours in view, when the card has room for them beside it.
+func (c *card) revealWithin(index, margin int) {
+	if index < 0 || index >= len(c.rows) {
+		return
+	}
+	s := c.metrics().stack(c.rows)
+	top, bottom := s.top(index), s.bottom(index)
+	margin = clamp((c.bodyRows-(bottom-top))/2, 0, margin)
+	c.vp.revealSpan(top-margin, bottom+margin, c.bodyRows, s.lines())
 }
 
 func (c *card) index() int {
@@ -170,8 +190,8 @@ func (c *card) refilter() {
 	if c.indexOf(c.cursorID) < 0 {
 		c.cursorID = c.rows[clamp(previous, 0, len(c.rows)-1)].ID
 	}
-	c.vp.clamp(c.bodyRows, len(c.rows))
-	c.vp.reveal(c.index(), c.bodyRows, len(c.rows))
+	c.clampView(c.rows)
+	c.reveal(c.index())
 }
 
 func (c *card) selected() (domain.Item, bool) {
@@ -194,7 +214,7 @@ func (c *card) selectID(id int64) bool {
 		return false
 	}
 	c.cursorID = id
-	c.vp.reveal(i, c.bodyRows, len(c.rows))
+	c.reveal(i)
 	return true
 }
 
@@ -202,17 +222,21 @@ func (c *card) navigate(a action) {
 	if len(c.rows) == 0 {
 		return
 	}
-	next := moveCursor(a, c.index(), len(c.rows), c.bodyRows)
+	next := moveCursor(a, c.index(), len(c.rows), c.metrics().pageSize())
 	c.cursorID = c.rows[next].ID
-	c.vp.reveal(next, c.bodyRows, len(c.rows))
+	c.revealWithin(next, scrollMargin)
 }
 
-func (c *card) scroll(delta, count int) { c.vp.scroll(delta, c.bodyRows, count) }
+func (c *card) scroll(delta int, shown []domain.Item) {
+	c.vp.scroll(delta, c.bodyRows, c.metrics().stack(shown).lines())
+}
 
-func (c *card) clampView(count int) { c.vp.clamp(c.bodyRows, count) }
+func (c *card) clampView(shown []domain.Item) {
+	c.vp.clamp(c.bodyRows, c.metrics().stack(shown).lines())
+}
 
-func (c *card) hiddenBelow(count int) int {
-	return max(0, count-(c.vp.offset+c.bodyRows))
+func (c *card) hiddenBelow(shown []domain.Item) int {
+	return c.metrics().stack(shown).below(c.vp.offset + c.bodyRows)
 }
 
 func (c *card) neighbourAfterRemoval(id int64) int64 {

@@ -30,6 +30,8 @@ type theme struct {
 	bg, card, line, lineOnBg, text, dim, faint color.Color
 	accent, accentText, hover, hoverOnBg, fill color.Color
 	fillOnCard, selInactive, onAccent          color.Color
+	itemFill, itemHover, itemSelected          color.Color
+	overlay                                    color.Color
 	open, prog, review, blocked, closed, live  color.Color
 	none                                       color.Color
 }
@@ -73,7 +75,25 @@ func (t *theme) rebuild() {
 	t.hover, t.hoverOnBg, t.fill, t.fillOnCard = c(r.Hover), c(r.HoverOnBg), c(r.Fill), c(r.FillOnCard)
 	t.selInactive, t.onAccent = c(r.SelInactive), c(r.OnAccent)
 	t.open, t.prog, t.review, t.blocked, t.closed, t.live = c(r.Open), c(r.Prog), c(r.Review), c(r.Blocked), c(r.Closed), c(r.Live)
+	t.rebuildItems()
+	t.overlay = c(r.Overlay)
 	t.rebuildDialog()
+}
+
+// rebuildItems picks the fills of item cards: a resting fill and a step off
+// it, unless the user chose a color for that state.
+func (t *theme) rebuildItems() {
+	t.itemFill, t.itemHover, t.itemSelected = t.fillOnCard, t.menuSurface(), t.menuSurface()
+	chosen := t.overrides[string(t.variant())]
+	if _, ok := chosen["hover"]; ok {
+		t.itemHover = t.hoverOnBg
+	}
+	if _, ok := chosen["sel_inactive"]; ok {
+		t.itemSelected = t.selInactive
+	}
+	if t.depth == tokens.Color16 {
+		t.itemHover = t.card
+	}
 }
 
 func (t *theme) rebuildDialog() {
@@ -83,8 +103,19 @@ func (t *theme) rebuildDialog() {
 	d := t.dlg
 	*d = *t
 	d.dlg = d
-	d.card, d.fillOnCard = t.fillOnCard, t.card
+	d.card, d.fillOnCard = t.overlay, t.card
+	d.dim = lipgloss.Color(tokens.Mix(t.res.Dim, t.res.Text, overlayDimLift).String())
 	d.hover = d.hoverOn(d.card)
+	if t.depth != tokens.Color16 && !t.noColor() {
+		d.hover = t.overlayHover()
+	}
+}
+
+func (t *theme) overlayHover() color.Color {
+	if t.dark {
+		return lipgloss.Lighten(t.overlay, menuLighten)
+	}
+	return lipgloss.Darken(t.overlay, menuDarken)
 }
 
 func (t *theme) noColor() bool { return t.depth == tokens.Mono }
@@ -173,8 +204,9 @@ func (t *theme) paint(fg, bg color.Color, a attr, s string) string {
 }
 
 const (
-	menuLighten = 0.08
-	menuDarken  = 0.05
+	menuLighten    = 0.08
+	menuDarken     = 0.05
+	overlayDimLift = 0.5
 )
 
 func (t *theme) dialog() *theme { return t.dlg }

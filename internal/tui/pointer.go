@@ -205,7 +205,7 @@ func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 	if onRow(t.kind) || onHeader(t.kind) || t.kind == hitCardBody || t.kind == hitCardTop || t.kind == hitAdd {
 		if cd, ok := p.ws.cards[t.list]; ok {
 			before := cd.vp.offset
-			cd.scroll(dir*wheelStep, p.lift().shownCount(cd))
+			cd.scroll(dir*cardWheelStep, p.lift().shownItems(cd))
 			if cd.vp.offset != before {
 				return nil
 			}
@@ -247,7 +247,9 @@ func (p *pointer) dragItemTo(t hitTarget, x, y int) {
 	d.edge = 0
 	switch {
 	case onRow(t.kind):
-		d.overList, d.overIndex = t.list, t.index
+		if !p.slotHolds(t, y) {
+			d.overList, d.overIndex = t.list, t.index
+		}
 	case onHeader(t.kind), onLight(t.kind), t.kind == hitCardTop:
 		d.overList, d.overIndex = t.list, 0
 	case t.kind == hitCardBody, t.kind == hitAdd, t.kind == hitFilterClear, t.kind == hitChip, t.kind == hitTab:
@@ -266,13 +268,34 @@ func (p *pointer) dragItemTo(t hitTarget, x, y int) {
 		p.c.log.Debug("item lifted", "list_id", d.list, "item_id", d.item)
 	}
 	if d.overList == d.list {
-		d.edge = p.rowEdge(t)
+		d.edge = p.rowEdge(t, y)
 	}
 	l := p.lift()
-	p.fitViews(l, l.shownCount)
+	p.fitViews(l, l.shownItems)
 }
 
-func (p *pointer) rowEdge(t hitTarget) int {
+// slotHolds reports whether moving the lifted item to the row under the
+// pointer would take it out from under the pointer, which happens when that
+// row is taller than it and would make the two swap back and forth.
+func (p *pointer) slotHolds(t hitTarget, y int) bool {
+	d := p.drag
+	cd, ok := p.ws.cards[t.list]
+	l := p.lift()
+	if !ok || !l.active() || d.overList != t.list || t.index == d.overIndex {
+		return false
+	}
+	area, found := p.hits.find(hitRow, t.list, t.item)
+	if !found {
+		return false
+	}
+	height := cd.metrics().height(l.held)
+	if t.index > d.overIndex {
+		return y < area.y+area.h-height
+	}
+	return y >= area.y+height
+}
+
+func (p *pointer) rowEdge(t hitTarget, y int) int {
 	cd, ok := p.ws.cards[t.list]
 	if !ok {
 		return 0
@@ -283,18 +306,23 @@ func (p *pointer) rowEdge(t hitTarget) int {
 	case t.kind == hitAdd:
 		return 1
 	case onRow(t.kind):
-		rel := t.index - cd.vp.offset
+		area, found := p.hits.find(hitRow, t.list, t.item)
+		stack := cd.metrics().stack(p.lift().shownItems(cd))
+		if !found || t.index >= stack.count() {
+			return 0
+		}
+		line := max(0, stack.top(t.index)-cd.vp.offset) + y - area.y
 		switch {
-		case rel <= edgeReach-1:
+		case line < edgeReach:
 			return -1
-		case rel >= cd.bodyRows-edgeReach:
+		case line >= cd.bodyRows-edgeReach:
 			return 1
 		}
 	}
 	return 0
 }
 
-const edgeReach = 1
+const edgeReach = 2
 
 func (p *pointer) dragCardTo(t hitTarget, x int) {
 	d := p.drag
@@ -325,7 +353,7 @@ func (p *pointer) release(x, y int) tea.Cmd {
 	case dragItem:
 		l := p.ws.liftOf(d)
 		cmd := p.dropItem(l)
-		p.fitViews(l, func(cd *card) int { return len(cd.rows) })
+		p.fitViews(l, func(cd *card) []domain.Item { return cd.rows })
 		p.c.log.Debug("item drag released", "list_id", d.list, "item_id", d.item, "over_list_id", d.overList, "slot", d.overIndex, "moved", cmd != nil)
 		return cmd
 	case dragInspector:
@@ -334,10 +362,10 @@ func (p *pointer) release(x, y int) tea.Cmd {
 	return nil
 }
 
-func (p *pointer) fitViews(l lift, count func(*card) int) {
+func (p *pointer) fitViews(l lift, shown func(*card) []domain.Item) {
 	for _, id := range []int64{l.drag.list, l.drag.overList} {
 		if cd, ok := p.ws.cards[id]; ok {
-			cd.clampView(count(cd))
+			cd.clampView(shown(cd))
 		}
 	}
 }
@@ -395,7 +423,7 @@ func (p *pointer) canScroll() bool {
 		return false
 	}
 	if cd, ok := p.ws.cards[d.list]; ok && d.edge != 0 {
-		if d.edge < 0 && cd.vp.offset > 0 || d.edge > 0 && cd.hiddenBelow(p.lift().shownCount(cd)) > 0 {
+		if d.edge < 0 && cd.vp.offset > 0 || d.edge > 0 && cd.hiddenBelow(p.lift().shownItems(cd)) > 0 {
 			return true
 		}
 	}
@@ -411,13 +439,22 @@ func (p *pointer) onDragScroll() tea.Cmd {
 	}
 	if cd, ok := p.ws.cards[d.list]; ok && d.edge != 0 {
 		l := p.lift()
-		cd.scroll(d.edge, l.shownCount(cd))
+		shown := l.shownItems(cd)
+		cd.scroll(d.edge, shown)
 		if d.overList == d.list {
-			d.overIndex = clamp(d.overIndex+d.edge, 0, len(l.others(cd)))
+			line := cd.vp.offset
+			if d.edge > 0 {
+				line += cd.bodyRows - 1
+			}
+			d.overIndex = min(cd.metrics().stack(shown).at(line), len(l.others(cd)))
 		}
 	} else if d.gridEdge != 0 {
 		p.ws.scrollY = clampScroll(p.ws.scrollY+d.gridEdge, p.ws.grid.contentH, p.ws.area.h)
 	}
-	p.c.log.Debug("drag auto-scroll", "edge", d.edge, "grid_edge", d.gridEdge)
+	offset := 0
+	if cd, ok := p.ws.cards[d.list]; ok {
+		offset = cd.vp.offset
+	}
+	p.c.log.Debug("drag auto-scroll", "edge", d.edge, "grid_edge", d.gridEdge, "over_index", d.overIndex, "offset", offset)
 	return p.startDragScroll()
 }

@@ -106,7 +106,7 @@ func TestMouse_WheelScrollsTheCardUnderThePointerThenTheGrid(t *testing.T) {
 		t.Fatal("wheel must scroll the card rows")
 	}
 	cd := h.m.ws.cards[1]
-	for cd.hiddenBelow(len(cd.rows)) > 0 {
+	for cd.hiddenBelow(cd.rows) > 0 {
 		if h.m.ws.scrollY != 0 {
 			t.Fatal("the grid scrolled while the card still had rows to scroll")
 		}
@@ -353,9 +353,9 @@ func TestMouse_DragAboveTheFirstRowScrollsTheCardUp(t *testing.T) {
 	be.seedList("Long", titles...)
 	h := newHarnessWith(t, be, harnessOpts{width: 80, height: 24})
 	cd := h.m.ws.cards[1]
-	cd.scroll(10, len(cd.rows))
+	cd.scroll(10, cd.rows)
 	h.send(tea.WindowSizeMsg{Width: 80, Height: 24})
-	src := h.regionOf(hitRow, func(t hitTarget) bool { return t.index == cd.vp.offset+3 })
+	src := h.regionOf(hitRow, func(t hitTarget) bool { return t.index == cd.metrics().stack(cd.rows).at(cd.vp.offset)+1 })
 	h.press(src.x+4, src.y)
 	hdr := h.regionOf(hitCardHeader, forList(1))
 	h.send(tea.MouseMotionMsg{X: hdr.x + 10, Y: hdr.y + 1, Button: tea.MouseLeft})
@@ -369,7 +369,7 @@ func TestMouse_DragAboveTheFirstRowScrollsTheCardUp(t *testing.T) {
 func TestMouse_ClickAboveTheFirstRowFocusesWithoutDraggingTheCard(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 	hdr := h.regionOf(hitCardHeader, forList(3))
-	h.press(hdr.x+hdr.w/2, hdr.y+1)
+	h.press(hdr.x+hdr.w/2, hdr.y-1)
 	if h.m.ws.focus != 3 {
 		t.Fatalf("focus = %d", h.m.ws.focus)
 	}

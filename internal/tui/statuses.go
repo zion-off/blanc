@@ -6,25 +6,16 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-const (
-	statusColMin = 8
-	statusColMax = 13
-)
-
 type statusBook struct {
 	list  []domain.Status
 	byKey map[string]domain.Status
-	width int
 }
 
 func newStatusBook(statuses []domain.Status) *statusBook {
 	b := &statusBook{list: statuses, byKey: make(map[string]domain.Status, len(statuses))}
-	longest := 0
 	for _, s := range statuses {
 		b.byKey[s.Key] = s
-		longest = max(longest, textWidth(s.Name))
 	}
-	b.width = clamp(longest, statusColMin, statusColMax)
 	return b
 }
 

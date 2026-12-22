@@ -114,7 +114,7 @@ func (p *statusPopover) lines() []string {
 	return out
 }
 
-func (p *statusPopover) surface() color.Color { return p.th.fillOnCard }
+func (p *statusPopover) surface() color.Color { return p.th.overlay }
 
 func (p *statusPopover) hoverFill() color.Color { return p.th.glow(p.surface()) }
 
