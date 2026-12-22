@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/zion-off/blanc/internal/app"
 	"github.com/zion-off/blanc/internal/cli/render"
 	"github.com/zion-off/blanc/internal/domain"
 )
@@ -123,7 +124,11 @@ type listEdit struct {
 }
 
 func (c *listEdit) Spec() Spec {
-	return Spec{Name: "list edit", Args: "LIST", Summary: "rename a list or change its assignee, retention switches or metadata", MinArgs: 1, MaxArgs: 1}
+	return Spec{
+		Name: "list edit", Args: "LIST", Summary: "rename a list or change its assignee, retention switches or metadata",
+		Notes:   "A new list has both retention switches on. --auto-archive off keeps the list out of the archive, and --auto-delete off keeps it once it is archived. See 'blanc retention --help'.",
+		MinArgs: 1, MaxArgs: 1,
+	}
 }
 
 func (c *listEdit) Bind(fs *pflag.FlagSet) {
@@ -207,7 +212,11 @@ func (c *listRm) Run(ctx context.Context, call *Call) error {
 type listArchive struct{ jsonFlag }
 
 func (c *listArchive) Spec() Spec {
-	return Spec{Name: "list archive", Args: "LIST", Summary: "hide a list from the list of lists without deleting it", MinArgs: 1, MaxArgs: 1}
+	return Spec{
+		Name: "list archive", Args: "LIST", Summary: "hide a list; retention deletes it later unless auto-delete is off",
+		Notes:   fmt.Sprintf("The items stay and the list can still be addressed by name or id. Retention deletes a list that has stayed archived long enough, %d days by default. To keep it, run 'blanc list edit LIST --auto-delete off'. See 'blanc retention --help'.", app.DefaultDeleteAfterDays),
+		MinArgs: 1, MaxArgs: 1,
+	}
 }
 
 func (c *listArchive) Bind(fs *pflag.FlagSet) { c.bindJSON(fs) }
@@ -222,7 +231,11 @@ type listUnarchive struct {
 }
 
 func (c *listUnarchive) Spec() Spec {
-	return Spec{Name: "list unarchive", Args: "LIST", Summary: "bring an archived list back", MinArgs: 1, MaxArgs: 1}
+	return Spec{
+		Name: "list unarchive", Args: "LIST", Summary: "bring an archived list back",
+		Notes:   "Unarchiving counts as activity, so retention waits the whole idle period again before it can archive the list.",
+		MinArgs: 1, MaxArgs: 1,
+	}
 }
 
 func (c *listUnarchive) Bind(fs *pflag.FlagSet) { c.bindJSON(fs) }

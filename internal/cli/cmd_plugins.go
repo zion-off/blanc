@@ -49,7 +49,7 @@ func (c *pluginsLs) Spec() Spec {
 	return Spec{
 		Name:    "plugins",
 		Summary: "list the plugins in the blanc repository with their installed versions",
-		Notes:   "Run 'blanc plugins install NAME[@VERSION]...' to install plugins and 'blanc plugins update [NAME]...' to update installed ones. INSTALLED is empty for a plugin that is not installed, and 'unknown' for one whose version cannot be read; ENABLED says whether the user configuration file lists it in plugins.\n\n" + pluginsNotes,
+		Notes:   "INSTALLED is empty for a plugin that is not installed, and 'unknown' for one whose version cannot be read; ENABLED says whether the user configuration file lists it in plugins.\n\n" + pluginsNotes,
 		MaxArgs: 0,
 	}
 }

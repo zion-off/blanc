@@ -76,7 +76,7 @@ func TestEveryCommandAndFlagIsInHelpAndManPage(t *testing.T) {
 		}
 
 		var own bytes.Buffer
-		writeCommandHelp(&own, b)
+		writeCommandHelp(&own, b, nil)
 		for _, flag := range flagNames(b.local) {
 			if !isShort(flag) && !mentionsFlag(root, flag) {
 				t.Errorf("root help lacks %s of %q", flag, name)
