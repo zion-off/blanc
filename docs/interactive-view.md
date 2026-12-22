@@ -9,6 +9,8 @@ order: 1
 
 Run `blanc` in a terminal with no command to open the interactive view. The mouse works the way it does in a graphical program, and the keys follow Vim.
 
+![An item is dragged from one card to another, then commands run in a shell below add and change items, and the cards update.](https://raw.githubusercontent.com/zion-off/blanc/main/assets/interactive-view.gif)
+
 ## Layout
 
 Each list is a card in a grid, and the items of a list are the rows of its card.

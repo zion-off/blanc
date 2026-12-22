@@ -13,7 +13,7 @@ An agent session knows about its own work. With several sessions open, you are t
 
 blanc keeps the work in a store that you, your agents and your scripts share. A [plugin](/plugins) connects assignees to agents, so that changes to an item reach whoever is working on it. The [Claude Code plugin](/claude-code) does this for Claude Code sessions, running or new, and it is the example on this page.
 
-![An item is assigned to a running Claude Code session, which fixes the task and moves the item to review.](https://raw.githubusercontent.com/zion-off/blanc/main/assets/demo.gif)
+![An item is assigned to a running Claude Code session, a requirement is added to its notes while Claude works, and Claude writes the extra test and moves the item to review.](https://raw.githubusercontent.com/zion-off/blanc/main/assets/demo.gif)
 
 ## From assignment to review
 

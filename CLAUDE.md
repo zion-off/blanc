@@ -9,4 +9,4 @@ Conventions for working on the code live in `guidelines/`. Read the one that mat
 | File                     | Read it when                                                    |
 | ------------------------ | --------------------------------------------------------------- |
 | `guidelines/tui-ui.md`   | Changing the look or layout of the interactive view or a dialog |
-| `guidelines/demo-gif.md` | Recording or updating the demo GIF in the README                |
+| `guidelines/demo-gif.md` | Recording or updating the GIFs in the README and docs           |

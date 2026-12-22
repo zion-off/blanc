@@ -1,4 +1,4 @@
-# Recording the demo GIF
+# Recording the demo GIFs
 
 The README shows a GIF of blanc, recorded with [vhs](https://github.com/charmbracelet/vhs) by `scripts/demo/record.sh`. The script builds blanc and the Claude Code plugin, stages a throwaway environment with mock data, records a tape and copies the GIF to `assets/demo.gif`. Re-record it when the interactive view or the Claude Code plugin changes in a way a viewer would notice. Change the story by editing `scripts/demo/demo.tape` and `scripts/demo/seed.sh`, not by recording by hand.
 
@@ -33,6 +33,12 @@ The picture is sharp because it is recorded at more than twice the size it is sh
 The colors match a real terminal when the recording sets `CLAUDE_CODE_TMUX_TRUECOLOR=1` and `COLORTERM=truecolor` and tmux passes 24-bit color through. tmux runs with `-u` and a UTF-8 locale, because otherwise it draws every non-ASCII character, such as `●` and `＋`, as `_`.
 
 Each pause between blanc actions lasts about as long as it takes to read the dialog on screen. Anything longer reads as slow.
+
+## The interactive view GIF
+
+The interactive view page of the docs shows a second GIF, `assets/interactive-view.gif`, recorded by `scripts/demo/record-view.sh`. It takes the same `OUTPUT`, `BLANC_SRC` and `DEMO` settings, uses the same mock data and needs no Claude Code, so it costs no tokens. Re-record it when the cards, the lists bar or dragging change. Edit `scripts/demo/view.tape` and `scripts/demo/view-drag.sh` to change the story.
+
+The board is in the top tmux pane and a shell is in the bottom one. vhs cannot drag, so `view-drag.sh` sends mouse events to the board through tmux. The recording shows no pointer, so the drag moves one row at a time and pauses on each, and the viewer follows the row as the others make room. A quick sweep looks like the row jumped.
 
 ## When Claude Code changes
 
