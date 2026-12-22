@@ -5,21 +5,11 @@ on:
     branches: [main]
     paths:
       - "plugins/claude-code/**"
-      - "cmd/blanc/**"
-      - "internal/**"
-      - "go.mod"
-      - "go.sum"
-      - "docs/plugin-protocol.md"
       - ".github/workflows/claude-code-plugin.yml"
   pull_request:
     types: [opened, reopened, synchronize]
     paths:
       - "plugins/claude-code/**"
-      - "cmd/blanc/**"
-      - "internal/**"
-      - "go.mod"
-      - "go.sum"
-      - "docs/plugin-protocol.md"
       - ".github/workflows/claude-code-plugin.yml"
 
 permissions:
