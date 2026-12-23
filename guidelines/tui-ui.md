@@ -30,7 +30,9 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 
 ## Color and text
 
-- What is behind a dialog, popover or peek is darkened (`theme.scrim`). That is what makes it stand out, so `overlay` stays a quiet surface close to `card`, and the fields of a dialog are inset on `bg`. 16 colors and no color have no darker shades and are not dimmed.
+- On a light theme the list chips take `card` and, under the pointer, the selected item fill (`rebuildChips`), unless the user set `fill`.
+- The three lights of a card header have their own colors (`light_archive`, `light_hide`, `light_maximize`). They are not text, so they can be brighter than the status colors, which have to stay readable as small text.
+- What is behind a dialog, popover or peek is darkened (`theme.scrim`). That is what makes it stand out, so `overlay` stays a quiet surface close to `card`, and the fields of a dialog are inset on `bg` or the item fill, whichever contrasts more with `overlay` (`theme.fieldOn`). 16 colors and no color have no darker shades and are not dimmed.
 - Take every color from the theme the dialog was given (`th.dialog()`), never a fixed value.
 - The line under the fields shows the key hints. While a save runs, and after a refusal, the same line shows `Saving…` or the reason, and the dialog keeps what was typed.
 
@@ -39,7 +41,7 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 - The items keep a quarter of a row, the gap between two of them, from the header and the footer at any scroll position. The first and last rows of the area are drawn as that inset (`cardView.inset`), in the color of the item they belong to, so no row is spent on a margin. Without color there is no inset.
 - An item is a filled block inside its list card: a padding row, the title, a footer and a padding row. The padding rows are block characters (`▇` above, `▁` below), so neighbours sit a quarter of a row apart. Without color they are box borders.
 - The title wraps to at most `itemMaxTitleLines` lines, fewer in a short card. The footer has the assignee on the left and the status on the right (`planRow`).
-- A resting item is filled with `fillOnCard`, and dialogs and popovers sit on `overlay` over a dimmed view. Hovered and selected items take `menuSurface`, unless the user set `hover` or `sel_inactive`. The selected title is bold. There is no bar or accent fill, and only the focused list shows its selection. On 16 colors the selected item is filled with `accent`.
+- A resting item is filled with `fillOnCard`, and dialogs and popovers sit on `overlay` over a dimmed view. Hovered and selected items take `menuSurface`, which falls back to `sel_inactive` when the shade would look like the card around it, unless the user set `hover` or `sel_inactive`. The selected title is bold. There is no bar or accent fill, and only the focused list shows its selection. On 16 colors the selected item is filled with `accent`.
 - Items differ in height, so a card scrolls by lines, through `itemStack`. A frame lays out every title, so wrapped titles are cached per card (`titleCache`).
 - There is no count of hidden items. A cut-off item shows that there is more, and keyboard navigation keeps `scrollMargin` lines of the neighbour in view. Clicking does not, so items do not move under the pointer.
 - A peek and a popover open below their anchor, which for a peek is the whole item.

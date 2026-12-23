@@ -11,6 +11,7 @@ var tokens = []string{
 	"bg", "card", "line", "text", "dim", "faint",
 	"accent", "accent_text", "hover", "fill", "sel_inactive", "overlay",
 	"open", "prog", "review", "blocked", "closed", "live",
+	"light_archive", "light_hide", "light_maximize",
 }
 
 func Tokens() []string { return slices.Clone(tokens) }

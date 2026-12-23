@@ -48,7 +48,7 @@ func TestRGBA_OverBlendsAgainstBackdrop(t *testing.T) {
 }
 
 func TestTokens(t *testing.T) {
-	if len(theme.Tokens()) != 18 || !theme.IsToken("accent_text") || theme.IsToken("purple") {
+	if len(theme.Tokens()) != 21 || !theme.IsToken("accent_text") || theme.IsToken("purple") {
 		t.Errorf("tokens = %v", theme.Tokens())
 	}
 	got := theme.Tokens()

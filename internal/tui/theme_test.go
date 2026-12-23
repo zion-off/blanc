@@ -346,3 +346,37 @@ func TestDialogTheme_FollowsTheTerminalBackground(t *testing.T) {
 		t.Errorf("an open dialog kept the dark colors: card %v, field %v", d.card, d.fillOnCard)
 	}
 }
+
+func TestItemTheme_ASelectedItemStandsOutFromItsCardAndItsNeighbours(t *testing.T) {
+	for _, mode := range []string{themeDark, themeLight} {
+		th := newTheme(mode, nil, cornersSquare)
+		for name, around := range map[string]color.Color{"card": th.card, "resting item": th.itemFill} {
+			if got := tokens.Contrast(rgbaOf(th.itemSelected), rgbaOf(around)); got < minStep {
+				t.Errorf("%s: selected item against the %s contrast %.2f is below %v", mode, name, got, minStep)
+			}
+		}
+	}
+}
+
+func TestLightTheme_TextStaysReadableOnHoveredChipsAndDialogMenus(t *testing.T) {
+	th := newTheme(themeLight, nil, cornersSquare)
+	d := th.dialog()
+	cases := map[string]struct{ fg, bg color.Color }{
+		"dim on a hovered chip":         {th.dim, th.hoverOnBg},
+		"accent text on a hovered chip": {th.accentText, th.hoverOnBg},
+		"dim on a dialog menu":          {d.dim, d.menuSurface()},
+		"text on the inline menu":       {th.dim, th.menuSurface()},
+	}
+	for name, c := range cases {
+		if got := tokens.Contrast(rgbaOf(c.fg), rgbaOf(c.bg)); got < 4.5 {
+			t.Errorf("%s: contrast %.2f is below 4.5", name, got)
+		}
+	}
+}
+
+func TestLightTheme_ListChipsFollowAChosenFill(t *testing.T) {
+	th := newTheme(themeLight, map[string]map[string]string{themeLight: {"fill": "#ff0000"}}, cornersSquare)
+	if !colorsEqual(th.chipFill, th.fill) {
+		t.Errorf("chip fill = %v, want the chosen fill %v", th.chipFill, th.fill)
+	}
+}

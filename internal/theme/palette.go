@@ -20,13 +20,15 @@ var defaults = map[Variant]map[string]string{
 		"accent": "#2f6fdd", "accent_text": "#6aa8ff",
 		"hover": "#ffffff0f", "fill": "#7676803d", "sel_inactive": "#3a3a3c", "overlay": "#323236",
 		"open": "#a3a3a7", "prog": "#f6ad4a", "review": "#4cc3f0", "blocked": "#f48378", "closed": "#3ccf91", "live": "#f5d547",
+		"light_archive": "#f48378", "light_hide": "#f6ad4a", "light_maximize": "#3ccf91",
 	},
 	Light: {
-		"bg": "#f2f2f7", "card": "#ffffff", "line": "#3c3c4324",
-		"text": "#1c1c1e", "dim": "#656569", "faint": "#c7c7cc",
-		"accent": "#2f6fdd", "accent_text": "#2459c4",
-		"hover": "#0000000a", "fill": "#7676801f", "sel_inactive": "#e5e5ea", "overlay": "#ffffff",
-		"open": "#65656a", "prog": "#a05000", "review": "#096ba0", "blocked": "#b83829", "closed": "#07744f", "live": "#8a6a00",
+		"bg": "#dedcd1", "card": "#f0eee6", "line": "#d1cfc5",
+		"text": "#141413", "dim": "#5a5956", "faint": "#b0aea5",
+		"accent": "#92442d", "accent_text": "#92442d",
+		"hover": "#1414130a", "fill": "#faf9f5", "sel_inactive": "#e5e1d3", "overlay": "#faf9f5",
+		"open": "#61605d", "prog": "#9b4800", "review": "#336393", "blocked": "#bf150f", "closed": "#006f2e", "live": "#a14325",
+		"light_archive": "#e5594f", "light_hide": "#e8a93a", "light_maximize": "#4eaa6b",
 	},
 }
 
@@ -43,6 +45,7 @@ type Resolved struct {
 	Accent, AccentText, Hover, Fill           RGBA
 	SelInactive                               RGBA
 	Open, Prog, Review, Blocked, Closed, Live RGBA
+	LightArchive, LightHide, LightMaximize    RGBA
 	LineOnBg, HoverOnBg, FillOnCard, OnAccent RGBA
 	Overlay                                   RGBA
 }
@@ -66,6 +69,7 @@ func Resolve(v Variant, overrides map[string]string) (Resolved, error) {
 		Bg: get("bg"), Card: get("card"), Text: get("text"), Dim: get("dim"), Faint: get("faint"),
 		Accent: get("accent"), AccentText: get("accent_text"), SelInactive: get("sel_inactive"), Overlay: get("overlay"),
 		Open: get("open"), Prog: get("prog"), Review: get("review"), Blocked: get("blocked"), Closed: get("closed"), Live: get("live"),
+		LightArchive: get("light_archive"), LightHide: get("light_hide"), LightMaximize: get("light_maximize"),
 		OnAccent: RGBA{255, 255, 255, 255},
 	}
 	r.Bg.A, r.Card.A, r.Text.A = 255, 255, 255
@@ -81,6 +85,7 @@ func (r *Resolved) fields() []*RGBA {
 		&r.Bg, &r.Card, &r.Line, &r.Text, &r.Dim, &r.Faint, &r.Accent, &r.AccentText, &r.Hover, &r.Fill,
 		&r.SelInactive, &r.Open, &r.Prog, &r.Review, &r.Blocked, &r.Closed, &r.Live,
 		&r.LineOnBg, &r.HoverOnBg, &r.FillOnCard, &r.OnAccent, &r.Overlay,
+		&r.LightArchive, &r.LightHide, &r.LightMaximize,
 	}
 }
 
@@ -172,6 +177,7 @@ func degrade16(r Resolved) Resolved {
 	r.Hover, r.HoverOnBg, r.Fill, r.FillOnCard, r.SelInactive = raised, raised, raised, raised, raised
 	r.Overlay = raised
 	r.Open, r.Prog, r.Review, r.Blocked, r.Closed = quiet, pick(yellow), pick(cyan), pick(brightRed), pick(green)
+	r.LightArchive, r.LightHide, r.LightMaximize = pick(brightRed), pick(yellow), pick(green)
 	r.OnAccent = pick(brightWhite)
 	return r
 }

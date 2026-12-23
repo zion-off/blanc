@@ -199,12 +199,12 @@ func (b *barView) chipStyle(l domain.ListSummary, hovered bool) (fill, fg color.
 			fill, fg = t.hoverOnBg, t.dim
 		}
 	default:
-		fill, fg = t.fill, t.text
+		fill, fg = t.chipFill, t.text
 		if t.noColor() {
 			a = attrBold
 		}
 		if hovered {
-			fill = t.glow(t.fill)
+			fill = t.chipHover
 		}
 	}
 	if hovered && t.noColor() {

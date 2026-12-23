@@ -252,9 +252,9 @@ type headerLight struct {
 
 func (v *cardView) lights() []headerLight {
 	return []headerLight{
-		{hitCardArchive, archiveGlyph, func(t *theme) color.Color { return t.blocked }},
-		{hitCardHide, hideGlyph, func(t *theme) color.Color { return t.prog }},
-		{hitCardMaximize, maximizeGlyph(v.maxed), func(t *theme) color.Color { return t.closed }},
+		{hitCardArchive, archiveGlyph, func(t *theme) color.Color { return t.lightArchive }},
+		{hitCardHide, hideGlyph, func(t *theme) color.Color { return t.lightHide }},
+		{hitCardMaximize, maximizeGlyph(v.maxed), func(t *theme) color.Color { return t.lightMaximize }},
 	}
 }
 
