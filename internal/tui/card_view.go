@@ -361,6 +361,40 @@ func (v *cardView) quietText(skin itemSkin, hovered bool) (color.Color, attr) {
 	return v.t.hoverText(v.t.dim, hovered)
 }
 
+// inset keeps the items a quarter of a row, the gap between two of them, away
+// from what is above and below them, however far they are scrolled. A row is
+// the smallest margin a terminal has, so the first and last rows of the area
+// give up what they show instead. from is the line of the item on the first
+// of the room rows left in the area.
+func (v *cardView) inset(block []ln, row shownRow, from, room int) {
+	t := v.t
+	if t.noColor() {
+		return
+	}
+	bg := v.skinOf(row).bg
+	if room == v.bodyRows() {
+		block[from] = v.itemEdgeRow(firstRowEdge, bg, t.card)
+	}
+	if last := from + room - 1; last < len(block) {
+		block[last] = v.itemEdgeRow(lastRowEdge, t.card, bg)
+	}
+}
+
+func (v *cardView) skinOf(row shownRow) itemSkin {
+	selected := row.item.ID == v.c.cursorID && !row.lifted
+	return v.itemSkin(selected, v.rowHovered(row.item), row.lifted)
+}
+
+func (v *cardView) captionText(skin itemSkin) (color.Color, attr) {
+	switch {
+	case skin.solid:
+		return skin.fg, 0
+	case v.t.noColor():
+		return skin.fg, attrFaint
+	}
+	return v.t.accentText, 0
+}
+
 func (v *cardView) rowLines(n int) []ln {
 	t := v.t
 	lines := make([]ln, 0, n)
@@ -390,7 +424,9 @@ func (v *cardView) rowLines(n int) []ln {
 	stack := metrics.stack(v.shownItems())
 	for i := stack.at(offset); i < stack.count() && len(lines) < n; i++ {
 		block := v.itemLines(shown[i], metrics)
-		lines = append(lines, block[max(0, offset-stack.top(i)):]...)
+		from := max(0, offset-stack.top(i))
+		v.inset(block, shown[i], from, n-len(lines))
+		lines = append(lines, block[from:]...)
 	}
 	for len(lines) < n {
 		lines = append(lines, v.inner(func(*ln, int) {}))
@@ -481,6 +517,8 @@ func (v *cardView) assigneeLabel(it domain.Item, hovered bool) string {
 const (
 	lowerEighthBlock       = "▁"
 	lowerSevenEighthsBlock = "▇"
+	lowerQuarterBlock      = "▂"
+	lowerThreeQuarterBlock = "▆"
 )
 
 type itemEdge struct{ left, fill, right, block string }
@@ -488,6 +526,8 @@ type itemEdge struct{ left, fill, right, block string }
 var (
 	itemTopEdge    = itemEdge{"╭", "─", "╮", lowerSevenEighthsBlock}
 	itemBottomEdge = itemEdge{"╰", "─", "╯", lowerEighthBlock}
+	firstRowEdge   = itemEdge{block: lowerThreeQuarterBlock}
+	lastRowEdge    = itemEdge{block: lowerQuarterBlock}
 )
 
 func (v *cardView) itemRow(skin itemSkin, build func(l *ln)) ln {
@@ -535,9 +575,8 @@ func (v *cardView) itemLines(row shownRow, metrics itemMetrics) []ln {
 	t := v.t
 	it := row.item
 	st := v.statuses.get(it.Status)
-	selected := it.ID == v.c.cursorID && !row.lifted
 	hovered := v.rowHovered(it)
-	skin := v.itemSkin(selected, hovered, row.lifted)
+	skin := v.skinOf(row)
 
 	titleFg, titleAttr := skin.fg, skin.a
 	if st.Closed() && !isCancelled(st) && !skin.solid {
@@ -555,8 +594,8 @@ func (v *cardView) itemLines(row shownRow, metrics itemMetrics) []ln {
 	lines = append(lines, v.itemEdgeRow(itemTopEdge, skin.bg, t.card))
 	if metrics.captionRows > 0 {
 		lines = append(lines, v.itemRow(skin, func(l *ln) {
-			quiet, _ := v.quietText(skin, false)
-			l.put(t, quiet, skin.bg, 0, fit(v.listName(it.ListID), metrics.textW))
+			fg, a := v.captionText(skin)
+			l.put(t, fg, skin.bg, a, fit(v.listName(it.ListID), metrics.textW))
 		}))
 	}
 	for _, text := range title {

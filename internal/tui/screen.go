@@ -51,6 +51,11 @@ func (s *screen) compose() string {
 		s.log.Debug("status popover closed; its item left the screen", "card_id", p.card, "item_id", p.itemID)
 		s.ov.popover = nil
 	}
+	s.closeStalePeek()
+
+	if s.ov.popover != nil || s.ov.peek != nil || s.ov.modals.open() {
+		screen = t.scrim(screen, s.w, s.h)
+	}
 
 	layers := []*lipgloss.Layer{lipgloss.NewLayer(screen)}
 	if p := s.ov.popover; p != nil {
@@ -60,9 +65,7 @@ func (s *screen) compose() string {
 		layers = append(layers, lipgloss.NewLayer(strings.Join(rows[:min(len(rows), p.box.h)], "\n")).X(p.box.x).Y(p.box.y).Z(2))
 	}
 	if pk := s.ov.peek; pk != nil {
-		if layer, ok := s.peekLayer(pk); ok {
-			layers = append(layers, layer)
-		}
+		layers = append(layers, s.peekLayer(pk))
 	}
 	if top := s.ov.modals.top(); top != nil {
 		view := clipBlock(top.view(), s.w, s.h)
@@ -94,16 +97,22 @@ func centeredIn(host rect, termW, termH, bw, bh int) rect {
 	return rect{x, y, bw, bh}
 }
 
-func (s *screen) peekLayer(pk *itemPeek) (*lipgloss.Layer, bool) {
-	it, found := s.ws.findItem(pk.card, pk.itemID)
-	if !found || !pk.follow(s.hits) {
+func (s *screen) closeStalePeek() {
+	pk := s.ov.peek
+	if pk == nil {
+		return
+	}
+	if _, found := s.ws.findItem(pk.card, pk.itemID); !found || !pk.follow(s.hits) {
 		s.log.Debug("item peek closed; its item left the screen", "card_id", pk.card, "item_id", pk.itemID, "item_found", found)
 		s.ov.peek = nil
-		return nil, false
 	}
+}
+
+func (s *screen) peekLayer(pk *itemPeek) *lipgloss.Layer {
+	it, _ := s.ws.findItem(pk.card, pk.itemID)
 	list, _ := s.ws.list(it.ListID)
 	pk.place(s.w, s.h, peekFacts{item: it, status: s.ws.statuses.get(it.Status), list: list.Name, now: s.now()})
-	return lipgloss.NewLayer(strings.Join(pk.lines(), "\n")).X(pk.box.x).Y(pk.box.y).Z(2), true
+	return lipgloss.NewLayer(strings.Join(pk.lines(), "\n")).X(pk.box.x).Y(pk.box.y).Z(2)
 }
 
 func (s *screen) toastLayer(text string, isErr bool) *lipgloss.Layer {

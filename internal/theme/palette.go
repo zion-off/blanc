@@ -18,14 +18,14 @@ var defaults = map[Variant]map[string]string{
 		"bg": "#1c1c1e", "card": "#2c2c2e", "line": "#ffffff17",
 		"text": "#f5f5f7", "dim": "#a3a3a9", "faint": "#636366",
 		"accent": "#2f6fdd", "accent_text": "#6aa8ff",
-		"hover": "#ffffff0f", "fill": "#7676803d", "sel_inactive": "#3a3a3c", "overlay": "#636369",
+		"hover": "#ffffff0f", "fill": "#7676803d", "sel_inactive": "#3a3a3c", "overlay": "#323236",
 		"open": "#a3a3a7", "prog": "#f6ad4a", "review": "#4cc3f0", "blocked": "#f48378", "closed": "#3ccf91", "live": "#f5d547",
 	},
 	Light: {
 		"bg": "#f2f2f7", "card": "#ffffff", "line": "#3c3c4324",
 		"text": "#1c1c1e", "dim": "#656569", "faint": "#c7c7cc",
 		"accent": "#2f6fdd", "accent_text": "#2459c4",
-		"hover": "#0000000a", "fill": "#7676801f", "sel_inactive": "#e5e5ea", "overlay": "#d8d8de",
+		"hover": "#0000000a", "fill": "#7676801f", "sel_inactive": "#e5e5ea", "overlay": "#ffffff",
 		"open": "#65656a", "prog": "#a05000", "review": "#096ba0", "blocked": "#b83829", "closed": "#07744f", "live": "#8a6a00",
 	},
 }
@@ -124,7 +124,7 @@ func degrade256(r Resolved) Resolved {
 	r.HoverOnBg = separate(r.HoverOnBg, r.Bg, r.Card)
 	r.Fill = separate(r.Fill, r.Bg, r.Card, r.SelInactive)
 	r.FillOnCard = separate(r.FillOnCard, r.Card, r.Hover, r.SelInactive)
-	r.Overlay = separate(r.Overlay, r.Card, r.FillOnCard, r.SelInactive)
+	r.Overlay = separate(r.Overlay, r.Bg)
 	r.Line = separate(r.Line, r.Card, r.SelInactive)
 	r.LineOnBg = separate(r.LineOnBg, r.Bg, r.Card)
 	return r

@@ -104,7 +104,7 @@ func movesMade(be *fakeBackend) int {
 
 func TestDrag_TheLiftedRowMakesRoomAndNothingIsSavedBeforeRelease(t *testing.T) {
 	be := fiveItems()
-	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 40})
+	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 42})
 	src := h.regionOf(hitRow, forItem(1))
 	dst := h.regionOf(hitRow, forItem(3))
 	h.press(src.x+4, src.y)

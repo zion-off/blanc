@@ -103,12 +103,13 @@ func (t *theme) rebuildDialog() {
 	d := t.dlg
 	*d = *t
 	d.dlg = d
-	d.card, d.fillOnCard = t.overlay, t.card
-	d.dim = lipgloss.Color(tokens.Mix(t.res.Dim, t.res.Text, overlayDimLift).String())
-	d.hover = d.hoverOn(d.card)
-	if t.depth != tokens.Color16 && !t.noColor() {
-		d.hover = t.overlayHover()
+	d.card = t.overlay
+	if t.hasShades() {
+		d.fillOnCard, d.hover = t.bg, t.overlayHover()
+		return
 	}
+	d.fillOnCard = t.card
+	d.hover = d.hoverOn(d.card)
 }
 
 func (t *theme) overlayHover() color.Color {
@@ -119,6 +120,8 @@ func (t *theme) overlayHover() color.Color {
 }
 
 func (t *theme) noColor() bool { return t.depth == tokens.Mono }
+
+func (t *theme) hasShades() bool { return t.depth != tokens.Color16 && !t.noColor() }
 
 func (t *theme) pulse(level float64) color.Color {
 	return lipgloss.Color(tokens.Mix(t.res.Dim, t.res.Live, level).String())
@@ -204,9 +207,10 @@ func (t *theme) paint(fg, bg color.Color, a attr, s string) string {
 }
 
 const (
-	menuLighten    = 0.08
-	menuDarken     = 0.05
-	overlayDimLift = 0.5
+	menuLighten = 0.08
+	menuDarken  = 0.05
+	scrimDark   = 0.5
+	scrimLight  = 0.2
 )
 
 func (t *theme) dialog() *theme { return t.dlg }

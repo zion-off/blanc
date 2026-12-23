@@ -342,7 +342,7 @@ func TestDialogTheme_FollowsTheTerminalBackground(t *testing.T) {
 	if !th.setBackground(false) {
 		t.Fatal("an auto theme must follow a light background")
 	}
-	if rgbaOf(d.card) != rgbaOf(th.overlay) || rgbaOf(d.fillOnCard) != rgbaOf(th.card) {
+	if rgbaOf(d.card) != rgbaOf(th.overlay) || rgbaOf(d.fillOnCard) != rgbaOf(th.bg) {
 		t.Errorf("an open dialog kept the dark colors: card %v, field %v", d.card, d.fillOnCard)
 	}
 }

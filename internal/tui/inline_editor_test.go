@@ -155,6 +155,34 @@ func TestInlineEditor_NotesTakeNewlinesAndSaveWithCtrlS(t *testing.T) {
 	r.wantCalls(`notes 7 "first\nsecond"`)
 }
 
+func TestInlineEditor_TitleWrapsAndGrowsAsItIsTyped(t *testing.T) {
+	r := newEditorRig(t, sampleItem())
+	r.begin(fieldTitle, "")
+	r.typeText(" for every command and every flag of the tool")
+	lines := r.ed.block(20, rowLimits{ceiling: 10, room: 10}).lines
+	if len(lines) < 3 {
+		t.Fatalf("a long title must wrap onto several rows, got %d: %q", len(lines), lines)
+	}
+}
+
+func TestInlineEditor_PastedLineBreaksInATitleBecomeSpaces(t *testing.T) {
+	r := newEditorRig(t, sampleItem())
+	r.begin(fieldTitle, "")
+	r.ed.paste(tea.PasteMsg{Content: " and\r\nmore\ntext"})
+	r.keys("ctrl+s")
+	r.wantCalls(`title 7 "Write docs and more text"`)
+}
+
+func TestInlineEditor_AnOverlongTitlePasteIsNotCut(t *testing.T) {
+	r := newEditorRig(t, sampleItem())
+	r.begin(fieldTitle, "")
+	r.ed.paste(tea.PasteMsg{Content: strings.Repeat("x", domain.MaxTitleLen)})
+	s, _ := r.ed.at(editTarget{1, 7})
+	if got := len(s.widget.value()); got <= domain.MaxTitleLen {
+		t.Fatalf("the title was cut to %d characters, so the domain could not refuse it", got)
+	}
+}
+
 func TestInlineEditor_RejectedSaveKeepsTheTextAndShowsTheError(t *testing.T) {
 	r := newEditorRig(t, sampleItem())
 	r.begin(fieldTitle, "")

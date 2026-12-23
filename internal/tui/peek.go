@@ -46,7 +46,7 @@ func (p *itemPeek) build(cw, room int) []string {
 	}
 	field := func(label string, fg color.Color, value string) {
 		rows = append(rows, p.row(cw, func(l *ln) {
-			l.put(t, t.dialog().dim, t.overlay, 0, labelCell(label))
+			l.put(t, t.dim, t.overlay, 0, labelCell(label))
 			l.put(t, fg, t.overlay, 0, fit(value, cw-inspectorLabelW))
 		}))
 	}
