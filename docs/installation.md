@@ -17,6 +17,8 @@ curl -fsSL https://raw.githubusercontent.com/zion-off/blanc/main/install.sh | sh
 
 The script installs the latest release of `blanc`, `blanc-store-sqlite`, `blanc-store-check` and the man page under `~/.local`. It checks the download against the checksums published with the release before it installs anything, and it needs `curl` or `wget` and the standard Unix tools.
 
+When the `gh` CLI is signed in to github.com, or has a token in `GH_TOKEN` or `GITHUB_TOKEN`, the script reads and downloads the release with it. Otherwise, or when `gh` fails, it downloads from `github.com` without authentication, which does not count against the hourly limit of the GitHub API.
+
 Run the same command again to update, or run `blanc update`, which runs the install script for the prefix of the blanc you are running. When the latest release is already installed, it says so and changes nothing.
 
 Options go after `sh -s --`:
