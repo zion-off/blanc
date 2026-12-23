@@ -76,17 +76,6 @@ func (v *cardView) shownRows() []shownRow {
 	return v.shown
 }
 
-func (v *cardView) itemDropTarget() bool {
-	return v.lift.active() && v.drag.overCard == v.c.id && v.drag.card != v.c.id
-}
-
-func (v *cardView) headerBackground() color.Color {
-	if v.itemDropTarget() {
-		return v.t.fillOnCard
-	}
-	return v.t.card
-}
-
 func (v *cardView) nameColor() color.Color {
 	switch {
 	case v.drag.draggingCard() && v.drag.card == v.c.id:
@@ -116,12 +105,28 @@ func (v *cardView) lines() []string {
 	}
 	out = append(out, v.bodyLine(footer, side, rows))
 	out = append(out, v.blankRows(cardPadY)...)
+	v.markStackedDrop(out)
 	v.emitHits()
 	return out
 }
 
+func (v *cardView) dropMarked() bool { return v.drag.draggingCard() && v.drag.dropCard == v.c.id }
+
+// markStackedDrop draws the drop marker over the padding row of the edge the
+// dragged card would go to.
+func (v *cardView) markStackedDrop(lines []string) {
+	if !v.dropMarked() || !v.drag.dropStacked {
+		return
+	}
+	at := 0
+	if v.drag.dropAfter {
+		at = len(lines) - 1
+	}
+	lines[at] = v.t.paint(v.t.accent, v.t.bg, 0, strings.Repeat("━", v.rect.w))
+}
+
 func (v *cardView) frame(content string) string {
-	if !v.drag.draggingCard() || v.drag.dropCard != v.c.id {
+	if !v.dropMarked() || v.drag.dropStacked {
 		return content
 	}
 	marker := v.t.paint(v.t.accent, v.t.bg, 0, "┃")
@@ -219,8 +224,8 @@ func (v *cardView) layoutHeader() headerLayout {
 
 func (v *cardView) headerLine() string {
 	t := v.t
-	bg := v.headerBackground()
-	l := v.innerOn(bg, func(l *ln, cw int) {
+	bg := v.t.card
+	l := v.inner(func(l *ln, cw int) {
 		hl := v.layoutHeader()
 		put := hl.mark.painter(l, t, bg)
 		v.paintLights(put)

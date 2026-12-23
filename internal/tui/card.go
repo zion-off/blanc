@@ -82,6 +82,18 @@ func (c *card) metrics() itemMetrics {
 	return itemMetrics{textW: c.textW, bodyRows: c.bodyRows, captionRows: c.traits.captionRows, items: len(c.all), titles: &c.titles}
 }
 
+// height is how tall the card is with all its items, and any extra ones, up
+// to limit. A search does not change it.
+func (c *card) height(textW, limit int, extra ...domain.Item) int {
+	metrics := c.metrics()
+	metrics.textW, metrics.bodyRows = textW, max(0, limit-c.chrome())
+	lines := metrics.stack(c.all).lines()
+	for _, it := range extra {
+		lines += metrics.height(it)
+	}
+	return clamp(c.chrome()+lines, minCardHeight, max(minCardHeight, limit))
+}
+
 func (c *card) reveal(index int) { c.revealWithin(index, 0) }
 
 // revealWithin scrolls to an item and keeps up to margin lines of its

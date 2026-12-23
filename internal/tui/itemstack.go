@@ -22,18 +22,24 @@ func itemTextWidth(panelW int) int { return max(1, panelW-2*itemContentX) }
 // titleCache holds the wrapped lines of the titles of a card. Wrapping is
 // the costly part of laying a card out, and every frame lays it out.
 type titleCache struct {
-	textW, limit int
-	lines        map[string][]string
+	limit int
+	lines map[titleKey][]string
+}
+
+type titleKey struct {
+	title string
+	textW int
 }
 
 func (c *titleCache) wrap(title string, textW, limit, keep int) []string {
-	if c.textW != textW || c.limit != limit || len(c.lines) > 2*keep+itemMaxTitleLines {
-		c.textW, c.limit, c.lines = textW, limit, map[string][]string{}
+	if c.lines == nil || c.limit != limit || len(c.lines) > 2*keep+itemMaxTitleLines {
+		c.limit, c.lines = limit, map[titleKey][]string{}
 	}
-	lines, ok := c.lines[title]
+	key := titleKey{title, textW}
+	lines, ok := c.lines[key]
 	if !ok {
 		lines = wrapTitle(title, textW, limit)
-		c.lines[title] = lines
+		c.lines[key] = lines
 	}
 	return lines
 }

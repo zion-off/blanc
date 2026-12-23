@@ -1087,7 +1087,7 @@ func (h *harness) line(y int) string {
 func (h *harness) notice() string {
 	h.t.Helper()
 	lines := splitLines(h.screen())
-	return strings.TrimSpace(lines[len(lines)-1])
+	return strings.TrimSpace(strings.TrimRight(lines[len(lines)-1], " │┃"))
 }
 
 var sgr = regexp.MustCompile(`\x1b\[([0-9;]*)m`)

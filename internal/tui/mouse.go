@@ -21,6 +21,7 @@ const (
 	doubleClickWindow = 400 * time.Millisecond
 	wheelStep         = 3
 	cardWheelStep     = 2
+	wheelGestureGap   = 300 * time.Millisecond
 )
 
 type modalMouse struct {
@@ -77,3 +78,22 @@ func (c *clickTracker) register(x, y int) int {
 	c.lastAt, c.lastX, c.lastY = at, x, y
 	return c.count
 }
+
+// wheelGesture remembers what a run of wheel events scrolls, a card or the
+// grid around the cards, so that the run does not pass from one to the other.
+// A terminal does not say where a run ends, so a pause ends it.
+type wheelGesture struct {
+	now  func() time.Time
+	at   time.Time
+	card cardID
+}
+
+func (g *wheelGesture) running() bool { return !g.at.IsZero() && g.now().Sub(g.at) <= wheelGestureGap }
+
+func (g *wheelGesture) scrollsCard(card cardID) bool { return g.running() && g.card == card }
+
+// scrollsGrid reports a run over the grid. Cards move under the pointer as
+// the grid scrolls, so where the pointer is does not end it.
+func (g *wheelGesture) scrollsGrid() bool { return g.running() && g.card == noCard }
+
+func (g *wheelGesture) take(card cardID) { g.at, g.card = g.now(), card }

@@ -127,7 +127,7 @@ func TestHeader_LightScrolledUnderAStillPointerTakesAClick(t *testing.T) {
 }
 
 func TestHeader_ClickOnALightDoesNotStartAHeaderDoubleClick(t *testing.T) {
-	h := newHarnessWith(t, threeLists(), harnessOpts{width: 150, height: 36})
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 150, height: 20})
 	h.hoverHeader(2)
 	r := h.regionOf(hitCardHide, forList(2))
 	h.hoverAt(r.x, r.y)

@@ -20,10 +20,13 @@ type dragState struct {
 	overIndex int
 	dropCard  cardID
 	dropAfter bool
-	lastY     int
-	edge      int
-	gridEdge  int
-	ticking   bool
+	// dropStacked is set when the two cards share a column, so that the drop
+	// is above or below the target rather than beside it.
+	dropStacked bool
+	lastY       int
+	edge        int
+	gridEdge    int
+	ticking     bool
 }
 
 func (d dragState) idle() bool { return d.kind == dragNone }

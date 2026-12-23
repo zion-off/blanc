@@ -32,6 +32,7 @@ func (c *controller) performItems(a action) tea.Cmd {
 	if isNavigation(a.Kind) {
 		if cd, ok := c.card(a); ok {
 			cd.navigate(a)
+			c.ws.revealCard = true
 		}
 		return nil
 	}
@@ -173,6 +174,7 @@ func (c *controller) reorderSelected(a action) tea.Cmd {
 	if !moved {
 		return nil
 	}
+	c.ws.revealCard = true
 	return c.reorder(cd, it.ID, at)
 }
 

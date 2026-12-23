@@ -26,7 +26,7 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 
 ## Placement
 
-- A dialog is centered on the focused card by default. A large dialog with several fields is centered on the terminal instead, by implementing `centeredOnWindow` (the help dialog and the new item dialog).
+- A dialog is centered on the focused card by default, when the card is wide enough for it. A short card does not push it to the middle of the terminal. A large dialog with several fields is centered on the terminal instead, by implementing `centeredOnWindow` (the help dialog and the new item dialog).
 
 ## Color and text
 
@@ -35,6 +35,16 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 - What is behind a dialog, popover or peek is darkened (`theme.scrim`). That is what makes it stand out, so `overlay` stays a quiet surface close to `card`, and the fields of a dialog are inset on `bg` or the item fill, whichever contrasts more with `overlay` (`theme.fieldOn`). 16 colors and no color have no darker shades and are not dimmed.
 - Take every color from the theme the dialog was given (`th.dialog()`), never a fixed value.
 - The line under the fields shows the key hints. While a save runs, and after a refusal, the same line shows `Saving…` or the reason, and the dialog keeps what was typed.
+
+## List cards
+
+- A dragged card drops above or below a card of its own column, and left or right of a card in another (`dropStacked`), with the marker on that edge.
+- A card is as tall as all its items (`card.height`), at least `minCardHeight` and at most `cardLimit`: `cardHeightPct` of the card area, so one list cannot push the rest of its column out of view, or all of it for a lone card. A search does not change its height.
+- In list order, a card goes into the first column it fits in without scrolling, else the shortest one (`placeCard`). This gathers the blank space on the right. A tighter packing that ignores the order was rejected: list numbers and card moves must stay predictable.
+- Cards keep their columns while their heights change (`packing`). Lists change while someone is reading them, so a card moves only when the cards, the window size or the columns change, or when keeping it costs `minCardHeight` of scrolling.
+- While an item is dragged, every card keeps its height except the one under the item, which may grow. Otherwise the source would shrink and pull the drop target out from under the pointer.
+
+- A run of wheel events stays with what it started on, a card or the grid (`wheelGesture`), and a pause of `wheelGestureGap` ends it. Otherwise the view jumps at the end of a list, or a list sliding under the pointer takes over a grid scroll.
 
 ## Item cards
 
