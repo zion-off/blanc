@@ -21,10 +21,18 @@ const (
 	fieldMetaValue
 )
 
+type widgetKind int
+
+const (
+	lineInput widgetKind = iota
+	wrappedInput
+	textArea
+)
+
 type fieldSpec struct {
 	name        string
 	op          string
-	multiline   bool
+	widget      widgetKind
 	minRows     int
 	placeholder string
 	clean       func(string) string
@@ -35,7 +43,7 @@ func keep(s string) string { return s }
 
 var fieldSpecs = map[fieldKind]fieldSpec{
 	fieldTitle: {
-		name: "title", op: opEditTitle, clean: strings.TrimSpace,
+		name: "title", op: opEditTitle, widget: wrappedInput, minRows: 1, clean: strings.TrimSpace,
 		save: func(s itemSaves, t editTarget, _, v string) tea.Cmd { return s.setTitle(t.list, t.item, v) },
 	},
 	fieldAssignee: {
@@ -43,7 +51,7 @@ var fieldSpecs = map[fieldKind]fieldSpec{
 		save: func(s itemSaves, t editTarget, _, v string) tea.Cmd { return s.setAssignee(t.list, t.item, v) },
 	},
 	fieldNotes: {
-		name: "notes", op: opEditNotes, multiline: true, minRows: inspectorNotesRows, clean: strings.TrimSpace,
+		name: "notes", op: opEditNotes, widget: textArea, minRows: inspectorNotesRows, clean: strings.TrimSpace,
 		save: func(s itemSaves, t editTarget, _, v string) tea.Cmd { return s.setNotes(t.list, t.item, v) },
 	},
 	fieldMetaKey: {name: "metadata key", placeholder: "key", clean: strings.TrimSpace},
@@ -163,9 +171,12 @@ func initialValue(it domain.Item, req editRequest) string {
 func (e *inlineEditor) mount(s *editSession, text string) tea.Cmd {
 	spec := fieldSpecs[s.kind]
 	var cmd tea.Cmd
-	if spec.multiline {
+	switch spec.widget {
+	case wrappedInput:
+		s.widget, cmd = newWrappedWidget(e.th, text, spec.minRows)
+	case textArea:
 		s.widget, cmd = newAreaWidget(e.th, text, spec.minRows)
-	} else {
+	default:
 		s.widget, cmd = newLineWidget(e.th, text, spec.placeholder)
 	}
 	return cmd

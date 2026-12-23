@@ -64,8 +64,11 @@ func (w *lineWidget) view(width int, _ rowLimits) widgetView {
 	return widgetView{lines: []string{row + w.th.paint(nil, w.th.fillOnCard, 0, spaces(width-textWidth(row)))}}
 }
 
+var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
+
 type areaWidget struct {
 	th      *theme
+	single  bool
 	area    textarea.Model
 	minRows int
 	top     int
@@ -76,6 +79,15 @@ type areaWidget struct {
 }
 
 type cursorSpot struct{ row, line, column int }
+
+// newWrappedWidget makes an area that wraps and grows while it holds one
+// line of text: enter saves it, and pasted line breaks become spaces.
+func newWrappedWidget(th *theme, initial string, minRows int) (*areaWidget, tea.Cmd) {
+	w, cmd := newAreaWidget(th, initial, minRows)
+	w.single = true
+	w.area.KeyMap.InsertNewline.SetEnabled(false)
+	return w, cmd
+}
 
 func newAreaWidget(th *theme, initial string, minRows int) (*areaWidget, tea.Cmd) {
 	area := newNotesArea(th, th.fillOnCard)
@@ -90,6 +102,10 @@ func newAreaWidget(th *theme, initial string, minRows int) (*areaWidget, tea.Cmd
 }
 
 func (w *areaWidget) update(msg tea.Msg) tea.Cmd {
+	if paste, ok := msg.(tea.PasteMsg); ok && w.single {
+		paste.Content = lineBreaks.Replace(paste.Content)
+		msg = paste
+	}
 	var cmd tea.Cmd
 	w.area, cmd = w.area.Update(msg)
 	return cmd
@@ -97,7 +113,9 @@ func (w *areaWidget) update(msg tea.Msg) tea.Cmd {
 
 func (w *areaWidget) value() string { return w.area.Value() }
 
-func (w *areaWidget) commits(msg tea.KeyPressMsg) bool { return msg.String() == "ctrl+s" }
+func (w *areaWidget) commits(msg tea.KeyPressMsg) bool {
+	return msg.String() == "ctrl+s" || w.single && msg.String() == "enter"
+}
 
 func (w *areaWidget) blurred() fieldWidget {
 	c := *w

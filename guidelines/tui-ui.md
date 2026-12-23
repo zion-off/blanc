@@ -8,6 +8,7 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 - Fields in one dialog sit directly on top of each other. The half-height padding rows already leave a gap of one row, and a blank row on top of that makes the gap too big.
 - A field with a menu below it (the assignee suggestions) replaces its bottom padding with a plain fill row, so the field and the menu read as one block.
 - Paint every row of a field on the field surface (`fillOnCard`). A component from `bubbles` can leave rows or padding without a background, which shows as a black block, as an empty textarea with a placeholder does. Pad each row yourself.
+- In the inspector, a title is edited like the notes, in a textarea that wraps and grows (`newWrappedWidget`). `enter` saves it.
 - A field that can stay empty shows `optional` as its placeholder.
 
 ## Labels
@@ -29,20 +30,23 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 
 ## Color and text
 
+- What is behind a dialog, popover or peek is darkened (`theme.scrim`). That is what makes it stand out, so `overlay` stays a quiet surface close to `card`, and the fields of a dialog are inset on `bg`. 16 colors and no color have no darker shades and are not dimmed.
 - Take every color from the theme the dialog was given (`th.dialog()`), never a fixed value.
 - The line under the fields shows the key hints. While a save runs, and after a refusal, the same line shows `Saving…` or the reason, and the dialog keeps what was typed.
 
 ## Item cards
 
+- The items keep a quarter of a row, the gap between two of them, from the header and the footer at any scroll position. The first and last rows of the area are drawn as that inset (`cardView.inset`), in the color of the item they belong to, so no row is spent on a margin. Without color there is no inset.
 - An item is a filled block inside its list card: a padding row, the title, a footer and a padding row. The padding rows are block characters (`▇` above, `▁` below), so neighbours sit a quarter of a row apart. Without color they are box borders.
 - The title wraps to at most `itemMaxTitleLines` lines, fewer in a short card. The footer has the assignee on the left and the status on the right (`planRow`).
-- A resting item is filled with `fillOnCard`, and dialogs and popovers have their own `overlay` color, so they stand out from the items under them. Hovered and selected items take `menuSurface`, unless the user set `hover` or `sel_inactive`. The selected title is bold. There is no bar or accent fill, and only the focused list shows its selection. On 16 colors the selected item is filled with `accent`.
+- A resting item is filled with `fillOnCard`, and dialogs and popovers sit on `overlay` over a dimmed view. Hovered and selected items take `menuSurface`, unless the user set `hover` or `sel_inactive`. The selected title is bold. There is no bar or accent fill, and only the focused list shows its selection. On 16 colors the selected item is filled with `accent`.
 - Items differ in height, so a card scrolls by lines, through `itemStack`. A frame lays out every title, so wrapped titles are cached per card (`titleCache`).
 - There is no count of hidden items. A cut-off item shows that there is more, and keyboard navigation keeps `scrollMargin` lines of the neighbour in view. Clicking does not, so items do not move under the pointer.
 - A peek and a popover open below their anchor, which for a peek is the whole item.
 
 ## Feed
 
+- The list name above a title is in `accent_text`, so the two cannot be read as one.
 - A card is named by a `cardID` and a list by its `int64` id. A list's card takes its list's id; a write takes a list id, so the two types do not mix. What a card draws around its items is its `cardTraits`.
 - The feed is a card with its own id (`feedID`) that gathers the rows of every list's card (`syncFeed`). It is shown maximized, so it shares the card view and the inspector.
 - An item is written to the list its record names (`it.ListID`), never to the card it is shown on.

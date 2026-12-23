@@ -15,6 +15,7 @@ Run `blanc` in a terminal with no command to open the interactive view. The mous
 
 Each list is a card in a grid, and the items of a list are smaller cards stacked inside it.
 
+- While a dialog, popover or item details box is open, the view behind it is dimmed, except on 16-color terminals and without color.
 - A card header has three traffic lights on the left, followed by the list number (for jumping with `1` to `9`), the list name and its assignee. The lights are red to archive the list, yellow to hide the card (on a maximized card it restores the grid, like `Esc`) and green to maximize it. They are colored on the focused card and gray elsewhere until the pointer is over the header. Without color, the light under the pointer shows its action instead: `↧` archive, `−` hide and `⤢` maximize (`⤡` restore).
 - An item shows its title, wrapped over up to three lines, and under it the assignee on the left and the status on the right. The status is colored by its category, except that `blocked` and `in-review` have colors of their own. Finished items are dimmed and cancelled items are struck through.
 - The selected item of the focused list has a lighter fill and a bold title. Moving the selection with the keyboard keeps a little of the neighbouring item in view.
@@ -35,7 +36,7 @@ Press `z`, or click the green light in a card header, to make one card fill the 
 
 ### Feed
 
-Press `f`, or click `≡ Feed` at the left of the lists bar, to see the items of every list in one column, the most recently updated first. Hidden lists are included and archived lists are not. Each item shows the name of its list above its title, and how long ago it changed. A change, yours or another process's, moves the item to the top, and the selection follows the selected item.
+Press `f`, or click `≡ Feed` at the left of the lists bar, to see the items of every list in one column, the most recently updated first. Hidden lists are included and archived lists are not. Each item shows the name of its list, in the accent color, above its title, and how long ago it changed. A change, yours or another process's, moves the item to the top, and the selection follows the selected item.
 
 The inspector is beside the feed, and the keys that act on an item work there: toggle done, set the status, edit the title, notes, metadata and assignee, move it to another list, run a plugin action, delete it and search. Each change applies to the item's own list. Items cannot be added or reordered in the feed. The button stays highlighted while the feed is open. Click it again, or press `Esc` or `f`, to go back to the view as you left it.
 
@@ -43,7 +44,8 @@ The inspector is beside the feed, and the keys that act on an item work there: t
 
 While the inspector is visible, the title, assignee, notes and metadata of the selected item are edited in place, without a dialog. Click a value, or press `e` (title), `A` (assignee), `N` (notes) or `M` (metadata), and the value turns into an input.
 
-- In a single-line field `Enter` saves, `Esc` cancels, and the text scrolls sideways when it is longer than the field.
+- In the title `Enter` or `Ctrl+s` saves and `Esc` cancels. A long title wraps, and the field grows with it. Line breaks in pasted text become spaces.
+- In a single-line field, such as the assignee or a metadata value, `Enter` saves, `Esc` cancels, and the text scrolls sideways when it is longer than the field.
 - In the notes `Enter` adds a line, `Ctrl+s` saves and `Esc` cancels. The text wraps to the width of the inspector. The editor reserves 8 rows from the moment it opens, and it grows beyond them as the text gets longer, into the free space below the fields above it, so those fields stay in view. When the text is longer than the box, it scrolls inside the box. In view mode the notes take only the rows they need. A marker on its right edge shows where you are in the text, the arrow keys follow the cursor, and the mouse wheel over the box scrolls the text without moving the cursor.
 - Clicking anywhere else saves the edit. A value that did not change is not written.
 - When blanc rejects a value, for example an assignee that is too long or a metadata key with capital letters, the message appears under the field in red and the input stays open with your text.
