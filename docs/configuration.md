@@ -97,7 +97,7 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 | Token | Used for |
 | --- | --- |
 | `bg` | Window background |
-| `card` | Card background |
+| `card` | Card background, and the list chips on a light theme |
 | `line` | Hairlines and dividers |
 | `text` | Primary text |
 | `dim` | Secondary text |
@@ -105,8 +105,8 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 | `accent` | Selection fill in menus and dialogs, the focus ring, the solid tab, and the selected item on 16-color terminals |
 | `accent_text` | Links, quiet buttons and the controls that add things |
 | `hover` | Fill of a hovered row, item or chip |
-| `fill` | Fill of quiet controls |
-| `sel_inactive` | Fill of the selected item, and of an item while it is dragged |
+| `fill` | Fill of items, dialog fields and buttons, and of the list chips on a dark theme or when you set it |
+| `sel_inactive` | Fill of notices, and of the selected item or a menu where the usual shade would not show on the card |
 | `overlay` | Surface of dialogs, popovers and item details |
 | `open` | Statuses in the open category, such as To do |
 | `prog` | Statuses in the active category, such as In progress |
@@ -114,10 +114,13 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 | `blocked` | The `blocked` status |
 | `closed` | Statuses in the closed category, such as Done |
 | `live` | The time since the last update on the card of a list that changed recently |
+| `light_archive` | The red light of a card header, which archives the list |
+| `light_hide` | The yellow light of a card header, which hides the card |
+| `light_maximize` | The green light of a card header, which maximizes the card |
 
 ## Activity
 
-The footer of each card shows how long ago the list last changed, as `Updated 3m ago`. A change to the list or to any of its items counts, and so does deleting an item. A list that changed within the last 30 minutes is live: its time is drawn in the `live` color, which is yellow by default, and it fades to the dim color and back every two seconds, so you can see at a glance which lists agents are working on.
+The footer of each card shows how long ago the list last changed, as `Updated 3m ago`. A change to the list or to any of its items counts, and so does deleting an item. A list that changed within the last 30 minutes is live: its time is drawn in the `live` color, which is yellow on a dark theme and rust on a light one by default, and it fades to the dim color and back every two seconds, so you can see at a glance which lists agents are working on.
 
 ```toml
 [activity]

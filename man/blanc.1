@@ -1198,7 +1198,7 @@ The tokens are:
 window background
 .TP
 .B card
-card background
+card background, and the list chips on a light theme
 .TP
 .B line
 hairlines and dividers
@@ -1222,10 +1222,10 @@ links, quiet buttons and the controls that add things
 fill of a hovered row, item or chip
 .TP
 .B fill
-fill of quiet controls
+fill of items, dialog fields and buttons, and of the list chips on a dark theme or when set
 .TP
 .B sel_inactive
-fill of the selected item, and of an item while it is dragged
+fill of notices, and of the selected item or a menu where the usual shade would not show on the card
 .TP
 .B overlay
 surface of dialogs, popovers and item details
@@ -1247,6 +1247,15 @@ statuses in the closed category, such as Done
 .TP
 .B live
 the time since the last update of a list that changed recently
+.TP
+.B light_archive
+the red light of a card header, which archives the list
+.TP
+.B light_hide
+the yellow light of a card header, which hides the card
+.TP
+.B light_maximize
+the green light of a card header, which maximizes the card
 .RE
 .TP
 .B [activity]

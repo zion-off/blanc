@@ -32,8 +32,10 @@ type theme struct {
 	fillOnCard, selInactive, onAccent          color.Color
 	itemFill, itemHover, itemSelected          color.Color
 	overlay                                    color.Color
+	chipFill, chipHover                        color.Color
 	open, prog, review, blocked, closed, live  color.Color
 	none                                       color.Color
+	lightArchive, lightHide, lightMaximize     color.Color
 }
 
 func normalizeTheme(name string) (mode string, known bool) {
@@ -75,7 +77,9 @@ func (t *theme) rebuild() {
 	t.hover, t.hoverOnBg, t.fill, t.fillOnCard = c(r.Hover), c(r.HoverOnBg), c(r.Fill), c(r.FillOnCard)
 	t.selInactive, t.onAccent = c(r.SelInactive), c(r.OnAccent)
 	t.open, t.prog, t.review, t.blocked, t.closed, t.live = c(r.Open), c(r.Prog), c(r.Review), c(r.Blocked), c(r.Closed), c(r.Live)
+	t.lightArchive, t.lightHide, t.lightMaximize = c(r.LightArchive), c(r.LightHide), c(r.LightMaximize)
 	t.rebuildItems()
+	t.rebuildChips()
 	t.overlay = c(r.Overlay)
 	t.rebuildDialog()
 }
@@ -96,6 +100,15 @@ func (t *theme) rebuildItems() {
 	}
 }
 
+// On a light theme the items are near white, which a chip on the background
+// must not be, unless the user chose the fill.
+func (t *theme) rebuildChips() {
+	t.chipFill, t.chipHover = t.fill, t.glow(t.fill)
+	if _, chosen := t.overrides[string(t.variant())]["fill"]; !chosen && !t.dark && t.hasShades() {
+		t.chipFill, t.chipHover = t.card, t.itemSelected
+	}
+}
+
 func (t *theme) rebuildDialog() {
 	if t.dlg == nil {
 		t.dlg = &theme{}
@@ -105,11 +118,22 @@ func (t *theme) rebuildDialog() {
 	d.dlg = d
 	d.card = t.overlay
 	if t.hasShades() {
-		d.fillOnCard, d.hover = t.bg, t.overlayHover()
+		d.fillOnCard = t.fieldOn(d.card)
+		d.hover = lipgloss.Color(tokens.Distinct(rgbaOf(t.overlayHover()), t.depth, rgbaOf(d.card)).String())
 		return
 	}
 	d.fillOnCard = t.card
 	d.hover = d.hoverOn(d.card)
+}
+
+// A light palette can give a dialog the color of the item fill, so a field
+// takes whichever of that and the background is further from the surface.
+func (t *theme) fieldOn(surface color.Color) color.Color {
+	contrast := func(c color.Color) float64 { return tokens.Contrast(rgbaOf(c), rgbaOf(surface)) }
+	if contrast(t.fillOnCard) > contrast(t.bg) {
+		return t.fillOnCard
+	}
+	return t.bg
 }
 
 func (t *theme) overlayHover() color.Color {
@@ -209,6 +233,7 @@ func (t *theme) paint(fg, bg color.Color, a attr, s string) string {
 const (
 	menuLighten = 0.08
 	menuDarken  = 0.05
+	minStep     = 1.1
 	scrimDark   = 0.5
 	scrimLight  = 0.2
 )
@@ -222,11 +247,15 @@ func (t *theme) menuSurface() color.Color {
 	}
 	menu := lipgloss.Darken(field, menuDarken)
 	if brightness(field) >= brightness(t.card) {
-		if lighter := lipgloss.Lighten(field, menuLighten); !colorsEqual(lighter, field) {
+		if lighter := lipgloss.Lighten(field, menuLighten); tokens.Contrast(rgbaOf(lighter), rgbaOf(field)) >= minStep {
 			menu = lighter
 		}
 	}
-	return lipgloss.Color(tokens.Distinct(rgbaOf(menu), t.depth, rgbaOf(field), rgbaOf(t.card)).String())
+	menu = lipgloss.Color(tokens.Distinct(rgbaOf(menu), t.depth, rgbaOf(field), rgbaOf(t.card)).String())
+	if tokens.Contrast(rgbaOf(menu), rgbaOf(t.card)) < minStep {
+		return t.selInactive
+	}
+	return menu
 }
 
 func (t *theme) hoverOn(surface color.Color) color.Color {
