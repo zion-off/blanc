@@ -19,6 +19,10 @@ on:
         description: Make targets that must pass before anything is built
         type: string
         required: true
+      latest:
+        description: Whether the release may become the latest release of the repository, which install.sh installs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -143,6 +147,7 @@ jobs:
       TAG_PREFIX: ${{ inputs.tag-prefix }}
       TITLE: ${{ inputs.title }}
       PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+      LATEST: ${{ inputs.latest }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -169,6 +174,9 @@ jobs:
           fi
           if [[ "$PRERELEASE" == "true" ]]; then
             args+=(--prerelease)
+          fi
+          if [[ "$LATEST" != "true" ]]; then
+            args+=(--latest=false)
           fi
           echo "Creating release $TAG with $(ls assets | wc -l) assets"
           gh release create "$TAG" assets/* "${args[@]}"

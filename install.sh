@@ -2,7 +2,8 @@
 set -eu
 
 REPO="zion-off/blanc"
-API="${BLANC_API_URL:-https://api.github.com}"
+WEB="${BLANC_DOWNLOAD_URL:-https://github.com}"
+MIRROR="${BLANC_DOWNLOAD_URL:-}"
 PREFIX="${BLANC_PREFIX:-}"
 RELEASE="${BLANC_RELEASE:-}"
 TOOL="blanc-install"
@@ -18,6 +19,7 @@ DOWNLOAD_PID=
 CURSOR_HIDDEN=0
 ANIMATE=0
 HTTP=
+USE_GH=0
 OS=
 ARCH=
 BIN=
@@ -48,11 +50,15 @@ Options:
 Installs the latest release of blanc, its store tools and its man page.
 Run it again to update.
 
+When the gh CLI is signed in to github.com, or has a token in GH_TOKEN or
+GITHUB_TOKEN, releases are read and downloaded with it. Otherwise, or when gh
+fails, they are downloaded without authentication.
+
 Environment:
   BLANC_PREFIX    same as --prefix
   BLANC_RELEASE   same as --release
-  BLANC_API_URL   GitHub API address (default https://api.github.com)
-  GITHUB_TOKEN    sent to the API to raise its rate limit
+  BLANC_DOWNLOAD_URL
+                  where releases are downloaded from (default https://github.com)
   NO_COLOR        turn off color
 
 Examples:
@@ -298,15 +304,6 @@ download() {
     curl) set -- curl -fsSL --retry 2 --connect-timeout 15 -o "$out" ;;
     wget) set -- wget -q --tries=3 --timeout=15 -O "$out" ;;
   esac
-  if [ -n "${GITHUB_TOKEN:-}" ]; then
-    case $url in
-      "$API"/*)
-        case $HTTP in
-          curl) set -- "$@" -H "Authorization: Bearer $GITHUB_TOKEN" ;;
-          wget) set -- "$@" "--header=Authorization: Bearer $GITHUB_TOKEN" ;;
-        esac ;;
-    esac
-  fi
   run_slow "$label" "$@" "$url"
 }
 
@@ -347,43 +344,68 @@ sha256() {
   fi
 }
 
-read_releases() {
-  download "reading the release list…" "$API/repos/$REPO/releases?per_page=100" "$WORK/releases.json" ||
-    fail "could not read the release list: $(last_error)" "check your connection; if GitHub is rate limiting you, set GITHUB_TOKEN"
-  awk '
-    /"tag_name":/ { tag = $0; gsub(/.*"tag_name": *"|".*/, "", tag) }
-    /"prerelease":/ { pre = ($0 ~ /true/) ? 1 : 0; print "R\t" tag "\t" pre }
-    /"browser_download_url":/ { url = $0; gsub(/.*"browser_download_url": *"|".*/, "", url); print "A\t" tag "\t" url }
-  ' "$WORK/releases.json" >"$WORK/releases.tsv"
-  debug "found $(awk -F'\t' '$1 == "R" { n++ } END { print n + 0 }' "$WORK/releases.tsv") releases"
+detect_github_auth() {
+  [ -z "$MIRROR" ] || return 0
+  command -v gh >/dev/null 2>&1 || return 0
+  gh auth token --hostname github.com >/dev/null 2>&1 || return 0
+  USE_GH=1
+  ok "using your gh sign-in"
 }
 
-latest_version() {
-  awk -F'\t' -v prefix="$1" '
-    $1 == "R" && $3 == 0 && index($2, prefix) == 1 {
-      v = substr($2, length(prefix) + 1)
-      if (v ~ /^[0-9]+\.[0-9]+\.[0-9]+$/) print v
-    }
-  ' "$WORK/releases.tsv" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1
+gh_failed() {
+  warn "gh failed: $(last_error)" "continuing without authentication"
+  USE_GH=0
 }
 
-has_release() {
-  awk -F'\t' -v tag="$1" '$1 == "R" && $2 == tag { found = 1 } END { exit found ? 0 : 1 }' "$WORK/releases.tsv"
+resolve_latest_with_gh() {
+  debug "gh release view --repo github.com/$REPO"
+  run_slow "finding the latest release…" gh release view --repo "github.com/$REPO" --json tagName --jq .tagName || return 1
+  final=$WEB/$REPO/releases/tag/$(cat "$WORK/stdout")
 }
 
-asset_url() {
-  awk -F'\t' -v tag="$1" -v pattern="$2" '$1 == "A" && $2 == tag && $3 ~ pattern { print $3; exit }' "$WORK/releases.tsv"
+resolve_latest_without_auth() {
+  url=$WEB/$REPO/releases/latest
+  debug "GET $url"
+  case $HTTP in
+    curl) set -- curl -fsSL --retry 2 --connect-timeout 15 -o /dev/null -w '%{url_effective}' "$url" ;;
+    wget) set -- wget -S --tries=3 --timeout=15 -O /dev/null "$url" ;;
+  esac
+  run_slow "finding the latest release…" "$@" ||
+    fail "could not find the latest release: $(last_error)" "check your connection, or pass --release"
+  case $HTTP in
+    curl) final=$(cat "$WORK/stdout") ;;
+    wget) final=$(awk '$1 == "Location:" { u = $2 } END { print u }' "$WORK/stderr") ;;
+  esac
+}
+
+resolve_latest() {
+  if [ "$USE_GH" = 1 ] && ! resolve_latest_with_gh; then
+    gh_failed
+  fi
+  [ "$USE_GH" = 1 ] || resolve_latest_without_auth
+  debug "the latest release is at $final"
+  LATEST=$(printf '%s\n' "$final" | sed -n 's|.*/releases/tag/v\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)$|\1|p')
+  [ -n "$LATEST" ] || fail "no release of blanc was found" "see https://github.com/$REPO/releases, or pass --release"
+}
+
+fetch_asset() {
+  if [ "$USE_GH" = 1 ]; then
+    debug "gh release download v$1 --pattern $2"
+    run_slow "downloading $2…" gh release download "v$1" --repo "github.com/$REPO" --pattern "$2" --output "$3" --clobber && return 0
+    gh_failed
+  fi
+  download "downloading $2…" "$WEB/$REPO/releases/download/v$1/$2" "$3"
 }
 
 fetch_archive() {
-  archive_url=$1
-  archive=${archive_url##*/}
-  download "downloading ${archive}…" "$archive_url" "$WORK/$archive" ||
+  version=$1
+  fetch_asset "$version" checksums.txt "$WORK/checksums.txt" ||
+    fail "could not download the checksums of release v$version: $(last_error)" "check that the release exists at https://github.com/$REPO/releases and that you are connected"
+  archive=$(awk -v suffix="_${OS}_${ARCH}.tar.gz" 'index($2, "blanc_") == 1 && substr($2, length($2) - length(suffix) + 1) == suffix { print $2; exit }' "$WORK/checksums.txt")
+  [ -n "$archive" ] || fail "release v$version has no build for $OS $ARCH" "see https://github.com/$REPO/releases/tag/v$version"
+  fetch_asset "$version" "$archive" "$WORK/$archive" ||
     fail "could not download $archive: $(last_error)" "check your connection and run this again"
-  download "downloading checksums…" "${archive_url%/*}/checksums.txt" "$WORK/$archive.sums" ||
-    fail "could not download the checksums for $archive: $(last_error)" "check your connection and run this again"
-  want=$(awk -v archive="$archive" '$2 == archive { print $1 }' "$WORK/$archive.sums")
-  [ -n "$want" ] || fail "no checksum is published for $archive" "report this at https://github.com/$REPO/issues"
+  want=$(awk -v archive="$archive" '$2 == archive { print $1 }' "$WORK/checksums.txt")
   got=$(sha256 "$WORK/$archive")
   debug "sha256 want $want got $got"
   [ "$want" = "$got" ] || fail "the checksum of $archive does not match" "run this again; if it keeps failing, report it at https://github.com/$REPO/issues"
@@ -421,15 +443,12 @@ installed_blanc_version() {
 install_blanc() {
   if [ -n "$RELEASE" ]; then
     blanc_version=$RELEASE
-    has_release "v$blanc_version" || fail "there is no release v$blanc_version" "see https://github.com/$REPO/releases"
     ok "release v$blanc_version"
   else
-    blanc_version=$(latest_version v)
-    [ -n "$blanc_version" ] || fail "no release of blanc was found" "see https://github.com/$REPO/releases"
+    resolve_latest
+    blanc_version=$LATEST
     ok "latest release v$blanc_version"
   fi
-  blanc_url=$(asset_url "v$blanc_version" "/blanc_[^/]*_${OS}_${ARCH}[.]tar[.]gz\$")
-  [ -n "$blanc_url" ] || fail "release v$blanc_version has no build for $OS $ARCH" "see https://github.com/$REPO/releases/tag/v$blanc_version"
 
   blanc_current=$(installed_blanc_version)
   if [ "$blanc_current" = "$blanc_version" ]; then
@@ -442,7 +461,7 @@ install_blanc() {
   else
     step "Installing blanc $blanc_version"
   fi
-  fetch_archive "$blanc_url"
+  fetch_archive "$blanc_version"
   place_files
 }
 
@@ -474,7 +493,7 @@ main() {
   check_tools
   detect_platform
   ok "$OS $ARCH"
-  read_releases
+  detect_github_auth
   install_blanc
   check_path
   if [ "$PATH_MISSING" = 1 ]; then

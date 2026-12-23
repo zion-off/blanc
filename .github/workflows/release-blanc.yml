@@ -22,5 +22,6 @@ jobs:
     with:
       directory: .
       tag-prefix: v
+      latest: true
       title: blanc
       checks: vet portability test
