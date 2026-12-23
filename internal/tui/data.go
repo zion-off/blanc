@@ -171,6 +171,7 @@ func (c *controller) applyOutcome(out outcome) tea.Cmd {
 	load := c.applyListOutcome(out)
 	if out.selectItem != 0 {
 		c.selectHeld(out.selectItem)
+		c.ws.revealCard = c.ws.revealCard || out.added
 	}
 	return tea.Batch(c.loadNewlyShown(load...), c.sched.request(p))
 }

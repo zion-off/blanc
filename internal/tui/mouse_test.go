@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -113,8 +114,40 @@ func TestMouse_WheelScrollsTheCardUnderThePointerThenTheGrid(t *testing.T) {
 		h.wheel(r.x+4, r.y, true)
 	}
 	h.wheel(r.x+4, r.y, true)
+	if h.m.ws.scrollY != 0 {
+		t.Fatal("the run that reached the end of the card must not pass to the grid")
+	}
+	h.clock = h.clock.Add(wheelGestureGap + time.Millisecond)
+	h.wheel(r.x+4, r.y, true)
 	if h.m.ws.scrollY == 0 {
-		t.Fatal("once the card is at its end the grid must scroll")
+		t.Fatal("after a pause the wheel over a card at its end must scroll the grid")
+	}
+}
+
+func TestMouse_AGridScrollIsNotTakenByACardThatMovesUnderThePointer(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("Short", "a")
+	be.seedList("Long", strings.Fields(strings.Repeat("task ", 30))...)
+	h := newHarnessWith(t, be, harnessOpts{width: 80, height: 20})
+	short := h.regionOf(hitRow, forItem(1))
+	long := h.m.ws.cards[2]
+	x, y := short.x+4, short.y+short.h+2
+	if got := h.m.hits.at(x, y).card; got == long.id {
+		t.Fatal("setup: the long card is already under the pointer")
+	}
+	for range 3 {
+		h.wheel(x, y, true)
+	}
+	if got := h.m.hits.at(x, y).card; got != long.id {
+		t.Fatalf("setup: scrolling the grid left card %d under the pointer", got)
+	}
+	if long.vp.offset != 0 {
+		t.Fatalf("the card took the run over, offset = %d", long.vp.offset)
+	}
+	h.clock = h.clock.Add(wheelGestureGap + time.Millisecond)
+	h.wheel(x, y, true)
+	if long.vp.offset == 0 {
+		t.Fatal("a new run over the card must scroll it")
 	}
 }
 
@@ -196,10 +229,11 @@ func TestMouse_DragRowOntoCardHeaderLandsOnTop(t *testing.T) {
 func TestMouse_DragCardHeaderReordersCards(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 	src := h.regionOf(hitCardHeader, forList(1))
-	dst := h.regionOf(hitCardHeader, forList(2))
+	cell, _ := h.m.ws.cellFor(2)
+	dst := cell.shift(h.m.ws.area.x, h.m.ws.area.y)
 	h.press(src.x+src.w/2, src.y)
-	h.drag(dst.x+dst.w-3, dst.y)
-	h.release(dst.x+dst.w-3, dst.y)
+	h.drag(dst.x+dst.w-3, dst.y+dst.h-1)
+	h.release(dst.x+dst.w-3, dst.y+dst.h-1)
 	if !slices.Equal(h.m.ws.shown, []int64{2, 1, 3}) {
 		t.Fatalf("shown = %v", h.m.ws.shown)
 	}

@@ -328,19 +328,23 @@ func TestModal_IsCenteredOverTheFocusedCard(t *testing.T) {
 	}
 }
 
-func TestModal_TallerThanTheCardIsCenteredOnTheTerminal(t *testing.T) {
-	h := newHarnessWith(t, threeLists(), harnessOpts{width: 150, height: 30})
-	h.keys("l", "l")
-	h.keys("?")
+func TestModal_TallerThanTheCardStaysCenteredOnItsColumn(t *testing.T) {
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 300, height: 40})
+	h.keys("l", "N")
 	box := h.m.modalRect()
-	if got, want := box.x, (150-box.w)/2; got != want {
-		t.Errorf("help x = %d, want terminal-centered %d", got, want)
+	cell, ok := h.m.ws.cellFor(h.m.ws.focus)
+	if !ok || box.h <= cell.h || box.w > cell.w {
+		t.Fatalf("setup: the dialog (%dx%d) must be taller and no wider than the card (%dx%d)", box.w, box.h, cell.w, cell.h)
+	}
+	if center := box.x + box.w/2; center < cell.x || center >= cell.x+cell.w {
+		t.Errorf("modal center %d is outside the focused card columns [%d,%d)", center, cell.x, cell.x+cell.w)
 	}
 }
 
 func TestHelpModal_IsCenteredOnTheTerminalEvenWhenItFitsTheFocusedCard(t *testing.T) {
-	h := newHarnessWith(t, threeLists(), harnessOpts{width: 300, height: 70})
-	h.keys("l", "l")
+	be := newFakeBackend()
+	be.seedList("Long", strings.Fields(strings.Repeat("item ", 30))...)
+	h := newHarnessWith(t, be, harnessOpts{width: 300, height: 70})
 	cell, ok := h.m.ws.cellFor(h.m.ws.focus)
 	if !ok {
 		t.Fatal("focused card has no cell")

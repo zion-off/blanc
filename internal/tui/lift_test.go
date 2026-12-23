@@ -259,3 +259,19 @@ func TestDrag_ASourceCardScrolledToTheEndStaysFilledWhileItsRowIsOverAnotherCard
 		t.Errorf("offset %d leaves a blank row: %d lines shown in %d", cd.vp.offset, shown, cd.bodyRows)
 	}
 }
+
+func TestLift_CardsStayInPlaceWhileAnItemIsDragged(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	before := slices.Clone(h.m.ws.grid.cells)
+	src := h.regionOf(hitRow, func(t hitTarget) bool { return t.card == 1 })
+	dst := h.regionOf(hitRow, func(t hitTarget) bool { return t.card == 2 })
+	h.press(src.x+4, src.y+1)
+	h.drag(dst.x+4, dst.y+1)
+	during := h.m.ws.grid.cells
+	if during[0] != before[0] {
+		t.Fatalf("the source card changed during the drag: %+v, was %+v", during[0], before[0])
+	}
+	if during[1].x != before[1].x || during[1].y != before[1].y || during[1].h <= before[1].h {
+		t.Fatalf("the card under the item is %+v, was %+v", during[1], before[1])
+	}
+}

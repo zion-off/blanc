@@ -442,7 +442,7 @@ func TestActions_MenuLabelsStartRightAfterTheRowPadding(t *testing.T) {
 	h.keys("p")
 	box := h.m.modalRect()
 	row := h.line(h.rowOf("claude: Open session"))
-	if got, want := strings.Index(row, "claude: Open session"), box.x+boxInsetX+1; got != want {
+	if got, want := cellOf(row, "claude: Open session"), box.x+boxInsetX+1; got != want {
 		t.Fatalf("the label starts at column %d, want %d (the dialog padding and one space):\n%s", got, want, h.screen())
 	}
 }

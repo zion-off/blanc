@@ -3,6 +3,7 @@ package tui
 import (
 	"github.com/charmbracelet/x/ansi"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,7 +44,9 @@ func (s *screen) compose() string {
 			lipgloss.WithWhitespaceStyle(t.style(nil, t.bg, 0)))
 	}
 	area := rect{0, 1, s.w, s.h - 1}
-	s.ws.arrange(area, false)
+	if s.ws.arrange(area, s.ws.liftOf(*s.drag)) {
+		s.log.Debug("cards packed into columns", "cards", len(s.ws.grid.cells), "columns", s.ws.grid.cols, "columns_by_card", s.ws.grid.columns, "content_height", s.ws.grid.contentH, "area_height", area.h)
+	}
 	lines := []string{s.barLine()}
 	lines = append(lines, s.areaLines(area)...)
 	screen := strings.Join(lines, "\n")
@@ -158,37 +161,30 @@ func (s *screen) areaLines(area rect) []string {
 		}
 		rendered[i] = view.lines()
 	}
+	return s.window(s.columnLines(rendered), area)
+}
+
+// columnLines joins the rendered cards, column by column, into the lines of
+// the grid.
+func (s *screen) columnLines(rendered [][]string) []string {
 	g := s.ws.grid
-	content := make([]string, 0, g.contentH)
-	last := g.cell(g.cols - 1)
-	lineW := last.x + last.w + gridMarginX
-	blankRow := s.blank(lineW)
-	gridRows := g.rows*(g.cardH+gridGapY) - gridGapY
-	for y := range g.contentH {
-		gy := y - gridMarginY
-		row, yy := gy/(g.cardH+gridGapY), gy%(g.cardH+gridGapY)
-		if gy < 0 || gy >= gridRows || yy >= g.cardH {
-			content = append(content, blankRow)
-			continue
-		}
-		var b strings.Builder
-		b.WriteString(s.blank(gridMarginX))
-		for col := range g.cols {
-			i := row*g.cols + col
-			cell := g.cell(col)
-			if col > 0 {
-				b.WriteString(s.blank(gridGapX))
-			}
-			if i < len(rendered) {
-				b.WriteString(rendered[i][yy])
-			} else {
-				b.WriteString(s.blank(cell.w))
-			}
-		}
-		b.WriteString(s.blank(gridMarginX))
-		content = append(content, b.String())
+	columns := make([][]string, g.cols)
+	for col, track := range g.tracks {
+		columns[col] = slices.Repeat([]string{s.blank(track.w)}, g.contentH)
 	}
-	return s.window(content, area)
+	for i, lines := range rendered {
+		copy(columns[g.columns[i]][g.cell(i).y:], lines)
+	}
+	content := make([]string, g.contentH)
+	margin, gap := s.blank(gridMarginX), s.blank(gridGapX)
+	row := make([]string, g.cols)
+	for y := range content {
+		for col := range columns {
+			row[col] = columns[col][y]
+		}
+		content[y] = margin + strings.Join(row, gap) + margin
+	}
+	return content
 }
 
 func (s *screen) window(content []string, area rect) []string {

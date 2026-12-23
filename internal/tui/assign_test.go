@@ -377,7 +377,8 @@ func TestAssign_TheSelectionStaysOnItsAssigneeAsRowsArrive(t *testing.T) {
 
 func TestAssign_AClickAfterTheDialogShiftsUnderAStillPointerOnlyPoints(t *testing.T) {
 	be := threeLists()
-	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 34})
+	be.items[0].Title = "w1 " + strings.Repeat("wraps ", 10)
+	h := newHarnessWith(t, be, harnessOpts{width: 120, height: 35})
 	h.requireText("w1")
 	h.keys("A")
 	dialog := assignDialogOf(t, h)

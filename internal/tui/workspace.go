@@ -28,12 +28,15 @@ type workspace struct {
 	undo      []hideRecord
 	scrollY   int
 	grid      gridSpec
+	packing   packing
 	area      rect
 	chipOff   int
 	replica
 	marks       *markBoard
 	revealFocus bool
-	chipReveal  bool
+	// revealCard scrolls the focused card into view and leaves the chips be.
+	revealCard bool
+	chipReveal bool
 }
 
 func newWorkspace(th *theme) *workspace {
@@ -354,24 +357,48 @@ func (w *workspace) maximize(id cardID) {
 	w.maxed = id
 }
 
-func (w *workspace) arrange(area rect, reveal bool) {
+// arrange lays out the cards in the area. It reports whether a card moved to
+// another column.
+func (w *workspace) arrange(area rect, lifted lift) bool {
 	w.area = area
 	cards := w.visibleCards()
+	moved := false
 	if w.maxed != 0 {
 		w.grid = singleCellGrid(area.w, area.h)
 	} else {
-		w.grid = computeGrid(area.w, area.h, len(cards))
+		w.grid, moved = w.packing.arrange(packRequestFor(area, cards, lifted))
 	}
 	for i, c := range cards {
 		cell := w.grid.cell(i)
 		c.setBody(cell.h-c.chrome(), itemTextWidth(cell.w-w.inspectorWidth(cell.w)))
-		if w.maxed == 0 && (reveal || w.revealFocus) && c.id == w.focus {
+		if w.maxed == 0 && (w.revealFocus || w.revealCard) && c.id == w.focus {
 			w.scrollY = scrollToShow(w.scrollY, cell, area.h)
 		}
 	}
 	w.scrollY = clampScroll(w.scrollY, w.grid.contentH, area.h)
 	w.chipReveal = w.chipReveal || w.revealFocus
-	w.revealFocus = false
+	w.revealFocus, w.revealCard = false, false
+	return moved
+}
+
+func packRequestFor(area rect, cards []*card, lifted lift) packRequest {
+	limit := cardLimit(area.h, len(cards))
+	slots := make([]cardSlot, len(cards))
+	for i, c := range cards {
+		slots[i] = cardSlot{id: c.id, loaded: c.loaded}
+	}
+	return packRequest{
+		areaW: area.w, areaH: area.h, slots: slots,
+		held: lifted.active(), over: lifted.drag.overCard,
+		height: func(i, w int) int {
+			c := cards[i]
+			var extra []domain.Item
+			if lifted.active() && c.id == lifted.drag.overCard && c.id != lifted.drag.card {
+				extra = []domain.Item{lifted.held}
+			}
+			return c.height(itemTextWidth(w), limit, extra...)
+		},
+	}
 }
 
 func (w *workspace) inspectorWidth(cardW int) int {
@@ -403,7 +430,7 @@ func (w *workspace) modalRect(termW, termH, boxW, boxH int) rect {
 	host := rect{0, 0, termW, termH}
 	if cell, ok := w.cellFor(w.focus); ok {
 		visible := cell.shift(w.area.x, w.area.y-w.scrollY).intersect(w.area)
-		if !visible.empty() && boxW <= visible.w && boxH <= visible.h {
+		if !visible.empty() && boxW <= visible.w {
 			host = visible
 		}
 	}

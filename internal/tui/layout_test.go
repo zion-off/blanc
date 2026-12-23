@@ -1,8 +1,11 @@
 package tui
 
 import (
-	tea "charm.land/bubbletea/v2"
+	"slices"
+	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -28,7 +31,7 @@ func TestLayout_FrameAlwaysFillsExactlyTheTerminal(t *testing.T) {
 	}
 }
 
-func TestLayout_CardsNeverNarrowerThanTheMinimumAndRowsAreEqualHeight(t *testing.T) {
+func TestLayout_CardsNeverNarrowerThanTheMinimumNorTallerThanTheArea(t *testing.T) {
 	for _, size := range [][2]int{{80, 24}, {120, 36}, {200, 50}} {
 		h := newHarnessWith(t, demoBackend(), harnessOpts{width: size[0], height: size[1]})
 		g := h.m.ws.grid
@@ -39,10 +42,23 @@ func TestLayout_CardsNeverNarrowerThanTheMinimumAndRowsAreEqualHeight(t *testing
 			if c.w < minCardWidth {
 				t.Errorf("%v: card %d is %d wide", size, i, c.w)
 			}
-			if c.h != g.cardH {
-				t.Errorf("%v: card %d height %d != %d", size, i, c.h, g.cardH)
+			if limit := cardLimit(h.m.ws.area.h, len(g.cells)); c.h < minCardHeight || c.h > limit {
+				t.Errorf("%v: card %d is %d tall, want %d to %d", size, i, c.h, minCardHeight, limit)
 			}
 		}
+	}
+}
+
+func TestLayout_ACardIsAsTallAsItsItems(t *testing.T) {
+	be := newFakeBackend()
+	be.seedList("Empty")
+	be.seedList("Few", "a", "b")
+	be.seedList("Many", strings.Fields(strings.Repeat("item ", 30))...)
+	h := newHarnessWith(t, be, harnessOpts{width: 200, height: 40})
+	cells := h.m.ws.grid.cells
+	chrome := h.m.ws.cards[1].chrome()
+	if want := []int{minCardHeight, chrome + 2*(itemFrameRows+1), cardLimit(h.m.ws.area.h, 3)}; cells[0].h != want[0] || cells[1].h != want[1] || cells[2].h != want[2] {
+		t.Fatalf("heights = %d, %d, %d, want %v", cells[0].h, cells[1].h, cells[2].h, want)
 	}
 }
 
@@ -73,7 +89,7 @@ func TestLayout_OverflowingGridScrollsAndShowsAScrollbar(t *testing.T) {
 }
 
 func TestLayout_FittingGridHasNoScrollbar(t *testing.T) {
-	h := newHarnessWith(t, demoBackend(), harnessOpts{width: 200, height: 50})
+	h := newHarnessWith(t, demoBackend(), harnessOpts{width: 200, height: 100})
 	if h.m.ws.grid.scrollbar || h.hasRegion(hitScrollbar, nil) {
 		t.Fatal("no scrollbar expected when everything fits")
 	}
@@ -211,5 +227,32 @@ func TestRows_DoneDimmedAndCancelledStruckThroughAndStatusNeverDroppedOnWideCard
 	h.requireText("Cancelled")
 	if !containsSGR(h.m.frame, "9") {
 		t.Fatal("cancelled items must be struck through")
+	}
+}
+
+func TestLayout_NavigatingScrollsTheFocusedCardIntoView(t *testing.T) {
+	h := newHarnessWith(t, demoBackend(), harnessOpts{width: 80, height: 24})
+	h.keys("6")
+	h.m.ws.scrollY = 0
+	h.keys("j")
+	cell, _ := h.m.ws.cellFor(h.m.ws.focus)
+	if ws := h.m.ws; cell.y < ws.scrollY || cell.y+cell.h > ws.scrollY+ws.area.h {
+		t.Fatalf("card %+v is outside the view at scroll %d", cell, ws.scrollY)
+	}
+}
+
+func TestLayout_CardsInOneColumnDropAboveOrBelow(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	src := h.regionOf(hitCardHeader, forList(1))
+	below, _ := h.m.ws.cellFor(2)
+	x := h.m.ws.area.x + below.x + 2
+	h.press(src.x+src.w/2, src.y)
+	h.drag(x, h.m.ws.area.y+below.y+below.h-1)
+	if d := h.m.drag; !d.dropStacked || !d.dropAfter {
+		t.Fatalf("drag over the lower half of the card below = %+v", *d)
+	}
+	h.release(x, h.m.ws.area.y+below.y+below.h-1)
+	if want := []int64{2, 1, 3}; !slices.Equal(h.m.ws.shown, want) {
+		t.Fatalf("order = %v, want %v", h.m.ws.shown, want)
 	}
 }

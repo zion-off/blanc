@@ -22,6 +22,7 @@ type pointer struct {
 	hover  *hitTarget
 	clicks *clickTracker
 	lights *clickTracker
+	roll   *wheelGesture
 }
 
 func (p *pointer) handle(kind mouseKind, x, y int) tea.Cmd {
@@ -206,17 +207,34 @@ func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 		p.ws.chipOff = max(0, p.ws.chipOff+dir*chipScrollStep)
 		return nil
 	}
-	if onRow(t.kind) || onHeader(t.kind) || t.kind == hitCardBody || t.kind == hitCardTop || t.kind == hitAdd {
-		if cd, ok := p.ws.cardAt(t.card); ok {
-			before := cd.vp.offset
-			cd.scroll(dir*cardWheelStep, p.lift().shownItems(cd))
-			if cd.vp.offset != before {
-				return nil
-			}
-		}
+	if !p.roll.scrollsGrid() && p.wheelCard(t, dir) {
+		return nil
 	}
+	p.roll.take(noCard)
 	p.ws.scrollY = clampScroll(p.ws.scrollY+dir*wheelStep, p.ws.grid.contentH, p.ws.area.h)
 	return nil
+}
+
+// wheelCard scrolls the card under the pointer. It reports whether the card
+// keeps the wheel: it moved, or it reached its end during this run.
+func (p *pointer) wheelCard(t hitTarget, dir int) bool {
+	if !(onRow(t.kind) || onHeader(t.kind) || t.kind == hitCardBody || t.kind == hitCardTop || t.kind == hitAdd) {
+		return false
+	}
+	cd, ok := p.ws.cardAt(t.card)
+	if !ok {
+		return false
+	}
+	before := cd.vp.offset
+	cd.scroll(dir*cardWheelStep, p.lift().shownItems(cd))
+	if cd.vp.offset == before {
+		if !p.roll.scrollsCard(cd.id) {
+			return false
+		}
+		p.c.log.Debug("wheel held at the end of a card", "card_id", cd.id, "direction", dir)
+	}
+	p.roll.take(cd.id)
+	return true
 }
 
 func (p *pointer) dragMove(x, y int) tea.Cmd {
@@ -228,7 +246,7 @@ func (p *pointer) dragMove(x, y int) tea.Cmd {
 		p.dragItemTo(t, x, y)
 		return p.startDragScroll()
 	case dragCard:
-		p.dragCardTo(t, x)
+		p.dragCardTo(t, x, y)
 	case dragInspector:
 		p.resizeInspector(x)
 	}
@@ -328,7 +346,7 @@ func (p *pointer) rowEdge(t hitTarget, y int) int {
 
 const edgeReach = 2
 
-func (p *pointer) dragCardTo(t hitTarget, x int) {
+func (p *pointer) dragCardTo(t hitTarget, x, y int) {
 	d := p.drag
 	if t.card == 0 || t.card == d.card || !p.ws.isShown(t.card.list()) {
 		return
@@ -338,7 +356,13 @@ func (p *pointer) dragCardTo(t hitTarget, x int) {
 		return
 	}
 	d.dropCard = t.card
-	d.dropAfter = x >= p.ws.area.x+cell.x+cell.w/2
+	from, ok := p.ws.cellFor(d.card)
+	d.dropStacked = ok && from.x == cell.x
+	if d.dropStacked {
+		d.dropAfter = y-p.ws.area.y+p.ws.scrollY >= cell.y+cell.h/2
+	} else {
+		d.dropAfter = x >= p.ws.area.x+cell.x+cell.w/2
+	}
 	d.active = true
 }
 
