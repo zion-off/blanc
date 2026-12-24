@@ -109,7 +109,7 @@ When you quit, blanc closes the screen and then waits for the changes that are s
 | --- | --- |
 | Click a card or row | Select it |
 | Click a list chip | Show or hide that list |
-| Double-click a row | Edit its title |
+| Double-click a row | Maximize its card with the item selected; on a maximized card, edit its title |
 | Click a value in the inspector | Edit it in place |
 | Hover | Highlight |
 | Wheel | Scroll |
