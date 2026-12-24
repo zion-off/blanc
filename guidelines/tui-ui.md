@@ -50,7 +50,7 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 
 ## Feed
 
-- The list name above a title is in `accent_text`, so the two cannot be read as one.
+- The list name above a title is in `dim`, so it reads as secondary to the title and is not highlighted.
 - A card is named by a `cardID` and a list by its `int64` id. A list's card takes its list's id; a write takes a list id, so the two types do not mix. What a card draws around its items is its `cardTraits`.
 - The feed is a card with its own id (`feedID`) that gathers the rows of every list's card (`syncFeed`). It is shown maximized, so it shares the card view and the inspector.
 - An item is written to the list its record names (`it.ListID`), never to the card it is shown on.

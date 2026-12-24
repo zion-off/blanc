@@ -392,7 +392,7 @@ func (v *cardView) captionText(skin itemSkin) (color.Color, attr) {
 	case v.t.noColor():
 		return skin.fg, attrFaint
 	}
-	return v.t.accentText, 0
+	return v.t.dim, 0
 }
 
 func (v *cardView) rowLines(n int) []ln {
