@@ -24,6 +24,7 @@ type outcome struct {
 	removedList int64
 	status      *domain.Status
 	selectItem  int64
+	addedItem   int64
 	selectList  int64
 	toast       string
 }
@@ -195,7 +196,7 @@ func (o *operations) addItem(listID int64, draft domain.ItemDraft, at domain.Pla
 		if err != nil {
 			return outcome{}, err
 		}
-		return outcome{written: written, selectItem: written.Items[0].ID}, nil
+		return outcome{written: written, addedItem: written.Items[0].ID}, nil
 	})
 }
 

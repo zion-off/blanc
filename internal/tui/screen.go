@@ -43,6 +43,7 @@ func (s *screen) compose() string {
 			lipgloss.WithWhitespaceStyle(t.style(nil, t.bg, 0)))
 	}
 	area := rect{0, 1, s.w, s.h - 1}
+	s.ws.scroller.held = s.ov.busy() || s.drag.active
 	s.ws.arrange(area, false)
 	lines := []string{s.barLine()}
 	lines = append(lines, s.areaLines(area)...)

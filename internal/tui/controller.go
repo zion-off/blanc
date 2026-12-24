@@ -20,6 +20,10 @@ type overlays struct {
 	editor  *inlineEditor
 }
 
+// busy reports whether someone is working in a dialog, popover, peek or
+// editor.
+func (o *overlays) busy() bool { return o.modals.open() || o.popped() || o.editor.active() }
+
 func (o *overlays) popped() bool { return o.popover != nil || o.peek != nil }
 
 type controller struct {

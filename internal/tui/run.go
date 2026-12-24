@@ -28,6 +28,7 @@ type settings struct {
 	colors       map[string]map[string]string
 	prefs        Preferences
 	activity     ActivitySettings
+	scroll       AutoScrollSettings
 }
 
 type Option func(*settings)
@@ -50,6 +51,10 @@ func WithColors(overrides map[string]map[string]string) Option {
 
 func WithPreferences(p Preferences) Option {
 	return func(s *settings) { s.prefs = p }
+}
+
+func WithAutoScroll(a AutoScrollSettings) Option {
+	return func(s *settings) { s.scroll = a }
 }
 
 func WithActivity(a ActivitySettings) Option {
@@ -77,7 +82,7 @@ func run(ctx context.Context, svc Services, log *slog.Logger, stderr io.Writer, 
 	model := newModel(appDeps{
 		ctx: ctx, menus: menus, services: svc, log: log, now: time.Now,
 		keys: newKeymap(cfg.keyOverrides, log), theme: cfg.theme,
-		corners: cfg.corners, colors: cfg.colors, view: cfg.view, prefs: cfg.prefs, activity: cfg.activity,
+		corners: cfg.corners, colors: cfg.colors, view: cfg.view, prefs: cfg.prefs, activity: cfg.activity, scroll: cfg.scroll,
 	})
 	defer model.live.close()
 

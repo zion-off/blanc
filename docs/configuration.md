@@ -139,6 +139,23 @@ auto_hide_after_days = 1
 
 Change the color with `live` in `[colors.dark]` and `[colors.light]`. A project file can set `[activity]` too, `auto_hide_after_days` included. The time is left out when the card is too narrow for it, and while the card is filtered.
 
+## Auto-scroll
+
+A card can scroll past the finished items at the top of its list, and select the first unfinished one.
+
+```toml
+[auto_scroll]
+when = "follow"
+statuses = ["done", "cancelled", "in-review"]
+```
+
+| Key | Meaning |
+| --- | --- |
+| `when` | `open`, `follow` or `off`. The default is `open`, which scrolls each card once, when it is first shown. `follow` also scrolls again as items are finished. `off` leaves cards at the top. |
+| `statuses` | The keys of the statuses to scroll past, including [custom statuses](/concepts). The default is every status in the closed category. A list you set replaces the default, and `[]` skips nothing. |
+
+A project file can set `[auto_scroll]` too. See [Auto-scroll](/interactive-view#auto-scroll).
+
 ## Views
 
 `[view.NAME]` defines a named view for `blanc --view NAME`. `lists` is `"all"` or a list of list names, and the optional `maximized` names the list whose card starts maximized. The view called `default` is opened by a bare `blanc`. Views are read from the user file and from project files. See [Interactive view](/interactive-view#views).

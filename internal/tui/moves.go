@@ -145,6 +145,7 @@ func (c *controller) reorder(cd *card, id int64, at domain.Placement) tea.Cmd {
 	}
 	cd.move(id, at)
 	cd.selectID(id)
+	cd.anchor.stop()
 	if cd.moves.saving() {
 		return mark
 	}

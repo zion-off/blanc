@@ -198,6 +198,7 @@ func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 	if inInspector(t.kind) {
 		if cd, ok := p.ws.cardAt(t.card); ok {
 			cd.inspector.by(dir * wheelStep)
+			cd.anchor.stop()
 		}
 		return nil
 	}

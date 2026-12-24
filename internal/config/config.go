@@ -43,21 +43,22 @@ type Activity struct {
 type Config struct {
 	User domain.Author
 	// Author is zero unless the flag or the environment declares one.
-	Author   domain.Author
-	Backend  string
-	Store    map[string]string
-	LogLevel slog.Level
-	LogFile  string
-	Theme    string
-	Corners  string
-	Colors   map[string]map[string]string
-	Activity Activity
-	Views    map[string]View
-	Hooks    []Hook
-	Plugins  []Plugin
-	Keys     map[string][]string
-	Files    []string
-	Warnings []string
+	Author     domain.Author
+	Backend    string
+	Store      map[string]string
+	LogLevel   slog.Level
+	LogFile    string
+	Theme      string
+	Corners    string
+	Colors     map[string]map[string]string
+	Activity   Activity
+	AutoScroll AutoScroll
+	Views      map[string]View
+	Hooks      []Hook
+	Plugins    []Plugin
+	Keys       map[string][]string
+	Files      []string
+	Warnings   []string
 }
 
 type Overrides struct {
@@ -136,22 +137,23 @@ func Load(src Sources) (Config, error) {
 		return Config{}, err
 	}
 	return Config{
-		User:     person,
-		Author:   author,
-		Backend:  backend,
-		Store:    options,
-		LogLevel: level,
-		LogFile:  logFile,
-		Theme:    theme,
-		Corners:  corners,
-		Colors:   merged.colors,
-		Activity: merged.activity.resolve(),
-		Views:    merged.views,
-		Hooks:    merged.hooks,
-		Plugins:  enabled,
-		Keys:     merged.keys,
-		Files:    loadedFiles(user, userPath, project, projectPath),
-		Warnings: warnings,
+		User:       person,
+		Author:     author,
+		Backend:    backend,
+		Store:      options,
+		LogLevel:   level,
+		LogFile:    logFile,
+		Theme:      theme,
+		Corners:    corners,
+		Colors:     merged.colors,
+		Activity:   merged.activity.resolve(),
+		AutoScroll: merged.autoScroll.resolve(),
+		Views:      merged.views,
+		Hooks:      merged.hooks,
+		Plugins:    enabled,
+		Keys:       merged.keys,
+		Files:      loadedFiles(user, userPath, project, projectPath),
+		Warnings:   warnings,
 	}, nil
 }
 

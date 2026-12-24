@@ -22,6 +22,7 @@ func (l tuiLauncher) Launch(ctx context.Context, rt cli.Runtime, view cli.ViewSp
 		tui.WithColors(rt.Config.Colors),
 		tui.WithPreferences(l.prefs),
 		tui.WithActivity(activitySettings(rt.Config.Activity)),
+		tui.WithAutoScroll(tui.AutoScrollSettings{When: rt.Config.AutoScroll.When, Statuses: rt.Config.AutoScroll.Statuses}),
 		tui.WithView(tui.ViewSpec{Name: view.Name, All: view.All, Lists: view.Lists, Maximized: view.Maximized}),
 	)
 }

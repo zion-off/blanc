@@ -9,38 +9,40 @@ import (
 )
 
 type layer struct {
-	present  bool
-	user     string
-	backend  string
-	logLevel string
-	logFile  string
-	theme    string
-	corners  string
-	colors   map[string]map[string]string
-	activity activityLayer
-	views    map[string]View
-	store    map[string]map[string]string
-	keys     map[string][]string
-	hooks    []Hook
-	plugins  any
-	plugin   any
+	present    bool
+	user       string
+	backend    string
+	logLevel   string
+	logFile    string
+	theme      string
+	corners    string
+	colors     map[string]map[string]string
+	activity   activityLayer
+	autoScroll AutoScroll
+	views      map[string]View
+	store      map[string]map[string]string
+	keys       map[string][]string
+	hooks      []Hook
+	plugins    any
+	plugin     any
 }
 
 func (base layer) overlay(top layer) layer {
 	merged := layer{
-		present:  base.present || top.present,
-		user:     first(top.user, base.user),
-		backend:  first(top.backend, base.backend),
-		logLevel: first(top.logLevel, base.logLevel),
-		logFile:  first(top.logFile, base.logFile),
-		theme:    first(top.theme, base.theme),
-		corners:  first(top.corners, base.corners),
-		colors:   mergeColors(base.colors, top.colors),
-		activity: base.activity.overlay(top.activity),
-		views:    mergeViews(base.views, top.views),
-		store:    map[string]map[string]string{},
-		keys:     map[string][]string{},
-		hooks:    slices.Concat(base.hooks, top.hooks),
+		present:    base.present || top.present,
+		user:       first(top.user, base.user),
+		backend:    first(top.backend, base.backend),
+		logLevel:   first(top.logLevel, base.logLevel),
+		logFile:    first(top.logFile, base.logFile),
+		theme:      first(top.theme, base.theme),
+		corners:    first(top.corners, base.corners),
+		colors:     mergeColors(base.colors, top.colors),
+		activity:   base.activity.overlay(top.activity),
+		autoScroll: base.autoScroll.overlay(top.autoScroll),
+		views:      mergeViews(base.views, top.views),
+		store:      map[string]map[string]string{},
+		keys:       map[string][]string{},
+		hooks:      slices.Concat(base.hooks, top.hooks),
 	}
 	for _, l := range []layer{base, top} {
 		for backend, options := range l.store {

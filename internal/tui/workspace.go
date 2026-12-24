@@ -32,6 +32,7 @@ type workspace struct {
 	chipOff   int
 	replica
 	marks       *markBoard
+	scroller    *autoScroller
 	revealFocus bool
 	chipReveal  bool
 }
@@ -364,7 +365,8 @@ func (w *workspace) arrange(area rect, reveal bool) {
 	}
 	for i, c := range cards {
 		cell := w.grid.cell(i)
-		c.setBody(cell.h-c.chrome(), itemTextWidth(cell.w-w.inspectorWidth(cell.w)))
+		resized := c.setBody(cell.h-c.chrome(), itemTextWidth(cell.w-w.inspectorWidth(cell.w)))
+		w.scroller.apply(c, w.statuses, resized)
 		if w.maxed == 0 && (reveal || w.revealFocus) && c.id == w.focus {
 			w.scrollY = scrollToShow(w.scrollY, cell, area.h)
 		}
