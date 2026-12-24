@@ -29,15 +29,27 @@ func TestMouse_ClickOnCardBackgroundFocusesIt(t *testing.T) {
 	}
 }
 
-func TestMouse_DoubleClickEditsTheTitle(t *testing.T) {
+func TestMouse_DoubleClickOnARowMaximizesItsCardWithTheItemSelected(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
+	r := h.regionOf(hitRow, forItem(2))
+	h.click(r.x+4, r.y)
+	h.click(r.x+4, r.y)
+	cd := h.m.ws.focused()
+	if it, _ := cd.selected(); h.m.ws.maxed != cd.id || it.ID != 2 || h.m.ov.modals.open() {
+		t.Fatalf("maxed = %d, selected = %d, dialog open = %v", h.m.ws.maxed, it.ID, h.m.ov.modals.open())
+	}
+}
+
+func TestMouse_DoubleClickOnARowOfAMaximizedCardEditsTheTitle(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	h.m.ws.maximize(cardOf(1))
+	h.m.refresh()
 	r := h.regionOf(hitRow, forItem(1))
 	h.click(r.x+4, r.y)
 	h.click(r.x+4, r.y)
-	if !h.m.ov.modals.open() {
+	if !h.m.ov.editor.active() {
 		t.Fatal("double click must open the title editor")
 	}
-	h.requireText("w1")
 }
 
 func TestMouse_SlowSecondClickIsNotADoubleClick(t *testing.T) {

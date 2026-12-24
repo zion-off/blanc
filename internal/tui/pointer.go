@@ -144,7 +144,7 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		}
 		if clicks >= 2 {
 			*p.drag = dragState{}
-			return tea.Batch(cmd, do(actEditTitle))
+			return tea.Batch(cmd, p.openRow(t, do))
 		}
 		return cmd
 	case hitRowStatus:
@@ -175,6 +175,16 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		p.scrollTo(y)
 	}
 	return nil
+}
+
+// openRow is a double click on a row: it maximizes the card of the row, and
+// on a card already maximized edits the title.
+func (p *pointer) openRow(t hitTarget, do func(actionKind) tea.Cmd) tea.Cmd {
+	if p.ws.maxed == t.card {
+		return do(actEditTitle)
+	}
+	p.c.log.Debug("card maximized from a row", "card_id", t.card, "item_id", t.item)
+	return do(actMaximize)
 }
 
 func (p *pointer) scrollTo(y int) {
