@@ -26,9 +26,10 @@ type cardTraits struct {
 	adds        bool
 	activity    bool
 	captionRows int
+	autoScrolls bool
 }
 
-var listTraits = cardTraits{header: true, adds: true, activity: true}
+var listTraits = cardTraits{header: true, adds: true, activity: true, autoScrolls: true}
 
 type card struct {
 	id     cardID
@@ -46,6 +47,7 @@ type card struct {
 	filter    textinput.Model
 	filtering bool
 	inspector inspectorScroll
+	anchor    scrollAnchor
 }
 
 func newCard(list domain.ListSummary, th *theme) *card {
@@ -68,14 +70,15 @@ func (c *card) bodyTop() int {
 // them, the footer and the bottom padding.
 func (c *card) chrome() int { return c.bodyTop() + 1 + cardPadY }
 
-func (c *card) setBody(rows, textW int) {
+func (c *card) setBody(rows, textW int) (resized bool) {
 	rows = max(0, rows)
-	resized := rows != c.bodyRows || textW != c.textW
+	resized = rows != c.bodyRows || textW != c.textW
 	c.bodyRows, c.textW = rows, textW
 	c.clampView(c.rows)
 	if resized {
 		c.reveal(c.index())
 	}
+	return resized
 }
 
 func (c *card) metrics() itemMetrics {
@@ -94,6 +97,15 @@ func (c *card) revealWithin(index, margin int) {
 	top, bottom := s.top(index), s.bottom(index)
 	margin = clamp((c.bodyRows-(bottom-top))/2, 0, margin)
 	c.vp.revealSpan(top-margin, bottom+margin, c.bodyRows, s.lines())
+}
+
+// pinToTop scrolls an item to the top, below up to margin lines of the one
+// before it.
+func (c *card) pinToTop(index, margin int) {
+	s := c.metrics().stack(c.rows)
+	margin = clamp((c.bodyRows-(s.bottom(index)-s.top(index)))/2, 0, margin)
+	c.vp.offset = s.top(index) - margin
+	c.vp.clamp(c.bodyRows, s.lines())
 }
 
 func (c *card) index() int {
@@ -238,7 +250,22 @@ func (c *card) selectID(id int64) bool {
 		return false
 	}
 	c.cursorID = id
+	c.anchor.picked(id)
 	c.reveal(i)
+	return true
+}
+
+// reselect puts the cursor back on an item after a write. It is not a choice
+// of the user's, so it neither ends following nor overrides it.
+func (c *card) reselect(id int64) bool {
+	i := c.indexOf(id)
+	if i < 0 {
+		return false
+	}
+	if !c.anchor.following {
+		c.cursorID = id
+		c.reveal(i)
+	}
 	return true
 }
 
@@ -248,11 +275,16 @@ func (c *card) navigate(a action) {
 	}
 	next := moveCursor(a, c.index(), len(c.rows), c.metrics().pageSize())
 	c.cursorID = c.rows[next].ID
+	c.anchor.picked(c.cursorID)
 	c.revealWithin(next, scrollMargin)
 }
 
 func (c *card) scroll(delta int, shown []domain.Item) {
+	before := c.vp.offset
 	c.vp.scroll(delta, c.bodyRows, c.metrics().stack(shown).lines())
+	if c.vp.offset != before {
+		c.anchor.stop()
+	}
 }
 
 func (c *card) clampView(shown []domain.Item) {

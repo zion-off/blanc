@@ -30,6 +30,12 @@ A card hides itself when its list has gone a day without changes. Its chip stays
 
 Press `C` to turn auto-hide off or back on for the focused list. A list with auto-hide off stays shown however quiet it gets. blanc remembers the switch on your machine, so it lasts across restarts but is not shared with other machines. Change the number of days, or turn auto-hide off for every list, with [`auto_hide_after_days`](/configuration#activity).
 
+### Auto-scroll
+
+A card opens at its first unfinished item, which is selected, with the edge of the item above still in view. Scroll up to see what's finished. If the unfinished items don't fill the card, some finished ones stay in view. A list with nothing left to do opens at its end.
+
+With [`when = "follow"`](/configuration#auto-scroll), the card also moves on as items are finished. It stops once you scroll the card or its inspector, move an item, or select another one, and starts again when you select the first unfinished item. It never moves while you have a dialog, popover, peek or editor open, while you drag, or while the card is filtered. The feed doesn't auto-scroll. You can choose which statuses count as finished, or turn auto-scroll off.
+
 ### Maximize
 
 Press `z`, or click the green light in a card header, to make one card fill the window. An inspector on the right shows the status, assignee, last update, list, notes and metadata of the selected item. Drag the border between the item list and the inspector with the mouse to resize it; the border highlights under the pointer. blanc remembers the width when you let go and uses it the next time you open the view. A terminal too narrow for the saved width gets the widest inspector that fits. Press `Esc`, `z` or `‹ All lists` to go back.

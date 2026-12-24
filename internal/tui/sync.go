@@ -63,6 +63,7 @@ func (c *controller) showStatuses(read []domain.Status) {
 		read = cached
 	}
 	c.ws.setStatuses(read)
+	c.ws.scroller.checkStatuses(c.ws.statuses)
 }
 
 // complete reports whether a change carries what the protocol requires: the

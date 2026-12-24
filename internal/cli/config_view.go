@@ -7,6 +7,7 @@ import (
 
 	"github.com/zion-off/blanc/internal/cli/render"
 	"github.com/zion-off/blanc/internal/config"
+	"github.com/zion-off/blanc/internal/domain"
 	"github.com/zion-off/blanc/internal/hooks"
 	"github.com/zion-off/blanc/internal/theme"
 )
@@ -49,6 +50,7 @@ type configView struct {
 	Corners     string                       `json:"corners"`
 	Colors      map[string]map[string]string `json:"colors"`
 	Activity    activityView                 `json:"activity"`
+	AutoScroll  autoScrollView               `json:"auto_scroll"`
 	Views       map[string]viewView          `json:"views"`
 	ConfigFiles []string                     `json:"config_files"`
 	Hooks       []hookView                   `json:"hooks"`
@@ -68,6 +70,7 @@ func newConfigView(cfg config.Config, statuses []PluginStatus) configView {
 		Corners:     cfg.Corners,
 		Colors:      nonNilColors(cfg.Colors),
 		Activity:    newActivityView(cfg.Activity),
+		AutoScroll:  newAutoScrollView(cfg.AutoScroll),
 		Views:       viewViews(cfg.Views),
 		ConfigFiles: nonNil(cfg.Files),
 		Hooks:       hookViews(cfg.Hooks),
@@ -150,6 +153,26 @@ func (a activityView) autoHideSummary() string {
 	return "cards hide after " + plural(a.AutoHideAfterDays, "day") + " without changes"
 }
 
+type autoScrollView struct {
+	When     string   `json:"when"`
+	Statuses []string `json:"statuses"`
+}
+
+func newAutoScrollView(a config.AutoScroll) autoScrollView {
+	return autoScrollView{When: string(a.When), Statuses: a.Statuses}
+}
+
+func (a autoScrollView) summary() string {
+	if a.When == string(domain.AutoScrollOff) {
+		return "off"
+	}
+	past := "closed statuses"
+	if a.Statuses != nil {
+		past = listOrNone(a.Statuses)
+	}
+	return a.When + "; past " + past
+}
+
 func nonNilKeys(keys map[string][]string) map[string][]string {
 	if keys == nil {
 		return map[string][]string{}
@@ -168,6 +191,7 @@ func (v configView) fields() []render.Field {
 		render.Field{Name: "Theme", Value: v.Theme},
 		render.Field{Name: "Corners", Value: v.Corners},
 		render.Field{Name: "Activity", Value: v.Activity.summary()},
+		render.Field{Name: "Auto-scroll", Value: v.AutoScroll.summary()},
 		render.Field{Name: "Config files", Value: listOrNone(v.ConfigFiles)},
 		render.Field{Name: "Hooks", Value: v.hookSummary()},
 	)

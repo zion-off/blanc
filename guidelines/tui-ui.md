@@ -46,6 +46,8 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 - There is no count of hidden items. A cut-off item shows that there is more, and keyboard navigation keeps `scrollMargin` lines of the neighbour in view. Clicking does not, so items do not move under the pointer.
 - A peek and a popover open below their anchor, which for a peek is the whole item.
 
+- Auto-scroll (`autoScroller`) moves a card on its own only while nobody is working: not under a dialog, popover, peek, editor, drag or filter. A scroll or another selection by the user ends following. A new card trait or way to scroll has to respect this.
+
 ## Feed
 
 - The list name above a title is in `accent_text`, so the two cannot be read as one.

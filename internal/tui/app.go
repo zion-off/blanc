@@ -19,6 +19,7 @@ type appDeps struct {
 	view     ViewSpec
 	activity ActivitySettings
 	prefs    Preferences
+	scroll   AutoScrollSettings
 	log      *slog.Logger
 	now      func() time.Time
 }
@@ -66,6 +67,7 @@ func newModel(d appDeps) *model {
 	if d.prefs == nil {
 		d.prefs = noPreferences{}
 	}
+	m.ws.scroller = newAutoScroller(d.scroll, d.log)
 	activity := newActivityClock(d.activity)
 	inspector := newInspectorMemory(d.prefs, d.log)
 	m.ws.split.width = inspector.restore()

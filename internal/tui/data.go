@@ -170,7 +170,10 @@ func (c *controller) applyOutcome(out outcome) tea.Cmd {
 	}
 	load := c.applyListOutcome(out)
 	if out.selectItem != 0 {
-		c.selectHeld(out.selectItem)
+		c.selectHeld(out.selectItem, (*card).reselect)
+	}
+	if out.addedItem != 0 {
+		c.selectHeld(out.addedItem, (*card).selectID)
 	}
 	return tea.Batch(c.loadNewlyShown(load...), c.sched.request(p))
 }
@@ -208,9 +211,9 @@ func (c *controller) focusList(id int64) (shownNow bool) {
 	return shownNow
 }
 
-func (c *controller) selectHeld(id int64) {
+func (c *controller) selectHeld(id int64, choose func(*card, int64) bool) {
 	for _, cd := range c.ws.cards {
-		if cd.selectID(id) {
+		if choose(cd, id) {
 			return
 		}
 	}

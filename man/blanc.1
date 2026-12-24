@@ -856,6 +856,11 @@ in
 .B [activity]
 sets the number of days.
 .PP
+A card opens at its first unfinished item, which is selected.
+The
+.B [auto_scroll]
+table of the config file chooses whether it also moves on as items are finished, which statuses count as finished, or turns this off.
+.PP
 A plugin can offer actions on the items and lists assigned to it.
 .B p
 lists the actions for the selected item, and
@@ -1286,6 +1291,22 @@ The default is true; false keeps a live list in the live color without the fade.
 .B auto_hide_after_days
 How many days a list may go without changes before its card hides itself.
 The default is 1, and 0 hides nothing.
+.RE
+.TP
+.B [auto_scroll]
+Whether a card scrolls past the finished items at the top of its list.
+Project files may set it.
+The keys are:
+.RS
+.TP
+.B when
+open, follow or off.
+The default is open, which scrolls each card once, when it is first shown.
+follow also scrolls again as items are finished, until you scroll or select another item.
+.TP
+.B statuses
+A list of status keys to scroll past, custom ones included.
+The default is every status in the closed category.
 .RE
 .TP
 .BI [view. NAME ]

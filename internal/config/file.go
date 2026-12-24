@@ -20,20 +20,21 @@ type fileHook struct {
 }
 
 type fileConfig struct {
-	User     string                       `toml:"user"`
-	Backend  string                       `toml:"backend"`
-	LogLevel string                       `toml:"log_level"`
-	LogFile  string                       `toml:"log_file"`
-	Theme    string                       `toml:"theme"`
-	Corners  string                       `toml:"corners"`
-	Colors   map[string]map[string]string `toml:"colors"`
-	Activity fileActivity                 `toml:"activity"`
-	Views    map[string]fileView          `toml:"view"`
-	Store    map[string]map[string]any    `toml:"store"`
-	Keys     map[string]any               `toml:"keys"`
-	Hooks    []fileHook                   `toml:"hook"`
-	Plugins  any                          `toml:"plugins"`
-	Plugin   any                          `toml:"plugin"`
+	User       string                       `toml:"user"`
+	Backend    string                       `toml:"backend"`
+	LogLevel   string                       `toml:"log_level"`
+	LogFile    string                       `toml:"log_file"`
+	Theme      string                       `toml:"theme"`
+	Corners    string                       `toml:"corners"`
+	Colors     map[string]map[string]string `toml:"colors"`
+	Activity   fileActivity                 `toml:"activity"`
+	AutoScroll fileAutoScroll               `toml:"auto_scroll"`
+	Views      map[string]fileView          `toml:"view"`
+	Store      map[string]map[string]any    `toml:"store"`
+	Keys       map[string]any               `toml:"keys"`
+	Hooks      []fileHook                   `toml:"hook"`
+	Plugins    any                          `toml:"plugins"`
+	Plugin     any                          `toml:"plugin"`
 }
 
 func readLayer(src Sources, path string) (layer, error) {
@@ -75,6 +76,10 @@ func (f fileConfig) toLayer() (layer, error) {
 	if err != nil {
 		return layer{}, err
 	}
+	autoScroll, err := parseAutoScroll(f.AutoScroll)
+	if err != nil {
+		return layer{}, err
+	}
 	views, err := parseViews(f.Views)
 	if err != nil {
 		return layer{}, err
@@ -92,21 +97,22 @@ func (f fileConfig) toLayer() (layer, error) {
 		}
 	}
 	return layer{
-		present:  true,
-		user:     f.User,
-		backend:  f.Backend,
-		logLevel: f.LogLevel,
-		logFile:  f.LogFile,
-		theme:    f.Theme,
-		corners:  f.Corners,
-		colors:   colors,
-		activity: activity,
-		views:    views,
-		store:    store,
-		keys:     keys,
-		hooks:    hooks,
-		plugins:  f.Plugins,
-		plugin:   f.Plugin,
+		present:    true,
+		user:       f.User,
+		backend:    f.Backend,
+		logLevel:   f.LogLevel,
+		logFile:    f.LogFile,
+		theme:      f.Theme,
+		corners:    f.Corners,
+		colors:     colors,
+		activity:   activity,
+		autoScroll: autoScroll,
+		views:      views,
+		store:      store,
+		keys:       keys,
+		hooks:      hooks,
+		plugins:    f.Plugins,
+		plugin:     f.Plugin,
 	}, nil
 }
 
