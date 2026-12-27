@@ -1,11 +1,11 @@
 :root {
-    --code-comment: #6b7785;
-    --code-keyword: #b3265a;
-    --code-string: #1a7f4b;
-    --code-number: #b35a00;
-    --code-title: #0a5cc0;
-    --code-type: #7a42c4;
-    --code-meta: #5d6a78;
+    --code-comment: #5a5956;
+    --code-keyword: #92442d;
+    --code-string: #006f2e;
+    --code-number: #9b4800;
+    --code-title: #336393;
+    --code-type: #a14325;
+    --code-meta: #5a5956;
 }
 
 .dark {
