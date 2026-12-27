@@ -162,12 +162,12 @@
 
 /* Role colors for diagrams: front ends and inputs, the core, and adapters. */
 :root {
-    --diagram-front-fill: #e3efff;
-    --diagram-front-line: #8db9ee;
-    --diagram-core-fill: #e4f4e8;
-    --diagram-core-line: #86c496;
-    --diagram-adapter-fill: #fdeedd;
-    --diagram-adapter-line: #e6b27a;
+    --diagram-front-fill: #dfe6ec;
+    --diagram-front-line: #336393;
+    --diagram-core-fill: #dfe8d8;
+    --diagram-core-line: #006f2e;
+    --diagram-adapter-fill: #f3e3cf;
+    --diagram-adapter-line: #9b4800;
 }
 .dark {
     --diagram-front-fill: #1d2e45;
