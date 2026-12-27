@@ -30,7 +30,7 @@ Sleep 600ms
 Enter
 Sleep 2s
 
-Type 'blanc item add "Release 2.4" "Check the changelog" --author priya'
+Type 'blanc item add "Release 2.4" "Check the changelog" --author kim'
 Sleep 600ms
 Enter
 Sleep 2.5s
