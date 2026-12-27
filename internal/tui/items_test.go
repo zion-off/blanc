@@ -189,7 +189,7 @@ func TestNotes_EscWithoutChangesClosesAtOnce(t *testing.T) {
 }
 
 func TestHelp_QuestionMarkListsEffectiveKeys(t *testing.T) {
-	h := newHarnessWith(t, threeLists(), harnessOpts{overrides: map[string][]string{"maximize": {"M"}}})
+	h := newHarnessWith(t, threeLists(), harnessOpts{width: 120, height: 60, overrides: map[string][]string{"maximize": {"M"}}})
 	h.keys("?")
 	for _, want := range []string{"Cards and lists", "Items", "maximize", "hide-card"[:4], "1-9"} {
 		if !strings.Contains(strings.ToLower(h.screen()), strings.ToLower(want)) {

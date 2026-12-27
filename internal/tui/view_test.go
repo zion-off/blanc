@@ -164,7 +164,7 @@ func TestView_ScopeKeepsTheListsOfTheViewAndFollowsOthersShownAndHidden(t *testi
 	if got := h.sub.lastScope().ListIDs; !slices.Equal(got, []int64{1, 2}) {
 		t.Fatalf("scope after hiding Work = %v, want the lists of the view [1 2]", got)
 	}
-	h.clickRegion(hitChip, forList(3))
+	h.toggleList(3)
 	if got := h.sub.lastScope().ListIDs; !slices.Equal(got, []int64{1, 2, 3}) {
 		t.Fatalf("scope after showing Reading = %v, want [1 2 3]", got)
 	}
@@ -174,14 +174,14 @@ func TestView_ScopeKeepsTheListsOfTheViewAndFollowsOthersShownAndHidden(t *testi
 	}
 }
 
-func TestView_ExplicitViewIgnoresNewListsButChipsShowThemDimmed(t *testing.T) {
+func TestView_ExplicitViewIgnoresNewListsButTheMenuCountsThem(t *testing.T) {
 	be := threeLists()
 	h := newHarnessWith(t, be, harnessOpts{width: 140, height: 36, view: ViewSpec{Lists: []string{"Work"}}})
 	if _, err := be.Create(context.Background(), "Elsewhere", ""); err != nil {
 		t.Fatal(err)
 	}
 	h.deliver()
-	h.requireText("Elsewhere")
+	h.requireText("Lists 1/4")
 	if h.m.ws.isShown(4) || h.contains("4 Elsewhere") {
 		t.Fatalf("a list created elsewhere must stay hidden in an explicit view:\n%s", h.screen())
 	}

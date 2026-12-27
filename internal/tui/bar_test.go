@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -21,132 +20,87 @@ func manyLists(n int) *fakeBackend {
 	return be
 }
 
-func TestBar_ShowsOneChipPerListWithCounts(t *testing.T) {
-	be := threeLists()
-	be.items[0].Status = domain.StatusDone
-	h := newHarness(t, be, nil)
-	top := h.line(0)
-	for _, want := range []string{"Work 1/2", "Home 0/1", "Reading 0/1", "New list", "3 of 3 shown", "Show all", "Hide all"} {
-		if !strings.Contains(top, want) {
+// toggleList shows or hides a list from the menu of lists.
+func (h *harness) toggleList(id int64) {
+	h.t.Helper()
+	h.keys("v")
+	for _, l := range h.m.ws.lists {
+		if l.ID == id {
+			break
+		}
+		h.keys("j")
+	}
+	h.keys("space", "esc")
+}
+
+func TestBar_ShowsTheListsMenuWithHowManyAreShown(t *testing.T) {
+	h := newHarness(t, threeLists(), nil)
+	for _, want := range []string{"Lists 3/3", "New list", "Archived (0)"} {
+		if top := h.line(0); !strings.Contains(top, want) {
 			t.Errorf("bar %q misses %q", top, want)
 		}
 	}
+	h.keys("c")
+	if top := h.line(0); !strings.Contains(top, "Lists 2/3") {
+		t.Errorf("count not updated: %q", top)
+	}
 }
 
-func TestBar_ClickingAChipTogglesTheCard(t *testing.T) {
+func TestBar_TheListsMenuShowsAndHidesCards(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
-	h.clickRegion(hitChip, forList(2))
+	h.clickRegion(hitListsMenu, nil)
+	h.requireText("Lists shown")
+	h.keys("j", "space")
 	if h.m.ws.isShown(2) {
 		t.Fatalf("shown = %v", h.m.ws.shown)
 	}
-	h.requireText("2 of 3 shown")
-	h.clickRegion(hitChip, forList(2))
-	if !h.m.ws.isShown(2) {
-		t.Fatalf("shown = %v", h.m.ws.shown)
-	}
+	h.keys("space", "esc")
 	if !slices.Equal(h.m.ws.shown, []int64{1, 2, 3}) {
 		t.Fatalf("a re-shown card returns to its list order, shown = %v", h.m.ws.shown)
 	}
+	h.keys("v", "n", "esc")
+	h.requireText("Lists 0/3")
+	h.keys("v", "a", "esc")
+	h.requireText("Lists 3/3")
 }
 
-func TestBar_ShowAllAndHideAllButtons(t *testing.T) {
-	h := newHarness(t, threeLists(), nil)
-	h.clickRegion(hitHideAll, nil)
-	h.requireText("0 of 3 shown")
-	h.clickRegion(hitShowAll, nil)
-	h.requireText("3 of 3 shown")
-}
-
-func TestBar_OverflowKeepsRightSideAndNewListChipFixed(t *testing.T) {
+func TestBar_OverflowingTabsScrollAndKeepTheirControls(t *testing.T) {
 	h := newHarnessWith(t, manyLists(12), harnessOpts{width: 100, height: 30})
+	h.keys("z")
 	top := h.line(0)
-	for _, want := range []string{"New list", "12 of 12 shown", "Show all", "Hide all"} {
-		if !strings.Contains(top, want) {
-			t.Fatalf("bar lost %q while overflowing: %q", want, top)
-		}
-	}
-	if !strings.Contains(top, "›") {
-		t.Fatalf("overflowing chips need a right scroll mark: %q", top)
-	}
-	if strings.Contains(top, "‹") {
-		t.Fatalf("no left scroll mark expected at offset 0: %q", top)
+	if !strings.Contains(top, "‹ All lists") || !strings.Contains(top, "›") {
+		t.Fatalf("overflowing tabs need the way back and a right scroll mark: %q", top)
 	}
 	if got := ansi.StringWidth(top); got != 100 {
 		t.Fatalf("bar width = %d, want 100", got)
 	}
-}
-
-func TestBar_WheelScrollsChipsHorizontally(t *testing.T) {
-	h := newHarnessWith(t, manyLists(12), harnessOpts{width: 100, height: 30})
 	r := h.regionOf(hitChipScroll, func(t hitTarget) bool { return t.index > 0 })
 	h.click(r.x, r.y)
 	if h.m.ws.chipOff == 0 {
-		t.Fatal("clicking the right scroll mark must scroll the chips")
+		t.Fatal("clicking the right scroll mark must scroll the tabs")
 	}
-	if !strings.Contains(h.line(0), "‹") {
-		t.Fatalf("a left mark must appear after scrolling: %q", h.line(0))
-	}
-	h.requireText("New list")
 }
 
-func TestBar_FocusingAHiddenOffscreenChipRevealsIt(t *testing.T) {
+func TestBar_FocusingAnOffscreenTabRevealsIt(t *testing.T) {
 	h := newHarnessWith(t, manyLists(12), harnessOpts{width: 100, height: 30})
-	if h.hasRegion(hitChip, forList(9)) {
-		t.Fatal("precondition: chip 9 must start off screen")
+	h.keys("z")
+	if h.hasRegion(hitTab, forList(9)) {
+		t.Fatal("precondition: tab 9 must start off screen")
 	}
 	h.keys("9")
-	if h.m.ws.chipOff == 0 {
-		t.Fatalf("chip bar did not scroll to reveal card 9, offset %d", h.m.ws.chipOff)
-	}
-	chip := h.regionOf(hitChip, forList(9))
-	track := h.regionOf(hitChipScroll, func(t hitTarget) bool { return t.index > 0 })
-	if chip.x < 0 || chip.x+chip.w > track.x+track.w {
-		t.Fatalf("focused list chip %+v outside the visible track:\n%s", chip, h.line(0))
+	if h.m.ws.chipOff == 0 || !h.hasRegion(hitTab, forList(9)) {
+		t.Fatalf("the bar did not scroll to tab 9, offset %d: %q", h.m.ws.chipOff, h.line(0))
 	}
 }
 
-func TestBar_HiddenChipsAreDimmedNotRemoved(t *testing.T) {
-	h := newHarness(t, threeLists(), nil)
-	h.keys("c")
-	if !strings.Contains(h.line(0), "Work 0/2") {
-		t.Fatalf("hidden list chip must stay with counts in all views: %q", h.line(0))
-	}
-	if !strings.Contains(h.line(0), "2 of 3 shown") {
-		t.Fatalf("summary not updated: %q", h.line(0))
-	}
-}
-
-func TestBar_ExplicitViewHiddenChipsHaveNoCounts(t *testing.T) {
-	h := newHarnessWith(t, threeLists(), harnessOpts{view: ViewSpec{Lists: []string{"Work"}}})
-	top := h.line(0)
-	if !strings.Contains(top, "Work 0/2") {
-		t.Fatalf("shown chip keeps counts: %q", top)
-	}
-	if strings.Contains(top, "Home 0/1") || !strings.Contains(top, "Home") {
-		t.Fatalf("hidden chip in an explicit view shows name only: %q", top)
-	}
-}
-
-func TestBar_AnExplicitViewsOwnHiddenListKeepsItsCounts(t *testing.T) {
-	h := newHarnessWith(t, threeLists(), harnessOpts{view: ViewSpec{Lists: []string{"Work", "Home"}}})
-	h.keys("2", "c")
-	top := h.line(0)
-	if !strings.Contains(top, "Home 0/1") {
-		t.Fatalf("the hidden chip of a list the view names lost its counts: %q", top)
-	}
-	if strings.Contains(top, "Reading 0/1") || !strings.Contains(top, "Reading") {
-		t.Fatalf("the chip of a list outside the view shows its name only: %q", top)
-	}
-}
-
-func TestBar_NewChipsAppearWhenListsAreCreatedElsewhere(t *testing.T) {
+func TestBar_TheMenuCountsListsCreatedElsewhere(t *testing.T) {
 	be := threeLists()
 	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work"}}})
 	if _, err := be.Create(context.Background(), "Garden", ""); err != nil {
 		t.Fatal(err)
 	}
 	h.deliver()
-	h.requireText("Garden")
+	h.requireText("Lists 1/4")
 	if !slices.Equal(h.m.ws.shown, []int64{1}) {
 		t.Fatalf("shown = %v", h.m.ws.shown)
 	}
@@ -159,8 +113,8 @@ func TestBar_MaximizedShowsBackAndTabs(t *testing.T) {
 	if !strings.Contains(top, "‹ All lists") || !strings.Contains(top, "Work 0/2") || !strings.Contains(top, "Home 0/1") {
 		t.Fatalf("maximized bar = %q", top)
 	}
-	if strings.Contains(top, "New list") || strings.Contains(top, "Show all") {
-		t.Fatalf("maximized bar keeps chip-mode controls: %q", top)
+	if strings.Contains(top, "New list") || strings.Contains(top, "Lists ") {
+		t.Fatalf("maximized bar keeps the grid's controls: %q", top)
 	}
 	h.clickRegion(hitTab, forList(2))
 	if h.m.ws.maxed != 2 {
@@ -178,7 +132,7 @@ func TestBar_CompactModeOnNarrowTerminals(t *testing.T) {
 	if strings.Contains(top, "New list") {
 		t.Fatalf("compact bar keeps long labels: %q", top)
 	}
-	for _, want := range []string{"＋", "Show all", "Hide all"} {
+	for _, want := range []string{"＋", "L 3/3"} {
 		if !strings.Contains(top, want) {
 			t.Fatalf("compact bar misses %q: %q", want, top)
 		}
@@ -191,6 +145,7 @@ func TestBar_CompactModeOnNarrowTerminals(t *testing.T) {
 
 func TestBar_ScrollMarksAreWideAndReactToHover(t *testing.T) {
 	h := newHarnessWith(t, manyLists(12), harnessOpts{width: 100, height: 30})
+	h.keys("z")
 	right := h.regionOf(hitChipScroll, func(t hitTarget) bool { return t.index > 0 })
 	if right.w < barScrollMark {
 		t.Fatalf("the scroll mark target is %d wide, want at least %d", right.w, barScrollMark)
@@ -242,41 +197,15 @@ func requireBarFits(t *testing.T, h *harness, width int) {
 			if !strings.ContainsAny(drawn, "‹›") {
 				t.Fatalf("scroll mark target %+v covers %q, not a mark, in %q", r.area, drawn, top)
 			}
-		case hitHideAll:
-			if drawn != "Hide all" {
-				t.Fatalf("Hide all target covers %q in %q", drawn, top)
+		case hitListsMenu:
+			if !strings.Contains(drawn, "/") {
+				t.Fatalf("lists menu target %+v covers %q in %q", r.area, drawn, top)
 			}
 		}
 	}
-	if !strings.HasSuffix(top, "Hide all ") {
-		t.Fatalf("Hide all is cut off: %q", top)
-	}
 }
 
-func TestBar_ArchivedChipLeavesRoomForListChips(t *testing.T) {
-	cases := []struct {
-		width, lists, archived int
-	}{
-		{56, 3, 0}, {57, 3, 0}, {58, 3, 0},
-		{72, 12, 0}, {73, 12, 0}, {74, 12, 0},
-		{56, 3, 10}, {56, 3, 100},
-	}
-	for _, c := range cases {
-		t.Run(fmt.Sprintf("%dcols_%dlists_%darchived", c.width, c.lists, c.archived), func(t *testing.T) {
-			be := threeLists()
-			if c.lists != 3 {
-				be = manyLists(c.lists)
-			}
-			h := newHarnessWith(t, withArchived(be, c.archived), harnessOpts{width: c.width, height: 20})
-			requireBarFits(t, h, c.width)
-			if !h.hasRegion(hitChip, forList(1)) || h.regionOf(hitChip, forList(1)).w < 8 {
-				t.Fatalf("the list chips have no room: %q", h.line(0))
-			}
-		})
-	}
-}
-
-func TestBar_ScrollMarkTargetsSitOnTheDrawnMarksAtEveryWidth(t *testing.T) {
+func TestBar_KeepsEveryButtonAtEveryWidth(t *testing.T) {
 	for _, archived := range []int{0, 10, 100} {
 		h := newHarnessWith(t, withArchived(manyLists(12), archived), harnessOpts{width: 130, height: 20})
 		for _, editing := range []bool{false, true} {
@@ -286,15 +215,27 @@ func TestBar_ScrollMarkTargetsSitOnTheDrawnMarksAtEveryWidth(t *testing.T) {
 			for width := minScreenWidth; width <= 130; width++ {
 				h.send(tea.WindowSizeMsg{Width: width, Height: 20})
 				requireBarFits(t, h, width)
+				kinds := []hitKind{hitListsMenu, hitArchived}
+				if width >= 89 && !editing {
+					kinds = append(kinds, hitInspectorToggle)
+				}
+				if !editing {
+					kinds = append(kinds, hitBoard)
+				}
+				for _, kind := range kinds {
+					if !h.hasRegion(kind, nil) {
+						t.Fatalf("button %d is missing on %d columns: %q", kind, width, h.line(0))
+					}
+				}
 			}
 		}
 	}
 }
 
-func TestBar_ArchivedChipStaysWhenTheListChipsFit(t *testing.T) {
+func TestBar_ArchivedChipStaysWithNoLists(t *testing.T) {
 	h := newHarnessWith(t, withArchived(newFakeBackend(), 2), harnessOpts{width: minScreenWidth, height: 12})
 	requireBarFits(t, h, minScreenWidth)
 	if !h.hasRegion(hitArchived, nil) {
-		t.Fatalf("with no list chips to make room for, the Archived chip stays: %q", h.line(0))
+		t.Fatalf("the Archived chip stays with no lists: %q", h.line(0))
 	}
 }

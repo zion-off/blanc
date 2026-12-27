@@ -110,7 +110,7 @@ func TestReplica_ACardWhoseReadFailedIsReadOnItsNextChange(t *testing.T) {
 	be := threeLists()
 	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work"}}})
 	be.failWith = context.DeadlineExceeded
-	h.run(h.m.ctl.toggleChip(2))
+	h.run(h.m.ctl.toggleList(2))
 	be.failWith = nil
 	if _, err := (itemAdapter{be}).Add(context.Background(), 2, domain.PlaceBottom(), []domain.ItemDraft{{Title: "h-new"}}); err != nil {
 		t.Fatal(err)

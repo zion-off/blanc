@@ -75,6 +75,7 @@ func TestCorners_RoundedAndSquareGlyphsInChips(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.corners, func(t *testing.T) {
 			h := newHarnessWith(t, threeLists(), harnessOpts{corners: tc.corners})
+			h.keys("z")
 			screen := h.screen()
 			for _, g := range tc.chip {
 				if !strings.Contains(screen, g) {
@@ -125,7 +126,9 @@ func TestCorners_UnknownNameFallsBackToSquare(t *testing.T) {
 func TestCorners_ChipWidthIsTheSameInBothStyles(t *testing.T) {
 	a := newHarnessWith(t, threeLists(), harnessOpts{corners: cornersRounded})
 	b := newHarnessWith(t, threeLists(), harnessOpts{corners: cornersSquare})
-	ra, rb := a.regionOf(hitChip, forList(1)), b.regionOf(hitChip, forList(1))
+	a.keys("z")
+	b.keys("z")
+	ra, rb := a.regionOf(hitTab, forList(1)), b.regionOf(hitTab, forList(1))
 	if ra.w != rb.w {
 		t.Fatalf("chip widths differ: rounded %d, square %d", ra.w, rb.w)
 	}
@@ -236,8 +239,7 @@ func TestNoColor_UsesAttributesForSelectionAndHover(t *testing.T) {
 	if !containsSGR(h.m.frame, "7") {
 		t.Fatal("the selection must use reverse video without colour")
 	}
-	h.keys("c")
-	r := h.regionOf(hitShowAll, nil)
+	r := h.regionOf(hitListsMenu, nil)
 	h.hoverAt(r.x+1, r.y)
 	if !containsSGR(h.m.frame, "4") {
 		t.Fatal("hover must underline when colour is off")

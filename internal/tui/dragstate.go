@@ -23,7 +23,9 @@ type dragState struct {
 	lastY     int
 	edge      int
 	gridEdge  int
-	ticking   bool
+	// side is the side of the board the pointer is at.
+	side    int
+	ticking bool
 }
 
 func (d dragState) idle() bool { return d.kind == dragNone }

@@ -25,12 +25,13 @@ type hitKind int
 
 const (
 	hitNone hitKind = iota
-	hitChip
 	hitNewList
 	hitArchived
-	hitFeed
-	hitShowAll
-	hitHideAll
+	hitBoard
+	hitBoardScroll
+	hitInspectorToggle
+	hitListsMenu
+	hitStatusesMenu
 	hitBack
 	hitTab
 	hitChipScroll

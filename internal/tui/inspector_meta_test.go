@@ -198,7 +198,7 @@ func TestInspectorMeta_MWithoutAnInspectorSaysWhereMetadataIsEdited(t *testing.T
 	if h.editorOpen() || h.m.ov.modals.open() {
 		t.Fatal("M must not open anything on the card grid")
 	}
-	if text, isErr := h.m.toast.current(); !strings.Contains(text, "maximized view") || isErr {
+	if text, isErr := h.m.toast.current(); !strings.Contains(text, "open the inspector") || isErr {
 		t.Fatalf("toast = %q (error %v)", text, isErr)
 	}
 }

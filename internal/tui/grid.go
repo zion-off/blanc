@@ -36,8 +36,29 @@ func computeGrid(areaW, areaH, n int) gridSpec {
 }
 
 func layoutGrid(w, h, n int) gridSpec {
+	return fillGrid(w, h, n, fitColumns(w, n, minCardWidth))
+}
+
+// fitColumns is how many of n cards at least minW wide fit beside each other.
+func fitColumns(w, n, minW int) int {
 	inner := max(1, w-2*gridMarginX)
-	cols := max(1, min(n, (inner+gridGapX)/(minCardWidth+gridGapX)))
+	return max(1, min(n, (inner+gridGapX)/(minW+gridGapX)))
+}
+
+func columnSpan(w, n int) int { return fitColumns(w, n, minColumnWidth) }
+
+// columnGrid lays the columns of the board out in one row.
+func columnGrid(w, h, n int) gridSpec {
+	if n == 0 || w <= 0 || h <= 0 {
+		return gridSpec{}
+	}
+	g := fillGrid(w, h, n, n)
+	g.contentH = max(h, g.contentH)
+	return g
+}
+
+func fillGrid(w, h, n, cols int) gridSpec {
+	inner := max(1, w-2*gridMarginX)
 	rows := (n + cols - 1) / cols
 	cardH := max(minCardHeight, (h-2*gridMarginY-gridGapY*(rows-1))/rows)
 	g := gridSpec{cols: cols, rows: rows, cardH: cardH, contentH: 2*gridMarginY + rows*cardH + gridGapY*(rows-1), cells: make([]rect, 0, n)}

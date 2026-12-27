@@ -20,6 +20,9 @@ type state struct {
 	// AutoHideOff holds the lists whose auto-hide switch is off, ordered
 	// by id. Every other list has it on.
 	AutoHideOff []int64 `json:"auto_hide_off,omitempty"`
+	// HiddenStatuses holds the statuses whose column of the board is
+	// hidden, ordered by key.
+	HiddenStatuses []string `json:"hidden_statuses,omitempty"`
 }
 
 func NewFile(path string) *File { return &File{path: path} }
@@ -58,6 +61,30 @@ func (f *File) SetAutoHide(listID int64, on bool) error {
 	})
 }
 
+// HiddenStatuses returns the statuses whose column of the board is hidden.
+func (f *File) HiddenStatuses() ([]string, error) {
+	st, err := f.load()
+	if err != nil {
+		return nil, err
+	}
+	return st.HiddenStatuses, nil
+}
+
+// SetStatusesHidden hides or shows the columns of statuses.
+func (f *File) SetStatusesHidden(keys []string, hidden bool) error {
+	return f.update(func(st *state) {
+		for _, key := range keys {
+			i, found := slices.BinarySearch(st.HiddenStatuses, key)
+			switch {
+			case !hidden && found:
+				st.HiddenStatuses = slices.Delete(st.HiddenStatuses, i, i+1)
+			case hidden && !found:
+				st.HiddenStatuses = slices.Insert(st.HiddenStatuses, i, key)
+			}
+		}
+	})
+}
+
 // update changes the state in the file. A file that cannot be read is
 // replaced.
 func (f *File) update(change func(*state)) error {
@@ -83,6 +110,8 @@ func (f *File) load() (state, error) {
 	}
 	slices.Sort(st.AutoHideOff)
 	st.AutoHideOff = slices.Compact(st.AutoHideOff)
+	slices.Sort(st.HiddenStatuses)
+	st.HiddenStatuses = slices.Compact(st.HiddenStatuses)
 	return st, nil
 }
 

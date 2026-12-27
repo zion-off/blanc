@@ -125,7 +125,7 @@ func TestInspectorResize_DividerHighlightsOnHoverAndDrag(t *testing.T) {
 	h.release(d.x-5, d.y+3)
 }
 
-func TestInspectorResize_NoDividerWithoutAnInspector(t *testing.T) {
+func TestInspectorResize_NoDividerWithTheInspectorClosed(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 	if h.hasRegion(hitInspectorDivider, nil) {
 		t.Fatal("grid cards have no divider")

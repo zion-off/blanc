@@ -26,11 +26,11 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 
 ## Placement
 
-- A dialog is centered on the focused card by default. A large dialog with several fields is centered on the terminal instead, by implementing `centeredOnWindow` (the help dialog and the new item dialog).
+- A dialog is centered on the focused card by default, and on the terminal on the board. A large dialog with several fields is centered on the terminal instead, by implementing `centeredOnWindow` (the help dialog and the new item dialog). So does a chooser, which is about the whole view.
 
 ## Color and text
 
-- On a light theme the list chips take `card` and, under the pointer, the selected item fill (`rebuildChips`), unless the user set `fill`.
+- On a light theme filled chips (the lit inspector button) take `card` and, under the pointer, the selected item fill (`rebuildChips`), unless the user set `fill`.
 - The three lights of a card header have their own colors (`light_archive`, `light_hide`, `light_maximize`). They are not text, so they can be brighter than the status colors, which have to stay readable as small text.
 - What is behind a dialog, popover or peek is darkened (`theme.scrim`). That is what makes it stand out, so `overlay` stays a quiet surface close to `card`, and the fields of a dialog are inset on `bg` or the item fill, whichever contrasts more with `overlay` (`theme.fieldOn`). 16 colors and no color have no darker shades and are not dimmed.
 - Take every color from the theme the dialog was given (`th.dialog()`), never a fixed value.
@@ -48,13 +48,26 @@ Design conventions for the interactive view and its dialogs. Code is in `interna
 
 - Auto-scroll (`autoScroller`) moves a card on its own only while nobody is working: not under a dialog, popover, peek, editor, drag or filter. A scroll or another selection by the user ends following. A new card trait or way to scroll has to respect this.
 
-## Feed
+## Layouts
+
+- Both layouts have the inspector as a pane beside the cards that shows the focused card's selection (`side_pane.go`). `workspace.inspectorHidden` is shared. It shares its width with the maximized view, but a wider one gives way so that the cards keep a minimum (`minBoardColumns` on the board, one card on the grid). The grid has no pane until a full card fits beside it; a row double-click edits in the pane when it shows. The pane does not scroll with the grid.
+- The bar of the grid has no list chips; the lists are picked from the chooser. Only the tabs above a maximized card are chips.
+- A button that opens a list to choose from ends in `menuGlyph` (`❯`) and says how many are chosen.
+- The grid and the board are two layouts of one view. What differs between them is behind three interfaces: `viewLayout` (arranging and focus), `viewCommands` (what actions do) and `barLayout` (the top bar). `workspace.view`, `controller.commands` and `barView.layout` are the only places that pick one, so add to an interface instead of checking for the board.
+- An action on a list gets its card from `listCard`, which a column of the board does not pass.
+
+## Board
 
 - The list name above a title is in `dim`, so it reads as secondary to the title and is not highlighted.
-- A card is named by a `cardID` and a list by its `int64` id. A list's card takes its list's id; a write takes a list id, so the two types do not mix. What a card draws around its items is its `cardTraits`.
-- The feed is a card with its own id (`feedID`) that gathers the rows of every list's card (`syncFeed`). It is shown maximized, so it shares the card view and the inspector.
-- An item is written to the list its record names (`it.ListID`), never to the card it is shown on.
-- The feed takes only the actions in `feedActions`. It has no adding, reordering, dragging or card controls.
+- A card is named by a `cardID` and a list by its `int64` id. A list's card takes its list's id and a column of the board a negative one; a write takes a list id, so the two types do not mix. What a card draws around its items is its `cardTraits`, and its first line is its `cardHeader`.
+- The board is a column per status, each a card that gathers its rows from every list's card (`boardView.sync`), so it shares the card view. Columns are in `workflowOrder`: open, active, then closed.
+- The bar shortens its labels on a narrow terminal (`boardBar.fit`), and has no inspector button when there is no room for the pane.
+- Columns are never narrower than `minColumnWidth`. The ones that do not fit are reached by focus, not by a scroll bar.
+- The board and the grid show the same lists (`workspace.shown`), and auto-hide applies to both. Hiding a status affects only the board.
+- The bar has a button for lists and one for statuses, each with how many are shown, that opens the chooser. It has no chips: two strips of them do not fit one row. Hidden columns are kept in the preferences. A hidden column still shows while one of its items is edited, so the edit is not lost.
+- An item is written to the list its record names (`it.ListID`), never to the column it is shown in.
+- The board takes only the actions in `boardActions`. It has no adding or reordering, and the card keys that hide and choose act on columns.
+- Dropping a lifted item on a column sets its status. The slot is the first row on screen, so it is visible in a scrolled column.
 
 ## Dragging rows
 

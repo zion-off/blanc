@@ -90,8 +90,7 @@ func TestMouse_HoverStateFollowsThePointer(t *testing.T) {
 func TestMouse_HoverBrightensWithoutUnderlineInColor(t *testing.T) {
 	h := newHarness(t, threeLists(), nil)
 	plain := h.m.frame
-	h.keys("c")
-	r := h.regionOf(hitShowAll, nil)
+	r := h.regionOf(hitListsMenu, nil)
 	h.hoverAt(r.x+1, r.y)
 	hovered := h.m.frame
 	if plain == hovered {
@@ -176,19 +175,6 @@ func TestMouse_DragRowOntoAnotherCardMovesTheItem(t *testing.T) {
 	h.release(dst.x+4, dst.y)
 	if !slices.Contains(be.titles(2), "w1") || slices.Contains(be.titles(1), "w1") {
 		t.Fatalf("work=%v home=%v", be.titles(1), be.titles(2))
-	}
-}
-
-func TestMouse_DragRowOntoAChipMovesTheItemToTheBottom(t *testing.T) {
-	be := threeLists()
-	h := newHarness(t, be, nil)
-	src := h.regionOf(hitRow, forItem(1))
-	chip := h.regionOf(hitChip, forList(3))
-	h.press(src.x+4, src.y)
-	h.drag(chip.x+1, chip.y)
-	h.release(chip.x+1, chip.y)
-	if got := be.titles(3); !slices.Equal(got, []string{"r1", "w1"}) {
-		t.Fatalf("reading = %v", got)
 	}
 }
 

@@ -535,6 +535,9 @@ type harnessOpts struct {
 	assignees AssigneeService
 	prefs     Preferences
 	activity  ActivitySettings
+	// inspector leaves the inspector beside the cards open; most tests are
+	// about the cards and dialogs without it.
+	inspector bool
 }
 
 func newHarness(t *testing.T, be *fakeBackend, overrides map[string][]string) *harness {
@@ -815,6 +818,7 @@ func newHarnessOn(t *testing.T, svc Services, o harnessOpts) *harness {
 		now: func() time.Time { return h.clock },
 	})
 	h.send(tea.WindowSizeMsg{Width: o.width, Height: o.height})
+	h.m.ws.inspectorHidden = !o.inspector
 	return h
 }
 
@@ -1240,4 +1244,10 @@ func (h *harness) footerOf(text string) int {
 	}
 	h.t.Fatalf("no item holds %q:\n%s", text, h.screen())
 	return -1
+}
+
+// listCounts is the done/total the view holds for a list.
+func listCounts(m *model, id int64) string {
+	l, _ := m.ws.list(id)
+	return fmt.Sprintf("%d/%d", l.Closed, l.Total())
 }

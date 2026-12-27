@@ -53,21 +53,22 @@ const (
 	actMoveCardLeft
 	actMoveCardRight
 	actFocusCard
-	actToggleChip
-	actShowAll
-	actHideAll
 	actBack
 	actTab
 	actJumpCard
 	actItemActions
 	actListActions
 	actPeek
-	actFeed
+	actBoard
+	actChooseStatuses
+	actToggleInspector
+	actScrollColumns
 )
 
 type action struct {
 	Kind      actionKind
 	Count     int
+	Delta     int
 	TargetID  int64
 	CardID    cardID
 	DestID    int64

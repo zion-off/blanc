@@ -27,7 +27,7 @@ Sleep 700ms
 Down
 Sleep 500ms
 Enter
-Sleep 4s
+Sleep 1500ms
 
 Type "N"
 Sleep 800ms

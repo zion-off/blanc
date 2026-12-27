@@ -93,6 +93,7 @@ func startTerminal(t *testing.T, ctx context.Context, s *bootstrap.Session, view
 	m := newModel(appDeps{ctx: ctx, menus: ctx, services: servicesFrom(s.Services), log: discardLog(),
 		keys: newKeymap(nil, discardLog()), theme: themeDark, view: view, now: time.Now})
 	t.Cleanup(m.live.close)
+	m.ws.inspectorHidden = true
 	lp := newLoop(t, m)
 	lp.send(tea.WindowSizeMsg{Width: 120, Height: 36})
 	lp.dispatch(m.Init())
@@ -133,8 +134,8 @@ func TestLive_TwoTerminalsOnDifferentViewsStayInSyncWithARealStore(t *testing.T)
 	if _, err := cli.Services.Items.Toggle(ctx, added); err != nil {
 		t.Fatal(err)
 	}
-	all.pumpUntil(func() bool { return containsText(all.m, "Work 1/2") })
-	only.pumpUntil(func() bool { return containsText(only.m, "Work 1/2") })
+	all.pumpUntil(func() bool { return listCounts(all.m, work.ID) == "1/2" })
+	only.pumpUntil(func() bool { return listCounts(only.m, work.ID) == "1/2" })
 
 	if _, err := cli.Services.Items.Add(ctx, home.ID, domain.PlaceBottom(), []domain.ItemDraft{{Title: "buy milk"}}); err != nil {
 		t.Fatal(err)
@@ -149,7 +150,7 @@ func TestLive_TwoTerminalsOnDifferentViewsStayInSyncWithARealStore(t *testing.T)
 		t.Fatal(err)
 	}
 	all.pumpUntil(func() bool { return all.m.ws.isShown(3) })
-	only.pumpUntil(func() bool { return containsText(only.m, "Created elsewhere") })
+	only.pumpUntil(func() bool { return containsText(only.m, "Lists 1/3") })
 	if only.m.ws.isShown(3) {
 		t.Fatal("an explicit view must keep new lists hidden")
 	}

@@ -84,7 +84,7 @@ func (c *controller) selectItem(a action) tea.Cmd {
 }
 
 func (c *controller) promptNewItem(a action) tea.Cmd {
-	cd, ok := c.card(a)
+	cd, ok := c.listCard(a)
 	if !ok {
 		return c.notify("Create a list first.", true)
 	}
@@ -216,7 +216,7 @@ func (c *controller) sendToList(ops *operations, m listMove) tea.Cmd {
 		return c.notify("Pick a different list.", true)
 	}
 	// A card of one list selects the neighbour. On a card that keeps the
-	// item, such as the feed, the selection stays with it.
+	// item, such as a column, the selection stays with it.
 	var next int64
 	if m.from.list.ID == m.item.ListID {
 		next = m.from.neighbourAfterRemoval(m.item.ID)
@@ -276,7 +276,7 @@ func (c *controller) pickStatus(p *statusPopover, idx int) tea.Cmd {
 	if key == p.current {
 		return nil
 	}
-	return c.marking(rowMark(p.itemID)).patchItem("set status", it.ListID, p.itemID, domain.ItemPatch{Status: &key})
+	return c.setStatus(it, key)
 }
 
 func (c *controller) promptNewStatus(listID, itemID int64) tea.Cmd {
@@ -346,12 +346,14 @@ func (c *controller) typed(cd *card, msg tea.Msg) tea.Cmd {
 
 func (c *controller) applyFilter(cd *card) {
 	if cd.commitFilter() {
+		c.commands().searched(cd)
 		c.log.Debug("filter applied", "card_id", cd.id, "text", cd.query, "matches", len(cd.rows))
 	}
 }
 
 func (c *controller) dropFilter(cd *card) {
 	if cd.clearFilter() {
+		c.commands().searched(cd)
 		c.log.Debug("filter cleared", "card_id", cd.id)
 	}
 }
@@ -367,4 +369,21 @@ func (c *controller) openInspectorStatus(t hitTarget, anchor rect) tea.Cmd {
 	}
 	c.ov.popover = newStatusPopover(c.th, cd.id, it, c.ws.statuses.list, hitInspectorStatus, anchor)
 	return nil
+}
+
+func (c *controller) setStatus(it domain.Item, key string) tea.Cmd {
+	if key == it.Status {
+		return nil
+	}
+	return c.marking(rowMark(it.ID)).patchItem("set status", it.ListID, it.ID, domain.ItemPatch{Status: &key})
+}
+
+// targetOf names the item a hit on a card points at, in the item's own list.
+func (c *controller) targetOf(t hitTarget) editTarget {
+	if cd, ok := c.ws.cardAt(t.card); ok {
+		if it, found := cd.holds(t.item); found {
+			return editTarget{it.ListID, it.ID}
+		}
+	}
+	return editTarget{t.card.list(), t.item}
 }

@@ -99,6 +99,22 @@ func newInlineEditor(th *theme, saves func(owner saveOwner) itemSaves, source it
 
 func (e *inlineEditor) active() bool { return e.s != nil }
 
+// list is the list of the item being edited, or 0.
+func (e *inlineEditor) list() int64 {
+	if e.s == nil {
+		return 0
+	}
+	return e.s.target.list
+}
+
+// item is the item being edited, or 0.
+func (e *inlineEditor) item() int64 {
+	if e.s == nil {
+		return 0
+	}
+	return e.s.target.item
+}
+
 func (e *inlineEditor) menu() *suggestionMenu {
 	if e.s == nil {
 		return nil

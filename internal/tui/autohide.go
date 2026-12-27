@@ -115,18 +115,17 @@ func (a *autoHider) toggle(id int64, last time.Time) (on bool) {
 	return on
 }
 
-// hideIdle hides the cards of the lists that went idle. No card goes away
-// while someone works on it: the maximized card, which holds the inspector
-// and its editor, stays, and nothing hides while a dialog, popover or the
-// feed is open. Those cards are not counted as found idle, so they hide on a later
-// check.
+// hideIdle hides the cards of the lists that went idle, on the grid and on the
+// board. No list goes away while someone works on it: the maximized card, the
+// list of the item being edited, and every list while a dialog or popover is
+// open. Those are not counted as found idle, so they hide on a later check.
 func (c *controller) hideIdle() {
-	if !c.autoHide.enabled() || c.ov.modals.open() || c.ov.popped() || c.ws.feedOpen() {
+	if !c.autoHide.enabled() || c.ov.modals.open() || c.ov.popped() {
 		return
 	}
 	lists := make([]listActivity, 0, len(c.ws.lists))
 	for _, l := range c.ws.lists {
-		if cardOf(l.ID) == c.ws.maxed {
+		if cardOf(l.ID) == c.ws.gridMaxed() || l.ID == c.ov.editor.list() {
 			continue
 		}
 		lists = append(lists, listActivity{id: l.ID, last: c.ws.lastActivity(l.ID)})
@@ -181,7 +180,7 @@ func changedLists(change domain.Change) []int64 {
 }
 
 func (c *controller) toggleAutoHide(a action) tea.Cmd {
-	cd, ok := c.card(a)
+	cd, ok := c.listCard(a)
 	if !ok {
 		return nil
 	}

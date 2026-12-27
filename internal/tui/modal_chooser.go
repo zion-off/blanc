@@ -15,28 +15,61 @@ const (
 )
 
 type chooserHost interface {
-	isShown(id int64) bool
-	toggle(id int64) tea.Cmd
 	showAll() tea.Cmd
 	hideAll() tea.Cmd
 	counts() (shown, total int)
 }
 
+// chooserEntry is a thing that can be shown or hidden.
+type chooserEntry struct {
+	name, meta string
+	// assignee is shown before meta, and shares the row with the name.
+	assignee string
+	shown    func() bool
+	toggle   func() tea.Cmd
+}
+
+func listEntry(list domain.ListSummary) chooserEntry {
+	entry := chooserEntry{name: list.Name, meta: fmt.Sprintf("%d/%d", list.Closed, list.Total())}
+	if list.Assignee != "" {
+		entry.assignee = "@" + list.Assignee
+	}
+	return entry
+}
+
+// columns fits the name and what follows it into width cells. When the name
+// and the assignee do not both fit, the longer one is cut, and neither gets
+// less than half of the room while it needs it.
+func (e chooserEntry) columns(width int) (name, meta string) {
+	room, sep := width-textWidth(e.meta), " · "
+	if e.assignee == "" {
+		return fit(e.name, room), e.meta
+	}
+	room -= textWidth(sep)
+	nameW := max(room-textWidth(e.assignee), min(textWidth(e.name), room/2))
+	assignee := truncate(e.assignee, room-nameW)
+	return fit(e.name, room-textWidth(assignee)), assignee + sep + e.meta
+}
+
 type chooserModal struct {
-	th     *theme
-	host   chooserHost
-	lists  []domain.ListSummary
-	cursor int
-	hover  int
-	vp     viewport
-	footer []span
+	th      *theme
+	host    chooserHost
+	title   string
+	entries []chooserEntry
+	cursor  int
+	hover   int
+	vp      viewport
+	footer  []span
 }
 
-func newChooserModal(th *theme, host chooserHost, lists []domain.ListSummary) *chooserModal {
-	return &chooserModal{th: th, host: host, lists: lists, hover: noHover}
+func newChooserModal(th *theme, title string, host chooserHost, entries []chooserEntry) *chooserModal {
+	return &chooserModal{th: th, title: title, host: host, entries: entries, hover: noHover}
 }
 
-func (m *chooserModal) rows() int { return min(len(m.lists), chooserMaxRows) }
+// A chooser is about the whole view, not the focused card.
+func (*chooserModal) centeredOnWindow() {}
+
+func (m *chooserModal) rows() int { return min(len(m.entries), chooserMaxRows) }
 
 func (m *chooserModal) update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
@@ -49,16 +82,16 @@ func (m *chooserModal) update(msg tea.Msg) (tea.Cmd, bool) {
 }
 
 func (m *chooserModal) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	if len(m.lists) == 0 {
+	if len(m.entries) == 0 {
 		return nil, true
 	}
 	switch msg.String() {
 	case "j", "down":
-		m.cursor = clamp(m.cursor+1, 0, len(m.lists)-1)
+		m.cursor = clamp(m.cursor+1, 0, len(m.entries)-1)
 	case "k", "up":
-		m.cursor = clamp(m.cursor-1, 0, len(m.lists)-1)
+		m.cursor = clamp(m.cursor-1, 0, len(m.entries)-1)
 	case "space":
-		return m.host.toggle(m.lists[m.cursor].ID), false
+		return m.entries[m.cursor].toggle(), false
 	case "a":
 		return m.host.showAll(), false
 	case "n":
@@ -66,26 +99,26 @@ func (m *chooserModal) key(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	case "enter", "v", "esc", "ctrl+c", "q":
 		return nil, true
 	}
-	m.vp.reveal(m.cursor, m.rows(), len(m.lists))
+	m.vp.reveal(m.cursor, m.rows(), len(m.entries))
 	return nil, false
 }
 
 func (m *chooserModal) mouse(msg modalMouse) (tea.Cmd, bool) {
 	switch msg.kind {
 	case mouseWheelUp:
-		m.vp.scroll(-1, m.rows(), len(m.lists))
+		m.vp.scroll(-1, m.rows(), len(m.entries))
 		return nil, false
 	case mouseWheelDown:
-		m.vp.scroll(1, m.rows(), len(m.lists))
+		m.vp.scroll(1, m.rows(), len(m.entries))
 		return nil, false
 	}
 	m.hover = noHover
 	idx := m.vp.offset + msg.y - chooserFirstRow
-	if msg.y >= chooserFirstRow && msg.y < chooserFirstRow+m.rows() && idx < len(m.lists) {
+	if msg.y >= chooserFirstRow && msg.y < chooserFirstRow+m.rows() && idx < len(m.entries) {
 		m.hover = idx
 		if msg.kind == mousePress {
 			m.cursor = idx
-			return m.host.toggle(m.lists[idx].ID), false
+			return m.entries[idx].toggle(), false
 		}
 		return nil, false
 	}
@@ -124,14 +157,14 @@ func (m *chooserModal) view() string {
 		f.pad(t, t.card, 3)
 	}
 	body = append(body, f.String())
-	title := fmt.Sprintf("Lists in this view   %d/%d", shown, total)
+	title := fmt.Sprintf("%s   %d/%d", m.title, shown, total)
 	return modalBox(t, title, body, chooserWidth)
 }
 
 func (m *chooserModal) row(idx int) string {
 	t := m.th
-	list := m.lists[idx]
-	on := m.host.isShown(list.ID)
+	entry := m.entries[idx]
+	on := entry.shown()
 	bg, fg, a := t.card, t.text, attr(0)
 	metaFg := t.dim
 	switch {
@@ -148,12 +181,9 @@ func (m *chooserModal) row(idx int) string {
 			a |= attrFaint
 		}
 	}
-	meta := fmt.Sprintf("%d/%d", list.Closed, list.Total())
-	if list.Assignee != "" {
-		meta = "@" + list.Assignee + " · " + meta
-	}
+	name, meta := entry.columns(chooserWidth - 3)
 	var l ln
-	l.put(t, fg, bg, a, " "+fit(list.Name, chooserWidth-textWidth(meta)-3))
+	l.put(t, fg, bg, a, " "+name+" ")
 	l.put(t, metaFg, bg, 0, meta+" ")
 	l.fillTo(t, bg, chooserWidth)
 	return l.String()

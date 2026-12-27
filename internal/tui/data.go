@@ -61,7 +61,7 @@ func (c *controller) reloadAll() tea.Cmd {
 // then the lists it shows and the lists of its view, hidden or not, so a
 // change can show a hidden one again.
 func (c *controller) scope() domain.ChangeScope {
-	if c.ws.follow || !c.booted || c.ws.feedOpen() {
+	if c.ws.follow || !c.booted {
 		return domain.ChangeScope{AllLists: true}
 	}
 	return domain.ChangeScope{ListIDs: slices.Concat(c.ws.shown, c.ws.viewLists)}
@@ -75,6 +75,7 @@ func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
 	view := resolveView(c.view, msg.summaries, c.log)
 	c.showStatuses(msg.statuses)
 	c.ws.init(msg.summaries, view.ids, view.maxID, view.follow)
+	c.ws.boardPrefs.hidden = c.columns.restore()
 	for _, list := range msg.items {
 		if cd, ok := c.ws.cards[list.ListID]; ok {
 			cd.set(list.Items)
@@ -131,6 +132,7 @@ func (c *controller) applySummaries(seq int, summaries []domain.ListSummary) tea
 func (c *controller) applyResult(msg opResultMsg) tea.Cmd {
 	handled := msg.job.finish(msg.err)
 	if msg.err != nil {
+		c.commands().interrupted()
 		return tea.Batch(c.reloadAfterFailure(msg), c.failureNotice(msg, handled))
 	}
 	return tea.Batch(c.applyOutcome(msg.out), c.resultNotice(msg))

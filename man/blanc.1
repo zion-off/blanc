@@ -779,7 +779,12 @@ Run on a terminal without a command,
 .B blanc
 opens the card view.
 Each list is a card in a grid, and the items of a list are the rows of its card.
-A lists bar shows every list as a chip; lists that the view does not show are dimmed.
+A bar at the top has a
+.B Lists
+button, with how many lists are shown, that opens a dialog to show and hide them.
+An inspector on the right shows the selected item of the focused card;
+.B t
+closes and opens it.
 An archived list is not shown; the
 .B Archived
 chip opens a dialog to restore or delete archived lists.
@@ -787,13 +792,26 @@ One card can be maximized to fill the window and restored again.
 A maximized card shows an inspector beside its rows; dragging the border between them with the mouse resizes it.
 .B f
 or the
-.B Feed
-button at the left of the lists bar shows the items of every list that is not archived in one column, the most recently updated first, each with the name of its list, and the inspector beside it.
-An item can be edited, given a status, assigned, moved to another list, deleted and acted on by plugins there, but not added or reordered.
+.B Board
+button at the left of the bar at the top shows the items of the shown lists on a kanban board, with a column for each status, the most recently updated item first, each with the name of its list.
+Columns run from open statuses through active ones to closed ones.
+Dragging an item to another column, or
+.B H
+and
+.BR L ,
+changes its status.
+The bar has a
+.B Lists
+and a
+.B Statuses
+button that show and hide them.
+The lists shown are the same on the board and in the grid.
+The inspector is on the right, as in the grid.
+An item can be edited, moved to another list, deleted and acted on by plugins there, but not added or reordered.
 .B Esc
 or
 .BR f ,
-or the button again, closes the feed.
+or the button again, closes the board.
 The inspector edits the title, assignee, notes and metadata of the selected item in place: click a value, or press
 .BR e ", " A ", " N " or " M .
 .B Enter
@@ -821,7 +839,7 @@ While a plugin is still answering, the row ends with its newest progress report.
 If a different suggestion has moved under the pointer since the pointer last moved, a click only highlights it, and the next click chooses it.
 The same goes for a dialog button that may have moved.
 .PP
-The mouse works as in a graphical program: click a card or row to select it, click a list chip to show or hide that list, double\-click a row to maximize its card with the item selected, or to edit it on a card already maximized, hover to highlight, scroll with the wheel, drag an item to reorder it, and drag it to another card to move it to that list.
+The mouse works as in a graphical program: click a card or row to select it, double\-click a row to edit its title in the inspector, or without one to maximize its card with the item selected, hover to highlight, scroll with the wheel, drag an item to reorder it, and drag it to another card to move it to that list.
 An item dropped above the first row of a card goes to the top of that list.
 .PP
 Keys follow Vim: for example
@@ -844,7 +862,7 @@ prints every action with its keys, and the
 .B [keys]
 table of the config file rebinds them.
 .PP
-The card of a list that has gone a day without changes hides itself; its chip stays in the lists bar, dimmed, and a click shows it again.
+The card of a list that has gone a day without changes hides itself; the lists dialog shows it again.
 Any change to a hidden list shows its card again, whether it hid itself or was hidden by hand, even with auto\-hide off.
 .B C
 turns auto\-hide off or back on for the focused list.
@@ -880,7 +898,7 @@ When you quit, blanc waits for the changes that are still saving and the actions
 .PP
 The view follows changes made by other processes without polling.
 A view that shows all lists listens to every list.
-A view with an explicit set of lists listens to those lists only, so the chips of hidden lists show no counts.
+A view with an explicit set of lists listens to those lists only, so the counts of hidden lists may be out of date.
 .SS Views
 A view decides which lists a terminal shows.
 Two terminals can run
@@ -891,7 +909,7 @@ Focus, selection, the maximized card and scroll position belong to one terminal 
 A view defined with
 .B lists = \(dqall\(dq
 follows the store: a list created elsewhere appears at once.
-A view with an explicit set of lists is fixed: a new list stays hidden and appears dimmed in the lists bar.
+A view with an explicit set of lists is fixed: a new list stays hidden until it is shown from the lists dialog.
 Lists are named in the config file but tracked by id while running, so renaming one elsewhere does not break the view.
 .PP
 The terminal title is set to
@@ -1203,7 +1221,7 @@ The tokens are:
 window background
 .TP
 .B card
-card background, and the list chips on a light theme
+card background, and the lit Inspector button on a light theme
 .TP
 .B line
 hairlines and dividers
@@ -1227,7 +1245,7 @@ links, quiet buttons and the controls that add things
 fill of a hovered row, item or chip
 .TP
 .B fill
-fill of items, dialog fields and buttons, and of the list chips on a dark theme or when set
+fill of items, dialog fields and buttons, and of the lit Inspector button on a dark theme or when set
 .TP
 .B sel_inactive
 fill of notices, and of the selected item or a menu where the usual shade would not show on the card

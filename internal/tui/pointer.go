@@ -100,8 +100,6 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		return p.c.perform(action{Kind: kind, CardID: t.card, TargetID: t.item})
 	}
 	switch t.kind {
-	case hitChip:
-		return do(actToggleChip)
 	case hitTab:
 		return do(actTab)
 	case hitBack:
@@ -111,16 +109,20 @@ func (p *pointer) press(x, y int) tea.Cmd {
 			return nil
 		}
 		return do(actNewList)
-	case hitShowAll:
-		return do(actShowAll)
-	case hitHideAll:
-		return do(actHideAll)
 	case hitChipScroll:
 		p.ws.chipOff = max(0, p.ws.chipOff+t.index*chipScrollStep)
 	case hitArchived:
 		return do(actShowArchived)
-	case hitFeed:
-		return do(actFeed)
+	case hitBoard:
+		return do(actBoard)
+	case hitListsMenu:
+		return p.c.perform(action{Kind: actChooseLists})
+	case hitStatusesMenu:
+		return p.c.perform(action{Kind: actChooseStatuses})
+	case hitInspectorToggle:
+		return p.c.perform(action{Kind: actToggleInspector})
+	case hitBoardScroll:
+		return p.c.perform(action{Kind: actScrollColumns, Delta: t.index})
 	case hitCardArchive, hitCardMaximize, hitCardHide:
 		p.clicks.reset()
 		if p.lights.register(x, y) >= 2 {
@@ -139,12 +141,10 @@ func (p *pointer) press(x, y int) tea.Cmd {
 		return cmd
 	case hitRow:
 		cmd := tea.Batch(do(actFocusCard), do(actSelectItem))
-		if !p.ws.feedOpen() {
-			*p.drag = dragState{kind: dragItem, card: t.card, item: t.item, overCard: t.card, overIndex: t.index}
-		}
+		*p.drag = dragState{kind: dragItem, card: t.card, item: t.item, overCard: t.card, overIndex: t.index}
 		if clicks >= 2 {
 			*p.drag = dragState{}
-			return tea.Batch(cmd, p.openRow(t, do))
+			return tea.Batch(cmd, p.c.commands().openRow(t, do))
 		}
 		return cmd
 	case hitRowStatus:
@@ -177,16 +177,6 @@ func (p *pointer) press(x, y int) tea.Cmd {
 	return nil
 }
 
-// openRow is a double click on a row: it maximizes the card of the row, and
-// on a card already maximized edits the title.
-func (p *pointer) openRow(t hitTarget, do func(actionKind) tea.Cmd) tea.Cmd {
-	if p.ws.maxed == t.card {
-		return do(actEditTitle)
-	}
-	p.c.log.Debug("card maximized from a row", "card_id", t.card, "item_id", t.item)
-	return do(actMaximize)
-}
-
 func (p *pointer) scrollTo(y int) {
 	g, a := p.ws.grid, p.ws.area
 	if a.h <= 1 || g.contentH <= a.h {
@@ -213,7 +203,7 @@ func (p *pointer) wheel(x, y, dir int) tea.Cmd {
 		return nil
 	}
 	switch t.kind {
-	case hitChip, hitTab, hitChipScroll, hitNewList, hitArchived, hitFeed, hitShowAll, hitHideAll, hitBack:
+	case hitTab, hitChipScroll, hitNewList, hitArchived, hitBoard, hitBoardScroll, hitInspectorToggle, hitListsMenu, hitStatusesMenu, hitBack:
 		p.ws.chipOff = max(0, p.ws.chipOff+dir*chipScrollStep)
 		return nil
 	}
@@ -267,15 +257,17 @@ func (p *pointer) dragItemTo(t hitTarget, x, y int) {
 		}
 	case onHeader(t.kind), onLight(t.kind), t.kind == hitCardTop:
 		d.overCard, d.overIndex = t.card, 0
-	case t.kind == hitCardBody, t.kind == hitAdd, t.kind == hitFilterClear, t.kind == hitChip, t.kind == hitTab:
+	case t.kind == hitCardBody, t.kind == hitAdd, t.kind == hitFilterClear, t.kind == hitTab:
 		d.overCard, d.overIndex = t.card, endOfCard
 	default:
 		d.overCard, d.overIndex = d.card, from
 		d.active = true
 	}
-	if cd, ok := p.ws.cards[d.overCard.list()]; ok {
+	if cd, ok := p.ws.cardAt(d.overCard); ok {
 		d.overIndex = min(d.overIndex, len(p.lift().others(cd)))
 	}
+	d.overIndex = p.c.commands().dropSlot(*d, from)
+	p.scrollAtSide(x)
 	if d.overCard != d.card || d.overIndex != from {
 		d.active = true
 	}
@@ -294,7 +286,7 @@ func (p *pointer) dragItemTo(t hitTarget, x, y int) {
 // row is taller than it and would make the two swap back and forth.
 func (p *pointer) slotHolds(t hitTarget, y int) bool {
 	d := p.drag
-	cd, ok := p.ws.cards[t.card.list()]
+	cd, ok := p.ws.cardAt(t.card)
 	l := p.lift()
 	if !ok || !l.active() || d.overCard != t.card || t.index == d.overIndex {
 		return false
@@ -311,7 +303,7 @@ func (p *pointer) slotHolds(t hitTarget, y int) bool {
 }
 
 func (p *pointer) rowEdge(t hitTarget, y int) int {
-	cd, ok := p.ws.cards[t.card.list()]
+	cd, ok := p.ws.cardAt(t.card)
 	if !ok {
 		return 0
 	}
@@ -341,7 +333,7 @@ const edgeReach = 2
 
 func (p *pointer) dragCardTo(t hitTarget, x int) {
 	d := p.drag
-	if t.card == 0 || t.card == d.card || !p.ws.isShown(t.card.list()) {
+	if t.card == 0 || t.card == d.card || inInspector(t.kind) || t.kind == hitInspectorDivider || !p.ws.isShown(t.card.list()) {
 		return
 	}
 	cell, ok := p.ws.cellFor(t.card)
@@ -379,7 +371,7 @@ func (p *pointer) release(x, y int) tea.Cmd {
 
 func (p *pointer) fitViews(l lift, shown func(*card) []domain.Item) {
 	for _, id := range []cardID{l.drag.card, l.drag.overCard} {
-		if cd, ok := p.ws.cards[id.list()]; ok {
+		if cd, ok := p.ws.cardAt(id); ok {
 			cd.clampView(shown(cd))
 		}
 	}
@@ -391,21 +383,24 @@ func (p *pointer) dropItem(l lift) tea.Cmd {
 		p.c.log.Debug("item drop skipped, the item is gone", "card_id", d.card, "item_id", d.item)
 		return nil
 	}
-	var rest []domain.Item
-	if dest, ok := p.ws.cards[d.overCard.list()]; ok {
-		rest = l.others(dest)
+	return p.c.commands().drop(l)
+}
+
+// scrollAtSide brings a hidden column on screen each time a lifted item
+// reaches a side of the cards.
+func (p *pointer) scrollAtSide(x int) {
+	d, a := p.drag, p.ws.cardArea(p.ws.area)
+	side := 0
+	switch {
+	case x < a.x+gridMarginX:
+		side = -1
+	case x >= a.x+a.w-gridMarginX:
+		side = 1
 	}
-	if d.overCard == d.card {
-		if d.overIndex == l.from {
-			return nil
-		}
-		return p.c.perform(action{Kind: actMoveTo, CardID: d.card, TargetID: d.item, Placement: placeAmong(rest, d.overIndex)})
+	if side != 0 && side != d.side {
+		p.c.commands().scrollColumns(side)
 	}
-	at := domain.PlaceBottom()
-	if d.overIndex < len(rest) {
-		at = domain.PlaceBefore(rest[d.overIndex].ID)
-	}
-	return p.c.perform(action{Kind: actMoveToList, CardID: d.card, TargetID: d.item, DestID: d.overCard.list(), Placement: at})
+	d.side = side
 }
 
 func placeAmong(rest []domain.Item, index int) domain.Placement {
@@ -432,7 +427,7 @@ func (p *pointer) canScroll() bool {
 	if !d.active || d.kind != dragItem {
 		return false
 	}
-	if cd, ok := p.ws.cards[d.card.list()]; ok && d.edge != 0 {
+	if cd, ok := p.ws.cardAt(d.card); ok && d.edge != 0 {
 		if d.edge < 0 && cd.vp.offset > 0 || d.edge > 0 && cd.hiddenBelow(p.lift().shownItems(cd)) > 0 {
 			return true
 		}
@@ -447,7 +442,7 @@ func (p *pointer) onDragScroll() tea.Cmd {
 	if !p.canScroll() {
 		return nil
 	}
-	if cd, ok := p.ws.cards[d.card.list()]; ok && d.edge != 0 {
+	if cd, ok := p.ws.cardAt(d.card); ok && d.edge != 0 {
 		l := p.lift()
 		shown := l.shownItems(cd)
 		cd.scroll(d.edge, shown)
@@ -462,7 +457,7 @@ func (p *pointer) onDragScroll() tea.Cmd {
 		p.ws.scrollY = clampScroll(p.ws.scrollY+d.gridEdge, p.ws.grid.contentH, p.ws.area.h)
 	}
 	offset := 0
-	if cd, ok := p.ws.cards[d.card.list()]; ok {
+	if cd, ok := p.ws.cardAt(d.card); ok {
 		offset = cd.vp.offset
 	}
 	p.c.log.Debug("drag auto-scroll", "edge", d.edge, "grid_edge", d.gridEdge, "over_index", d.overIndex, "offset", offset)

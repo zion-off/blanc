@@ -224,21 +224,6 @@ func TestDrag_TheLiftedRowShowsChangesMadeToItMeanwhile(t *testing.T) {
 	h.requireText("renamed")
 }
 
-func TestDrag_ADropOnTheChipOfAListWithoutACardAppendsToIt(t *testing.T) {
-	be := newFakeBackend()
-	be.seedList("Work", "w1", "w2")
-	be.seedList("Home", "h1")
-	h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work"}}})
-	src := h.regionOf(hitRow, forItem(1))
-	chip := h.regionOf(hitChip, forList(2))
-	h.press(src.x+4, src.y)
-	h.drag(chip.x+1, chip.y)
-	h.release(chip.x+1, chip.y)
-	if got := be.titles(2); !slices.Equal(got, []string{"h1", "w1"}) {
-		t.Errorf("Home = %v", got)
-	}
-}
-
 func TestDrag_ASourceCardScrolledToTheEndStaysFilledWhileItsRowIsOverAnotherCard(t *testing.T) {
 	be := newFakeBackend()
 	var titles []string
