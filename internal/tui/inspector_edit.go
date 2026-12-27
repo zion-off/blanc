@@ -43,7 +43,7 @@ func (p *pointer) editorPress(x, y int) tea.Cmd {
 func (c *controller) promptEditMeta(a action) tea.Cmd {
 	return c.withItem(a, func(cd *card, it domain.Item) tea.Cmd {
 		if !c.ws.inspectorShown(cd.id) {
-			return c.notify("Metadata is edited in the maximized view.", false)
+			return c.notify(c.commands().metaUnavailable(), false)
 		}
 		cd.selectID(it.ID)
 		return c.addMeta(editTarget{it.ListID, it.ID})

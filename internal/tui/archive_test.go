@@ -53,7 +53,7 @@ func TestArchive_KeyHidesTheFocusedListAndCountsIt(t *testing.T) {
 	}
 	h.requireText("Archived (1)")
 	h.requireText("Archived “Home”")
-	if !strings.Contains(h.line(0), "Work") || strings.Contains(h.line(0), "Home") {
+	if !strings.Contains(h.line(0), "Lists 2/2") {
 		t.Errorf("bar = %q", h.line(0))
 	}
 }

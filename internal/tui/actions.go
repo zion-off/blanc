@@ -152,7 +152,7 @@ func (c *controller) openItemActions(a action) tea.Cmd {
 }
 
 func (c *controller) openListActions(a action) tea.Cmd {
-	cd, ok := c.card(a)
+	cd, ok := c.listCard(a)
 	if !ok {
 		return c.notify("No list focused.", true)
 	}

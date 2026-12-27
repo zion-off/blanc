@@ -31,7 +31,7 @@ func (w *workspace) liftOf(d dragState) lift {
 	if d.kind != dragItem {
 		return l
 	}
-	if src, ok := w.cards[d.card.list()]; ok {
+	if src, ok := w.cardAt(d.card); ok {
 		if l.from = src.indexOf(d.item); l.from >= 0 {
 			l.held = src.rows[l.from]
 		}

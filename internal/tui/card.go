@@ -22,19 +22,22 @@ type rowsState struct {
 
 // cardTraits is what a card draws around its items.
 type cardTraits struct {
-	header      bool
-	adds        bool
-	activity    bool
-	captionRows int
-	autoScrolls bool
+	header       cardHeader
+	adds         bool
+	activity     bool
+	captionRows  int
+	autoScrolls  bool
+	showsUpdated bool
 }
 
-var listTraits = cardTraits{header: true, adds: true, activity: true, autoScrolls: true}
+var listTraits = cardTraits{header: listHeader{}, adds: true, activity: true, autoScrolls: true}
 
 type card struct {
 	id     cardID
 	list   domain.ListSummary
 	traits cardTraits
+	// status is the status a column of the board holds.
+	status string
 	rowsState
 	// rows holds the items on screen, narrowed by the search.
 	rows      []domain.Item
@@ -58,9 +61,13 @@ func newCard(list domain.ListSummary, th *theme) *card {
 	return &card{id: cardOf(list.ID), list: list, traits: listTraits, filter: input}
 }
 
+// ownList is the list a card is of. A column of the board is of no list, so
+// nothing that acts on a list can be given one.
+func (c *card) ownList() (domain.ListSummary, bool) { return c.list, c.status == "" }
+
 // bodyTop is the line of the card its items start on.
 func (c *card) bodyTop() int {
-	if !c.traits.header {
+	if c.traits.header == nil {
 		return cardPadY
 	}
 	return cardPadY + 1 + cardHeaderGap

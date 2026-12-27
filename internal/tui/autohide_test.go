@@ -144,14 +144,12 @@ func TestAutoHide_TheListsActivityTimeCountsEvenWhenItsRecordsAreOlder(t *testin
 	}
 }
 
-func TestAutoHide_AListIdleForLongerThanTheDaysStartsHiddenWithItsChipDimmed(t *testing.T) {
+func TestAutoHide_AListIdleForLongerThanTheDaysStartsHidden(t *testing.T) {
 	h := autoHideHarness(t, aged(threeLists(), 2, 2*day), harnessOpts{})
 	if !slices.Equal(idsOf(h), []int64{1, 3}) {
 		t.Fatalf("shown = %v, want Home hidden", idsOf(h))
 	}
-	if got, want := h.foregroundAt("Home"), foreground(h.m.th, h.m.th.faint); got != want {
-		t.Fatalf("Home chip color = %s, want the dimmed %s", got, want)
-	}
+	h.requireText("Lists 2/3")
 }
 
 func TestAutoHide_HidesAListOnTheTickOnceItHasBeenIdleLongEnough(t *testing.T) {
@@ -226,7 +224,7 @@ func TestAutoHide_AChangeKeepsTheListShownForAnotherDay(t *testing.T) {
 
 func TestAutoHide_ACardShownAgainByHandStaysUntilItsListGoesQuietAgain(t *testing.T) {
 	h := autoHideHarness(t, aged(threeLists(), 2, 2*day), harnessOpts{})
-	h.clickRegion(hitChip, forList(2))
+	h.toggleList(2)
 	h.tickAutoHideAt(time.Hour)
 	if !h.m.ws.isShown(2) {
 		t.Fatal("Home was hidden again right after it was shown by hand")

@@ -6,6 +6,7 @@ import "log/slog"
 type Preferences interface {
 	inspectorWidths
 	autoHideSwitches
+	columnVisibility
 }
 
 type inspectorWidths interface {
@@ -28,6 +29,10 @@ func (noPreferences) SetInspectorWidth(int) error { return nil }
 func (noPreferences) AutoHideOff() ([]int64, error) { return nil, nil }
 
 func (noPreferences) SetAutoHide(int64, bool) error { return nil }
+
+func (noPreferences) HiddenStatuses() ([]string, error) { return nil, nil }
+
+func (noPreferences) SetStatusesHidden([]string, bool) error { return nil }
 
 type inspectorMemory struct {
 	prefs inspectorWidths

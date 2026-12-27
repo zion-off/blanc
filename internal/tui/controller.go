@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -46,6 +45,7 @@ type controller struct {
 	activity  *activityClock
 	autoHide  *autoHider
 	inspector *inspectorMemory
+	columns   *columnMemory
 	actions   *actionRunner
 
 	digitAt time.Time
@@ -82,9 +82,13 @@ func (c *controller) perform(a action) tea.Cmd {
 		return nil
 	}
 	c.log.Debug("action", "action", kindName(a.Kind), "count", a.Count, "card_id", a.CardID, "target_id", a.TargetID)
-	if c.ws.feedOpen() && !feedActions[a.Kind] {
-		c.log.Debug("action ignored on the feed", "action", kindName(a.Kind))
+	view := c.commands()
+	if !view.allows(a.Kind) {
+		c.log.Debug("action ignored on the board", "action", kindName(a.Kind))
 		return nil
+	}
+	if isNavigation(a.Kind) || a.Kind == actSelectItem {
+		view.interrupted()
 	}
 	if cmd, handled := c.performCards(a); handled {
 		return cmd
@@ -117,39 +121,36 @@ func (c *controller) performCards(a action) (tea.Cmd, bool) {
 		c.ws.revealFocus = true
 		return nil, true
 	case actMaximize:
-		return c.maximize(a), true
-	case actFeed:
-		return c.toggleFeed(), true
+		return c.commands().toggleDetail(a), true
+	case actBoard:
+		return c.toggleBoard(), true
 	case actBack:
-		if c.ws.feedOpen() {
-			c.closeFeed()
-			return nil, true
-		}
-		c.ws.maxed = 0
+		c.commands().back()
 		return nil, true
 	case actTab:
 		c.ws.setFocus(a.CardID)
 		c.ws.revealFocus = true
 		return nil, true
 	case actHideCard:
-		return c.hide(a), true
+		return c.commands().hide(a), true
 	case actUndoHide:
-		return c.undoHide(), true
+		return c.commands().undoHide(), true
 	case actToggleAutoHide:
 		return c.toggleAutoHide(a), true
 	case actChooseLists:
-		c.openChooser()
+		c.commands().choose()
 		return nil, true
 	case actMoveCardLeft:
-		return c.moveCard(-1), true
+		return c.commands().moveSideways(-1), true
 	case actMoveCardRight:
-		return c.moveCard(1), true
-	case actToggleChip:
-		return c.toggleChip(a.CardID.list()), true
-	case actShowAll:
-		return c.showAll(), true
-	case actHideAll:
-		c.ws.hideAll()
+		return c.commands().moveSideways(1), true
+	case actToggleInspector:
+		return c.commands().toggleInspector(), true
+	case actChooseStatuses:
+		c.commands().chooseStatuses()
+		return nil, true
+	case actScrollColumns:
+		c.commands().scrollColumns(a.Delta)
 		return nil, true
 	case actClearFilter:
 		return c.escape(), true
@@ -160,7 +161,7 @@ func (c *controller) performCards(a action) (tea.Cmd, bool) {
 func (c *controller) focusStep(delta int) tea.Cmd {
 	if c.ws.focusStep(delta) {
 		c.ws.revealFocus = true
-		c.log.Debug("card focused", "list_id", c.ws.focus)
+		c.log.Debug("card focused", "card_id", c.ws.focus)
 	}
 	return nil
 }
@@ -195,46 +196,7 @@ func (c *controller) undoJump() {
 	c.jump = jumpMemory{}
 }
 
-func (c *controller) maximize(a action) tea.Cmd {
-	cd, ok := c.card(a)
-	if !ok {
-		return nil
-	}
-	c.ws.maximize(cd.id)
-	c.ws.revealFocus = true
-	c.log.Info("maximize toggled", "list_id", cd.list.ID, "maximized", c.ws.maxed != 0)
-	return nil
-}
-
-func (c *controller) hide(a action) tea.Cmd {
-	cd, ok := c.card(a)
-	if !ok {
-		return nil
-	}
-	if c.ws.hide(cd.list.ID) {
-		c.log.Info("card hidden", "list_id", cd.list.ID)
-		return c.notify(fmt.Sprintf("Hid “%s”. Press %s to undo.", cd.list.Name, c.keys.label(actUndoHide)), false)
-	}
-	return nil
-}
-
-func (c *controller) undoHide() tea.Cmd {
-	id, ok := c.ws.undoHide()
-	if !ok {
-		return c.notify("Nothing to undo.", false)
-	}
-	c.ws.revealFocus = true
-	return tea.Batch(c.loadNewlyShown(id), c.notify("Restored the card.", false))
-}
-
-func (c *controller) moveCard(delta int) tea.Cmd {
-	if c.ws.moveCard(c.ws.focus.list(), delta) {
-		c.ws.revealFocus = true
-	}
-	return nil
-}
-
-func (c *controller) toggleChip(id int64) tea.Cmd {
+func (c *controller) toggleList(id int64) tea.Cmd {
 	on := !c.ws.isShown(id)
 	if !c.ws.setShown(id, on) {
 		return nil
@@ -246,12 +208,6 @@ func (c *controller) toggleChip(id int64) tea.Cmd {
 		return c.loadNewlyShown(id)
 	}
 	return nil
-}
-
-func (c *controller) showAll() tea.Cmd {
-	added := c.ws.showAll()
-	c.log.Info("all lists shown", "added", len(added))
-	return c.loadNewlyShown(added...)
 }
 
 func (c *controller) loadNewlyShown(ids ...int64) tea.Cmd {
@@ -272,35 +228,22 @@ func (c *controller) escape() tea.Cmd {
 		c.dropFilter(cd)
 		return nil
 	}
-	if c.ws.feedOpen() {
-		c.closeFeed()
-		return nil
-	}
-	if c.ws.maxed != 0 {
-		c.ws.maxed = 0
-	}
+	c.commands().back()
 	return nil
 }
 
-func (c *controller) openChooser() {
-	snapshot := append([]domain.ListSummary(nil), c.ws.lists...)
-	c.ov.modals.push(newChooserModal(c.th.dialog(), chooser{c}, snapshot))
+// listCard is the card an action on a list applies to.
+func (c *controller) listCard(a action) (*card, bool) {
+	cd, ok := c.card(a)
+	if !ok {
+		return nil, false
+	}
+	if _, ofList := cd.ownList(); !ofList {
+		c.log.Debug("list action ignored on a column", "action", kindName(a.Kind), "card_id", cd.id)
+		return nil, false
+	}
+	return cd, true
 }
-
-type chooser struct{ c *controller }
-
-func (h chooser) isShown(id int64) bool { return h.c.ws.isShown(id) }
-
-func (h chooser) toggle(id int64) tea.Cmd { return h.c.toggleChip(id) }
-
-func (h chooser) showAll() tea.Cmd { return h.c.showAll() }
-
-func (h chooser) hideAll() tea.Cmd {
-	h.c.ws.hideAll()
-	return nil
-}
-
-func (h chooser) counts() (int, int) { return h.c.ws.counts() }
 
 func (c *controller) performLists(a action) (tea.Cmd, bool) {
 	switch a.Kind {
@@ -334,7 +277,7 @@ func (c *controller) submitNewList() tea.Cmd {
 }
 
 func (c *controller) promptRenameList(a action) tea.Cmd {
-	cd, ok := c.card(a)
+	cd, ok := c.listCard(a)
 	if !ok {
 		return c.notify("No list focused.", true)
 	}
@@ -346,7 +289,7 @@ func (c *controller) promptRenameList(a action) tea.Cmd {
 }
 
 func (c *controller) promptAssignList(a action) tea.Cmd {
-	cd, ok := c.card(a)
+	cd, ok := c.listCard(a)
 	if !ok {
 		return c.notify("No list focused.", true)
 	}
@@ -357,7 +300,7 @@ func (c *controller) promptAssignList(a action) tea.Cmd {
 }
 
 func (c *controller) promptDeleteList(a action) tea.Cmd {
-	cd, ok := c.card(a)
+	cd, ok := c.listCard(a)
 	if !ok {
 		return c.notify("No list focused.", true)
 	}
@@ -373,7 +316,7 @@ func (c *controller) confirmDeleteList(list domain.ListSummary) {
 }
 
 func (c *controller) archive(a action) tea.Cmd {
-	cd, ok := c.card(a)
+	cd, ok := c.listCard(a)
 	if !ok {
 		return c.notify("No list focused.", true)
 	}
@@ -407,24 +350,4 @@ func (c *controller) windowTitle() string {
 	return "blanc"
 }
 
-func (c *controller) titleSubject() string {
-	if c.ws.feedOpen() {
-		return strings.ToLower(feedName)
-	}
-	if strings.TrimSpace(c.view.Name) != "" {
-		return c.view.Name
-	}
-	if l, ok := c.ws.list(c.ws.maxed.list()); ok {
-		return l.Name
-	}
-	if c.view.isAll() {
-		return "all lists"
-	}
-	var names []string
-	for _, id := range c.ws.viewLists {
-		if l, ok := c.ws.list(id); ok {
-			names = append(names, l.Name)
-		}
-	}
-	return strings.Join(names, ", ")
-}
+func (c *controller) titleSubject() string { return c.commands().titleSubject() }

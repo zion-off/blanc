@@ -6,14 +6,7 @@ func (p *pointer) beginInspectorResize(t hitTarget) {
 }
 
 func (p *pointer) resizeInspector(x int) {
-	if p.ws.maxed != p.drag.card {
-		return
-	}
-	cell, ok := p.ws.cellFor(p.drag.card)
-	if !ok {
-		return
-	}
-	p.ws.split.moveDivider(cell.w, x-p.ws.area.x-cell.x)
+	p.ws.view().resizeInspector(p.drag.card, x-p.ws.area.x)
 }
 
 func (p *pointer) endInspectorResize(d dragState) {
@@ -21,10 +14,4 @@ func (p *pointer) endInspectorResize(d dragState) {
 	p.c.inspector.remember(p.ws.split.width)
 }
 
-func (p *pointer) inspectorWidthOf(card cardID) int {
-	cell, ok := p.ws.cellFor(card)
-	if !ok {
-		return 0
-	}
-	return p.ws.inspectorWidth(cell.w)
-}
+func (p *pointer) inspectorWidthOf(card cardID) int { return p.ws.view().paneWidthOf(card) }

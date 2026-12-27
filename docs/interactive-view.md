@@ -20,13 +20,14 @@ Each list is a card in a grid, and the items of a list are smaller cards stacked
 - An item shows its title, wrapped over up to three lines, and under it the assignee on the left and the status on the right. The status is colored by its category, except that `blocked` and `in-review` have colors of their own. Finished items are dimmed and cancelled items are struck through.
 - The selected item of the focused list has a lighter fill and a bold title. Moving the selection with the keyboard keeps a little of the neighbouring item in view.
 - The footer of a card has `＋ Add item` on the left. On the right it shows how long ago the list last changed, such as `Updated 3m ago`. A list that changed in the last 30 minutes is live, so its time takes the `live` color and fades to grey and back. You can [change or switch this off](/configuration#activity).
-- Cards are never squeezed below about 46 columns. When the rows of cards do not fit, the card area scrolls. Inside a card, the wheel scrolls the items two lines at a time.
-- The lists bar at the top starts with the `≡ Feed` button, which turns the [feed](#feed) on and off. After it comes a chip for every list with its `done/total` count. Click a list chip to show or hide that list. `＋ New list` at the end creates a list in place. `Show all` and `Hide all` are on the right.
-- The `Archived (N)` chip next to `＋ New list` opens the archived lists. An archived list leaves the bar and the grid, keeps its items, and can be restored or deleted from the `Archived` dialog. When the list chips run short of room, the bar first shortens `≡ Feed` to `≡`, `＋ New list` to `＋` and the chip to `↧N`, then drops the shown count, then the feed button, then the chip itself; `f` and `V` still work.
+- Cards in the grid are never squeezed below about 46 columns. When the rows of cards do not fit, the card area scrolls. Inside a card, the wheel scrolls the items two lines at a time.
+- The bar at the top has the `▥ Board` button, which turns the [board](#board) on and off, the `Inspector` button, `Lists n/N ❯`, `＋ New list` and `Archived (N)`. `Lists` says how many of your lists are shown and opens a dialog with each list's `done/total` count, where you show and hide them. `v` opens it from the keyboard. `＋ New list` creates a list in place.
+- `Archived (N)` opens the archived lists. An archived list leaves the grid, keeps its items, and can be restored or deleted from the `Archived` dialog. On a narrow terminal the labels shorten.
+- The inspector is on the right of the cards and shows the selected item of the focused card. Press `t` or click `Inspector` to close and open it, and drag its border to resize it. It shows when a card of full width fits beside it, from 89 columns up. The board shares this setting.
 
 ### Auto-hide
 
-A card hides itself when its list has gone a day without changes. Its chip stays in the lists bar, dimmed, and one click shows the card again. A maximized card doesn't hide, and no card hides while a dialog is open. They hide once you're done. Any change to a hidden list shows its card again, whether the card hid itself or you hid it, and whether the change came from you or from another process. This happens even with auto-hide off, for every list or for that one, so a list you hide by hand comes back when it changes. In a view with an explicit set of lists, this applies to the lists the view names.
+A card hides itself when its list has gone a day without changes. The `Lists` button counts it as hidden, and its dialog shows the card again. A maximized card doesn't hide, and no card hides while a dialog is open. They hide once you're done. Any change to a hidden list shows its card again, whether the card hid itself or you hid it, and whether the change came from you or from another process. This happens even with auto-hide off, for every list or for that one, so a list you hide by hand comes back when it changes. In a view with an explicit set of lists, this applies to the lists the view names.
 
 Press `C` to turn auto-hide off or back on for the focused list. A list with auto-hide off stays shown however quiet it gets. blanc remembers the switch on your machine, so it lasts across restarts but is not shared with other machines. Change the number of days, or turn auto-hide off for every list, with [`auto_hide_after_days`](/configuration#activity).
 
@@ -34,17 +35,23 @@ Press `C` to turn auto-hide off or back on for the focused list. A list with aut
 
 A card opens at its first unfinished item, which is selected, with the edge of the item above still in view. Scroll up to see what's finished. If the unfinished items don't fill the card, some finished ones stay in view. A list with nothing left to do opens at its end.
 
-With [`when = "follow"`](/configuration#auto-scroll), the card also moves on as items are finished. It stops once you scroll the card or its inspector, move an item, or select another one, and starts again when you select the first unfinished item. It never moves while you have a dialog, popover, peek or editor open, while you drag, or while the card is filtered. The feed doesn't auto-scroll. You can choose which statuses count as finished, or turn auto-scroll off.
+With [`when = "follow"`](/configuration#auto-scroll), the card also moves on as items are finished. It stops once you scroll the card or its inspector, move an item, or select another one, and starts again when you select the first unfinished item. It never moves while you have a dialog, popover, peek or editor open, while you drag, or while the card is filtered. The board doesn't auto-scroll. You can choose which statuses count as finished, or turn auto-scroll off.
 
 ### Maximize
 
 Press `z`, or click the green light in a card header, to make one card fill the window. An inspector on the right shows the status, assignee, last update, list, notes and metadata of the selected item. Drag the border between the item list and the inspector with the mouse to resize it; the border highlights under the pointer. blanc remembers the width when you let go and uses it the next time you open the view. A terminal too narrow for the saved width gets the widest inspector that fits. Press `Esc`, `z` or `‹ All lists` to go back.
 
-### Feed
+### Board
 
-Press `f`, or click `≡ Feed` at the left of the lists bar, to see the items of every list in one column, the most recently updated first. Hidden lists are included and archived lists are not. Each item shows the name of its list, in the accent color, above its title, and how long ago it changed. A change, yours or another process's, moves the item to the top, and the selection follows the selected item.
+Press `f`, or click `▥ Board` at the left of the bar at the top, to see the items of the shown lists on a kanban board, with a column for each status. Each item shows the name of its list above its title, and how long ago it changed. The most recently updated item of a column is at its top.
 
-The inspector is beside the feed, and the keys that act on an item work there: toggle done, set the status, edit the title, notes, metadata and assignee, move it to another list, run a plugin action, delete it and search. Each change applies to the item's own list. Items cannot be added or reordered in the feed. The button stays highlighted while the feed is open. Click it again, or press `Esc` or `f`, to go back to the view as you left it.
+Columns run from open statuses through active ones to closed ones. Within a category they keep the order of `blanc status ls`, so a [custom status](/concepts#statuses) comes after the built-in statuses of its category. When the columns do not all fit, the ones around the focused column are shown, and the bar says how many are on each side. Move to a column with `h` and `l`, or click those counts.
+
+To change the status of an item, drag it to another column, or press `H` or `L` to move it one column left or right. The selection goes with it. The other keys that act on an item work too: toggle done, set the status, edit the title, notes, metadata and assignee, move it to another list, run a plugin action and delete it. Each change applies to the item's own list. A search with `/` narrows every column. Items cannot be added or reordered on the board.
+
+The bar has two buttons, `Lists n/N ❯` and `Statuses n/N ❯`, each with how many are shown. Each opens a dialog where you show and hide them. The board and the grid show the same lists: a list you hide in one is hidden in the other, and [auto-hide](#auto-hide) applies to both. `v` opens the list dialog from the keyboard. Hiding a status affects only the board: `S` opens the status dialog, `c` hides the focused column, and `H` and `L` skip hidden columns. `u` brings back the column or list hidden last. blanc remembers the hidden columns on your machine, so they stay hidden after a restart.
+
+The inspector is on the right, and shows the selected item of the focused column. Press `t` or `z`, or click `Inspector` in the bar, to close and open it. Drag its border to resize it. A terminal narrower than 80 columns has no room for it. Click `▥ Board` again, or press `Esc` or `f`, to go back to the view as you left it.
 
 ### Editing in the inspector
 
@@ -91,7 +98,7 @@ A [plugin](/plugins) can offer actions on the items and lists assigned to it, su
 
 A save gives up after 10 seconds. When a [plugin](/plugins) checks changes before they are saved, a save waits up to 10 seconds plus the longest `check_timeout` among the plugins that check, so the store keeps its 10 seconds however long the check takes. Adding a status from the status menu saves twice, the status and then the item, so its deadline allows for two checks.
 
-Dialogs that save stay open until the save ends. If the save takes longer than 150 ms, the dialog shows "Saving…" and its buttons go dim. The dialogs that add an item, edit a title or rename a list show it under the fields. The notes dialog shows it in place of its key hints. The dialogs that assign or delete show it on a line of its own above the buttons, which move down to make room. The pickers that move an item to another list or choose the category of a new status show it after the label of the picked row. The field for a new list in the lists bar shows it after the name, which goes dim. The newest progress report of a plugin that checks the change follows the label, as in `Saving… claude: Looking up session abc`. If a plugin refuses the change, the reason shows in red in the same place, such as `claude refused: Session abc has ended`, and the dialog keeps what you typed so you can change it and try again. A picker or the new list field has no room for the reason, so it shows in an error notice, and the picker or the field stays open. `Esc`, or a click outside the dialog, cancels the save and closes the dialog, and nothing is saved. If the checks have already accepted the change and the store is writing it, the change is saved anyway, and the board shows it.
+Dialogs that save stay open until the save ends. If the save takes longer than 150 ms, the dialog shows "Saving…" and its buttons go dim. The dialogs that add an item, edit a title or rename a list show it under the fields. The notes dialog shows it in place of its key hints. The dialogs that assign or delete show it on a line of its own above the buttons, which move down to make room. The pickers that move an item to another list or choose the category of a new status show it after the label of the picked row. The field for a new list in the bar at the top shows it after the name, which goes dim. The newest progress report of a plugin that checks the change follows the label, as in `Saving… claude: Looking up session abc`. If a plugin refuses the change, the reason shows in red in the same place, such as `claude refused: Session abc has ended`, and the dialog keeps what you typed so you can change it and try again. A picker or the new list field has no room for the reason, so it shows in an error notice, and the picker or the field stays open. `Esc`, or a click outside the dialog, cancels the save and closes the dialog, and nothing is saved. If the checks have already accepted the change and the store is writing it, the change is saved anyway, and the board shows it.
 
 The title, assignee, notes and metadata fields of the inspector work the same way. A field stays open while it saves. After 150 ms it shows "Saving…" and the newest progress report on a line of its own below the field, or below the assignee menu when the menu is open. A refusal shows in red on that line, and the field keeps your text. `Esc` cancels the save.
 
@@ -108,8 +115,8 @@ When you quit, blanc closes the screen and then waits for the changes that are s
 | Action | Result |
 | --- | --- |
 | Click a card or row | Select it |
-| Click a list chip | Show or hide that list |
-| Double-click a row | Maximize its card with the item selected; on a maximized card, edit its title |
+| Click `Lists n/N ❯` | Show or hide lists |
+| Double-click a row | Edit its title in the inspector; without one, maximize its card with the item selected |
 | Click a value in the inspector | Edit it in place |
 | Hover | Highlight |
 | Wheel | Scroll |
@@ -144,11 +151,13 @@ Keys follow Vim. Many accept a count (`3j`) and some are sequences (`dd`). Run `
 | `dd`, `D` | Delete the item |
 | `/` | Search the focused list as you type; `Esc` clears the search |
 | `z` | Maximize or restore the focused card |
-| `f` | Show or close the [feed](#feed) |
+| `f` | Show or close the [board](#board) |
+| `t` | Open or close the inspector |
 | `c`, `u` | Hide the focused card, undo the last hide |
 | `C` | Turn [auto-hide](#auto-hide) off or on for the focused list |
 | `H`, `L` | Move the focused card left or right |
 | `v` | Choose which lists are shown |
+| `S` | Choose which status columns the board shows |
 | `n` | New list |
 | `r`, `@`, `X` | Rename, assign or delete the focused list |
 | `Z` | Archive the focused list |
@@ -187,7 +196,7 @@ maximized = "Work"
 
 - A bare `blanc` opens the view named `default`, or all lists if there is none.
 - `lists = "all"` follows the store: a list created elsewhere appears at once.
-- An explicit list of names is fixed. A new list stays hidden and shows up dimmed in the lists bar.
+- An explicit list of names is fixed. A new list stays hidden until you show it from the `Lists` dialog.
 - Views name lists, but blanc tracks them by id while running, so renaming a list elsewhere does not break a view. A name that does not exist is skipped with a warning.
 - Focus, selection, the maximized card and scroll position belong to one terminal. They are not saved.
 
@@ -195,7 +204,7 @@ The terminal title is set to `blanc — <view or lists>`, so windows and tmux pa
 
 ## Live updates
 
-The view follows changes from other processes without polling. A view that shows all lists listens to every list. A view with an explicit set of lists listens only to those lists and to any other list you show, so the chips of the other lists show no counts.
+The view follows changes from other processes without polling. A view that shows all lists listens to every list. A view with an explicit set of lists listens only to those lists and to any other list you show, so the counts of the other lists may be out of date.
 
 While it is open, the view also applies the store's [retention](/concepts#retention) settings every hour: it archives the lists that have gone quiet and deletes the archived lists that have stayed in the archive long enough. Other terminals see these changes like any other.
 

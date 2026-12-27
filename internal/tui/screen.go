@@ -152,11 +152,8 @@ func (s *screen) areaLines(area rect) []string {
 	for i, c := range cards {
 		cell := s.ws.grid.cell(i)
 		origin := rect{area.x + cell.x, area.y + cell.y - s.ws.scrollY, 0, 0}
-		view := &cardView{
-			t: s.th, c: c, rect: cell, number: s.ws.number(c.list.ID), focused: c.id == s.ws.focus,
-			offers: s.offers, listName: s.ws.listName, maxed: s.ws.maxed != 0, inspectorW: s.ws.inspectorWidth(cell.w), hover: s.hover, statuses: s.ws.statuses, marks: s.ws.marks, keys: s.keys, editor: s.ov.editor, activity: s.activity, last: s.ws.lastActivity(c.list.ID), drag: *s.drag, lift: lifted, now: s.now(),
-			emit: s.hits.emitter(origin, clip),
-		}
+		view := s.cardView(c, cell, lifted, s.hits.emitter(origin, clip))
+		view.inspectorW = s.ws.view().inspectorWidth(cell.w)
 		rendered[i] = view.lines()
 	}
 	g := s.ws.grid
@@ -189,7 +186,36 @@ func (s *screen) areaLines(area rect) []string {
 		b.WriteString(s.blank(gridMarginX))
 		content = append(content, b.String())
 	}
-	return s.window(content, area)
+	return s.withSidePane(s.window(content, s.ws.cardArea(area)), area, lifted)
+}
+
+func (s *screen) cardView(c *card, cell rect, lifted lift, emit emitter) *cardView {
+	return &cardView{
+		t: s.th, c: c, rect: cell, number: s.ws.number(c.list.ID), focused: c.id == s.ws.focus,
+		offers: s.offers, listName: s.ws.listName, maxed: s.ws.maxed != 0, hover: s.hover, statuses: s.ws.statuses, marks: s.ws.marks, keys: s.keys, editor: s.ov.editor, activity: s.activity, last: s.ws.lastActivity(c.list.ID), drag: *s.drag, lift: lifted, now: s.now(),
+		emit: emit,
+	}
+}
+
+// withSidePane puts the inspector beside the cards, when the layout has it
+// there. The pane stays where it is while the cards scroll.
+func (s *screen) withSidePane(rows []string, area rect, lifted lift) []string {
+	pane, ok := s.ws.view().sidePane(area)
+	selected := s.ws.focused()
+	if !ok || selected == nil {
+		return rows
+	}
+	origin := rect{area.x + pane.x, area.y + pane.y, 0, 0}
+	side := s.cardView(selected, pane, lifted, s.hits.emitter(origin, area)).paneLines()
+	margin := s.blank(area.w - pane.x - pane.w)
+	for y := range rows {
+		beside := s.blank(pane.w)
+		if i := y - pane.y; i >= 0 && i < len(side) {
+			beside = side[i]
+		}
+		rows[y] += beside + margin
+	}
+	return rows
 }
 
 func (s *screen) window(content []string, area rect) []string {
@@ -227,17 +253,11 @@ func (s *screen) scrollbarCell(y, areaH, contentH int) string {
 }
 
 func (s *screen) emptyArea(area rect) []string {
+	return s.centered(area, s.ws.view().emptyHint(s.keys))
+}
+
+func (s *screen) centered(area rect, hint string) []string {
 	t := s.th
-	msg := "No lists shown."
-	if len(s.ws.lists) == 0 {
-		msg = "No lists yet."
-	}
-	hint := msg + " Press " + s.keys.label(actNewList) + " to create a list"
-	if len(s.ws.lists) > 0 {
-		hint = msg + " Press " + s.keys.label(actChooseLists) + " to choose lists, or " + s.keys.label(actNewList) + " to create one."
-	} else {
-		hint += "."
-	}
 	out := make([]string, area.h)
 	for i := range out {
 		out[i] = s.blank(area.w)

@@ -6,9 +6,12 @@ import (
 	"github.com/zion-off/blanc/internal/domain"
 )
 
-type hideRecord struct {
-	id    int64
-	index int
+// hideEntry is something hidden by hand: a list and where its card was, or
+// the column of a status.
+type hideEntry struct {
+	list   int64
+	index  int
+	status string
 }
 
 type workspace struct {
@@ -20,12 +23,16 @@ type workspace struct {
 	focus    cardID
 	maxed    cardID
 	split    inspectorSplit
-	feed     *feedState
-	follow   bool
+	board    *boardView
+	// inspectorHidden closes the inspector beside the cards, in both layouts.
+	inspectorHidden bool
+	// boardPrefs outlives the board.
+	boardPrefs boardSettings
+	follow     bool
 	// viewLists are the lists a view with an explicit set of lists names.
 	viewLists []int64
 	seen      map[int64]bool
-	undo      []hideRecord
+	undo      []hideEntry
 	scrollY   int
 	grid      gridSpec
 	area      rect
@@ -38,7 +45,7 @@ type workspace struct {
 }
 
 func newWorkspace(th *theme) *workspace {
-	return &workspace{th: th, cards: map[int64]*card{}, seen: map[int64]bool{}, replica: newReplica(), marks: newMarkBoard()}
+	return &workspace{th: th, cards: map[int64]*card{}, seen: map[int64]bool{}, boardPrefs: newBoardSettings(), replica: newReplica(), marks: newMarkBoard()}
 }
 
 func (w *workspace) init(summaries []domain.ListSummary, ids []int64, maxID int64, follow bool) {
@@ -162,44 +169,21 @@ func (w *workspace) forget(id int64) {
 	w.shown = slices.DeleteFunc(w.shown, func(x int64) bool { return x == id })
 	delete(w.cards, id)
 	delete(w.seen, id)
-	w.undo = slices.DeleteFunc(w.undo, func(r hideRecord) bool { return r.id == id })
+	w.undo = slices.DeleteFunc(w.undo, func(e hideEntry) bool { return e.list == id })
 }
 
-func (w *workspace) fixFocus() {
-	if w.feedOpen() {
-		return
+// gridMaxed is the maximized card of the grid, which the board holds while it
+// is open.
+func (w *workspace) gridMaxed() cardID {
+	if w.board != nil {
+		return w.board.maxed
 	}
-	if !w.isShown(w.focus.list()) {
-		w.focus = 0
-		if len(w.shown) > 0 {
-			w.focus = cardOf(w.shown[0])
-		}
-	}
-	if w.maxed != 0 && !w.isShown(w.maxed.list()) {
-		w.maxed = 0
-	}
+	return w.maxed
 }
 
 func (w *workspace) isShown(id int64) bool { return slices.Contains(w.shown, id) }
 
 func (w *workspace) number(id int64) int { return slices.Index(w.shown, id) + 1 }
-
-func (w *workspace) visibleCards() []*card {
-	if w.feedOpen() {
-		return []*card{w.feed.card}
-	}
-	ids := w.shown
-	if w.maxed != 0 {
-		ids = []int64{w.maxed.list()}
-	}
-	out := make([]*card, 0, len(ids))
-	for _, id := range ids {
-		if c, ok := w.cards[id]; ok {
-			out = append(out, c)
-		}
-	}
-	return out
-}
 
 func (w *workspace) focused() *card {
 	cd, _ := w.cardAt(w.focus)
@@ -230,7 +214,7 @@ func (w *workspace) hide(id int64) bool {
 	if !w.conceal(id) {
 		return false
 	}
-	w.undo = append(w.undo, hideRecord{id: id, index: i})
+	w.undo = append(w.undo, hideEntry{list: id, index: i})
 	return true
 }
 
@@ -253,19 +237,35 @@ func (w *workspace) conceal(id int64) bool {
 	return true
 }
 
-func (w *workspace) undoHide() (int64, bool) {
-	for len(w.undo) > 0 {
-		last := w.undo[len(w.undo)-1]
-		w.undo = w.undo[:len(w.undo)-1]
-		if _, ok := w.list(last.id); !ok || w.isShown(last.id) {
+// takeHidden removes and returns what was hidden last and is still hidden.
+// Columns are skipped, and kept, unless the caller can show them.
+func (w *workspace) takeHidden(columns bool) (hideEntry, bool) {
+	for i := len(w.undo) - 1; i >= 0; i-- {
+		e := w.undo[i]
+		if e.status != "" && !columns {
 			continue
 		}
-		w.shown = slices.Insert(w.shown, min(last.index, len(w.shown)), last.id)
-		w.syncCards()
-		w.focus = cardOf(last.id)
-		return last.id, true
+		w.undo = slices.Delete(w.undo, i, i+1)
+		if w.stillHidden(e) {
+			return e, true
+		}
 	}
-	return 0, false
+	return hideEntry{}, false
+}
+
+func (w *workspace) stillHidden(e hideEntry) bool {
+	if e.status != "" {
+		return w.boardPrefs.hidden[e.status]
+	}
+	_, ok := w.list(e.list)
+	return ok && !w.isShown(e.list)
+}
+
+// restore shows a hidden list again where its card was. The layout decides
+// what is focused.
+func (w *workspace) restore(e hideEntry) {
+	w.shown = slices.Insert(w.shown, min(e.index, len(w.shown)), e.list)
+	w.syncCards()
 }
 
 func (w *workspace) showAll() []int64 {
@@ -279,7 +279,8 @@ func (w *workspace) showAll() []int64 {
 }
 
 func (w *workspace) hideAll() {
-	w.shown, w.maxed, w.focus = nil, 0, 0
+	w.shown = nil
+	w.fixFocus()
 }
 
 func (w *workspace) setShown(id int64, on bool) bool {
@@ -312,37 +313,6 @@ func (w *workspace) reorder(id, target int64, after bool) bool {
 	return true
 }
 
-func (w *workspace) setFocus(id cardID) {
-	if w.feedOpen() || !w.isShown(id.list()) {
-		return
-	}
-	w.focus = id
-	if w.maxed != 0 {
-		w.maxed = id
-	}
-}
-
-func (w *workspace) focusStep(delta int) bool {
-	i := slices.Index(w.shown, w.focus.list())
-	if i < 0 || len(w.shown) == 0 {
-		return false
-	}
-	j := clamp(i+delta, 0, len(w.shown)-1)
-	if j == i {
-		return false
-	}
-	w.setFocus(cardOf(w.shown[j]))
-	return true
-}
-
-func (w *workspace) focusNumber(n int) bool {
-	if n < 1 || n > len(w.shown) || cardOf(w.shown[n-1]) == w.focus {
-		return false
-	}
-	w.setFocus(cardOf(w.shown[n-1]))
-	return true
-}
-
 func (w *workspace) maximize(id cardID) {
 	if !w.isShown(id.list()) {
 		return
@@ -357,38 +327,19 @@ func (w *workspace) maximize(id cardID) {
 
 func (w *workspace) arrange(area rect, reveal bool) {
 	w.area = area
-	cards := w.visibleCards()
-	if w.maxed != 0 {
-		w.grid = singleCellGrid(area.w, area.h)
-	} else {
-		w.grid = computeGrid(area.w, area.h, len(cards))
-	}
-	for i, c := range cards {
+	view := w.view()
+	w.grid = view.arrange(area, reveal || w.revealFocus)
+	for i, c := range view.visibleCards() {
 		cell := w.grid.cell(i)
-		resized := c.setBody(cell.h-c.chrome(), itemTextWidth(cell.w-w.inspectorWidth(cell.w)))
+		resized := c.setBody(cell.h-c.chrome(), itemTextWidth(cell.w-view.inspectorWidth(cell.w)))
 		w.scroller.apply(c, w.statuses, resized)
-		if w.maxed == 0 && (reveal || w.revealFocus) && c.id == w.focus {
+		if view.scrollsToFocus() && (reveal || w.revealFocus) && c.id == w.focus {
 			w.scrollY = scrollToShow(w.scrollY, cell, area.h)
 		}
 	}
 	w.scrollY = clampScroll(w.scrollY, w.grid.contentH, area.h)
 	w.chipReveal = w.chipReveal || w.revealFocus
 	w.revealFocus = false
-}
-
-func (w *workspace) inspectorWidth(cardW int) int {
-	if w.maxed == 0 {
-		return 0
-	}
-	return w.split.widthFor(cardW)
-}
-
-func (w *workspace) inspectorShown(id cardID) bool {
-	if w.maxed != id {
-		return false
-	}
-	cell, ok := w.cellFor(id)
-	return ok && w.inspectorWidth(cell.w) > 0
 }
 
 func (w *workspace) cellFor(id cardID) (rect, bool) {
@@ -403,7 +354,7 @@ func (w *workspace) cellFor(id cardID) (rect, bool) {
 
 func (w *workspace) modalRect(termW, termH, boxW, boxH int) rect {
 	host := rect{0, 0, termW, termH}
-	if cell, ok := w.cellFor(w.focus); ok {
+	if cell, ok := w.view().dialogHost(); ok {
 		visible := cell.shift(w.area.x, w.area.y-w.scrollY).intersect(w.area)
 		if !visible.empty() && boxW <= visible.w && boxH <= visible.h {
 			host = visible

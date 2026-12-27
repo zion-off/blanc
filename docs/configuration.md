@@ -97,7 +97,7 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 | Token | Used for |
 | --- | --- |
 | `bg` | Window background |
-| `card` | Card background, and the list chips on a light theme |
+| `card` | Card background, and the lit `Inspector` button on a light theme |
 | `line` | Hairlines and dividers |
 | `text` | Primary text |
 | `dim` | Secondary text |
@@ -105,7 +105,7 @@ An entry for an action that is not in `blanc keys` is ignored with a warning on 
 | `accent` | Selection fill in menus and dialogs, the focus ring, the solid tab, and the selected item on 16-color terminals |
 | `accent_text` | Links, quiet buttons and the controls that add things |
 | `hover` | Fill of a hovered row, item or chip |
-| `fill` | Fill of items, dialog fields and buttons, and of the list chips on a dark theme or when you set it |
+| `fill` | Fill of items, dialog fields and buttons, and of the lit `Inspector` button on a dark theme or when you set it |
 | `sel_inactive` | Fill of notices, and of the selected item or a menu where the usual shade would not show on the card |
 | `overlay` | Surface of dialogs, popovers and item details |
 | `open` | Statuses in the open category, such as To do |

@@ -156,7 +156,7 @@ func TestCards_HideLastCardLeavesAnEmptyState(t *testing.T) {
 	if len(h.m.ws.shown) != 0 {
 		t.Fatalf("shown = %v", h.m.ws.shown)
 	}
-	h.requireText("0 of 3 shown")
+	h.requireText("Lists 0/3")
 	h.keys("u")
 	if len(h.m.ws.shown) != 1 {
 		t.Fatalf("shown = %v", h.m.ws.shown)
@@ -189,16 +189,6 @@ func TestCards_NumbersFollowTheCardOrder(t *testing.T) {
 	h.requireText("2 Work")
 }
 
-func TestCards_ShowAllAndHideAll(t *testing.T) {
-	h := newHarness(t, threeLists(), nil)
-	h.m.ctl.perform(action{Kind: actHideAll})
-	h.m.refresh()
-	h.requireText("0 of 3 shown")
-	h.m.ctl.perform(action{Kind: actShowAll})
-	h.m.refresh()
-	h.requireText("3 of 3 shown")
-}
-
 func TestCards_ToggleDoneWithXAndSpace(t *testing.T) {
 	be := threeLists()
 	h := newHarness(t, be, nil)
@@ -210,7 +200,9 @@ func TestCards_ToggleDoneWithXAndSpace(t *testing.T) {
 	if be.statusOf("w2") != "done" {
 		t.Fatalf("status = %q", be.statusOf("w2"))
 	}
-	h.requireText("Work 2/2")
+	if got := listCounts(h.m, 1); got != "2/2" {
+		t.Fatalf("Work counts = %s, want 2/2", got)
+	}
 }
 
 func TestCards_ToggleOnEmptyCardIsHarmless(t *testing.T) {
@@ -337,14 +329,14 @@ func TestCards_ReshownCardShowsTheItemsChangedWhileHidden(t *testing.T) {
 		show func(h *harness)
 	}{
 		{"undo", func(h *harness) { h.keys("u") }},
-		{"chip", func(h *harness) { h.clickRegion(hitChip, forList(2)) }},
-		{"show all", func(h *harness) { h.clickRegion(hitShowAll, nil) }},
+		{"menu", func(h *harness) { h.toggleList(2) }},
+		{"show all", func(h *harness) { h.keys("v", "a", "esc") }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			be := threeLists()
 			h := newHarnessWith(t, be, harnessOpts{view: ViewSpec{Lists: []string{"Work", "Reading"}}})
-			h.clickRegion(hitChip, forList(2))
+			h.toggleList(2)
 			h.keys("c")
 			if h.m.ws.isShown(2) {
 				t.Fatal("Home is still shown")

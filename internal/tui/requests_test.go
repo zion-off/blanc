@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -80,8 +79,8 @@ func TestRequests_CountsComeFromTheRows(t *testing.T) {
 	h := newHarness(t, be, nil)
 	be.calls = nil
 	h.keys("x")
-	if !strings.Contains(h.line(0), "Work 1/2") || slices.Contains(be.calls, "summaries") {
-		t.Fatalf("bar = %q, calls = %v; the counts follow the rows without a read", h.line(0), be.calls)
+	if listCounts(h.m, 1) != "1/2" || slices.Contains(be.calls, "summaries") {
+		t.Fatalf("counts = %s, calls = %v; the counts follow the rows without a read", listCounts(h.m, 1), be.calls)
 	}
 }
 

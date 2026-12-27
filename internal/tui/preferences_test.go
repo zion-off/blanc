@@ -115,3 +115,7 @@ func TestInspectorWidth_AFailedSaveKeepsTheNewWidthAndIsRetriedByTheNextResize(t
 		t.Fatalf("saved width = %d, want %d", prefs.width, inspectorWide+12)
 	}
 }
+
+func (f *fakePrefs) HiddenStatuses() ([]string, error) { return nil, nil }
+
+func (f *fakePrefs) SetStatusesHidden([]string, bool) error { return nil }

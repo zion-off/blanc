@@ -20,6 +20,8 @@ type cardView struct {
 	focused    bool
 	maxed      bool
 	inspectorW int
+	// standalone is an inspector drawn on its own, whose divider is its edge.
+	standalone bool
 	hover      hitTarget
 	statuses   *statusBook
 	marks      *markBoard
@@ -54,11 +56,17 @@ func (v *cardView) dividerHot() bool {
 	return v.hover.kind == hitInspectorDivider && v.hover.card == v.c.id
 }
 
+// divider is the line the inspector is resized by. On a standalone inspector
+// it sits on the left side of its cell, where the panel starts.
 func (v *cardView) divider() string {
-	if v.dividerHot() {
-		return v.t.paint(v.t.accent, v.t.card, attrBold, "┃")
+	line, hot := "│", "┃"
+	if v.standalone {
+		line, hot = "▏", "▎"
 	}
-	return v.t.paint(v.t.line, v.t.card, 0, "│")
+	if v.dividerHot() {
+		return v.t.paint(v.t.accent, v.t.card, attrBold, hot)
+	}
+	return v.t.paint(v.t.line, v.t.card, 0, line)
 }
 
 func (v *cardView) blankInspector() string {
@@ -100,8 +108,8 @@ func (v *cardView) nameColor() color.Color {
 func (v *cardView) lines() []string {
 	out := make([]string, 0, v.rect.h)
 	out = append(out, v.blankRows(cardPadY)...)
-	if v.c.traits.header {
-		out = append(out, v.frame(v.headerLine()+v.headerSide()))
+	if v.c.traits.header != nil {
+		out = append(out, v.frame(v.c.traits.header.line(v)+v.headerSide()))
 		out = append(out, v.blankRows(cardHeaderGap)...)
 	}
 	rows := v.bodyRows()
@@ -489,10 +497,10 @@ func (v *cardView) layoutRow(it domain.Item, width int) rowLayout {
 	if chip {
 		extra = chipWidth
 	}
-	g := planRow(width, textWidth(label)+extra, statusLen, v.maxed)
+	g := planRow(width, textWidth(label)+extra, statusLen, v.maxed || v.c.traits.showsUpdated)
 	if chip && g.assignW < chipMinSlot {
 		chip = false
-		g = planRow(width, textWidth(label), statusLen, v.maxed)
+		g = planRow(width, textWidth(label), statusLen, v.maxed || v.c.traits.showsUpdated)
 	}
 	return rowLayout{label: label, chip: chip, mark: mark, geom: g}
 }
@@ -700,8 +708,8 @@ func (v *cardView) emitHits() {
 	w, id := v.rect.w, v.c.id
 	end := v.panelWidth() - cardPadX
 	v.emit(rect{0, 0, w, v.rect.h}, hitTarget{kind: hitCardBody, card: id})
-	if v.c.traits.header {
-		v.emitHeaderHits()
+	if v.c.traits.header != nil {
+		v.c.traits.header.emitHits(v)
 	}
 	v.emitItemHits()
 	fy := v.c.bodyTop() + v.bodyRows()

@@ -30,14 +30,16 @@ var actionSpecs = []actionSpec{
 
 	{actFocusNext, nameNextPane, groupCards, "Focus the next card (in a maximized list: the next list)", []string{"l", "right", "tab"}},
 	{actFocusPrev, namePrevPane, groupCards, "Focus the previous card", []string{"h", "left", "shift+tab"}},
-	{actFeed, nameFeed, groupCards, "Show or close the feed: the items of all lists, newest first", []string{"f"}},
-	{actMaximize, nameMaximize, groupCards, "Maximize or restore the focused card", []string{"z"}},
-	{actHideCard, nameHideCard, groupCards, "Hide the focused card", []string{"c"}},
+	{actBoard, nameBoard, groupCards, "Show or close the board: all lists by status", []string{"f"}},
+	{actToggleInspector, nameToggleInspector, groupCards, "Open or close the inspector", []string{"t"}},
+	{actMaximize, nameMaximize, groupCards, "Maximize or restore the card (board: inspector)", []string{"z"}},
+	{actHideCard, nameHideCard, groupCards, "Hide the focused card or column", []string{"c"}},
 	{actUndoHide, nameUndoHide, groupCards, "Undo the last hide", []string{"u"}},
 	{actToggleAutoHide, nameAutoHide, groupCards, "Turn auto-hide on or off for the focused list", []string{"C"}},
 	{actChooseLists, nameChooseLists, groupCards, "Choose which lists are shown", []string{"v"}},
-	{actMoveCardLeft, nameMoveCardLeft, groupCards, "Move the focused card left", []string{"H"}},
-	{actMoveCardRight, nameMoveCardRight, groupCards, "Move the focused card right", []string{"L"}},
+	{actChooseStatuses, nameChooseStatuses, groupCards, "Choose which status columns the board shows", []string{"S"}},
+	{actMoveCardLeft, nameMoveCardLeft, groupCards, "Move the card left (board: the item)", []string{"H"}},
+	{actMoveCardRight, nameMoveCardRight, groupCards, "Move the card right (board: the item)", []string{"L"}},
 	{actNewList, nameNewList, groupCards, "New list", []string{"n"}},
 	{actRenameList, nameRenameList, groupCards, "Rename the focused list", []string{"r"}},
 	{actAssignList, nameAssignList, groupCards, "Set the assignee of the focused list", []string{"@"}},
@@ -72,15 +74,13 @@ var actionSpecs = []actionSpec{
 }
 
 var mouseOnlyNames = map[actionKind]string{
-	actSelectItem: "select-item",
-	actMoveTo:     "move-item-to",
-	actFocusCard:  "focus-card",
-	actToggleChip: "toggle-list",
-	actShowAll:    "show-all",
-	actHideAll:    "hide-all",
-	actBack:       "restore",
-	actTab:        "select-tab",
-	actJumpCard:   "jump-card",
+	actSelectItem:    "select-item",
+	actMoveTo:        "move-item-to",
+	actFocusCard:     "focus-card",
+	actScrollColumns: "scroll-columns",
+	actBack:          "restore",
+	actTab:           "select-tab",
+	actJumpCard:      "jump-card",
 }
 
 func kindName(k actionKind) string {
@@ -94,6 +94,10 @@ func kindName(k actionKind) string {
 	}
 	return "none"
 }
+
+// renamedActions maps the earlier name of an action to its name, so a key
+// override written for it still applies.
+var renamedActions = map[string]string{"feed": nameBoard}
 
 type effectiveAction struct {
 	spec *actionSpec
@@ -121,7 +125,17 @@ func newKeymap(overrides map[string][]string, log *slog.Logger) *keymap {
 	}
 	sort.Strings(names)
 	for _, name := range names {
-		km.applyOverride(name, overrides[name], log)
+		current, renamed := renamedActions[name]
+		switch _, both := overrides[current]; {
+		case !renamed:
+			current = name
+		case both:
+			log.Warn("ignoring key override under an old action name; the new one is set too", "action", name, "renamed_to", current)
+			continue
+		default:
+			log.Info("key override uses an old action name", "action", name, "renamed_to", current)
+		}
+		km.applyOverride(current, overrides[name], log)
 	}
 	km.bindings = km.compile()
 	return km
