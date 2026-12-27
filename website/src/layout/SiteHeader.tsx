@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { HOME_PATH } from '@/routes.ts'
+import { SiteSearch } from '@/search/SiteSearch.tsx'
 import { ThemeToggle } from '@/theme/ThemeToggle.tsx'
 import { MobileNav } from './MobileNav.tsx'
 
@@ -11,7 +12,8 @@ export function SiteHeader() {
         <Link to={HOME_PATH} className="text-lg font-semibold tracking-tight">
           blanc
         </Link>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <SiteSearch />
           <ThemeToggle />
         </div>
       </div>
