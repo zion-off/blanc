@@ -15,6 +15,16 @@ blanc keeps the work in a store that you, your agents and your scripts share. A 
 
 ![An item is assigned to a running Claude Code session, a requirement is added to its notes while Claude works, and Claude writes the extra test and moves the item to review.](https://raw.githubusercontent.com/zion-off/blanc/main/assets/demo.gif)
 
+## Set up with your agent
+
+Install the `setup-blanc` skill:
+
+```sh
+npx zion skills install setup-blanc
+```
+
+Then run it in your agent, naming the plugin and store you want, such as `/setup-blanc claude-code d1`. With neither named, it sets up blanc with SQLite and no plugins.
+
 ## From assignment to review
 
 ```mermaid
