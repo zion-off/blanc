@@ -30,7 +30,7 @@ The picture has no decoration. The padding is zero, the tmux status line is off,
 
 The picture is sharp because it is recorded at more than twice the size it is shown at. The tape uses 2880 by 1720 pixels with a font size of 32, which gives about 150 columns, and `start.sh` sets the width of the Claude pane. The GIF shows two of the lists, stacked, so that neither pane is cramped. The mock titles stay short so that no row truncates.
 
-The colors match a real terminal when the recording sets `CLAUDE_CODE_TMUX_TRUECOLOR=1` and `COLORTERM=truecolor` and tmux passes 24-bit color through. tmux runs with `-u` and a UTF-8 locale, because otherwise it draws every non-ASCII character, such as `●` and `＋`, as `_`.
+The colors match a real terminal when the recording sets `CLAUDE_CODE_TMUX_TRUECOLOR=1` and `COLORTERM=truecolor` and tmux passes 24-bit color through. blanc also needs `TERM=xterm-256color` in both start scripts. It starts in a detached tmux session, where no client exists yet to report truecolor, so under `TERM=tmux-256color` it falls back to 256 colors. tmux runs with `-u` and a UTF-8 locale, because otherwise it draws every non-ASCII character, such as `●` and `＋`, as `_`.
 
 Each pause between blanc actions lasts about as long as it takes to read the dialog on screen. Anything longer reads as slow.
 
@@ -38,7 +38,7 @@ Each pause between blanc actions lasts about as long as it takes to read the dia
 
 The interactive view page of the docs shows a second GIF, `assets/interactive-view.gif`, recorded by `scripts/demo/record-view.sh`. It takes the same `OUTPUT`, `BLANC_SRC` and `DEMO` settings, uses the same mock data and needs no Claude Code, so it costs no tokens. Re-record it when the cards, the lists bar or dragging change. Edit `scripts/demo/view.tape` and `scripts/demo/view-drag.sh` to change the story.
 
-The board is in the top tmux pane and a shell is in the bottom one. vhs cannot drag, so `view-drag.sh` sends mouse events to the board through tmux. The recording shows no pointer, so the drag moves one row at a time and pauses on each, and the viewer follows the row as the others make room. A quick sweep looks like the row jumped.
+The board is in the top tmux pane and a shell is in the bottom one. The shell is zsh with the recorder's own powerlevel10k prompt, taken from `~/powerlevel10k` and `~/.p10k.zsh` or from `P10K_THEME` and `P10K_CONFIG`. It never loads `~/.zshrc`, which can hold secrets and history. Check the prompt in the recording for a username or a hostname. vhs cannot drag, so `view-drag.sh` sends mouse events to the board through tmux. The recording shows no pointer, so the drag moves one row at a time and pauses on each, and the viewer follows the row as the others make room. A quick sweep looks like the row jumped.
 
 ## When Claude Code changes
 
