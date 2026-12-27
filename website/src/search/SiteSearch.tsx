@@ -29,7 +29,7 @@ export function SiteSearch() {
         aria-label="Search the docs"
         aria-keyshortcuts="Control+K Meta+K"
         onClick={show}
-        className="text-muted-foreground sm:w-56 sm:justify-start"
+        className="text-muted-foreground md:w-56 md:justify-start"
       >
         <Search />
         <span className="hidden sm:inline">Search</span>
