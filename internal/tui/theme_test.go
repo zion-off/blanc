@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"image/color"
 	"strings"
 	"testing"
@@ -272,12 +273,16 @@ func TestDialogBorderIsNeutralNotAccent(t *testing.T) {
 	th := newTheme(themeDark, nil, cornersRounded)
 	th.setProfile(colorprofile.TrueColor)
 	frame := strings.Join(th.boxLines("Title", []string{"body"}, 12), "\n")
-	if !strings.Contains(frame, "38;2;99;99;102") {
+	if !strings.Contains(frame, fgSequence(th.res.Faint)) {
 		t.Errorf("dialog border does not use the faint color:\n%q", frame)
 	}
-	if strings.Contains(frame, "38;2;47;111;221") {
+	if strings.Contains(frame, fgSequence(th.res.Accent)) {
 		t.Errorf("dialog border uses the accent color:\n%q", frame)
 	}
+}
+
+func fgSequence(c tokens.RGBA) string {
+	return fmt.Sprintf("38;2;%d;%d;%d", c.R, c.G, c.B)
 }
 
 func TestMenuSurface_DiffersFromTheFieldAndFromTheSurfaceBehindIt(t *testing.T) {

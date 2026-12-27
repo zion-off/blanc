@@ -15,12 +15,12 @@ const (
 
 var defaults = map[Variant]map[string]string{
 	Dark: {
-		"bg": "#1c1c1e", "card": "#2c2c2e", "line": "#ffffff17",
-		"text": "#f5f5f7", "dim": "#a3a3a9", "faint": "#636366",
-		"accent": "#2f6fdd", "accent_text": "#6aa8ff",
-		"hover": "#ffffff0f", "fill": "#7676803d", "sel_inactive": "#3a3a3c", "overlay": "#323236",
-		"open": "#a3a3a7", "prog": "#f6ad4a", "review": "#4cc3f0", "blocked": "#f48378", "closed": "#3ccf91", "live": "#f5d547",
-		"light_archive": "#f48378", "light_hide": "#f6ad4a", "light_maximize": "#3ccf91",
+		"bg": "#151515", "card": "#1f1f1f", "line": "#e8e8d31a",
+		"text": "#e8e8d3", "dim": "#a0a8b0", "faint": "#605958",
+		"accent": "#4f6591", "accent_text": "#8fbfdc",
+		"hover": "#e8e8d30f", "fill": "#8888882e", "sel_inactive": "#333333", "overlay": "#282828",
+		"open": "#a0a8b0", "prog": "#ffb964", "review": "#c6b6ee", "blocked": "#e8897a", "closed": "#99ad6a", "live": "#fad07a",
+		"light_archive": "#cf6a4c", "light_hide": "#ffb964", "light_maximize": "#99ad6a",
 	},
 	Light: {
 		"bg": "#dedcd1", "card": "#f0eee6", "line": "#d1cfc5",
