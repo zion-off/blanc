@@ -1,13 +1,13 @@
 ---
 title: Data stores
-summary: SQLite by default, other stores as separate programs, remote use.
+summary: SQLite by default, Cloudflare D1 to sync machines, and your own.
 section: customizing
 order: 2
 ---
 
 # Data stores
 
-A store keeps lists, items and statuses. blanc includes SQLite and uses it by default. Any other store is a separate program that speaks a documented protocol, so you can add one without rebuilding blanc.
+A store keeps lists, items and statuses. blanc includes SQLite and uses it by default. To share lists between machines, there is a [Cloudflare D1](#cloudflare-d1) store. Any store other than SQLite is a separate program that speaks a documented protocol, so you can add one without rebuilding blanc.
 
 ## SQLite
 
@@ -21,6 +21,35 @@ path = "~/notes/blanc.db"
 A leading `~/` is your home directory, and a relative path is relative to the directory blanc runs in.
 
 For one command, use `blanc --store-opt path=/tmp/test.db list ls`.
+
+## Cloudflare D1
+
+[blanc-d1](https://github.com/zion-off/blanc-d1) keeps lists in a Cloudflare D1 database that you host, so every machine that uses it sees the same data. A running interactive view updates when another machine changes something, without polling.
+
+It has two parts:
+
+- A Cloudflare Worker, which is the only thing that reads and writes the database. The [blanc-d1 repository](https://github.com/zion-off/blanc-d1) has the Worker, its migrations and the Terraform that deploys it to your Cloudflare account.
+- `blanc-store-d1`, the store program that blanc runs on each machine.
+
+Deploy the Worker first, with a token of at least 32 characters such as the output of `openssl rand -hex 32`. Then install the store program, for Linux or macOS, on each machine:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zion-off/blanc-d1/main/install.sh | sh
+```
+
+Select it in the user config file, with the address of your Worker and its token:
+
+```toml
+backend = "d1"
+
+[store.d1]
+url = "https://blanc-d1.example.workers.dev"
+token = "..."
+```
+
+`BLANC_STORE_URL` and `BLANC_STORE_TOKEN` set the same options. The address must use `https`. Anyone who has the token can read and change every list, so keep it out of project files and shared scripts. `blanc-store-d1 update` updates the store program.
+
+Selecting D1 does not copy the lists you already have in SQLite.
 
 ## Other stores
 
