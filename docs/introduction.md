@@ -53,7 +53,7 @@ Claude Code delivery works on one machine, depends on behavior that Claude Code 
 flowchart LR
     view[Interactive view] --> core[blanc core]
     cli[Command line] --> core
-    core <--> store[(Store: SQLite or your own)]
+    core <--> store[(Store: SQLite, Cloudflare D1 or your own)]
     core <--> plugin[Plugins]
     plugin --> agents[Agents, such as Claude Code sessions]
 ```
@@ -61,7 +61,7 @@ flowchart LR
 The interactive view and the command line share one core, so both follow the same rules and run the same [hooks](/hooks).
 
 - **Concurrent changes.** When a record changes after blanc read it, blanc reads it again and reapplies its change. If it keeps changing, blanc stops with a conflict error. See [Concepts](/concepts).
-- **Stores.** A store is a separate program in any language, and `blanc-store-check` tests it for conformance. See [Writing a store](/writing-a-store).
+- **Stores.** SQLite is built in. The [Cloudflare D1 store](/data-stores#cloudflare-d1) shares lists between machines. You can write another in any language, and `blanc-store-check` tests it for conformance. See [Writing a store](/writing-a-store).
 - **Plugins.** A plugin owns a group of assignees, receives their changes, adds actions and can refuse a change before it is saved. A plugin that fails does not block your change. See [Plugins](/plugins).
 
 blanc has no AI built in and no accounts or permissions. Anyone who can open the store can change any list.

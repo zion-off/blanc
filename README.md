@@ -43,7 +43,7 @@ blanc watch --json
 ## What you can rely on
 
 - People and agents can change the same item at once. blanc reapplies a change on top of the newer record, and stops with a conflict error if the record keeps changing.
-- A store can be written in any language, and `blanc-store-check` tests it for conformance.
+- Lists are kept in SQLite on one machine, or in [Cloudflare D1](docs/data-stores.md#cloudflare-d1) to share them between machines. A store can also be written in any language, and `blanc-store-check` tests it for conformance.
 - A plugin, also in any language, can refuse a change before it is saved.
 
 The terminal UI updates live, and works with the mouse, including drag and drop, or with Vim keys.
