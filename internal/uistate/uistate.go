@@ -16,7 +16,9 @@ type File struct {
 }
 
 type state struct {
-	InspectorWidth int `json:"inspector_width,omitempty"`
+	InspectorWidth  int  `json:"inspector_width,omitempty"`
+	InspectorHidden bool `json:"inspector_hidden,omitempty"`
+	BoardOpen       bool `json:"board_open,omitempty"`
 	// AutoHideOff holds the lists whose auto-hide switch is off, ordered
 	// by id. Every other list has it on.
 	AutoHideOff []int64 `json:"auto_hide_off,omitempty"`
@@ -37,6 +39,24 @@ func (f *File) InspectorWidth() (int, error) {
 
 func (f *File) SetInspectorWidth(width int) error {
 	return f.update(func(st *state) { st.InspectorWidth = width })
+}
+
+func (f *File) InspectorHidden() (bool, error) {
+	st, err := f.load()
+	return st.InspectorHidden, err
+}
+
+func (f *File) SetInspectorHidden(hidden bool) error {
+	return f.update(func(st *state) { st.InspectorHidden = hidden })
+}
+
+func (f *File) BoardOpen() (bool, error) {
+	st, err := f.load()
+	return st.BoardOpen, err
+}
+
+func (f *File) SetBoardOpen(open bool) error {
+	return f.update(func(st *state) { st.BoardOpen = open })
 }
 
 // AutoHideOff returns the lists whose auto-hide switch is off.

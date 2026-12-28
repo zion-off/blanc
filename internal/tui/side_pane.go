@@ -50,6 +50,7 @@ func (c *controller) toggleSidePane() bool {
 	}
 	c.ws.inspectorHidden = !c.ws.inspectorHidden
 	c.ws.revealFocus = true
+	c.layout.rememberInspector(c.ws.inspectorHidden)
 	c.log.Info("inspector toggled", "open", !c.ws.inspectorHidden)
 	return true
 }

@@ -45,6 +45,7 @@ type controller struct {
 	activity  *activityClock
 	autoHide  *autoHider
 	inspector *inspectorMemory
+	layout    *layoutMemory
 	columns   *columnMemory
 	actions   *actionRunner
 

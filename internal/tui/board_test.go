@@ -307,7 +307,7 @@ func TestBoard_MoveKeysSkipHiddenColumns(t *testing.T) {
 
 func TestBoard_RemembersHiddenColumns(t *testing.T) {
 	prefs := uistate.NewFile(filepath.Join(t.TempDir(), "state.json"))
-	for _, keys := range [][]string{{"f", "c"}, {"f"}} {
+	for _, keys := range [][]string{{"f", "c"}, nil} {
 		h := newHarnessWith(t, threeLists(), harnessOpts{inspector: true, width: 200, height: 50, prefs: prefs})
 		h.keys(keys...)
 		if got := boardStatuses(h); slices.Contains(got, domain.StatusTodo) {

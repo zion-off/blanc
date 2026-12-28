@@ -818,7 +818,7 @@ func newHarnessOn(t *testing.T, svc Services, o harnessOpts) *harness {
 		now: func() time.Time { return h.clock },
 	})
 	h.send(tea.WindowSizeMsg{Width: o.width, Height: o.height})
-	h.m.ws.inspectorHidden = !o.inspector
+	h.m.ws.inspectorHidden = h.m.ws.inspectorHidden || !o.inspector
 	return h
 }
 

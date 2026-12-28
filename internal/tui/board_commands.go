@@ -35,17 +35,23 @@ func (c *controller) toggleBoard() tea.Cmd {
 		c.log.Debug("board not opened; the first load is not in")
 		return nil
 	}
+	c.showBoard()
+	c.layout.rememberBoard(true)
+	return nil
+}
+
+func (c *controller) showBoard() {
 	c.ov.field.close()
 	c.ws.openBoard()
 	c.ws.board.sync(0)
 	c.ws.revealFocus = true
 	c.log.Info("board opened", "lists", len(c.ws.shown), "columns", len(c.ws.board.columns))
-	return nil
 }
 
 func (c *controller) closeBoard() {
 	c.ws.closeBoard()
 	c.ws.revealFocus = true
+	c.layout.rememberBoard(false)
 	c.log.Info("board closed", "focus", c.ws.focus, "maximized", c.ws.maxed)
 }
 

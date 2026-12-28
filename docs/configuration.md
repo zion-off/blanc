@@ -187,5 +187,5 @@ Any other key is an error that names the file and the key. A plugin reads its ow
 | `.blanc/config.toml` | Project configuration |
 | `$XDG_DATA_HOME/blanc/blanc.db` | The SQLite database |
 | `$XDG_STATE_HOME/blanc/blanc.log` | Log |
-| `$XDG_STATE_HOME/blanc/tui.json` | What the interactive view remembers, such as the width of the inspector and the lists whose auto-hide is off. blanc writes it, so changes belong in the config file |
+| `$XDG_STATE_HOME/blanc/tui.json` | What the interactive view remembers, such as whether you were on the board, whether the inspector is open, its width, and the lists whose auto-hide is off. blanc writes it, so changes belong in the config file |
 | `$XDG_STATE_HOME/blanc/plugins.json` | What each plugin answered to `describe`, kept until its program changes |

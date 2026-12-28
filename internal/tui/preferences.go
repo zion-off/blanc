@@ -7,6 +7,7 @@ type Preferences interface {
 	inspectorWidths
 	autoHideSwitches
 	columnVisibility
+	layoutChoices
 }
 
 type inspectorWidths interface {
@@ -33,6 +34,14 @@ func (noPreferences) SetAutoHide(int64, bool) error { return nil }
 func (noPreferences) HiddenStatuses() ([]string, error) { return nil, nil }
 
 func (noPreferences) SetStatusesHidden([]string, bool) error { return nil }
+
+func (noPreferences) InspectorHidden() (bool, error) { return false, nil }
+
+func (noPreferences) SetInspectorHidden(bool) error { return nil }
+
+func (noPreferences) BoardOpen() (bool, error) { return false, nil }
+
+func (noPreferences) SetBoardOpen(bool) error { return nil }
 
 type inspectorMemory struct {
 	prefs inspectorWidths
