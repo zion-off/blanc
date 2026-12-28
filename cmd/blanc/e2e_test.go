@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -23,6 +25,10 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		panic(err)
+	}
 	binary = filepath.Join(dir, "blanc")
 	build := exec.Command("go", "build", "-ldflags", "-X main.version=9.9.9", "-o", binary, ".")
 	if out, err := build.CombinedOutput(); err != nil {
@@ -30,9 +36,25 @@ func TestMain(m *testing.M) {
 		os.RemoveAll(dir)
 		os.Exit(1)
 	}
+	if err := os.Setenv("PATH", withoutInstalledPrograms(os.Getenv("PATH"))); err != nil {
+		panic(err)
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
+}
+
+func withoutInstalledPrograms(path string) string {
+	dirs := slices.DeleteFunc(filepath.SplitList(path), func(dir string) bool {
+		plugins, _ := filepath.Glob(filepath.Join(dir, "blanc-plugin-*"))
+		stores, _ := filepath.Glob(filepath.Join(dir, "blanc-store-*"))
+		if len(plugins)+len(stores) == 0 {
+			return false
+		}
+		fmt.Fprintf(os.Stderr, "tests ignore the PATH entry %s, which has installed blanc programs\n", dir)
+		return true
+	})
+	return strings.Join(dirs, string(os.PathListSeparator))
 }
 
 type sandbox struct {
