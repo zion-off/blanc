@@ -12,6 +12,26 @@ type fakePrefs struct {
 	saveErr  error
 	attempts []int
 	off      []int64
+	hidden   bool
+	board    bool
+}
+
+func (f *fakePrefs) InspectorHidden() (bool, error) { return f.hidden, f.loadErr }
+
+func (f *fakePrefs) SetInspectorHidden(hidden bool) error {
+	if f.saveErr == nil {
+		f.hidden = hidden
+	}
+	return f.saveErr
+}
+
+func (f *fakePrefs) BoardOpen() (bool, error) { return f.board, f.loadErr }
+
+func (f *fakePrefs) SetBoardOpen(open bool) error {
+	if f.saveErr == nil {
+		f.board = open
+	}
+	return f.saveErr
 }
 
 func (f *fakePrefs) InspectorWidth() (int, error) { return f.width, f.loadErr }

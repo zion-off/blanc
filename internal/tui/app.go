@@ -71,12 +71,14 @@ func newModel(d appDeps) *model {
 	activity := newActivityClock(d.activity)
 	inspector := newInspectorMemory(d.prefs, d.log)
 	m.ws.split.width = inspector.restore()
+	layout := newLayoutMemory(d.prefs, d.log)
+	m.ws.inspectorHidden = layout.inspectorHidden()
 	m.ov = &overlays{modals: &modalStack{}, field: newNewListField(th)}
 	m.loads = &loader{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, live: m.live, log: d.log}
 	ops := &operations{ctx: d.ctx, lists: d.services.Lists, items: d.services.Items, statuses: d.services.Statuses, held: workspaceItems{m.ws}, checkLimit: d.services.CheckLimit, log: d.log, inflight: &inflight{}}
 	m.ctl = &controller{
 		th: th, ws: m.ws, ov: m.ov, loads: m.loads, toast: m.toast, hits: m.hits, sched: &reloadScheduler{}, keys: d.keys, view: d.view,
-		ops: ops, inspector: inspector, columns: newColumnMemory(d.prefs, d.log), activity: activity, autoHide: newAutoHider(d.activity.AutoHideAfterDays, d.prefs, d.log), catalog: d.services.Statuses,
+		ops: ops, inspector: inspector, layout: layout, columns: newColumnMemory(d.prefs, d.log), activity: activity, autoHide: newAutoHider(d.activity.AutoHideAfterDays, d.prefs, d.log), catalog: d.services.Statuses,
 		suggest: &suggester{menus: d.menus, assignees: d.services.Assignees, log: d.log},
 		actions: &actionRunner{runs: d.ctx, menus: d.menus, actions: d.services.Actions, log: d.log, inflight: ops.inflight},
 		size:    func() (int, int) { return m.w, m.h }, now: d.now, log: d.log,

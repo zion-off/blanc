@@ -23,7 +23,7 @@ Each list is a card in a grid, and the items of a list are smaller cards stacked
 - Cards in the grid are never squeezed below about 46 columns. When the rows of cards do not fit, the card area scrolls. Inside a card, the wheel scrolls the items two lines at a time.
 - The bar at the top has the `▥ Board` button, which turns the [board](#board) on and off, the `Inspector` button, `Lists n/N ❯`, `＋ New list` and `Archived (N)`. `Lists` says how many of your lists are shown and opens a dialog with each list's `done/total` count, where you show and hide them. `v` opens it from the keyboard. `＋ New list` creates a list in place.
 - `Archived (N)` opens the archived lists. An archived list leaves the grid, keeps its items, and can be restored or deleted from the `Archived` dialog. On a narrow terminal the labels shorten.
-- The inspector is on the right of the cards and shows the selected item of the focused card. Press `t` or click `Inspector` to close and open it, and drag its border to resize it. It shows when a card of full width fits beside it, from 89 columns up. The board shares this setting.
+- The inspector is on the right of the cards and shows the selected item of the focused card. Press `t` or click `Inspector` to close and open it, and drag its border to resize it. It shows when a card of full width fits beside it, from 89 columns up. The board shares this setting, and blanc remembers it on your machine across restarts.
 
 ### Auto-hide
 
@@ -51,7 +51,7 @@ To change the status of an item, drag it to another column, or press `H` or `L` 
 
 The bar has two buttons, `Lists n/N ❯` and `Statuses n/N ❯`, each with how many are shown. Each opens a dialog where you show and hide them. The board and the grid show the same lists: a list you hide in one is hidden in the other, and [auto-hide](#auto-hide) applies to both. `v` opens the list dialog from the keyboard. Hiding a status affects only the board: `S` opens the status dialog, `c` hides the focused column, and `H` and `L` skip hidden columns. `u` brings back the column or list hidden last. blanc remembers the hidden columns on your machine, so they stay hidden after a restart.
 
-The inspector is on the right, and shows the selected item of the focused column. Press `t` or `z`, or click `Inspector` in the bar, to close and open it. Drag its border to resize it. A terminal narrower than 80 columns has no room for it. Click `▥ Board` again, or press `Esc` or `f`, to go back to the view as you left it.
+The inspector is on the right, and shows the selected item of the focused column. Press `t` or `z`, or click `Inspector` in the bar, to close and open it. Drag its border to resize it. A terminal narrower than 80 columns has no room for it. Click `▥ Board` again, or press `Esc` or `f`, to go back to the view as you left it. blanc remembers on your machine whether you were on the board or the card grid, and opens there next time. A view that starts with a list maximized, such as with `--max`, opens on the card grid.
 
 ### Editing in the inspector
 

@@ -83,11 +83,23 @@ func (c *controller) applyBoot(msg bootMsg) tea.Cmd {
 		}
 	}
 	c.hideIdle()
+	c.restoreBoard(view.maxID)
 	c.ws.revealFocus = true
 	if len(view.warnings) > 0 {
 		return c.notify(view.warnings[0], true)
 	}
 	return nil
+}
+
+func (c *controller) restoreBoard(maximized int64) {
+	if !c.layout.boardOpen() {
+		return
+	}
+	if maximized != 0 {
+		c.log.Info("board not reopened; the view starts with a list maximized", "list_id", maximized)
+		return
+	}
+	c.showBoard()
 }
 
 func (c *controller) applyLoaded(msg loadedMsg) tea.Cmd {
